@@ -351,7 +351,7 @@ const Characters = (() => {
   // root }; o = the model's rig spec: o.walk names the bones of the walk cycle, o.rest turns
   // bones away from the file's pose (Yoshi's arms down from the T), o.tail and o.head sway and
   // nod with the steps, o.follow copies the arms the level turns on the code stand-in (marked
-  // userData.drives in the builder) onto the model's arm bones.
+  // userData.drives in the builder) onto the model's arm bones, o.breathe names the chest bone.
   function attach(root, probe, rigged, o, standIn) {
     const bones = rigged.bones, c = rig(root, probe), W = o.walk || {};
     for (const [n, r] of Object.entries(o.rest || {})) {
@@ -368,6 +368,7 @@ const Characters = (() => {
       const f = s.userData.drives && o.follow[s.userData.drives];
       if (f) follow.push({ src: s, bone: bones[s.userData.drives], z0: f.z0, rest: (o.rest && o.rest[s.userData.drives]) || [0, 0, 0] });
     });
+    if (o.breathe) { c.breathe = bones[o.breathe]; c.breatheAmt = o.breatheAmt || 0.015; }     // the chest rises and falls
     const tail = o.tail && bones[o.tail], head = o.head && bones[o.head];
     c.tick = (t, dt) => {
       const k = clamp(c.speed / (W.full || 4), 0, 1);

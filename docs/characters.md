@@ -50,6 +50,7 @@ The hero and Bowser keep their models. The big ape, the dinosaur, the mushroom f
 The dinosaur's and the big ape's model files (`assets/yoshi`, `assets/dk`) are static meshes with no skeleton and no animation. Since 30.11.2026 (issue #29), `js/models.js` builds a skeleton for them when they load, and `Characters.attach` moves it with the same walk cycle as the characters built in code. The files on disk do not change, and neither do the draw calls (1 and 2) or the triangles (704 and 687).
 
 - **How.** `rig.bones` in the model's entry in `Models.REGISTRY` places each bone in the fitted model's space (feet on y = 0, facing +Z, world units). `rig.segs` gives each bone a few segments with a radius: every vertex goes to the bone whose segment surface is nearest, and near a joint it shares its weight with the neighbouring bone, so the mesh bends instead of tearing. The mesh becomes a `SkinnedMesh` (in three r128 the material needs `skinning: true`).
+- **Both** breathe while they stand (`rig.breathe`, the body bone) and nod their heads with the steps.
 - **The dinosaur:** knees, arms turned down from the file's T pose (`rig.rest`), the tail and the head; hovering, landing and the walk as in the code version.
 - **The big ape:** legs, arms and head. His arms follow the arms the level turns on the hidden code version (`rig.follow`, the builder marks them `userData.drives`), so he raises them to the beam on star 2 and lowers them before he walks.
 ![The rigged models walking, the big ape holding the beam, the dinosaur with its arms down](frames/models-rigged.jpg)

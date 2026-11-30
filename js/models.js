@@ -46,7 +46,7 @@ const Models = (() => {
           ["hipL", [-0.4, 1.0, -0.85], [-0.4, 0.1, -0.85], 0.25], ["hipR", [0.4, 1.0, -0.85], [0.4, 0.1, -0.85], 0.25]
         ],
         walk: { legs: [["hipL"], ["hipR"]], arms: ["armL", "armR"], stride: 1.7, full: 5, amp: 0.5, bobAmt: 0.07, sway: 0.05 },
-        head: "head",
+        head: "head", breathe: "body", breatheAmt: 0.012,
         follow: { armL: { z0: 2.8 }, armR: { z0: -2.8 } }        // the stand-in's arms hang at +-2.8 when lowered
       }
     },
@@ -95,7 +95,7 @@ const Models = (() => {
         ],
         rest: { armL: [0, 0, 1.15], armR: [0, 0, -1.15] },
         walk: { legs: [["hipL", "kneeL"], ["hipR", "kneeR"]], arms: ["armL", "armR"], stride: 1.0, full: 5, amp: 0.75, bobAmt: 0.04, noPunch: true, flutter: true, dip: 0.05 },
-        tail: "tail", head: "head"
+        tail: "tail", head: "head", breathe: "body", breatheAmt: 0.02
       }
     },
     toad: {
