@@ -312,11 +312,17 @@ const Characters = (() => {
     const dip = W.dip ? Math.sin(land * Math.PI) : 0;
     const s = Math.sin(c.phase) * W.amp * k;
     const knee = (x) => Math.max(0, x) * 1.1;
+    // hovering (the dinosaur's flutter): the legs kick fast, one against the other
+    const flutter = W.flutter && c.drive && c.drive.flutter;
     W.legs.forEach((L, i) => {
       if (!L) return;
       const sw = i ? -s : s;
-      L.hip.rotation.x += ((air ? (i ? 0.5 : -0.9) : -sw - dip * 0.45) - L.hip.rotation.x) * Math.min(1, dt * 14);
-      if (L.knee) L.knee.rotation.x += ((air ? (i ? 0.4 : 1.2) : knee(Math.sin(c.phase + (i ? Math.PI : 0) + 0.6)) * k + dip * 0.9) - L.knee.rotation.x) * Math.min(1, dt * 14);
+      let hipT = air ? (i ? 0.5 : -0.9) : -sw - dip * 0.45;
+      let kneeT = air ? (i ? 0.4 : 1.2) : knee(Math.sin(c.phase + (i ? Math.PI : 0) + 0.6)) * k + dip * 0.9;
+      if (flutter) { const f = Math.sin(time * 26 + (i ? Math.PI : 0)); hipT = -0.35 + f * 0.7; kneeT = 0.55 + f * 0.45; }
+      const ease = Math.min(1, dt * (flutter ? 30 : 14));
+      L.hip.rotation.x += (hipT - L.hip.rotation.x) * ease;
+      if (L.knee) L.knee.rotation.x += (kneeT - L.knee.rotation.x) * ease;
     });
     const punch = c.drive && c.drive.punch || 0;
     W.arms.forEach((A, i) => {
@@ -337,6 +343,8 @@ const Characters = (() => {
     });
     // lean into the run (rotation about the feet), less in the air
     if (W.lean && W.bob) W.bob.rotation.x += ((air ? 0.3 : k) * W.lean - W.bob.rotation.x) * Math.min(1, dt * 8);
+    // a heavy step: the body rocks onto the leg that carries it
+    if (W.sway && W.bob) W.bob.rotation.z += (Math.sin(c.phase) * W.sway * k - W.bob.rotation.z) * Math.min(1, dt * 10);
     if (W.bob) W.bob.position.y = (W.bobBase || 0) + Math.abs(Math.sin(c.phase)) * W.bobAmt * k - dip * (W.dip || 0);
   }
   // the game tells the player's avatar what the hero is doing (index.html)
@@ -945,7 +953,7 @@ const Characters = (() => {
     c.breathe = inner; c.breatheAmt = 0.012;
     // the arms hang down from the shoulder (the level turned it by about pi) when he walks, so the
     // swing is about the arm's own x: forward and back against the legs, never the air pose
-    c.walk = { legs, arms: [], stride: 1.7, full: 5, amp: 0.4, bob: inner, bobBase: 0, bobAmt: 0.05 };
+    c.walk = { legs, arms: [], stride: 1.7, full: 5, amp: 0.4, bob: inner, bobBase: 0, bobAmt: 0.07, sway: 0.07 };
     c.tick = (t, dt) => {
       head.rotation.y = Math.sin(t * 0.6 + c.seed) * 0.1;
       const k = clamp(c.speed / 5, 0, 1), s = Math.sin(c.phase) * 0.35 * k;
@@ -1011,8 +1019,14 @@ const Characters = (() => {
     const c = rig(g, inner);
     addBlink(c, eyeG);
     c.breathe = inner; c.breatheAmt = 0.012;
-    c.walk = { legs, arms, stride: 1.2, full: 5, amp: 0.55, bob: inner, bobBase: 0, bobAmt: 0.04, noPunch: true };
-    c.tick = (t) => { tail.rotation.y = Math.sin(t * 2 + c.seed) * 0.25; head.rotation.x = Math.sin(t * 1.1 + c.seed) * 0.05; };
+    c.walk = { legs, arms, stride: 1.2, full: 5, amp: 0.55, bob: inner, bobBase: 0, bobAmt: 0.04, noPunch: true, flutter: true, dip: 0.05 };
+    c.tick = (t, dt) => {
+      // the tail sways slowly at rest, and swings with the steps when it walks; the head nods with them
+      const k = clamp(c.speed / 5, 0, 1);
+      const want = Math.sin(t * 2 + c.seed) * 0.25 * (1 - k) - Math.sin(c.phase) * 0.32 * k;
+      tail.rotation.y += (want - tail.rotation.y) * Math.min(1, dt * 10);
+      head.rotation.x = Math.sin(t * 1.1 + c.seed) * 0.05 * (1 - k) + Math.sin(c.phase * 2) * 0.06 * k;
+    };
     return { g, head, tail };
   }
 
