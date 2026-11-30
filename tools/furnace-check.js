@@ -283,10 +283,13 @@ const H = require("./harness");
   c.ok("Bowser Jr. hangs on the edge after the fight", r.hanging, r);
   c.ok("the hero reaches out to him", r.saved, r);
   c.ok("the road home ends the journey (victory)", r.won && r.state === "VICTORY", r);
-  await page.waitForTimeout(1800);
+  // then the homecoming (js/story.js, issue #31; tools/story-check.js checks the scene), then the victory screen
+  r = await ev(() => { const d = window.__dbg; for (let i = 0; i < 60 * 4 && d.state === "VICTORY"; i++) d.step(1); return { state: d.state, kind: d.story.kind }; });
+  c.ok("the homecoming plays after the road home", r.state === "STORY" && r.kind === "ending", r);
+  await ev(() => window.__dbg.skipStory());
   await shot("victory");
-  r = await ev(() => !document.getElementById("victory").classList.contains("hidden"));
-  c.ok("the victory screen shows", r === true);
+  r = await ev(() => ({ shown: !document.getElementById("victory").classList.contains("hidden"), state: window.__dbg.state }));
+  c.ok("the victory screen shows", r.shown && r.state === "VICTORY", r);
 
   // camera above the ground and within zoom at a few spots
   await ev(() => { window.goToStar(3); window.__dbg.step(300); });

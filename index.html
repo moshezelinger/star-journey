@@ -131,6 +131,12 @@
     font-size:11px; color:rgba(220,230,255,.6); line-height:1.5; text-shadow:0 1px 6px rgba(0,0,0,.8);
   }
   body:not(.desktop) #controlsHint { display:none; }
+  #skip {
+    position:fixed; right:18px; bottom:calc(16px + env(safe-area-inset-bottom)); z-index:12; display:none;
+    font-size:13px; letter-spacing:.5px; color:rgba(230,236,255,.75); background:rgba(12,10,28,.45);
+    padding:7px 14px; border-radius:999px; border:1px solid rgba(255,255,255,.18); pointer-events:none;
+  }
+  #skip.on { display:block; }
   #fade { position:fixed; inset:0; background:#05060f; opacity:0; pointer-events:none; z-index:15; transition:opacity .35s ease; }
   #fade.on { opacity:1; }
 
@@ -171,7 +177,7 @@
 <!-- Victory -->
 <div class="screen hidden" id="victory">
   <div class="medal">🌟</div>
-  <h2>Everyone is together again, and the road home is painted!</h2>
+  <h2>Everyone is home!</h2>
   <p class="tagline">Thanks for playing</p>
   <p id="timeText" class="tagline"></p>
   <div class="row">
@@ -196,6 +202,7 @@
   <div id="controlsHint">WASD move &middot; Space jump (twice in air)<br>J / F punch &middot; drag look &middot; wheel zoom &middot; R reset camera</div>
 </div>
 <div id="fade"></div>
+<div id="skip">Tap or press any key to skip</div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
@@ -208,6 +215,7 @@
 <script src="js/basalt-mines.js"></script>
 <script src="js/ink-swamp.js"></script>
 <script src="js/furnace-moon.js"></script>
+<script src="js/story.js"></script>
 <script src="js/tune-panel.js"></script>
 <script src="js/music.js"></script>
 <script>
@@ -687,8 +695,11 @@ PLANET_DEFS.forEach(buildPlanet);
 // Full detail for the planet the hero is on, any planet he is close to, and both ends of a launch.
 function updatePlanetDetail() {
   for (const p of planets) {
-    const near = p === active || P.pos.distanceTo(p.center) - p.radius < p.radius * 1.5 ||
-      (state === S.TRANSITION && transition && planets[transition.next] === p);
+    // the story scenes (js/story.js) show the stars without their detail; the opening ends in a fade
+    // to black, and Wind Gardens' detail comes back under it as play starts
+    const story = state === S.STORY || (state === S.VICTORY && Story.kind);
+    const near = !story && (p === active || P.pos.distanceTo(p.center) - p.radius < p.radius * 1.5 ||
+      (state === S.TRANSITION && transition && planets[transition.next] === p));
     if (p.detail.visible !== near) p.detail.visible = near;
   }
 }
@@ -875,7 +886,7 @@ let yawInput = 0, pitchInput = 0, zoomInput = 0, camLookAhead = 0;
 const camRay = new THREE.Raycaster();
 
 // ---------- game state ----------
-const S = { MENU: "MENU", PLAYING: "PLAYING", TRANSITION: "PLANET_TRANSITION", VICTORY: "VICTORY" };
+const S = { MENU: "MENU", PLAYING: "PLAYING", TRANSITION: "PLANET_TRANSITION", VICTORY: "VICTORY", STORY: "STORY" };   // STORY: the opening and the homecoming (js/story.js)
 let state = S.MENU;
 let activeIndex = 0;
 let active = planets[0];
@@ -904,6 +915,7 @@ const ui = {
   punchBtn: document.getElementById("punchBtn"),
   camReset: document.getElementById("camReset"),
   fade: document.getElementById("fade"),
+  skip: document.getElementById("skip"),
   stickBase: document.getElementById("stickBase"),
   stickKnob: document.getElementById("stickKnob")
 };
@@ -942,6 +954,7 @@ function updateSoundLabels() {
 const keys = {};
 window.addEventListener("keydown", e => {
   if (TunePanel.owns(e.target)) return;           // typing in the tuning panel does not move Mario
+  if (state === S.STORY) { if (!e.repeat) Story.skip(); if (e.code === "Space") e.preventDefault(); return; }
   keys[e.code] = true;
   if (e.code === "Space") { e.preventDefault(); if (!e.repeat) { jumpQueued = true; jumpHeld = true; } }
   if ((e.code === "KeyJ" || e.code === "KeyF" || e.code === "KeyK") && !e.repeat) { punchQueued = true; punchHeld = true; }
@@ -985,6 +998,7 @@ function stickEnd() {
 
 document.addEventListener("touchstart", e => {
   if (TunePanel.owns(e.target)) return;           // let the tuning panel's sliders scroll and slide
+  if (state === S.STORY) { Story.skip(); e.preventDefault(); return; }
   if (state !== S.PLAYING && state !== S.TRANSITION) return;
   for (const t of e.changedTouches) {
     if (t.target === ui.hudSound || t.target === ui.camReset) return;
@@ -1032,7 +1046,7 @@ document.addEventListener("touchcancel", touchClear);
 // mouse look for desktop
 let mouseDown = false, mouseLastX = 0;
 let mouseLastY = 0;
-renderer.domElement.addEventListener("mousedown", e => { mouseDown = true; mouseLastX = e.clientX; mouseLastY = e.clientY; });
+renderer.domElement.addEventListener("mousedown", e => { if (state === S.STORY) { Story.skip(); return; } mouseDown = true; mouseLastX = e.clientX; mouseLastY = e.clientY; });
 window.addEventListener("mouseup", () => { mouseDown = false; });
 window.addEventListener("mousemove", e => {
   if (!mouseDown) return;
@@ -1097,20 +1111,61 @@ const wgEnv = {
   heightOf(pl) { return pl.pos.distanceTo(active.center) - active.radius; },
   win() { finishJourney(); }
 };
-// the end of the whole journey (star 4 calls it once everyone is together)
+// the end of the whole journey (star 4 calls it once everyone is together): the road home shows
+// for a moment (VICTORY_WAIT), then the homecoming plays (js/story.js), then the victory screen
+const VICTORY_WAIT = 2.5;
+let victoryT = -1;           // seconds since the win while waiting for the homecoming, else -1
 function finishJourney() {
   if (state !== S.PLAYING) return;
   Audio.victory();
   Particles.spawn(P.pos.clone().addScaledVector(P.up, 2), 0xffe08a, 60, 7);
   finishTime = performance.now() - startTime;
   state = S.VICTORY;
-  setTimeout(() => {
-    const secs = Math.round(finishTime / 1000);
-    ui.timeText.textContent = "Journey time: " + Math.floor(secs / 60) + "m " + (secs % 60) + "s";
-    ui.victory.classList.remove("hidden");
-    ui.hud.classList.remove("on");
-  }, 1500);
+  victoryT = 0;
 }
+function updateVictory(dt) {
+  if (victoryT < 0) { Story.update(dt); return; }          // the homecoming's last shot, behind the victory screen
+  victoryT += dt;
+  updateCameraFollow(dt, 9);
+  if (victoryT >= VICTORY_WAIT) { victoryT = -1; beginStory("ending"); }
+}
+function showVictory() {
+  const secs = Math.round(finishTime / 1000);
+  ui.timeText.textContent = "Journey time: " + Math.floor(secs / 60) + "m " + (secs % 60) + "s";
+  ui.victory.classList.remove("hidden");
+  ui.hud.classList.remove("on");
+}
+
+// ---------- the story scenes (js/story.js) ----------
+function beginStory(kind) {
+  state = S.STORY;
+  stickEnd();
+  fadeFlash();
+  ui.hud.classList.remove("on");
+  ui.skip.classList.add("on");
+  ui.hint.classList.remove("show");
+  Story.start(kind);
+  applySky();
+}
+function endStory(kind) {
+  ui.skip.classList.remove("on");
+  if (kind === "intro") {
+    Story.stop();
+    landOnPlanet(0);
+    startTime = performance.now();
+    fadeFlash();
+    enterPlay();
+  } else {
+    state = S.VICTORY;           // the homecoming holds its last shot (updateVictory)
+    applySky();
+    showVictory();
+  }
+}
+Story.attach({
+  scene, camera, planets, player, playerRig, P, Audio, Particles, toast, hint, fade: fadeFlash,
+  poseHero(dt, up) { poseHero(dt, up); },
+  onEnd: endStory
+});
 function wgFrame() {
   wgEnv.t = clock.elapsedTime;
   wgEnv.grounded = P.grounded;
@@ -1145,7 +1200,7 @@ function landOnPlanet(index, dirOverride) {
 
 // Wind Gardens runs the day and night cycle (js/day-cycle.js); every other planet and the menu keep the night sky
 function applySky() {
-  DayCycle.setEnabled(!!levelOf(active) && state !== S.MENU);
+  DayCycle.setEnabled(!!levelOf(active) && state !== S.MENU && state !== S.STORY && !Story.kind);
 }
 function resetGame() {
   Particles.clear();
@@ -1156,6 +1211,9 @@ function resetGame() {
     if (p.grand) { p.grand.taken = false; p.grand.holder.visible = false; }
   });
   transition = null;
+  victoryT = -1;
+  Story.stop();
+  ui.skip.classList.remove("on");
   P.hasPower = false; P.charge = 0; P.coins = 0; P.painted = false;
   villain.g.visible = false; villainPaint.visible = false;
   for (const k in LEVELS) LEVELS[k].reset();
@@ -1167,14 +1225,18 @@ function resetGame() {
   startTime = performance.now();
 }
 
-function startGame() {
+function startGame(intro) {
   Audio.init();
   Audio.resume();
   resetGame();
-  state = S.PLAYING;
-  applySky();
   ui.menu.classList.add("hidden");
   ui.victory.classList.add("hidden");
+  if (intro !== false) { beginStory("intro"); return; }
+  enterPlay();
+}
+function enterPlay() {
+  state = S.PLAYING;
+  applySky();
   ui.hud.classList.add("on");
   hint(isTouch
     ? "Left stick: move. Jump: tap, and tap again in the air.\nPunch button: smash. Find Luigi's lantern!"
@@ -1185,7 +1247,7 @@ function startGame() {
 // The state matches the story at that point: the power punch from star 2 on, the hero painted on star 3.
 function goToStar(i) {
   i = clamp(i | 0, 0, planets.length - 1);
-  if (state !== S.PLAYING && state !== S.TRANSITION) startGame();
+  if (state !== S.PLAYING && state !== S.TRANSITION) startGame(false);
   transition = null;
   const L = levelOf(planets[i]);
   if (L) L.reset();
@@ -1207,7 +1269,7 @@ document.querySelectorAll("#starPick button").forEach(b => b.addEventListener("c
 // The in-game arpeggio waits while a song plays and fills in where there is none.
 const STAR_MUSIC = { wind: ["lantern", 0.6], mines: ["knock", 1], swamp: ["mushroom", 1] };
 function musicWanted() {
-  if (state === S.MENU) return ["lantern", 1];
+  if (state === S.MENU || state === S.STORY || (state === S.VICTORY && Story.kind)) return ["lantern", 1];
   if (state !== S.PLAYING || !active) return [null, 1];
   const L = levelOf(active);
   if (L && L.music) return [L.music(), 1];
@@ -1225,6 +1287,9 @@ function syncMusic() {
 
 function goToMenu() {
   state = S.MENU;
+  victoryT = -1;
+  Story.stop();
+  ui.skip.classList.remove("on");
   applySky();
   ui.menu.classList.remove("hidden");
   ui.victory.classList.add("hidden");
@@ -1303,6 +1368,139 @@ function updateChargeGlow(dt) {
   if (ready) {
     chargeSpark -= dt;
     if (chargeSpark <= 0) { chargeSpark = 0.12; Particles.spawn(chargeGlow.getWorldPosition(new THREE.Vector3()), 0xffc060, 4, 1.6); }
+  }
+}
+
+// The hero's pose (the Mario model's bones): walk cycle, air, punch and climb. Called every frame
+// in play, and by the story scenes (js/story.js), which set P.vel and P.grounded first.
+function poseHero(dt, up) {
+  // walk animation
+  //
+  // Axis note: this rig's hip/knee/shoulder bones were assumed to swing on
+  // local X (like a typical forward-hinge). Measured empirically (rotating
+  // each axis and tracking the resulting hand/foot displacement in world
+  // space), that assumption was wrong: X is a near-zero-effect twist axis for
+  // the legs, so the previous version rotated a dead axis and nothing moved.
+  // The real mapping for this model:
+  //   - hips (LegL_03 / LegR_06):    Z swings forward/back
+  //   - knees (KneeL_04 / KneeR_07): Z bends (mirrored sign L vs R)
+  //   - feet (FootL_05 / FootR_08):  Z flexes the ankle (same sign L and R)
+  //   - shoulders (ShoulderL/R):     collarbones; Y lowers the arm, Z swings it (issue #29)
+  //   - upper arms (ArmL/R):         Y lowers the arm (mirrored), X swings the hanging arm
+  //                                  forward/back (same sign on both sides)
+  // Left/right bones are mirror images of each other, so the same signed
+  // offset produces opposite world-space motion on each side - the formulas
+  // below look identical for L/R on purpose; that's what makes them alternate.
+  const speedNow = new THREE.Vector3().copy(P.vel).sub(up.clone().multiplyScalar(P.vel.dot(up))).length();
+  const moveFactor = clamp(speedNow / P.speed, 0, 1);
+  // cadence is derived from a fixed stride length, so steps/sec stays realistic at any speed
+  const STRIDE_LENGTH = 2.6;
+  P.walkPhase += dt * (Math.PI * 2 * speedNow / STRIDE_LENGTH);
+  if (player.userData.ready) {
+    const b = player.userData.bones;
+    const rest = player.userData.restRot;
+    const t = P.walkPhase;
+
+    const legAmp = moveFactor * 0.7;
+    const armAmp = moveFactor * 1.0;
+    const kneeAmp = moveFactor * 1.1;
+
+    const legSwing = Math.sin(t) * legAmp;
+    // knee bends only through the forward half of that leg's own swing, straight on push-off;
+    // squaring the clamped cosine eases in/out instead of snapping at the zero-crossing
+    const kneeRaw = Math.cos(t);
+    const kneeL = (kneeRaw > 0 ? kneeRaw * kneeRaw : 0) * kneeAmp;
+    const kneeR = (kneeRaw < 0 ? kneeRaw * kneeRaw : 0) * kneeAmp;
+    const armSwing = Math.sin(t) * armAmp; // same-side arm crosses opposite the leg automatically (mirrored rig)
+    // elbows: elbow local Z is the flex axis, mirrored in sign between the arms. The forearm is
+    // short, so a small bend does not show (0.35 rad moved the hand 0.05): keep a clear relaxed
+    // bend, more when running, and most while that arm swings forward, like a runner's arms.
+    // The left hand is in front while armSwing < 0, the right one while armSwing > 0.
+    const elbowBase = 0.5 + 0.25 * moveFactor;
+    const elbowL = elbowBase + Math.max(0, -Math.sin(t)) * 0.5 * moveFactor;
+    const elbowR = elbowBase + Math.max(0, Math.sin(t)) * 0.5 * moveFactor;
+    // shoulders (issue #29, measured on the rig): ShoulderL/R are collarbones from the middle of
+    // the chest. The loader drops them 1.05 rad from the T pose, which pulls the shoulder joint
+    // itself down and in, 0.10 from the middle instead of 0.175: narrow shoulders. Walking and
+    // standing, the collarbones go back up to a slight slope (CLAV_LIFT of that drop is undone)
+    // and the arm hangs from the shoulder joint (ArmL/R: local Y lowers it, Z swings it
+    // forward/back, mirrored L/R like the rest of the rig). The air, punch and climb poses below
+    // keep the old collarbone poses, with the upper arms straight.
+    const CLAV_LIFT = 0.8;
+    const ARM_HANG = 0.95 - 0.08 - 0.12 * moveFactor;        // a little away from the body, more at speed
+    // the body joins the step: the pelvis turns with the leg going forward (Skl_Root_01 Z), the
+    // chest turns the other way (Spine2_010 X), the head keeps looking ahead (Head_011 X); all
+    // three turn left when positive. The left leg is forward while sin(t) > 0.
+    const twist = Math.sin(t) * 0.12 * moveFactor;
+    // and shifts onto the leg that carries it (mid-stance of the left leg at cos(t) = -1), leaning
+    // a little forward with speed
+    const shift = -Math.cos(t) * 0.02 * moveFactor;
+    const lean = 0.09 * moveFactor;
+    const bob = -Math.abs(Math.sin(t)) * 0.025 * moveFactor; // kept small - no IK, so feet don't track a bigger bounce
+    const idleBreathe = moveFactor < 0.05 ? Math.sin(clock.elapsedTime * 1.8) * 0.02 : 0;
+
+    if (b.LegL_03) b.LegL_03.rotation.z = rest.LegL_03.z - legSwing;
+    if (b.LegR_06) b.LegR_06.rotation.z = rest.LegR_06.z - legSwing;
+    if (b.KneeL_04) b.KneeL_04.rotation.z = rest.KneeL_04.z + kneeL;
+    if (b.KneeR_07) b.KneeR_07.rotation.z = rest.KneeR_07.z - kneeR;
+    if (b.FootL_05) b.FootL_05.rotation.z = rest.FootL_05.z - kneeL * 0.4;
+    if (b.FootR_08) b.FootR_08.rotation.z = rest.FootR_08.z - kneeR * 0.4;
+    if (b.ShoulderL_017) b.ShoulderL_017.rotation.set(rest.ShoulderL_017.x, rest.ShoulderL_017.y - CLAV_LIFT, rest.ShoulderL_017.z);
+    if (b.ShoulderR_025) b.ShoulderR_025.rotation.set(rest.ShoulderR_025.x, rest.ShoulderR_025.y + CLAV_LIFT, rest.ShoulderR_025.z);
+    // the swing is about X, the outermost rotation: it turns the arm that Y has already lowered
+    // about the shoulder's sideways axis, a pendulum (swinging about Z, before the lowering,
+    // twisted the arm and sent the bent forearm across the chest). X is NOT mirrored L/R here.
+    if (b.ArmL_018) b.ArmL_018.rotation.set(rest.ArmL_018.x + armSwing, rest.ArmL_018.y + ARM_HANG, rest.ArmL_018.z);
+    if (b.ArmR_026) b.ArmR_026.rotation.set(rest.ArmR_026.x - armSwing, rest.ArmR_026.y - ARM_HANG, rest.ArmR_026.z);
+    if (b.ElbowL_019) b.ElbowL_019.rotation.z = rest.ElbowL_019.z - elbowL;
+    if (b.ElbowR_027) b.ElbowR_027.rotation.z = rest.ElbowR_027.z + elbowR;
+    if (b.Skl_Root_01) b.Skl_Root_01.rotation.z = rest.Skl_Root_01.z - twist;
+    if (b.Spine2_010) b.Spine2_010.rotation.x = rest.Spine2_010.x + twist * 1.7;
+    if (b.Head_011) b.Head_011.rotation.x = rest.Head_011.x - twist * 0.7;
+    if (b.Spine1_09) b.Spine1_09.rotation.x = rest.Spine1_09.x + idleBreathe + lean;
+    playerRig.position.y = bob;
+    playerRig.position.x = shift;
+
+    if (!P.grounded && !P.climbing) {
+      const air = 0.9;
+      const raise = 0.6; // partially undo the idle hang so arms come up when airborne
+      // arms keep moving the whole time in the air instead of snapping into a
+      // fixed pose - an alternating "windmill" flap driven by wall-clock time
+      // (not walkPhase, which stalls once P.speed stops advancing it) so it
+      // keeps animating even on a straight-up jump with no horizontal speed.
+      const flapT = clock.elapsedTime * 9;
+      const flapL = Math.sin(flapT) * 0.4;
+      const flapR = Math.sin(flapT + Math.PI) * 0.4;
+      if (b.KneeL_04) b.KneeL_04.rotation.z = rest.KneeL_04.z + air;
+      if (b.KneeR_07) b.KneeR_07.rotation.z = rest.KneeR_07.z - air;
+      if (b.ShoulderL_017) b.ShoulderL_017.rotation.set(rest.ShoulderL_017.x, rest.ShoulderL_017.y - raise, rest.ShoulderL_017.z + flapL);
+      if (b.ShoulderR_025) b.ShoulderR_025.rotation.set(rest.ShoulderR_025.x, rest.ShoulderR_025.y + raise, rest.ShoulderR_025.z + flapR);
+      if (b.ArmL_018) b.ArmL_018.rotation.copy(rest.ArmL_018);
+      if (b.ArmR_026) b.ArmR_026.rotation.copy(rest.ArmR_026);
+      if (b.ElbowL_019) b.ElbowL_019.rotation.z = rest.ElbowL_019.z - 0.6;
+      if (b.ElbowR_027) b.ElbowR_027.rotation.z = rest.ElbowR_027.z + 0.6;
+      playerRig.position.y = 0.04;
+    }
+
+    // punch pose: right arm out in front, then back
+    if (P.punchT > 0) {
+      const k = clamp(1 - P.punchT / PUNCH_TIME, 0, 1);
+      const e = Math.sin(k * Math.PI);
+      // from wherever the arm is (swinging, flapping) to the punch pose and back, so it never jumps
+      const R = b.ShoulderR_025, r0 = rest.ShoulderR_025;
+      if (R) { R.rotation.x += (r0.x + PUNCH_ARM.x - R.rotation.x) * e; R.rotation.y += (r0.y + PUNCH_ARM.y - R.rotation.y) * e; R.rotation.z += (r0.z - R.rotation.z) * e; }
+      const A = b.ArmR_026, a0 = rest.ArmR_026;      // the upper arm straight at the peak (the old punch pose)
+      if (A) { A.rotation.x += (a0.x - A.rotation.x) * e; A.rotation.y += (a0.y - A.rotation.y) * e; A.rotation.z += (a0.z - A.rotation.z) * e; }
+      if (b.ElbowR_027) b.ElbowR_027.rotation.z += (rest.ElbowR_027.z - b.ElbowR_027.rotation.z) * e;
+    }
+    // ladder climb: both arms reach up
+    if (P.climbing) {
+      const sw = Math.sin(clock.elapsedTime * 9) * 0.5;
+      if (b.ShoulderL_017) b.ShoulderL_017.rotation.set(rest.ShoulderL_017.x, rest.ShoulderL_017.y - 1.6 + sw * 0.4, rest.ShoulderL_017.z);
+      if (b.ShoulderR_025) b.ShoulderR_025.rotation.set(rest.ShoulderR_025.x, rest.ShoulderR_025.y + 1.6 - sw * 0.4, rest.ShoulderR_025.z);
+      if (b.ArmL_018) b.ArmL_018.rotation.copy(rest.ArmL_018);
+      if (b.ArmR_026) b.ArmR_026.rotation.copy(rest.ArmR_026);
+    }
   }
 }
 
@@ -1489,134 +1687,8 @@ function updatePlaying(dt) {
   orientPlayer(P.up, moving ? moveDir : (P.face.lengthSq() ? P.face : camDir), moving ? 0.22 : 0.12);
   if (moving) P.face.copy(moveDir);
 
-  // walk animation
-  //
-  // Axis note: this rig's hip/knee/shoulder bones were assumed to swing on
-  // local X (like a typical forward-hinge). Measured empirically (rotating
-  // each axis and tracking the resulting hand/foot displacement in world
-  // space), that assumption was wrong: X is a near-zero-effect twist axis for
-  // the legs, so the previous version rotated a dead axis and nothing moved.
-  // The real mapping for this model:
-  //   - hips (LegL_03 / LegR_06):    Z swings forward/back
-  //   - knees (KneeL_04 / KneeR_07): Z bends (mirrored sign L vs R)
-  //   - feet (FootL_05 / FootR_08):  Z flexes the ankle (same sign L and R)
-  //   - shoulders (ShoulderL/R):     collarbones; Y lowers the arm, Z swings it (issue #29)
-  //   - upper arms (ArmL/R):         Y lowers the arm (mirrored), X swings the hanging arm
-  //                                  forward/back (same sign on both sides)
-  // Left/right bones are mirror images of each other, so the same signed
-  // offset produces opposite world-space motion on each side - the formulas
-  // below look identical for L/R on purpose; that's what makes them alternate.
-  const speedNow = new THREE.Vector3().copy(P.vel).sub(up.clone().multiplyScalar(P.vel.dot(up))).length();
-  const moveFactor = clamp(speedNow / P.speed, 0, 1);
-  // cadence is derived from a fixed stride length, so steps/sec stays realistic at any speed
-  const STRIDE_LENGTH = 2.6;
-  P.walkPhase += dt * (Math.PI * 2 * speedNow / STRIDE_LENGTH);
-  if (player.userData.ready) {
-    const b = player.userData.bones;
-    const rest = player.userData.restRot;
-    const t = P.walkPhase;
+  poseHero(dt, up);
 
-    const legAmp = moveFactor * 0.7;
-    const armAmp = moveFactor * 1.0;
-    const kneeAmp = moveFactor * 1.1;
-
-    const legSwing = Math.sin(t) * legAmp;
-    // knee bends only through the forward half of that leg's own swing, straight on push-off;
-    // squaring the clamped cosine eases in/out instead of snapping at the zero-crossing
-    const kneeRaw = Math.cos(t);
-    const kneeL = (kneeRaw > 0 ? kneeRaw * kneeRaw : 0) * kneeAmp;
-    const kneeR = (kneeRaw < 0 ? kneeRaw * kneeRaw : 0) * kneeAmp;
-    const armSwing = Math.sin(t) * armAmp; // same-side arm crosses opposite the leg automatically (mirrored rig)
-    // elbows: elbow local Z is the flex axis, mirrored in sign between the arms. The forearm is
-    // short, so a small bend does not show (0.35 rad moved the hand 0.05): keep a clear relaxed
-    // bend, more when running, and most while that arm swings forward, like a runner's arms.
-    // The left hand is in front while armSwing < 0, the right one while armSwing > 0.
-    const elbowBase = 0.5 + 0.25 * moveFactor;
-    const elbowL = elbowBase + Math.max(0, -Math.sin(t)) * 0.5 * moveFactor;
-    const elbowR = elbowBase + Math.max(0, Math.sin(t)) * 0.5 * moveFactor;
-    // shoulders (issue #29, measured on the rig): ShoulderL/R are collarbones from the middle of
-    // the chest. The loader drops them 1.05 rad from the T pose, which pulls the shoulder joint
-    // itself down and in, 0.10 from the middle instead of 0.175: narrow shoulders. Walking and
-    // standing, the collarbones go back up to a slight slope (CLAV_LIFT of that drop is undone)
-    // and the arm hangs from the shoulder joint (ArmL/R: local Y lowers it, Z swings it
-    // forward/back, mirrored L/R like the rest of the rig). The air, punch and climb poses below
-    // keep the old collarbone poses, with the upper arms straight.
-    const CLAV_LIFT = 0.8;
-    const ARM_HANG = 0.95 - 0.08 - 0.12 * moveFactor;        // a little away from the body, more at speed
-    // the body joins the step: the pelvis turns with the leg going forward (Skl_Root_01 Z), the
-    // chest turns the other way (Spine2_010 X), the head keeps looking ahead (Head_011 X); all
-    // three turn left when positive. The left leg is forward while sin(t) > 0.
-    const twist = Math.sin(t) * 0.12 * moveFactor;
-    // and shifts onto the leg that carries it (mid-stance of the left leg at cos(t) = -1), leaning
-    // a little forward with speed
-    const shift = -Math.cos(t) * 0.02 * moveFactor;
-    const lean = 0.09 * moveFactor;
-    const bob = -Math.abs(Math.sin(t)) * 0.025 * moveFactor; // kept small - no IK, so feet don't track a bigger bounce
-    const idleBreathe = moveFactor < 0.05 ? Math.sin(clock.elapsedTime * 1.8) * 0.02 : 0;
-
-    if (b.LegL_03) b.LegL_03.rotation.z = rest.LegL_03.z - legSwing;
-    if (b.LegR_06) b.LegR_06.rotation.z = rest.LegR_06.z - legSwing;
-    if (b.KneeL_04) b.KneeL_04.rotation.z = rest.KneeL_04.z + kneeL;
-    if (b.KneeR_07) b.KneeR_07.rotation.z = rest.KneeR_07.z - kneeR;
-    if (b.FootL_05) b.FootL_05.rotation.z = rest.FootL_05.z - kneeL * 0.4;
-    if (b.FootR_08) b.FootR_08.rotation.z = rest.FootR_08.z - kneeR * 0.4;
-    if (b.ShoulderL_017) b.ShoulderL_017.rotation.set(rest.ShoulderL_017.x, rest.ShoulderL_017.y - CLAV_LIFT, rest.ShoulderL_017.z);
-    if (b.ShoulderR_025) b.ShoulderR_025.rotation.set(rest.ShoulderR_025.x, rest.ShoulderR_025.y + CLAV_LIFT, rest.ShoulderR_025.z);
-    // the swing is about X, the outermost rotation: it turns the arm that Y has already lowered
-    // about the shoulder's sideways axis, a pendulum (swinging about Z, before the lowering,
-    // twisted the arm and sent the bent forearm across the chest). X is NOT mirrored L/R here.
-    if (b.ArmL_018) b.ArmL_018.rotation.set(rest.ArmL_018.x + armSwing, rest.ArmL_018.y + ARM_HANG, rest.ArmL_018.z);
-    if (b.ArmR_026) b.ArmR_026.rotation.set(rest.ArmR_026.x - armSwing, rest.ArmR_026.y - ARM_HANG, rest.ArmR_026.z);
-    if (b.ElbowL_019) b.ElbowL_019.rotation.z = rest.ElbowL_019.z - elbowL;
-    if (b.ElbowR_027) b.ElbowR_027.rotation.z = rest.ElbowR_027.z + elbowR;
-    if (b.Skl_Root_01) b.Skl_Root_01.rotation.z = rest.Skl_Root_01.z - twist;
-    if (b.Spine2_010) b.Spine2_010.rotation.x = rest.Spine2_010.x + twist * 1.7;
-    if (b.Head_011) b.Head_011.rotation.x = rest.Head_011.x - twist * 0.7;
-    if (b.Spine1_09) b.Spine1_09.rotation.x = rest.Spine1_09.x + idleBreathe + lean;
-    playerRig.position.y = bob;
-    playerRig.position.x = shift;
-
-    if (!P.grounded && !P.climbing) {
-      const air = 0.9;
-      const raise = 0.6; // partially undo the idle hang so arms come up when airborne
-      // arms keep moving the whole time in the air instead of snapping into a
-      // fixed pose - an alternating "windmill" flap driven by wall-clock time
-      // (not walkPhase, which stalls once P.speed stops advancing it) so it
-      // keeps animating even on a straight-up jump with no horizontal speed.
-      const flapT = clock.elapsedTime * 9;
-      const flapL = Math.sin(flapT) * 0.4;
-      const flapR = Math.sin(flapT + Math.PI) * 0.4;
-      if (b.KneeL_04) b.KneeL_04.rotation.z = rest.KneeL_04.z + air;
-      if (b.KneeR_07) b.KneeR_07.rotation.z = rest.KneeR_07.z - air;
-      if (b.ShoulderL_017) b.ShoulderL_017.rotation.set(rest.ShoulderL_017.x, rest.ShoulderL_017.y - raise, rest.ShoulderL_017.z + flapL);
-      if (b.ShoulderR_025) b.ShoulderR_025.rotation.set(rest.ShoulderR_025.x, rest.ShoulderR_025.y + raise, rest.ShoulderR_025.z + flapR);
-      if (b.ArmL_018) b.ArmL_018.rotation.copy(rest.ArmL_018);
-      if (b.ArmR_026) b.ArmR_026.rotation.copy(rest.ArmR_026);
-      if (b.ElbowL_019) b.ElbowL_019.rotation.z = rest.ElbowL_019.z - 0.6;
-      if (b.ElbowR_027) b.ElbowR_027.rotation.z = rest.ElbowR_027.z + 0.6;
-      playerRig.position.y = 0.04;
-    }
-
-    // punch pose: right arm out in front, then back
-    if (P.punchT > 0) {
-      const k = clamp(1 - P.punchT / PUNCH_TIME, 0, 1);
-      const e = Math.sin(k * Math.PI);
-      // from wherever the arm is (swinging, flapping) to the punch pose and back, so it never jumps
-      const R = b.ShoulderR_025, r0 = rest.ShoulderR_025;
-      if (R) { R.rotation.x += (r0.x + PUNCH_ARM.x - R.rotation.x) * e; R.rotation.y += (r0.y + PUNCH_ARM.y - R.rotation.y) * e; R.rotation.z += (r0.z - R.rotation.z) * e; }
-      const A = b.ArmR_026, a0 = rest.ArmR_026;      // the upper arm straight at the peak (the old punch pose)
-      if (A) { A.rotation.x += (a0.x - A.rotation.x) * e; A.rotation.y += (a0.y - A.rotation.y) * e; A.rotation.z += (a0.z - A.rotation.z) * e; }
-      if (b.ElbowR_027) b.ElbowR_027.rotation.z += (rest.ElbowR_027.z - b.ElbowR_027.rotation.z) * e;
-    }
-    // ladder climb: both arms reach up
-    if (P.climbing) {
-      const sw = Math.sin(clock.elapsedTime * 9) * 0.5;
-      if (b.ShoulderL_017) b.ShoulderL_017.rotation.set(rest.ShoulderL_017.x, rest.ShoulderL_017.y - 1.6 + sw * 0.4, rest.ShoulderL_017.z);
-      if (b.ShoulderR_025) b.ShoulderR_025.rotation.set(rest.ShoulderR_025.x, rest.ShoulderR_025.y + 1.6 - sw * 0.4, rest.ShoulderR_025.z);
-      if (b.ArmL_018) b.ArmL_018.rotation.copy(rest.ArmL_018);
-      if (b.ArmR_026) b.ArmR_026.rotation.copy(rest.ArmR_026);
-    }
-  }
   // a character built in code as the player's look (star 3): tell it about jumps and punches
   if (currentAvatar) Characters.drive(currentAvatar, { air: !P.grounded, flutter: P.flutterT > 0, punch: P.punchT > 0 ? Math.sin(clamp(1 - P.punchT / PUNCH_TIME, 0, 1) * Math.PI) : 0 });
 
@@ -1906,13 +1978,14 @@ function animate() {
   if (state === S.MENU) updateMenuCamera(dt);
   else if (state === S.PLAYING) { if (!dbgPause) { updatePlaying(dt); updateCameraFollow(dt, P.grounded ? 0 : 1.2); } }
   else if (state === S.TRANSITION) updateTransition(dt);
-  else if (state === S.VICTORY) updateCameraFollow(dt, 9);
+  else if (state === S.VICTORY) { if (!dbgPause) updateVictory(dt); }
+  else if (state === S.STORY) { if (!dbgPause) Story.update(dt); }
 
   Particles.update(dt);
   Models.update(dt);
   updateAvatar();
   // the characters notice the hero: they turn their heads to him when he is near
-  Characters.look(state === S.PLAYING ? lookPoint.copy(P.pos).addScaledVector(P.up, 1.3) : null);
+  Characters.look(state === S.PLAYING ? lookPoint.copy(P.pos).addScaledVector(P.up, 1.3) : state === S.STORY ? Story.lookPoint(lookPoint) : null);
   Characters.update(dt);
   Audio.update();
   syncMusic();
@@ -2027,7 +2100,8 @@ window.__dbg = { P, camera, get camDir() { return camDir; }, WindGardens, Basalt
   setCam(pitch, zoom) { if (pitch !== undefined) camPitch = pitch; if (zoom !== undefined) camZoom = zoom; },
   DayCycle,
   get camFloor() { return camFloorAt(camera.position); },
-  get cam() { return { pitch: camPitch, zoom: camZoom, dist: camera.position.distanceTo(P.pos), h: camera.position.distanceTo(active.center) - active.radius }; }, step(n, dt) { for (let i = 0; i < n; i++) { if (state === S.PLAYING) { updatePlaying(dt || 1 / 60); updateCameraFollow(dt || 1 / 60, P.grounded ? 0 : 1.2); } Particles.update(dt || 1 / 60); } },  get state() { return state; }, get active() { return active; }, planets, jump() { jumpQueued = true; }, punch() { punchQueued = true; }, keys };
+  get cam() { return { pitch: camPitch, zoom: camZoom, dist: camera.position.distanceTo(P.pos), h: camera.position.distanceTo(active.center) - active.radius }; }, step(n, dt) { for (let i = 0; i < n; i++) { if (state === S.PLAYING) { updatePlaying(dt || 1 / 60); updateCameraFollow(dt || 1 / 60, P.grounded ? 0 : 1.2); } else if (state === S.VICTORY) updateVictory(dt || 1 / 60); else if (state === S.STORY) Story.update(dt || 1 / 60); Particles.update(dt || 1 / 60); } },
+  Story, skipStory() { Story.skip(true); }, get story() { return { kind: Story.kind, playing: Story.playing, t: Story.debug.t }; },  get state() { return state; }, get active() { return active; }, planets, jump() { jumpQueued = true; }, punch() { punchQueued = true; }, keys };
 animate();
 </script>
 </body>

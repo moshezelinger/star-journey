@@ -1,0 +1,531 @@
+"use strict";
+
+/* ============================================================
+   The story scenes (issue #31), played in the game's own engine:
+   - The opening: the friends are together on the Home Star. The young villain comes down
+     over the house, swings his brush, a whirl of paint wraps them, and each friend is flung
+     to the star where the player will find him (the hero and the brother to Wind Gardens,
+     the big ape to the Basalt Mines, the dinosaur and the mushroom friend to the Ink Swamp).
+     The camera follows the hero down to Wind Gardens, and the game starts on that spot.
+   - The homecoming: after the young villain paints the road home (star 4), everyone flies
+     back along a rainbow trail, lands by the house and cheers, and the camera pulls away.
+   index.html owns the game state (S.STORY) and calls start / update / skip / stop; this file
+   owns the Home Star, its own copies of the characters and the cameras of both scenes.
+   The Home Star is hidden outside the scenes, so play frames do not change.
+   ============================================================ */
+const Story = (() => {
+  const V3 = THREE.Vector3;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  const lerp = (a, b, k) => a + (b - a) * k;
+
+  // ---- where the Home Star is ----
+  // Chosen so that from the village, Wind Gardens and the Basalt Mines stand about 22 degrees
+  // over the horizon, and the village faces the game's sun (the light comes from above).
+  const C = new V3(-579, -117, 375), R = 40;
+  const UP = new V3(60, 90, 40).normalize();
+  const toWind = new V3().sub(C).normalize();
+  const BACK = toWind.clone().addScaledVector(UP, -toWind.dot(UP)).normalize();   // Wind Gardens rises behind the house
+  const FRONT = BACK.clone().negate();                                            // the camera's side
+  const SIDE = new V3().crossVectors(UP, FRONT).normalize();
+
+  // village coordinates: x along SIDE, z along FRONT, h above the ground
+  function dirAt(x, z) { return UP.clone().multiplyScalar(R).addScaledVector(SIDE, x).addScaledVector(FRONT, z).normalize(); }
+  function surf(x, z, h) { return C.clone().addScaledVector(dirAt(x, z), R + (h || 0)); }
+  const _m = new THREE.Matrix4(), _r = new V3(), _f = new V3();
+  function orient(obj, up, fwd) {
+    _f.copy(fwd).addScaledVector(up, -fwd.dot(up));
+    if (_f.lengthSq() < 1e-8) return;
+    _f.normalize(); _r.crossVectors(up, _f).normalize();
+    obj.quaternion.setFromRotationMatrix(_m.makeBasis(_r, up, _f));
+  }
+  // stand obj at (x, z), h above the ground, facing the village point (fx, fz)
+  function stand(obj, x, z, h, fx, fz) {
+    const d = dirAt(x, z);
+    obj.position.copy(C).addScaledVector(d, R + (h || 0));
+    orient(obj, d, surf(fx, fz).sub(obj.position));
+  }
+
+  let env = null, G = null, glow = null, built = false;
+  const cast = {};                     // hero (the player group, moved here), brother, ape, dino, toad, jr
+  const comets = {};
+  let swirl = null, rainbow = null, lamp = null;
+  let run = null;
+
+  // the friends' places by the house, and the star each one is flung to in the opening
+  const SPOTS = {
+    hero:    { x: 0,    z: 1.4 },
+    brother: { x: -1.7, z: 0.9 },
+    toad:    { x: 1.6,  z: 1.2 },
+    dino:    { x: 3.3,  z: 0.1 },
+    ape:     { x: -3.9, z: -0.6 },
+    jr:      { x: 3.0,  z: 3.0 }      // the homecoming: a little apart from the others
+  };
+  const FLUNG = [                     // [who, star index, launch time in the opening, colour]
+    ["toad", 2, 15.0, 0x60e0ff], ["dino", 2, 15.5, 0x70ff90], ["ape", 1, 16.0, 0xffb040], ["brother", 0, 16.5, 0x60ff80], ["hero", 0, 17.1, 0xff5050]
+  ];
+  const INTRO_END = 22.4, ENDING_END = 16;
+
+  // ============================================================
+  // building: the Home Star (one merged mesh for the ground, one for the scenery) and the cast
+  // ============================================================
+  function vcolor(geo, color, k) {
+    const c = new THREE.Color(color).multiplyScalar(k || 1), n = geo.attributes.position.count, a = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
+    geo.setAttribute("color", new THREE.BufferAttribute(a, 3));
+    return geo;
+  }
+  function mergeGeos(list) {
+    let n = 0; for (const g of list) n += g.attributes.position.count;
+    const pos = new Float32Array(n * 3), nrm = new Float32Array(n * 3), col = new Float32Array(n * 3);
+    let k = 0;
+    for (const g of list) {
+      pos.set(g.attributes.position.array, k * 3); nrm.set(g.attributes.normal.array, k * 3); col.set(g.attributes.color.array, k * 3);
+      k += g.attributes.position.count; g.dispose();
+    }
+    const out = new THREE.BufferGeometry();
+    out.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    out.setAttribute("normal", new THREE.BufferAttribute(nrm, 3));
+    out.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    out.computeBoundingSphere();
+    return out;
+  }
+
+  function buildGround() {
+    const geo = new THREE.SphereGeometry(R, 72, 48);
+    const p = geo.attributes.position, n = p.count, col = new Float32Array(n * 3);
+    const grass = new THREE.Color(0x6cc35a), deep = new THREE.Color(0x4a9a48), sand = new THREE.Color(0xe2c88e), c = new THREE.Color(), d = new V3();
+    for (let i = 0; i < n; i++) {
+      d.fromBufferAttribute(p, i).normalize();
+      const patch = 0.5 + 0.5 * Math.sin(d.x * 9.1) * Math.sin(d.y * 7.3 + 1.2) * Math.sin(d.z * 8.2 + 0.4);
+      c.copy(grass).lerp(deep, patch * 0.8);
+      // a sandy path from the front of the village to the door
+      const x = d.dot(SIDE) * R, z = d.dot(FRONT) * R, near = d.dot(UP);
+      if (near > 0.8 && Math.abs(x) < 1.1 + 0.08 * Math.max(0, z) && z > -4.2 && z < 9) c.lerp(sand, 0.85);
+      col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+    }
+    geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 }));
+    m.position.copy(C);
+    G.add(m);
+  }
+
+  function buildScenery() {
+    const parts = [], tmp = new THREE.Object3D();
+    // piece(geometry, colour, x, z, h, fx, fz, local offset, local rotation y, scale)
+    const piece = (geo, color, x, z, h, ox, oy, oz, ry, s) => {
+      stand(tmp, x, z, 0, x, z + 1);
+      const g = geo.index ? geo.toNonIndexed() : geo.clone();
+      const local = new THREE.Matrix4().compose(new V3(ox || 0, (oy || 0) + (h || 0), oz || 0), new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), ry || 0), new V3(1, 1, 1).multiplyScalar(s || 1));
+      tmp.updateMatrix();
+      g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(tmp.matrix, local));
+      parts.push(vcolor(g, color));
+    };
+    const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+    // the house, its door facing the village
+    const hx = 0, hz = -5.6;
+    piece(box(4.4, 2.9, 3.6), 0xf3e2c0, hx, hz, 0, 0, 1.45, 0);
+    piece(new THREE.ConeGeometry(3.6, 2.3, 4), 0xd8483a, hx, hz, 0, 0, 4.05, 0, Math.PI / 4);
+    piece(box(0.95, 1.65, 0.12), 0x7a4a2a, hx, hz, 0, 0, 0.83, 1.82);
+    for (const wx of [-1.4, 1.4]) piece(box(0.8, 0.75, 0.12), 0xffe08a, hx, hz, 0, wx, 1.75, 1.82);
+    piece(box(0.55, 1.4, 0.55), 0xa0523d, hx, hz, 0, 1.2, 4.2, -0.6);
+    piece(box(4.6, 0.25, 3.8), 0xb8a88a, hx, hz, 0, 0, 0.1, 0);
+    // the lantern post by the path (the brother's signal, at home)
+    piece(new THREE.CylinderGeometry(0.08, 0.11, 2.3, 8), 0x3a3040, 2.4, -2.4, 0, 0, 1.15, 0);
+    piece(box(0.36, 0.42, 0.36), 0x3a3040, 2.4, -2.4, 0, 0, 2.45, 0);
+    // trees: a few close to the village, more around the little planet
+    const tree = (x, z, s, tint) => {
+      piece(new THREE.CylinderGeometry(0.22, 0.32, 1.6, 7), 0x7a5232, x, z, 0, 0, 0.8 * s, 0, 0, s);
+      piece(new THREE.IcosahedronGeometry(1.35, 0), tint || 0x3f9a45, x, z, 0, 0, 2.3 * s, 0, x, s);
+      piece(new THREE.IcosahedronGeometry(0.95, 0), tint || 0x4fae52, x, z, 0, 0.15, 3.25 * s, 0.1, z, s);
+    };
+    tree(-5.4, -4.4, 1.1); tree(5.8, -6.2, 1.25); tree(-7.6, 1.8, 0.9, 0x5aa83e); tree(7.4, 1.2, 1.0); tree(-3.2, -9.5, 1.3); tree(9.5, -3.5, 0.85, 0x5aa83e);
+    let seed = 11; const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (let i = 0; i < 26; i++) {      // around the far side, so the star looks lived on from space
+      const a = rand() * Math.PI * 2, r = 14 + rand() * 46;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      if (dirAt(x, z).dot(UP) > 0.93) continue;
+      if (rand() < 0.75) tree(x, z, 0.9 + rand() * 0.7, rand() < 0.5 ? 0x3f9a45 : 0x5aa83e);
+      else piece(new THREE.DodecahedronGeometry(0.9 + rand() * 0.8, 0), 0x8a8f9a, x, z, 0, 0, 0.3, 0, rand() * 3);
+    }
+    // flowers along the path and around the house
+    const flower = [0xff7ab0, 0xffe060, 0xffffff, 0x8ab4ff, 0xff9a50];
+    for (let i = 0; i < 46; i++) {
+      const a = rand() * Math.PI * 2, r = 2.4 + rand() * 8;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r - 1;
+      if (Math.abs(x) < 1.6 && z > -4.5) continue;                  // keep the path clear
+      if (Math.abs(x) < 2.6 && z < -3.4 && z > -7.8) continue;      // and the house
+      if (z > 4) continue;                                           // and the camera's side
+      piece(new THREE.IcosahedronGeometry(0.16, 0), flower[i % flower.length], x, z, 0, 0, 0.18, 0);
+    }
+    const m = new THREE.Mesh(mergeGeos(parts), new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85 }));
+    G.add(m);
+    // the lamp's warm glow (its own unlit mesh)
+    lamp = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffd070 }));
+    stand(lamp, 2.4, -2.4, 2.45, 2.4, 0);
+    G.add(lamp);
+  }
+
+  function glowMat(color, opacity) {
+    return new THREE.MeshBasicMaterial({ color, transparent: true, opacity: opacity === undefined ? 0.8 : opacity, blending: THREE.AdditiveBlending, depthWrite: false });
+  }
+  // a shooting star: a bright head and a tail along the way it came
+  function makeComet(color) {
+    const g = new THREE.Group();
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.7, 12, 8), glowMat(color, 0.85));
+    const tailGeo = new THREE.ConeGeometry(0.7, 1, 12, 1, true); tailGeo.translate(0, -0.5, 0);   // tip at y = -1
+    const tail = new THREE.Mesh(tailGeo, glowMat(color, 0.45));
+    g.add(head); g.add(tail); g.visible = false;
+    G.add(g);
+    return { g, head, tail, last: new V3(), color };
+  }
+  const _q = new THREE.Quaternion(), _y = new V3(0, 1, 0), _v = new V3();
+  // put the comet at pos, its tail pointing back along the motion; the head stays visible from far away
+  function placeComet(cm, pos, camera, dt) {
+    _v.subVectors(pos, cm.last);
+    const speed = dt > 0 ? _v.length() / dt : 0;
+    cm.g.position.copy(pos);
+    if (_v.lengthSq() > 1e-6) cm.tail.quaternion.copy(_q.setFromUnitVectors(_y, _v.normalize().negate()));
+    cm.tail.scale.set(1, clamp(speed * 0.05, 0.5, 14), 1);
+    const far = camera.position.distanceTo(pos);
+    cm.head.visible = far > 30;                       // close up the character shows; far away, a bright star
+    cm.head.scale.setScalar(Math.max(1, far / 70));
+    cm.last.copy(pos);
+  }
+
+  function withModel(id, g, keep) {
+    const standIn = new THREE.Group(); standIn.name = "stand-in";
+    for (const c of g.children.slice()) if (!keep.includes(c)) standIn.add(c);
+    g.add(standIn);
+    return Models.load(id, g, standIn);
+  }
+  function friend(id, made) { const g = new THREE.Group(); g.add(made.g); withModel(id, g, []); G.add(g); return g; }
+
+  function buildCast() {
+    cast.brother = friend("luigi", Characters.brother({ height: 1.8, lantern: true, lit: true }));
+    const ape = Characters.bigApe();
+    ape.arms.forEach((a, i) => { a.rotation.z = (i ? -1 : 1) * 2.8; });     // arms down, as at the end of star 2
+    cast.ape = friend("dk", ape);
+    cast.dino = friend("yoshi", Characters.dinosaur());
+    cast.toad = friend("toad", Characters.mushroomFriend());
+    const v = Characters.youngVillain();
+    withModel("bowserjr", v.g, [v.brush]);
+    G.add(v.g);
+    cast.jr = v.g; cast.jrBrush = v.brush;
+    for (const [who, , , col] of FLUNG) comets[who] = makeComet(col);
+    comets.jr = makeComet(0xc060ff);
+    // the paint whirl around the friends
+    swirl = new THREE.Group();
+    for (let k = 0; k < 3; k++) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(5.2 - k * 0.8, 0.22 + k * 0.06, 6, 48), glowMat([0xb050ff, 0xff60c0, 0x6040ff][k], 0.7));
+      ring.rotation.x = Math.PI / 2; ring.position.y = 0.6 + k * 1.1;
+      swirl.add(ring);
+    }
+    stand(swirl, 0, 0.4, 0, 0, 2);
+    swirl.visible = false;
+    G.add(swirl);
+  }
+
+  // the rainbow trail of the homecoming: from the Furnace Moon to the village, around Wind Gardens
+  function buildRainbow(planets) {
+    const fm = planets[3];
+    const a = fm.center.clone().addScaledVector(C.clone().sub(fm.center).normalize(), fm.radius * 1.4);
+    const pts = [a, new V3(150, 640, -760), C.clone().addScaledVector(UP.clone().multiplyScalar(0.75).addScaledVector(BACK, 0.65).normalize(), R + 150),
+      surf(-16, -12, 22), surf(-10, -2, 7), surf(-6.5, 3.2, 0.7)];
+    const main = new THREE.CatmullRomCurve3(pts, false, "centripetal");
+    const N = 400, samples = main.getSpacedPoints(N);
+    const tubes = [0xff4a4a, 0xffd84a, 0x4ac0ff].map((col, k) => {
+      const off = samples.map((p, i) => {
+        const t = main.getTangentAt(i / N), side = new V3().crossVectors(t, UP);
+        if (side.lengthSq() < 1e-6) side.set(1, 0, 0);
+        return p.clone().addScaledVector(side.normalize(), (k - 1) * 0.55);
+      });
+      const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(off), 700, 0.28, 6, false), new THREE.MeshBasicMaterial({ color: col }));
+      m.frustumCulled = false; m.visible = false;
+      G.add(m);
+      return m;
+    });
+    rainbow = { curve: main, length: main.getLength(), tubes };
+  }
+
+  function build() {
+    if (built) return;
+    built = true;
+    G = new THREE.Group(); G.name = "home-star"; G.visible = false;
+    env.scene.add(G);
+    buildGround();
+    buildScenery();
+    glow = new THREE.Mesh(new THREE.SphereGeometry(R * 1.12, 32, 20), new THREE.MeshBasicMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.16, side: THREE.BackSide, blending: THREE.AdditiveBlending, depthWrite: false }));
+    glow.position.copy(C);
+    G.add(glow);
+    buildCast();
+    buildRainbow(env.planets);
+  }
+
+  // ============================================================
+  // running a scene
+  // ============================================================
+  function hero() { return env.player; }
+  function placeAll() {
+    for (const k of ["brother", "ape", "dino", "toad"]) { const s = SPOTS[k]; stand(cast[k], s.x, s.z, 0, s.x * 0.3, 9); cast[k].visible = true; }
+    const s = SPOTS.hero; stand(hero(), s.x, s.z, 0, 0, 9);
+    for (const k in comets) comets[k].g.visible = false;
+    cast.jr.visible = false; swirl.visible = false;
+    rainbow.tubes.forEach(t => { t.visible = false; });
+  }
+
+  function start(kind) {
+    build();
+    G.visible = true;
+    placeAll();
+    run = { kind, t: 0, done: false, said: {}, fly: {}, fireworks: 0 };
+    if (kind === "ending") {
+      for (const k of ["brother", "ape", "dino", "toad"]) cast[k].visible = false;
+      rainbow.tubes.forEach(t => { t.visible = true; t.geometry.setDrawRange(0, 0); });
+      cast.jr.visible = true;
+    }
+    env.camera.up.copy(UP);
+  }
+  function stop() {
+    run = null;
+    if (G) G.visible = false;
+    env.playerRig.position.y = 0;
+  }
+  function once(key, fn) { if (!run.said[key]) { run.said[key] = true; fn(); } }
+
+  // the hero's look while a scene moves him: walk cycle off, in the air or standing
+  function poseHero(dt, up, air) {
+    const P = env.P;
+    P.vel.set(0, 0, 0); P.grounded = !air; P.climbing = false; P.punchT = 0;
+    env.poseHero(dt, up);
+  }
+  function flyCharacter(obj, pos, prev, up) {
+    obj.position.copy(pos);
+    const d = pos.clone().sub(prev);
+    if (d.lengthSq() > 1e-6) orient(obj, up, d);
+  }
+  function bezier(a, b, c, k, out) {
+    const o = 1 - k;
+    return out.set(0, 0, 0).addScaledVector(a, o * o).addScaledVector(b, 2 * o * k).addScaledVector(c, k * k);
+  }
+  const camPos = new V3(), camLook = new V3();
+  function camTo(pos, look, k) {
+    const cam = env.camera;
+    if (k >= 1) { cam.position.copy(pos); camLook.copy(look); }
+    else { cam.position.lerp(pos, k); camLook.lerp(look, k); }
+    cam.lookAt(camLook);
+  }
+
+  // ---------------- the opening ----------------
+  function updateIntro(dt) {
+    const t = run.t, cam = env.camera, A = env.Audio;
+    // shot 1 and 2: from space down to the village (0 to 9 s)
+    if (t < 9) {
+      const k = smooth(0, 6.5, t);
+      const far = C.clone().addScaledVector(FRONT.clone().multiplyScalar(0.55).addScaledVector(UP, 0.5).addScaledVector(SIDE, 0.65).normalize(), R * 6.5);
+      const near = surf(3.2, 8.6, 2.0);
+      const look = surf(0, -1, 1.6).lerp(C, 1 - k);
+      camPos.copy(far).lerp(near, k);
+      if (k < 1) camPos.addScaledVector(UP, Math.sin(k * Math.PI) * 30);
+      camTo(camPos.addScaledVector(SIDE, -smooth(6.5, 9, t) * 1.5), look, 1);
+    }
+    once("title", () => { env.toast("The Home Star", 3200); env.hint("Once, all the friends lived together on one little star.", 6500); });
+    // shot 3: the young villain comes down over the house (9 to 12.5 s)
+    if (t >= 9 && !run.said.jr) { run.said.jr = true; cast.jr.visible = true; A.roar(); env.toast("The young villain!", 2400); }
+    if (t >= 9 && t < 22) {
+      const k = smooth(9, 11.5, t), hover = 0.25 * Math.sin(t * 3);
+      const leaving = smooth(17.4, 19.5, t);
+      const p = surf(0.6, -3.2, lerp(26, 5.2, k) + hover);
+      if (leaving > 0) p.addScaledVector(UP, leaving * 60).add(env.planets[1].center.clone().sub(p).normalize().multiplyScalar(leaving * 90));
+      cast.jr.position.copy(p);
+      orient(cast.jr, dirAt(0.6, -3.2), FRONT);
+      if (leaving > 0) { comets.jr.g.visible = true; placeComet(comets.jr, p, cam, dt); } else comets.jr.last.copy(p);
+      // the brush: raised while he comes down, sweeping round and round once the whirl starts
+      cast.jrBrush.rotation.x = t < 12 ? -1.2 : -1.2 + 0.9 * Math.sin((t - 12) * 7);
+      cast.jr.visible = leaving < 0.95;
+    }
+    if (t >= 9 && t < 15) {
+      const k = smooth(9, 12, t);
+      camTo(surf(lerp(1.7, 4.5, k), lerp(8.6, 9.6, k), lerp(2.0, 2.3, k)), surf(0, -1.5, lerp(1.6, 3.3, k)), 1);
+    }
+    // shot 4: the whirl of paint (12 to 17.5 s)
+    if (t >= 12 && t < 17.6) {
+      once("whirl", () => { A.fire(); env.hint("One sweep of his magic brush...\nand the friends are flung across the galaxy!", 6000); });
+      swirl.visible = true;
+      const k = smooth(12, 13.2, t), fade = 1 - smooth(16.6, 17.6, t);
+      swirl.scale.setScalar(Math.max(0.01, k * fade));
+      swirl.children.forEach((r, i) => { r.rotation.z = t * (2.2 + i * 0.9) * (i % 2 ? -1 : 1); r.position.y = 0.6 + i * 1.1 + 0.3 * Math.sin(t * 4 + i); });
+      if (Math.floor(t * 6) !== Math.floor((t - dt) * 6)) env.Particles.spawn(surf((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 6, 1 + Math.random() * 2.5), 0xb050ff, 10, 3);
+    } else swirl.visible = false;
+    // the friends are flung one by one
+    for (const [who, star, at, col] of FLUNG) {
+      const obj = who === "hero" ? hero() : cast[who];
+      let f = run.fly[who];
+      if (t >= at && !f) {
+        const s = SPOTS[who], from = surf(s.x, s.z, 0), target = env.planets[star];
+        const end = who === "hero" ? target.center.clone().addScaledVector(target.def.spawnDir.clone().normalize(), target.radius)
+          : target.center.clone().addScaledVector(C.clone().sub(target.center).normalize(), target.radius);
+        f = run.fly[who] = { from, mid: from.clone().addScaledVector(UP, 45).addScaledVector(end.clone().sub(from).normalize(), 40), end, dur: who === "hero" ? 5.2 : 7, prev: from.clone(), endUp: end.clone().sub(target.center).normalize() };
+        env.Particles.spawn(from.clone().addScaledVector(UP, 1), col, 30, 5);
+        env.Particles.spawn(from.clone().addScaledVector(UP, 1), 0xb050ff, 24, 4);
+        A.boom();
+        comets[who].g.visible = true; comets[who].last.copy(from);
+      }
+      if (!f) continue;
+      const k = clamp((t - at) / f.dur, 0, 1);
+      const e = who === "hero" ? (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2) : k * k * (1.6 - 0.6 * k);
+      const pos = bezier(f.from, f.mid, f.end, e, new V3());
+      const up = who === "hero" ? UP.clone().lerp(f.endUp, smooth(0.3, 1, k)).normalize() : UP;
+      flyCharacter(obj, pos, f.prev, up);
+      placeComet(comets[who], pos.clone().addScaledVector(up, 0.8), cam, dt);
+      comets[who].g.visible = k < 0.97;
+      if (who !== "hero" && k > 0.6) obj.visible = false;        // far away: only the shooting star is left
+      if (who !== "hero" && obj.visible) Characters.drive(obj, { air: true });
+      f.prev.copy(pos);
+      f.up = up;
+    }
+    // shot 5: the wide view of the friends scattering (15 to 17.6 s), then follow the hero (17.6 s on)
+    if (t >= 15 && t < 17.6) {
+      const k = smooth(15, 17.4, t);
+      camTo(surf(lerp(4.5, 2, k), lerp(9.6, 18, k), lerp(2.3, 12, k)), surf(0, -3, lerp(3.3, 16, k)), Math.min(1, dt * 3));
+    }
+    const hf = run.fly.hero;
+    if (hf && t >= 17.6) {
+      once("follow", () => {
+        env.hint("Each friend lands on a different star.\nThe hero must find them all and bring them home!", 6500);
+        for (const k of ["brother", "ape", "dino", "toad"]) cast[k].visible = false;    // far away now: only their shooting stars
+      });
+      const dir = hero().position.clone().sub(run.heroLast || hf.from);
+      run.heroLast = hero().position.clone();
+      if (dir.lengthSq() > 1e-6) {
+        dir.normalize();
+        run.camDir = run.camDir ? run.camDir.lerp(dir, Math.min(1, dt * 4)).normalize() : dir.clone();
+        camTo(hero().position.clone().addScaledVector(run.camDir, -11).addScaledVector(hf.up, 3.5), hero().position, 1);
+        cam.up.copy(hf.up);
+      }
+    }
+    // the hero's pose: standing, then in the air from the moment he is flung
+    const heroUp = hf ? hf.up : UP;
+    poseHero(dt, heroUp, !!hf);
+    env.P.pos.copy(hero().position);
+    if (t >= INTRO_END - 0.3) once("fade", () => env.fade());     // black over the landing; play starts under it
+    if (t >= INTRO_END) finish();
+  }
+
+  // ---------------- the homecoming ----------------
+  const ORDER = ["hero", "brother", "dino", "toad", "ape", "jr"];
+  function updateEnding(dt) {
+    const t = run.t, cam = env.camera, A = env.Audio, L = rainbow.length;
+    once("title", () => { env.toast("The road home!", 2400); env.hint("Everyone follows the young villain's rainbow\nback to the Home Star.", 6000); A.launch(); });
+    // the flight along the rainbow (0 to about 7 s)
+    const gap = 3.2 / L, lead = smooth(0, 6.6, t) * (1 + gap * (ORDER.length - 1));
+    rainbow.tubes.forEach(tb => tb.geometry.setDrawRange(0, Math.floor(tb.geometry.index.count * clamp(lead + 0.004, 0, 1) / 3) * 3));
+    let leadPos = null, leadTan = null;
+    ORDER.forEach((who, i) => {
+      const obj = who === "hero" ? hero() : cast[who];
+      const u = lead - i * gap;
+      const s = SPOTS[who];
+      if (u < 0) { obj.visible = false; return; }
+      obj.visible = true;
+      let f = run.fly[who];
+      if (!f) f = run.fly[who] = { prev: rainbow.curve.getPointAt(0), landT: -1 };
+      if (u < 1) {
+        const p = rainbow.curve.getPointAt(Math.min(u, 1)), tan = rainbow.curve.getTangentAt(Math.min(u, 1));
+        const up = new V3().crossVectors(tan, new V3().crossVectors(UP, tan)).normalize();
+        if (up.lengthSq() < 0.5) up.copy(UP);
+        p.addScaledVector(up, 0.45);
+        flyCharacter(obj, p, f.prev, up);
+        f.prev.copy(p); f.up = up;
+        if (who !== "hero") Characters.drive(obj, { air: true });
+        if (i === 0) { leadPos = p; leadTan = tan; }
+      } else {
+        // landed: a little hop from the end of the rainbow to his place by the house
+        if (f.landT < 0) { f.landT = t; f.from = f.prev.clone(); env.Particles.spawn(f.from, 0xffe08a, 14, 3); A.land(); }
+        const k = smooth(0, 0.8, t - f.landT), to = surf(s.x, s.z, 0);
+        const p = f.from.clone().lerp(to, k).addScaledVector(UP, Math.sin(k * Math.PI) * 1.6);
+        obj.position.copy(p);
+        orient(obj, dirAt(s.x, s.z), surf(0, 9).sub(to));
+        f.up = UP;
+        f.home = k >= 1;
+      }
+    });
+    // the camera rides beside the hero, then settles in front of the village
+    if (t < 6.2 && leadPos) {
+      const side = new V3().crossVectors(leadTan, UP); if (side.lengthSq() < 1e-6) side.set(1, 0, 0); side.normalize();
+      run.camTan = run.camTan ? run.camTan.lerp(leadTan, Math.min(1, dt * 4)).normalize() : leadTan.clone();
+      const want = leadPos.clone().addScaledVector(run.camTan, -9).addScaledVector(side, 4.5).addScaledVector(UP, 2.5);
+      camTo(want, leadPos.clone().addScaledVector(run.camTan, -4), 1);
+    } else if (t < 12) {
+      const k = smooth(6.2, 8, t);
+      camTo(surf(lerp(5, 3.5, k), lerp(14, 10.5, k), lerp(5, 2.6, k)), surf(0, -0.5, 1.8), Math.min(1, dt * 2.5));
+    }
+    // everyone home: cheer, and fireworks over the house
+    if (t > 8.6) once("cheer", () => { A.victory(); env.toast("Home at last!", 2600); });
+    if (t > 9 && t < 12.5 && run.fireworks < Math.floor((t - 9) / 0.6)) {
+      run.fireworks++;
+      const cols = [0xff6080, 0xffe060, 0x60d0ff, 0x90ff70, 0xd080ff];
+      env.Particles.spawn(surf((Math.random() - 0.5) * 10, -6 + Math.random() * 2, 9 + Math.random() * 4), cols[run.fireworks % cols.length], 60, 7);
+      A.boom();
+    }
+    // the young villain waves his brush, the hero hops for joy
+    cast.jrBrush.rotation.x = -1.2 + 0.6 * Math.sin(t * 6);
+    const fh = run.fly.hero, hop = t > 8.6 && t < 11 ? Math.abs(Math.sin((t - 8.6) * 5.2)) * 0.7 : 0;
+    env.playerRig.position.y = hop;
+    poseHero(dt, fh && fh.up ? fh.up : UP, !(fh && fh.home) || hop > 0.05);
+    // pull back to space: the Home Star with the rainbow arching down to it
+    if (t >= 12) {
+      once("home", () => env.toast("Everyone is home!", 3200));
+      const k = smooth(12, 15.5, t);
+      const far = C.clone().addScaledVector(FRONT.clone().multiplyScalar(0.6).addScaledVector(UP, 0.7).addScaledVector(SIDE, -0.4).normalize(), R * 5);
+      camTo(surf(3.5, 10.5, 2.6).lerp(far, k), surf(0, -0.5, 1.8).lerp(C, k), 1);
+    }
+    env.P.pos.copy(hero().position);
+    if (t >= ENDING_END) finish();
+  }
+
+  // after the homecoming the last shot holds behind the victory screen, turning slowly
+  function updateHold(dt) {
+    run.hold = (run.hold || 0) + dt;
+    const a = run.hold * 0.12;
+    const dir = FRONT.clone().multiplyScalar(0.6 * Math.cos(a)).addScaledVector(SIDE, -0.6 * Math.sin(a) - 0.4 * Math.cos(a)).addScaledVector(UP, 0.7).normalize();
+    camTo(C.clone().addScaledVector(dir, R * 5), C, 1);
+    poseHero(dt, UP, false);
+  }
+
+  function finish() {
+    if (!run || run.done) return;
+    run.done = true;
+    for (const k in comets) comets[k].g.visible = false;
+    swirl.visible = false;
+    if (run.kind === "ending") {
+      // everyone at his place by the house, the rainbow drawn in full
+      for (const who of ORDER) {
+        const obj = who === "hero" ? hero() : cast[who], s = SPOTS[who];
+        obj.visible = true; stand(obj, s.x, s.z, 0, 0, 9);
+      }
+      env.playerRig.position.y = 0;
+      rainbow.tubes.forEach(tb => tb.geometry.setDrawRange(0, Infinity));
+    }
+    env.onEnd(run.kind);
+  }
+
+  function update(dt) {
+    if (!run) return;
+    if (glow) glow.visible = env.camera.position.distanceTo(C) > R * 1.15;
+    if (run.done) { if (run.kind === "ending") updateHold(dt); return; }
+    run.t += dt;
+    if (run.kind === "intro") updateIntro(dt); else updateEnding(dt);
+  }
+  // a tap or a key: straight to the end of the scene (not in its first moment, so the tap on Play does not skip it)
+  function skip(force) { if (run && !run.done && (force || run.t > 0.3)) finish(); }
+
+  return {
+    attach(e) { env = e; },
+    start, update, skip, stop,
+    get playing() { return !!run && !run.done; },
+    // the friends look at the hero's head while he stands with them (index.html passes it to Characters.look)
+    lookPoint(out) { return out.copy(env.P.pos).addScaledVector(UP, 1.3); },
+    get kind() { return run ? run.kind : null; },
+    debug: { get t() { return run ? run.t : -1; }, get done() { return !!run && run.done; }, cast, C, R, UP, surf, INTRO_END, ENDING_END }
+  };
+})();

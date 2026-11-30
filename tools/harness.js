@@ -55,7 +55,7 @@ async function open(opts) {
   const loadMs = Date.now() - t0;
   if (opts.play !== false) {
     await page.click("#playBtn");
-    await page.waitForFunction(() => window.__dbg && window.__dbg.state === "PLAYING", null, { timeout: 15000 });
+    await skipIntro(page);
     try { await page.waitForFunction(() => window.__dbg.ready, null, { timeout: 20000 }); } catch (e) { errors.push("hero GLB did not report ready"); }
     await page.evaluate(() => { window.__dbg.pause = true; });   // scripts drive time with step()
   }
@@ -64,6 +64,14 @@ async function open(opts) {
     async shot(name) { const f = path.join(OUT, name + ".png"); await page.screenshot({ path: f }); return f; },
     async close() { await browser.close(); srv.close(); }
   };
+}
+
+// Play runs the opening scene (js/story.js, issue #31): the checks skip it and start on star 1.
+// tools/story-check.js checks the scene itself.
+async function skipIntro(page) {
+  await page.waitForFunction(() => window.__dbg && (window.__dbg.state === "STORY" || window.__dbg.state === "PLAYING"), null, { timeout: 15000 });
+  await page.evaluate(() => window.__dbg.skipStory());
+  await page.waitForFunction(() => window.__dbg.state === "PLAYING", null, { timeout: 15000 });
 }
 
 // small assertion log shared by the scripts
@@ -81,4 +89,4 @@ function checker(title) {
   };
 }
 
-module.exports = { open, checker, OUT, ROOT };
+module.exports = { open, checker, skipIntro, OUT, ROOT };
