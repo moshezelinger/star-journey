@@ -137,6 +137,25 @@
     padding:7px 14px; border-radius:999px; border:1px solid rgba(255,255,255,.18); pointer-events:none;
   }
   #skip.on { display:block; }
+  /* speech bubbles in the story scenes (js/dialogue.js) */
+  #speech { position:fixed; inset:0; z-index:11; pointer-events:none; }
+  .say {
+    position:absolute; left:0; top:0; max-width:min(380px, 72vw); padding:9px 15px 10px;
+    background:#fffdf3; color:#1e1a30; border:3px solid #1e1a30; border-radius:18px;
+    font-family:'Baloo 2', cursive; font-weight:500; font-size:clamp(16px, 2.4vw, 21px); line-height:1.25;
+    box-shadow:0 5px 0 rgba(0,0,0,.28); opacity:0; transition:opacity .18s ease; will-change:transform;
+  }
+  .say.on { opacity:1; }
+  .say.off { opacity:0; transition:opacity .22s ease; }
+  .say .who {
+    position:absolute; top:-15px; left:12px; padding:0 10px; border-radius:10px; background:var(--c);
+    border:2px solid #1e1a30; color:#fff; font-size:13px; font-weight:700; letter-spacing:.5px; line-height:22px; white-space:nowrap;
+  }
+  .say .rest { visibility:hidden; }
+  .say::before, .say::after { content:""; position:absolute; left:var(--tx, 50%); width:0; height:0; border-style:solid; }
+  .say::before { bottom:-19px; margin-left:-12px; border-width:18px 12px 0 12px; border-color:#1e1a30 transparent transparent transparent; }
+  .say::after { bottom:-13px; margin-left:-8px; border-width:13px 8px 0 8px; border-color:#fffdf3 transparent transparent transparent; }
+  .say.notail::before, .say.notail::after { display:none; }
   #fade { position:fixed; inset:0; background:#05060f; opacity:0; pointer-events:none; z-index:15; transition:opacity .35s ease; }
   #fade.on { opacity:1; }
 
@@ -215,6 +234,7 @@
 <script src="js/basalt-mines.js"></script>
 <script src="js/ink-swamp.js"></script>
 <script src="js/furnace-moon.js"></script>
+<script src="js/dialogue.js"></script>
 <script src="js/story.js"></script>
 <script src="js/tune-panel.js"></script>
 <script src="js/music.js"></script>
@@ -1161,6 +1181,7 @@ function endStory(kind) {
     showVictory();
   }
 }
+Dialogue.attach({ Audio, camera });
 Story.attach({
   scene, camera, planets, player, playerRig, P, Audio, Particles, toast, hint, fade: fadeFlash,
   poseHero(dt, up) { poseHero(dt, up); },
@@ -2101,7 +2122,7 @@ window.__dbg = { P, camera, get camDir() { return camDir; }, WindGardens, Basalt
   DayCycle,
   get camFloor() { return camFloorAt(camera.position); },
   get cam() { return { pitch: camPitch, zoom: camZoom, dist: camera.position.distanceTo(P.pos), h: camera.position.distanceTo(active.center) - active.radius }; }, step(n, dt) { for (let i = 0; i < n; i++) { if (state === S.PLAYING) { updatePlaying(dt || 1 / 60); updateCameraFollow(dt || 1 / 60, P.grounded ? 0 : 1.2); } else if (state === S.VICTORY) updateVictory(dt || 1 / 60); else if (state === S.STORY) Story.update(dt || 1 / 60); Particles.update(dt || 1 / 60); } },
-  Story, skipStory() { Story.skip(true); }, get story() { return { kind: Story.kind, playing: Story.playing, t: Story.debug.t }; },  get state() { return state; }, get active() { return active; }, planets, jump() { jumpQueued = true; }, punch() { punchQueued = true; }, keys };
+  Story, Dialogue, skipStory() { Story.skip(true); }, get story() { return { kind: Story.kind, playing: Story.playing, t: Story.debug.t }; },  get state() { return state; }, get active() { return active; }, planets, jump() { jumpQueued = true; }, punch() { punchQueued = true; }, keys };
 animate();
 </script>
 </body>

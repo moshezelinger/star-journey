@@ -65,6 +65,38 @@ const Story = (() => {
     ["toad", 2, 15.0, 0x60e0ff], ["dino", 2, 15.5, 0x70ff90], ["ape", 1, 16.0, 0xffb040], ["brother", 0, 16.5, 0x60ff80], ["hero", 0, 17.1, 0xff5050]
   ];
   const INTRO_END = 22.4, ENDING_END = 16;
+  // what each character says, and when (seconds into the scene). Short lines, so a child can read
+  // them while they are typed (js/dialogue.js: one bubble at a time, a new line replaces the last).
+  const LINES = {
+    intro: [
+      [5.0,  "brother", "Look, bro! The lantern works!"],
+      [7.2,  "hero",    "Our little star is the best!"],
+      [9.0,  "dino",    "Yoshi?!"],
+      [10.4, "jr",      "Too happy! Way too happy!"],
+      [12.5, "jr",      "One sweep of my brush..."],
+      [14.4, "toad",    "Whoa! It's pulling me!"],
+      [15.9, "ape",     "Ooh-ooh!"],
+      [16.9, "brother", "Mariooo!"],
+      [18.2, "hero",    "I'll find you all and bring you home!"]
+    ],
+    ending: [
+      [0.8,  "hero",    "Follow the rainbow, everybody!"],
+      [3.3,  "brother", "Wheee! A rainbow slide!"],
+      [5.5,  "dino",    "Yoshi! Yoshi!"],
+      [8.9,  "toad",    "We're home! We're really home!"],
+      [11.0, "ape",     "Banana party!"],
+      [12.3, "jr",      "Can I stay too?"],
+      [13.9, "hero",    "Of course! Welcome home."]
+    ]
+  };
+  function speak() {
+    const list = LINES[run.kind];
+    while (run.line < list.length && run.t >= list[run.line][0]) {
+      const [, who, text] = list[run.line++];
+      Dialogue.say(who, text, who === "hero" ? hero() : cast[who]);
+    }
+    Dialogue.update(run.dt);
+  }
 
   // ============================================================
   // building: the Home Star (one merged mesh for the ground, one for the scenery) and the cast
@@ -278,7 +310,8 @@ const Story = (() => {
     build();
     G.visible = true;
     placeAll();
-    run = { kind, t: 0, done: false, said: {}, fly: {}, fireworks: 0 };
+    run = { kind, t: 0, done: false, said: {}, fly: {}, fireworks: 0, line: 0, dt: 0 };
+    Dialogue.clear();
     if (kind === "ending") {
       for (const k of ["brother", "ape", "dino", "toad"]) cast[k].visible = false;
       rainbow.tubes.forEach(t => { t.visible = true; t.geometry.setDrawRange(0, 0); });
@@ -288,6 +321,7 @@ const Story = (() => {
   }
   function stop() {
     run = null;
+    Dialogue.clear();
     if (G) G.visible = false;
     env.playerRig.position.y = 0;
   }
@@ -495,6 +529,7 @@ const Story = (() => {
   function finish() {
     if (!run || run.done) return;
     run.done = true;
+    Dialogue.clear();
     for (const k in comets) comets[k].g.visible = false;
     swirl.visible = false;
     if (run.kind === "ending") {
@@ -515,6 +550,7 @@ const Story = (() => {
     if (run.done) { if (run.kind === "ending") updateHold(dt); return; }
     run.t += dt;
     if (run.kind === "intro") updateIntro(dt); else updateEnding(dt);
+    if (run && !run.done) { run.dt = dt; speak(); }
   }
   // a tap or a key: straight to the end of the scene (not in its first moment, so the tap on Play does not skip it)
   function skip(force) { if (run && !run.done && (force || run.t > 0.3)) finish(); }
