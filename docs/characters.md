@@ -47,13 +47,19 @@ The hero and Bowser keep their models. The big ape, the dinosaur, the mushroom f
 
 ![The brother walking, running and landing](frames/brother-motion.jpg)
 
-## The hero's arms (`index.html`, the walk pose of the Mario model)
+## The hero's walk (`index.html`, the pose of the Mario model)
 
-Moshe (30.11.2026): the hero needs elbows, and the shoulder movement was too narrow. Measured on the model: the walk swung the shoulder about its x axis, which runs partly along the lowered arm, so the hand moved only 0.11 units per half radian; about z it moves 0.21, almost purely forward and back. The forearm is short, so the elbow's old bend (0.35 to 0.65 rad) moved the hand less than 0.07. Now the shoulder swings about z (amplitude 0.85 at full speed), the elbow bends 0.5 rad at rest, more when running and most while that arm swings forward, and the arms open away from the body (0.18 rad, 0.35 at full speed). The air, punch and climb poses start from wherever the arm is, so nothing jumps.
+Moshe (30.11.2026): the hero needs elbows, the shoulders are too narrow, and the walk should look more human. What the measurements on the rig showed, and what changed:
 
-Measured walking at full speed, before → after: the hand's forward-and-back travel 0.265 → 0.588, the elbow with the hand in front 34° → 64°, the hands apart 0.434 → 0.542 (standing: 0.492 → 0.616); the arm still swings against the leg on its side (correlation -0.97). Rotations only: no cost.
+- **Shoulders.** `ShoulderL/R` are collarbones from the middle of the chest. The loader drops them 1.05 rad from the T pose, which pulled the shoulder joint itself in to 0.10 from the middle (0.175 in the T pose). Standing and walking, the collarbones now go back up to a slight slope and the arm hangs from the shoulder joint (`ArmL/R`): the shoulder joints are 0.341 apart instead of 0.20.
+- **Arm swing.** The hanging arm swings like a pendulum about `ArmL/R` X, the outermost rotation (Y lowers it first). Swinging about Z, before the lowering, twisted the arm and sent a bent forearm across the chest. X is not mirrored between the arms, unlike the rest of the rig.
+- **Elbows.** Local Z bends the elbow forward. The forearm is short, so the old bend (0.35 to 0.65 rad) hardly moved the hand; now 0.5 rad standing, more when running, most while that arm swings forward.
+- **The body joins the step.** The pelvis turns with the leg going forward (`Skl_Root_01` Z), the chest the other way (`Spine2_010` X), the head keeps looking ahead (`Head_011` X); the body shifts onto the leg that carries it and leans a little forward with speed.
+- The air, punch and climb poses keep the old collarbone poses with the upper arms straight; the punch blends from wherever the arm is.
 
-![The hero walking, before (top) and after (bottom): from the side, from the front, standing](frames/hero-arms-before-after.jpg)
+Measured walking at full speed: shoulder joints 0.20 → 0.341 apart, the hand's forward-and-back travel 0.265 → 0.357, the hands never closer than 0.586 (they crossed in front of the body before), pelvis twist 14° against chest 10° (opposite), the head turning less than 0.4°; each arm still swings against the leg on its side. Rotations only: no cost.
+
+![The hero walking, before (top, on main) and after (bottom): from the side, the front and three quarters](frames/hero-walk-before-after.jpg)
 
 ## Behaviour: noticing the hero
 
