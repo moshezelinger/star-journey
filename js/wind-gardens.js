@@ -405,6 +405,7 @@ const WindGardens = (() => {
     }
     const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0,
       polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+    Grain.apply(m.material);
     m.userData.noCast = true;     // its self-shadow ended in the straight edge of the shadow map
     m.userData.noReceive = true;  // and rim plants threw speckles down the steep walls
     group.add(m);
@@ -462,6 +463,7 @@ const WindGardens = (() => {
       roughness: 1, metalness: 0, emissive: 0xe6c27c, emissiveIntensity: 0,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     const m = new THREE.Mesh(geo, pathMat);
+    Grain.apply(pathMat);
     m.renderOrder = -1;           // before the other see-through things (flags' halos, beams)
     m.receiveShadow = true;
     group.add(m);

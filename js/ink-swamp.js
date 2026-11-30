@@ -232,6 +232,7 @@ const InkSwamp = (() => {
       geo.setIndex(idx); geo.computeVertexNormals();
     }
     const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+    Grain.apply(m.material);
     m.userData.noCast = true;
     group.add(m);
   }
