@@ -16,7 +16,7 @@ Moshe's decision (21.11.2026): the characters are improved with what the game al
 | Basalt beetle | `basaltBeetle({ crackMat })` | star 2 | a dome of basalt columns (hexagon pattern), a front shield with a horn, glowing eyes, six legs in two tripods; stars while it is stuck | `g`, `body`, `back` (the glowing cracks), `dazed` |
 | Mine monkey | `mineMonkey()` | star 2 | round and brown, pale face and belly, big ears, a miner's helmet with a lamp, a curled tail, a stone overhead | `g`, `body`, `stone` |
 | Young villain | `youngVillain()` | star 2 and the flight to star 3 | a small blue-violet imp, orange beret, paint-splashed apron, little horns, a grin with one tooth, a tail dipped in paint | `g`, `brush`, `tip` |
-| Big ape | `bigApe()` | star 2 (`?models=code`) | dark fur, tan face and chest, yellow hard hat with a lamp, red neckerchief, huge hands | `g`, `arms[]` (pointing up, holding the beam) |
+| Big ape | `bigApe()` | star 2 (`?models=code`) | dark fur, tan face and chest, yellow hard hat with a lamp, red neckerchief, huge hands | `g`, `arms[]` (the shoulders: pointing up, holding the beam, lowered when he walks; the walk swings an inner group) |
 | Dinosaur | `dinosaur()` | star 3 (`?models=code`) | teal with a cream belly, orange plates along the neck and tail, freckled snout, a leather saddle | the rider group, the tongue is the level's |
 | Mushroom friend | `mushroomFriend()` | star 3 (`?models=code`) | small, under a deep-blue cap with glowing cyan spots, moss-green poncho, a glowing mushroom in his hand | `g` |
 | Ink squid | `inkSquid()` | star 3 | indigo mantle fading to lavender, fins, glowing lilac spots, sleepy purple eyes, eight tentacles that pulse | `g` (the level scales it before it spits) |
@@ -35,6 +35,53 @@ The hero and Bowser keep their models. The big ape, the dinosaur, the mushroom f
 - **Eyes** are their own part, placed on the line through both eye centres, so a blink squashes them flat for 0.14 s every 2 to 5 seconds (now and then twice).
 - **Animation** (`Characters.update(dt)`, once per frame in `index.html`): breathing, blinking, and a walk cycle driven by how fast the character really moves in the world, so the level code did not change. Extras per character: the walker's feet and sprout, the turtle's nodding head, the beetle's tripod legs, the monkey's and the villain's tails, the squid's tentacles, the snapper's jaws. On star 3 `index.html` tells the brother when the hero jumps and punches (`Characters.drive`).
 - **Inner pivots.** The level turns the outer pivot (a shoulder), the walk cycle turns an inner one (the swing), so they never fight.
+- **Limbs on joints** (issue #29, 30.11.2026). `joint(parent, at, fn)` puts a limb on its own pivot at `at` and draws it with the same numbers it had inside the body, so splitting a limb off does not move it. Each joint is one more draw call and no extra triangles. Now on joints, besides the brother and the dinosaur: the young villain (legs and left arm walk; the right arm rises with the brush and keeps it in the hand), the mine monkey (legs tuck when it hops or flees; the arms hold the stone only while it is there, and come down in front when it is not), the mushroom friend (legs and left arm walk; the right hand keeps the glowing mushroom). The brother also has an elbow on each arm (`el`): a little bent at rest, more as the arm swings forward and when he runs, bent in the air, straight at the end of a punch, and on the reins while riding.
+- **The dinosaur and the big ape** (30.11.2026, `?models=code`). The dinosaur's hind legs have a knee (thigh on the hip, shin and foot on the knee), and its little arms swing with the steps but never punch when the tongue comes out (`walk.noPunch`). The big ape's legs are on hip joints, and each arm swings against the legs inside the shoulder the level turns. The dinosaur's legs kick fast while it hovers (`walk.flutter`, told by `index.html` through `Characters.drive`), its tail swings with the steps and it dips a little on landing. The big ape walks heavily: a deeper bob and the body rocking onto the leg that carries it (`walk.sway`).
+
+![The big ape and the dinosaur walking, the dinosaur hovering](frames/ape-dinosaur-motion.jpg)
+- **Leaning into a turn** (`walk.bank`, default 0.05). `update` measures how fast each character turns about its own up, and the walk cycle leans the body toward the inside of the turn, up to 0.18 rad, more at speed, never in the air. Every character with a walk cycle has it, the rigged models too: the brother leans about 4° walking a circle of radius 3 at speed 4, and stays upright on a straight line.
+- **A seat on a mount** (`Characters.mount(seat, top)`, star 3). The seat with the brother on the dinosaur follows the body of whichever dinosaur is showing, the code version or the model: its bob, the dip on landing, the lean and the breath. Measured riding at full speed: the seat rises and falls 0.064 units with the model and 0.045 with the code version; before, it stayed at 0.95.
+- **Lean and landing** (`walk.lean`, `walk.dip`, the brother only for now). The body leans forward with the speed, about the feet, and less in the air. When the feet touch down after a jump the hips sink and the knees bend for a fifth of a second.
+
+![Limbs in motion](frames/limbs-motion.jpg)
+
+![The brother walking, running and landing](frames/brother-motion.jpg)
+
+## The hero's arms (`index.html`, the walk pose of the Mario model)
+
+Moshe (30.11.2026): the hero needs elbows, and the shoulder movement was too narrow. Measured on the model: the walk swung the shoulder about its x axis, which runs partly along the lowered arm, so the hand moved only 0.11 units per half radian; about z it moves 0.21, almost purely forward and back. The forearm is short, so the elbow's old bend (0.35 to 0.65 rad) moved the hand less than 0.07. Now the shoulder swings about z (amplitude 0.85 at full speed), the elbow bends 0.5 rad at rest, more when running and most while that arm swings forward, and the arms open away from the body (0.18 rad, 0.35 at full speed). The air, punch and climb poses start from wherever the arm is, so nothing jumps.
+
+Measured walking at full speed, before → after: the hand's forward-and-back travel 0.265 → 0.588, the elbow with the hand in front 34° → 64°, the hands apart 0.434 → 0.542 (standing: 0.492 → 0.616); the arm still swings against the leg on its side (correlation -0.97). Rotations only: no cost.
+
+![The hero walking, before (top) and after (bottom): from the side, from the front, standing](frames/hero-arms-before-after.jpg)
+
+## Behaviour: noticing the hero
+
+Since 30.11.2026 (issue #29, stage 3) the characters notice the hero. `index.html` gives `Characters.look` the hero's head every frame, and each character with a head (`c.head`: the brother, the winged turtle, the mine monkey, the young villain, the big ape, the dinosaur, the swamp plant, and the head bones of the rigged models) turns it toward him when he is within 8 units (fully within 5; the big ape, twice as tall, from 1.6 times farther: `c.lookFar`): up to 0.9 rad to the side and 0.35 up or down, not over its shoulder, and back slowly when he leaves. The turn is added after the character's own head motion and taken back before it the next frame, so the two never fight. The character the player drives (`c.drive`) does not look at itself.
+
+Measured with the hero about 34° to the side, 3 units away (angle between the head and the hero, look off → on): brother 25° → 4°, dinosaur model 25° → 5°, winged turtle 25° → 6°. With the hero 71° to the side, past the limit, about half of the angle is closed. Rotations only: draw calls and triangles unchanged.
+
+![The brother with the look off and on: he turns his head to the hero](frames/look-at-hero.jpg)
+
+**Waiting** (`idle(c, dt, dur)`). A character that is calm (nobody drives it, it stands still, the hero is not near) does something small every 6 to 14 seconds; the hero's approach winds it down quickly. The brother lifts his lantern with a bent elbow and looks into it (the lantern follows his hand), the mine monkey scratches its helmet when it has no stone, the young villain twirls the brush (the level only turns its x).
+
+![At rest and waiting: the brother with his lantern, the monkey scratching, the villain twirling](frames/idle-actions.jpg)
+
+**Cheering** (`Characters.cheer()`, called by the victory jingle in `index.html`, so every rescue, every friend freed and the win). The friends on screen (`c.friend`: the brother, the big ape, the dinosaur, the mushroom friend, and the rigged models) throw their arms up and hop for 2.4 seconds; the brother lifts his lantern over his head. An arm the level already holds up (the big ape under the beam) stays as the level has it, and the character the player drives does not cheer.
+
+![Cheering: the brother, the mushroom friend, the dinosaur, the big ape](frames/cheer.jpg)
+
+## Installed models with a skeleton
+
+The dinosaur's and the big ape's model files (`assets/yoshi`, `assets/dk`) are static meshes with no skeleton and no animation. Since 30.11.2026 (issue #29), `js/models.js` builds a skeleton for them when they load, and `Characters.attach` moves it with the same walk cycle as the characters built in code. The files on disk do not change, and neither do the draw calls (1 and 2) or the triangles (704 and 687).
+
+- **How.** `rig.bones` in the model's entry in `Models.REGISTRY` places each bone in the fitted model's space (feet on y = 0, facing +Z, world units). `rig.segs` gives each bone a few segments with a radius: every vertex goes to the bone whose segment surface is nearest, and near a joint it shares its weight with the neighbouring bone, so the mesh bends instead of tearing. The mesh becomes a `SkinnedMesh` (in three r128 the material needs `skinning: true`).
+- **Both** breathe while they stand (`rig.breathe`, the body bone) and nod their heads with the steps.
+- **The dinosaur:** knees, arms turned down from the file's T pose (`rig.rest`), the tail and the head; hovering, landing and the walk as in the code version.
+- **The big ape:** legs, arms and head. His arms follow the arms the level turns on the hidden code version (`rig.follow`, the builder marks them `userData.drives`), so he raises them to the beam on star 2 and lowers them before he walks.
+![The rigged models walking, the big ape holding the beam, the dinosaur with its arms down](frames/models-rigged.jpg)
+
+- **To rig another model:** draw its vertices coloured by bone and check that no part goes to the wrong bone (the arm that took the side of the big ape's chest was fixed by splitting the body into two segments), then check it walking from the side and the front.
 
 ## Cost
 
@@ -42,17 +89,17 @@ Measured with `node tools/char-frames.js` (headless, software rendering; the num
 
 | Character | Own draw calls, before → after | Own triangles, before → after | Frame triangles, before → after |
 |---|---|---|---|
-| Brother, star 1 (balcony) | 16 → 13 | 1,000 → 6,716 | 338k → 344k |
-| Brother, star 2 | 8 → 12 | 380 → 6,464 | 188k → 188k |
-| Brother, star 3 (the player) | 5 → 9 | 276 → 6,020 | 293k → 298k |
+| Brother, star 1 (balcony) | 16 → 13 → 15 (elbows) | 1,000 → 6,716 → 6,892 | 338k → 344k |
+| Brother, star 2 | 8 → 12 → 14 | 380 → 6,464 → 6,640 | 188k → 188k |
+| Brother, star 3 (the player) | 5 → 9 → 11 | 276 → 6,020 → 6,196 | 293k → 299k |
 | Mushroom walker | 22 → 5 | 2,760 → 3,594 | 309k → 317k |
 | Winged turtle | 29 → 9 | 3,586 → 5,516 | 306k → 313k |
 | Basalt beetle | 16 → 7 | 1,104 → 3,200 | 206k → 206k |
-| Mine monkey | 9 → 7 | 1,116 → 3,944 | 185k → 190k |
-| Young villain | 11 → 8 | 1,216 → 4,758 | 186k → 189k |
+| Mine monkey | 9 → 7 → 11 (limbs) | 1,116 → 3,944 | 185k → 190k (two monkeys: 77 → 85 draw calls) |
+| Young villain | 11 → 8 → 12 (limbs) | 1,216 → 4,758 | 186k → 189k |
 | Ink squid | 11 → 4 | 752 → 4,712 | 302k → 310k |
 
-With `?models=code` (installed model → code version): big ape 1 → 7 draw calls and 704 → 8,700 triangles, dinosaur 2 → 7 and 687 → 6,574, mushroom friend 1 → 3 and 14,458 → 3,654, swamp plant 15 → 5 and 794 → 4,378.
+With `?models=code` (installed model → code version): big ape 1 → 7 draw calls and 704 → 8,700 triangles (9 draw calls with leg joints, same triangles), dinosaur 2 → 7 and 687 → 6,574 (11 and 6,786 with knees and arms), mushroom friend 1 → 3 (6 with limbs) and 14,458 → 3,654, swamp plant 15 → 5 and 794 → 4,378.
 
 The brother's mustache (22.11.2026) added about 540 triangles and no draw call. The busiest frame is still the balcony on star 1 at 344 thousand triangles and 170 draw calls. Draw calls went down for most characters; triangles went up by 2 to 5 thousand per character, which buys the round shapes and the faces. Frame rate on a real phone has not been measured.
 

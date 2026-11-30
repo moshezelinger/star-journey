@@ -192,6 +192,17 @@ const Characters = (() => {
   }
   function part() { return new Part(); }
   function group(parent, x, y, z) { const g = new THREE.Group(); g.position.set(x || 0, y || 0, z || 0); if (parent) parent.add(g); return g; }
+  // a limb on its own joint: the pivot sits at `at`, and fn draws the limb in the coordinates of
+  // the parent (the same numbers it had when it was merged into the body), so splitting a limb
+  // off a body does not move it. j is the joint the level may turn, sw the inner swing the walk
+  // cycle turns, so the two never fight.
+  function joint(parent, at, fn) {
+    const j = group(parent, at[0], at[1], at[2]), sw = group(j);
+    const p = part();
+    p.within({ at: [-at[0], -at[1], -at[2]] }, fn);
+    p.build(sw);
+    return { j, sw };
+  }
 
   // ---------- colour helpers ----------
   const mix = (a, b, k) => new THREE.Color(a).lerp(new THREE.Color(b), clamp(k, 0, 1)).getHex();
@@ -248,27 +259,32 @@ const Characters = (() => {
     for (let p = o; p; p = p.parent) { if (!p.visible) return false; if (p.isScene) return true; }
     return false;
   }
-  const _w = new V3(), _d = new V3(), _up = new V3(), _wq = new THREE.Quaternion();
+  const _w = new V3(), _d = new V3(), _up = new V3(), _fw = new V3(), _x = new V3(), _wq = new THREE.Quaternion();
   function update(dt) {
     dt = Math.min(dt || 0, 0.1);
     if (!dt) return;
     time += dt;
     for (const c of live) {
-      if (!showing(c.probe)) { c.last = null; continue; }
+      if (!showing(c.probe)) { c.last = null; c.fw = null; continue; }
       // how fast it moves in the world, along the ground and up
       c.root.getWorldPosition(_w);
-      let speed = 0, vUp = 0;
+      let speed = 0, vUp = 0, turn = 0;
+      c.root.getWorldQuaternion(_wq); _up.set(0, 1, 0).applyQuaternion(_wq); _fw.set(0, 0, 1).applyQuaternion(_wq);
       if (c.last) {
         _d.subVectors(_w, c.last);
         const v = _d.length() / dt;
         if (v < 40) {              // a teleport is not a step
-          c.root.getWorldQuaternion(_wq); _up.set(0, 1, 0).applyQuaternion(_wq);
           vUp = _d.dot(_up) / dt; speed = Math.sqrt(Math.max(0, v * v - vUp * vUp));
         }
       } else c.last = new V3();
       c.last.copy(_w);
+      // how fast it turns about its own up (positive: to its left), for leaning into a turn
+      if (c.fw) { turn = Math.atan2(_x.crossVectors(c.fw, _fw).dot(_up), c.fw.dot(_fw)) / dt; if (Math.abs(turn) > 20) turn = 0; }
+      else c.fw = new V3();
+      c.fw.copy(_fw);
       c.speed += (speed - c.speed) * Math.min(1, dt * 8);
       c.vUp += (vUp - c.vUp) * Math.min(1, dt * 8);
+      c.turn = (c.turn || 0) + (turn - (c.turn || 0)) * Math.min(1, dt * 6);
       if (c.driveT > 0) c.driveT -= dt; else c.drive = null;
       // blinking: a quick squash every few seconds, now and then twice
       for (const b of c.blink) {
@@ -284,9 +300,85 @@ const Characters = (() => {
         const s = Math.sin(time * 2.2 + c.seed);
         c.breathe.scale.set(1 - s * c.breatheAmt * 0.5, 1 + s * c.breatheAmt, 1 - s * c.breatheAmt * 0.5);
       }
+      if (c.head && c.lk) { c.head.rotation.y -= c.lk.y; c.head.rotation.x -= c.lk.x; }   // take back last frame's look
+      if (c.cheerT > 0) c.cheerT = Math.max(0, c.cheerT - dt);
+      c.cheerE = c.cheerT > 0 && !c.drive ? clamp(c.cheerT / 0.3, 0, 1) * clamp((CHEER - c.cheerT) / 0.3, 0, 1) : 0;
       if (c.walk) walk(c, dt);
       if (c.tick) c.tick(time, dt, c);
+      if (c.head) lookAtHero(c, dt);
     }
+    for (const M of mounts) ride(M);
+  }
+  // ---------- behaviour: noticing the hero ----------
+  // index.html gives the hero's head every frame (look); a character with a head turns it toward
+  // him when he comes within 8 units (fully within 5), up to 0.9 rad to the side and 0.35 up or
+  // down, and turns it back slowly when he leaves. The turn is added after the character's own
+  // head motion and taken back before it next frame, so the two never fight. The character the
+  // player is driving (c.drive) does not look at itself.
+  let target = null;
+  function look(p) { if (p) (target || (target = new V3())).copy(p); else target = null; }
+  const _hp = new V3(), _hl = new V3();
+  function lookAtHero(c, dt) {
+    const L = c.lk || (c.lk = { x: 0, y: 0 });
+    let wy = 0, wx = 0;
+    c.near = false;
+    if (target && !c.drive && c.head.parent) {
+      c.head.getWorldPosition(_hp);
+      const far = c.lookFar || 1;                                     // a big character notices from farther
+      const dist = _hp.distanceTo(target), w = clamp((8 * far - dist) / (3 * far), 0, 1);
+      c.near = w > 0;
+      if (w > 0) {
+        c.head.parent.updateWorldMatrix(true, false);
+        _hl.copy(target); c.head.parent.worldToLocal(_hl).sub(c.head.position);
+        const yaw = Math.atan2(_hl.x, _hl.z), pitch = -Math.atan2(_hl.y, Math.hypot(_hl.x, _hl.z));
+        if (Math.abs(yaw) < 2.4) { wy = clamp(yaw, -0.9, 0.9) * w; wx = clamp(pitch, -0.35, 0.35) * w; }   // not over its shoulder
+      }
+    }
+    const e = Math.min(1, dt * (wy || wx ? 5 : 2));
+    L.y += (wy - L.y) * e; L.x += (wx - L.x) * e;
+    c.head.rotation.y += L.y; c.head.rotation.x += L.x;
+  }
+
+  // ---------- behaviour: small things to do while waiting ----------
+  // idle(c, dt, dur) gives how far into an idle action the character is (0, rising to 1, held,
+  // and back to 0 over dur seconds). It runs only while the character is calm: nobody drives
+  // it, it stands still and the hero is not near (c.near, from lookAtHero). It waits 4 to 10
+  // seconds between actions, and an action the hero interrupts winds down quickly.
+  function idle(c, dt, dur) {
+    const I = c.idleS || (c.idleS = { wait: 4 + Math.random() * 6, t: -1 });
+    const calm = !c.drive && c.speed < 0.3 && !c.near;
+    if (I.t < 0) { if (calm) { I.wait -= dt; if (I.wait <= 0) I.t = 0; } return 0; }
+    I.t += dt * (calm ? 1 : 4);
+    const u = I.t / dur;
+    if (u >= 1) { I.t = -1; I.wait = 6 + Math.random() * 8; return 0; }
+    const ease = (x) => x * x * (3 - 2 * x);
+    return u < 0.25 ? ease(u / 0.25) : u > 0.75 ? ease((1 - u) / 0.25) : 1;
+  }
+
+  // ---------- behaviour: cheering ----------
+  // cheer() (index.html calls it with the victory jingle: every rescue, every friend freed, the
+  // win) makes the friends on screen throw their arms up and hop for a moment. An arm that is
+  // already up (the big ape holding the beam) stays as the level has it.
+  const CHEER = 2.4;
+  function cheer() { for (const c of live) if (c.friend && showing(c.probe)) c.cheerT = CHEER; }
+
+  // a seat on a mount (the brother on the dinosaur, star 3) follows the body of whichever mount
+  // is showing, the code version or the installed model: its bob, landing dip, lean and breath
+  const mounts = [];
+  const _mq = new THREE.Quaternion();
+  function under(o, top) { for (let p = o; p; p = p.parent) if (p === top) return true; return false; }
+  function mount(seat, top) { mounts.push({ seat, top, base: seat.position.clone(), c: null }); }
+  function ride(M) {
+    if (!M.c || !showing(M.c.probe)) M.c = live.find(c => c.walk && c.walk.bob && showing(c.probe) && under(c.root, M.top)) || null;
+    const c = M.c;
+    if (!c) return;
+    const bob = c.walk.bob, s = M.seat;
+    _mq.setFromEuler(bob.rotation);
+    s.position.copy(M.base);
+    if (c.breathe) s.position.y *= c.breathe.scale.y;
+    s.position.applyQuaternion(_mq);
+    s.position.x += bob.position.x; s.position.y += bob.position.y - (c.walk.bobBase || 0); s.position.z += bob.position.z;
+    s.quaternion.copy(_mq);
   }
   // legs swing with the distance covered (the stride), arms against them; in the air the
   // legs tuck and the arms rise; a punch throws the right arm forward
@@ -294,25 +386,97 @@ const Characters = (() => {
     const W = c.walk, k = clamp(c.speed / W.full, 0, 1);
     c.phase += dt * c.speed / W.stride * Math.PI;
     const air = c.drive ? !!c.drive.air : Math.abs(c.vUp) > 3;
+    // landing: a short dip (knees bend, hips sink) right after the feet touch down
+    if (W.wasAir && !air) c.land = 1;
+    W.wasAir = air;
+    const land = c.land = Math.max(0, (c.land || 0) - dt * 5);
+    const dip = W.dip ? Math.sin(land * Math.PI) : 0;
     const s = Math.sin(c.phase) * W.amp * k;
     const knee = (x) => Math.max(0, x) * 1.1;
+    // hovering (the dinosaur's flutter): the legs kick fast, one against the other
+    const flutter = W.flutter && c.drive && c.drive.flutter;
     W.legs.forEach((L, i) => {
       if (!L) return;
       const sw = i ? -s : s;
-      L.hip.rotation.x += ((air ? (i ? 0.5 : -0.9) : -sw) - L.hip.rotation.x) * Math.min(1, dt * 14);
-      if (L.knee) L.knee.rotation.x += ((air ? (i ? 0.4 : 1.2) : knee(Math.sin(c.phase + (i ? Math.PI : 0) + 0.6)) * k) - L.knee.rotation.x) * Math.min(1, dt * 14);
+      let hipT = air ? (i ? 0.5 : -0.9) : -sw - dip * 0.45;
+      let kneeT = air ? (i ? 0.4 : 1.2) : knee(Math.sin(c.phase + (i ? Math.PI : 0) + 0.6)) * k + dip * 0.9;
+      if (flutter) { const f = Math.sin(time * 26 + (i ? Math.PI : 0)); hipT = -0.35 + f * 0.7; kneeT = 0.55 + f * 0.45; }
+      const ease = Math.min(1, dt * (flutter ? 30 : 14));
+      L.hip.rotation.x += (hipT - L.hip.rotation.x) * ease;
+      if (L.knee) L.knee.rotation.x += (kneeT - L.knee.rotation.x) * ease;
     });
     const punch = c.drive && c.drive.punch || 0;
     W.arms.forEach((A, i) => {
       if (!A) return;
-      let x = (i ? s : -s) * 0.9, z = 0;
+      let x = (i ? -s : s) * 0.9, z = 0;                          // against the leg on the same side
       if (air) { x = -0.6; z = (i ? 1 : -1) * 0.9; }              // +z lifts the right arm outward, -z the left
-      if (i === 1 && punch > 0) { x = -1.55 * punch; z = -0.12 * punch; }
-      A.rotation.x += (x - A.rotation.x) * Math.min(1, dt * 16);
+      if (i === 1 && punch > 0 && !W.noPunch) { x = -1.55 * punch; z = -0.12 * punch; }
+      const ch = c.cheerE || 0;
+      if (ch > 0 && Math.abs(A.userData.restZ || 0) < 1.3) { x += (-2.7 + Math.sin(time * 12 + i) * 0.15 - x) * ch; z += ((i ? 1 : -1) * 0.3 - z) * ch; }
+      A.rotation.x += (x + (A.userData.restX || 0) - A.rotation.x) * Math.min(1, dt * 16);
       A.rotation.z += (z + (A.userData.restZ || 0) - A.rotation.z) * Math.min(1, dt * 16);
+      // the elbow: a little bent at rest, more as the arm swings forward and when running,
+      // bent in the air, straight at the end of a punch
+      const E = W.elbows && W.elbows[i];
+      if (E) {
+        let e = air ? -0.7 : -(0.15 + Math.max(0, -x) * 0.7 * k + 0.25 * k);
+        if (i === 1 && punch > 0) e *= 1 - punch;
+        E.rotation.x += (e - E.rotation.x) * Math.min(1, dt * 16);
+      }
     });
-    if (W.bob) W.bob.position.y = (W.bobBase || 0) + Math.abs(Math.sin(c.phase)) * W.bobAmt * k;
+    // lean into the run (rotation about the feet), less in the air
+    if (W.lean && W.bob) W.bob.rotation.x += ((air ? 0.3 : k) * W.lean - W.bob.rotation.x) * Math.min(1, dt * 8);
+    // sideways: a heavy step rocks the body onto the leg that carries it (W.sway), and a turn
+    // leans it in, toward the inside of the turn (W.bank, radians per radian a second)
+    if (W.bob) {
+      const bank = air ? 0 : clamp(-c.turn * k * (W.bank === undefined ? 0.05 : W.bank), -0.18, 0.18);
+      W.bob.rotation.z += ((W.sway ? Math.sin(c.phase) * W.sway * k : 0) + bank - W.bob.rotation.z) * Math.min(1, dt * 10);
+    }
+    const hop = (c.cheerE || 0) * Math.abs(Math.sin(time * 9)) * (W.bobAmt || 0.04) * 3;
+    if (W.bob) W.bob.position.y = (W.bobBase || 0) + Math.abs(Math.sin(c.phase)) * W.bobAmt * k - dip * (W.dip || 0) + hop;
   }
+  // A model rigged at load (js/models.js) moves like the characters built here. rig = { bones,
+  // root }; o = the model's rig spec: o.walk names the bones of the walk cycle, o.rest turns
+  // bones away from the file's pose (Yoshi's arms down from the T), o.tail and o.head sway and
+  // nod with the steps, o.follow copies the arms the level turns on the code stand-in (marked
+  // userData.drives in the builder) onto the model's arm bones, o.breathe names the chest bone.
+  function attach(root, probe, rigged, o, standIn) {
+    const bones = rigged.bones, c = rig(root, probe), W = o.walk || {};
+    c.friend = !!o.friend;
+    c.lookFar = o.lookFar || 1;
+    for (const [n, r] of Object.entries(o.rest || {})) {
+      bones[n].rotation.set(r[0], r[1], r[2]);
+      bones[n].userData.restX = r[0]; bones[n].userData.restZ = r[2];
+    }
+    c.walk = Object.assign({}, W, {
+      legs: (W.legs || []).map(([h, k]) => ({ hip: bones[h], knee: k ? bones[k] : null })),
+      arms: (W.arms || []).map(n => n ? bones[n] : null),
+      bob: rigged.root, bobBase: 0
+    });
+    const follow = [];
+    if (o.follow && standIn) standIn.traverse(s => {
+      const f = s.userData.drives && o.follow[s.userData.drives];
+      if (f) follow.push({ src: s, bone: bones[s.userData.drives], z0: f.z0, rest: (o.rest && o.rest[s.userData.drives]) || [0, 0, 0] });
+    });
+    if (o.breathe) { c.breathe = bones[o.breathe]; c.breatheAmt = o.breatheAmt || 0.015; }     // the chest rises and falls
+    const tail = o.tail && bones[o.tail], head = o.head && bones[o.head];
+    if (head) c.head = head;
+    c.tick = (t, dt) => {
+      const k = clamp(c.speed / (W.full || 4), 0, 1);
+      if (tail) {
+        const want = Math.sin(t * 2 + c.seed) * 0.25 * (1 - k) - Math.sin(c.phase) * 0.32 * k;
+        tail.rotation.y += (want - tail.rotation.y) * Math.min(1, dt * 10);
+      }
+      if (head) head.rotation.x = Math.sin(t * 1.1 + c.seed) * 0.04 * (1 - k) + Math.sin(c.phase * 2) * 0.05 * k;
+      // the level raises the stand-in's arms (holding the beam): the model's arms go with them
+      for (const F of follow) {
+        F.bone.userData.restZ = F.rest[2] + F.src.rotation.z - F.z0;
+        F.bone.userData.restX = F.rest[0] + F.src.rotation.x;
+      }
+    };
+    return c;
+  }
+
   // the game tells the player's avatar what the hero is doing (index.html)
   function drive(obj, d) {
     if (!obj) return;
@@ -394,13 +558,14 @@ const Characters = (() => {
     for (const sx of [-1, 1]) {
       const sh = group(inner, sx * 0.24, 1.31, 0);
       const sw = group(sh); sw.userData.restZ = sx * 0.1; sw.rotation.z = sw.userData.restZ;
-      part()
-        .limb([0, 0, 0], [sx * 0.04, -0.44, 0.02], 0.062, 0.052, jacket)
+      // upper arm on the shoulder, the forearm and hand on an elbow joint (it bends as the arm swings)
+      part().limb([0, 0, 0], [sx * 0.02, -0.22, 0.01], 0.062, 0.057, jacket).build(sw);
+      const el = joint(sw, [sx * 0.02, -0.22, 0.01], (p) => p
+        .limb([sx * 0.02, -0.22, 0.01], [sx * 0.04, -0.44, 0.02], 0.057, 0.052, jacket)
         .torus(0xf3ead2, { at: [sx * 0.04, -0.43, 0.02], rot: [Math.PI / 2, 0, 0], size: 0.05, tube: 0.35 })
         .ball(SKIN, { at: [sx * 0.045, -0.51, 0.03], size: [0.058, 0.068, 0.058] })
-        .ball(SKIN, { at: [sx * 0.0, -0.49, 0.07], size: 0.025 })
-        .build(sw);
-      arms.push({ sh, sw });
+        .ball(SKIN, { at: [sx * 0.0, -0.49, 0.07], size: 0.025 })).sw;
+      arms.push({ sh, sw, el });
     }
     const armL = arms[0].sh, armR = arms[1].sh;
     const k = fit(inner, o.height);
@@ -429,15 +594,31 @@ const Characters = (() => {
       bulb.position.y = -0.15 * ls; lantern.add(bulb);
     }
     const c = rig(g, inner);
+    c.friend = true;                   // cheers with the hero (cheer())
+    c.head = head;                     // it turns to look at the hero (look())
     addBlink(c, eyeG);
-    c.walk = { legs, arms: [o.lantern ? null : arms[0].sw, arms[1].sw], stride: 1.3, full: 4, amp: 0.65, bob: inner, bobBase: inner.position.y, bobAmt: 0.03 * k };
-    if (o.sit) {                     // riding: hips on the origin, legs astride, both hands forward
+    c.walk = { legs, arms: [o.lantern ? null : arms[0].sw, arms[1].sw], elbows: [o.lantern ? null : arms[0].el, arms[1].el],
+      stride: 1.3, full: 4, amp: 0.65, bob: inner, bobBase: inner.position.y, bobAmt: 0.03 * k, lean: 0.13, dip: 0.09 * k };
+    if (o.sit) {                     // riding: hips on the origin, legs astride, both hands forward on the reins
       c.walk = null;
       inner.position.y = -0.84 * k;
       legs.forEach((L, i) => { L.hip.rotation.set(-1.35, 0, (i ? -1 : 1) * 0.42); L.knee.rotation.x = 1.45; });
-      arms.forEach((A, i) => { A.sw.rotation.set(-0.9, 0, (i ? 1 : -1) * 0.25); });
+      arms.forEach((A, i) => { A.sw.rotation.set(-0.7, 0, (i ? 1 : -1) * 0.25); A.el.rotation.x = -0.6; });
     }
-    c.tick = (t) => { head.rotation.y = Math.sin(t * 0.5 + c.seed) * 0.12; head.rotation.x = Math.sin(t * 0.37 + c.seed) * 0.04; };
+    // waiting: now and then he lifts the lantern and looks into it; the lantern follows his hand
+    const grip = new V3(-0.02, -0.34, 0.02), _g = new V3();       // the handle, in the left elbow's space
+    c.tick = (t, dt) => {
+      const e = lantern && !o.sit ? idle(c, dt, 3) : 0;
+      head.rotation.y = Math.sin(t * 0.5 + c.seed) * 0.12 * (1 - e) - 0.3 * e;
+      head.rotation.x = Math.sin(t * 0.37 + c.seed) * 0.04 * (1 - e) + 0.22 * e;
+      if (!lantern) return;
+      const ch = c.cheerE || 0;                                  // cheering: the lantern high over his head
+      arms[0].sw.rotation.x = -0.45 - 0.75 * e - 2.2 * ch;
+      arms[0].el.rotation.x = -1.1 * e * (1 - ch);
+      arms[0].sw.rotation.z = -0.05 + 0.2 * e;
+      arms[0].el.updateWorldMatrix(true, false); g.updateWorldMatrix(true, false);
+      lantern.position.copy(g.worldToLocal(arms[0].el.localToWorld(_g.copy(grip))));
+    };
     return { g, inner, head, armL, armR, legs, lantern, bulb, glass, scale: k };
   }
 
@@ -580,6 +761,7 @@ const Characters = (() => {
     ring.position.z = 0.01;
     shadow.add(ring);
     const c = rig(g, inner);
+    c.head = head;                     // it turns to look at the hero (look())
     addBlink(c, eyeG);
     c.breathe = inner; c.breatheAmt = 0.015;
     c.tick = (t, dt) => {
@@ -675,12 +857,18 @@ const Characters = (() => {
     part()
       .ball(fur, { at: [0, 0.45, 0], size: [0.32, 0.35, 0.29] })
       .ball(tan, { at: [0, 0.42, 0.16], size: [0.21, 0.24, 0.15] })
-      .limb([-0.15, 0.24, 0.04], [-0.2, 0.08, 0.12], 0.09, 0.08, fur).limb([0.15, 0.24, 0.04], [0.2, 0.08, 0.12], 0.09, 0.08, fur)
-      .ball(tan, { at: [-0.21, 0.04, 0.16], size: [0.09, 0.05, 0.12] }).ball(tan, { at: [0.21, 0.04, 0.16], size: [0.09, 0.05, 0.12] })
-      .limb([-0.25, 0.62, 0], [-0.42, 1.02, 0.08], 0.075, 0.065, fur).limb([-0.42, 1.02, 0.08], [-0.36, 1.42, 0.2], 0.065, 0.06, fur)
-      .limb([0.25, 0.62, 0], [0.42, 1.02, 0.08], 0.075, 0.065, fur).limb([0.42, 1.02, 0.08], [0.36, 1.42, 0.2], 0.065, 0.06, fur)
-      .ball(tan, { at: [-0.37, 1.47, 0.2], size: [0.08, 0.09, 0.08] }).ball(tan, { at: [0.37, 1.47, 0.2], size: [0.08, 0.09, 0.08] })
       .build(inner);
+    // legs and arms on their own joints: the legs tuck when it hops or flees, the arms hold the
+    // stone overhead only while the stone is there, and come down in front when it is not
+    const legs = [], arms = [];
+    for (const sx of [-1, 1]) {
+      legs.push(joint(inner, [sx * 0.15, 0.24, 0.04], (p) => p
+        .limb([sx * 0.15, 0.24, 0.04], [sx * 0.2, 0.08, 0.12], 0.09, 0.08, fur)
+        .ball(tan, { at: [sx * 0.21, 0.04, 0.16], size: [0.09, 0.05, 0.12] })));
+      arms.push(joint(inner, [sx * 0.25, 0.62, 0], (p) => p
+        .limb([sx * 0.25, 0.62, 0], [sx * 0.42, 1.02, 0.08], 0.075, 0.065, fur).limb([sx * 0.42, 1.02, 0.08], [sx * 0.36, 1.42, 0.2], 0.065, 0.06, fur)
+        .ball(tan, { at: [sx * 0.37, 1.47, 0.2], size: [0.08, 0.09, 0.08] })));
+    }
     const head = group(inner, 0, 0.98, 0.05);
     part()
       .ball(fur, { size: [0.33, 0.3, 0.3], seg: [18, 12] })
@@ -702,9 +890,30 @@ const Characters = (() => {
     const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.42, 0), new THREE.MeshStandardMaterial({ color: 0x5a5466, roughness: 0.95, flatShading: true }));
     stone.position.set(0, 1.62, 0.2); stone.castShadow = true; g.add(stone);
     const c = rig(g, inner);
+    c.head = head;                     // it turns to look at the hero (look())
     addBlink(c, eyeG);
     c.breathe = inner; c.breatheAmt = 0.02;
-    c.tick = (t) => { tail.rotation.z = Math.sin(t * 2.6 + c.seed) * 0.35; head.rotation.z = Math.sin(t * 1.3 + c.seed) * 0.08; };
+    c.tick = (t, dt) => {
+      tail.rotation.z = Math.sin(t * 2.6 + c.seed) * 0.35; head.rotation.z = Math.sin(t * 1.3 + c.seed) * 0.08;
+      const ease = Math.min(1, dt * 10);
+      // the level bounces body.position.y (0 to 0.12) while it waits; fleeing is fast and upward
+      const tuck = Math.max(clamp(body.position.y / 0.12, 0, 1), clamp((c.vUp - 1) / 3, 0, 1));
+      legs.forEach((L, i) => {
+        L.sw.rotation.x += (-0.75 * tuck - L.sw.rotation.x) * ease;
+        L.sw.rotation.z += ((i ? 1 : -1) * 0.25 * tuck - L.sw.rotation.z) * ease;
+      });
+      const down = stone.visible ? 0 : 1;            // no stone: knuckles down in front of the feet
+      // waiting with no stone: now and then it scratches its head with the right hand
+      const sc = down ? idle(c, dt, 2.4) : 0;
+      arms.forEach((A, i) => {
+        const wave = down * Math.sin(t * 5 + c.seed + i * Math.PI) * 0.12;
+        let x = down * 1.9 + wave, z = (i ? -1 : 1) * down * 0.25;
+        if (i === 1 && sc > 0) { x += (0.25 + Math.sin(t * 22) * 0.12 - x) * sc; z += (0.55 - z) * sc; }
+        A.sw.rotation.x += (x - A.sw.rotation.x) * ease;
+        A.sw.rotation.z += (z - A.sw.rotation.z) * ease;
+      });
+      head.rotation.z += 0.22 * sc;
+    };
     return { g, body, stone, head };
   }
 
@@ -720,11 +929,17 @@ const Characters = (() => {
       const h = hash(Math.floor(q.x * 11), Math.floor(q.y * 11), 1);
       return h < 0.09 ? 0xe84a5f : h < 0.17 ? 0x3fb3e0 : h < 0.24 ? 0xf2c230 : h < 0.3 ? 0xb050ff : 0xf6efe0;
     };
+    // legs (with the claws) on hip joints, for the walk cycle
+    const legs = [];
+    for (const sx of [-1, 1]) {
+      const L = joint(inner, [sx * 0.14, 0.36, 0], (p) => p
+        .limb([sx * 0.14, 0.36, 0], [sx * 0.15, 0.1, 0.02], 0.1, 0.09, skin)
+        .ball(skin, { at: [sx * 0.15, 0.06, 0.07], size: [0.11, 0.07, 0.16] })
+        .cone(0xf3e6c8, { at: [sx * 0.2, 0.05, 0.21], rot: [1.57, 0, 0], size: [0.025, 0.06, 0.025] })
+        .cone(0xf3e6c8, { at: [sx * 0.12, 0.05, 0.22], rot: [1.57, 0, 0], size: [0.025, 0.06, 0.025] }));
+      legs.push({ hip: L.sw });
+    }
     part()
-      .limb([-0.14, 0.36, 0], [-0.15, 0.1, 0.02], 0.1, 0.09, skin).limb([0.14, 0.36, 0], [0.15, 0.1, 0.02], 0.1, 0.09, skin)
-      .ball(skin, { at: [-0.15, 0.06, 0.07], size: [0.11, 0.07, 0.16] }).ball(skin, { at: [0.15, 0.06, 0.07], size: [0.11, 0.07, 0.16] })
-      .cone(0xf3e6c8, { at: [-0.2, 0.05, 0.21], rot: [1.57, 0, 0], size: [0.025, 0.06, 0.025] }).cone(0xf3e6c8, { at: [-0.12, 0.05, 0.22], rot: [1.57, 0, 0], size: [0.025, 0.06, 0.025] })
-      .cone(0xf3e6c8, { at: [0.2, 0.05, 0.21], rot: [1.57, 0, 0], size: [0.025, 0.06, 0.025] }).cone(0xf3e6c8, { at: [0.12, 0.05, 0.22], rot: [1.57, 0, 0], size: [0.025, 0.06, 0.025] })
       .ball(skin, { at: [0, 0.64, 0], size: [0.34, 0.37, 0.3] })
       .ball(splash, { at: [0, 0.6, 0.15], size: [0.29, 0.31, 0.18], seg: [18, 12] })
       .box(0xf4ecd8, { at: [-0.17, 0.88, 0.1], rot: [0.3, 0, 0.35], size: [0.06, 0.22, 0.03] })
@@ -732,9 +947,13 @@ const Characters = (() => {
       .ball(0xe84a5f, { at: [0, 0.96, 0.2], size: [0.06, 0.04, 0.04] })
       .cone(0xe84a5f, { at: [-0.04, 0.9, 0.22], rot: [0.2, 0, 0.5], size: [0.03, 0.1, 0.02] })
       .cone(0xe84a5f, { at: [0.04, 0.9, 0.22], rot: [0.2, 0, -0.5], size: [0.03, 0.1, 0.02] })
-      .limb([-0.3, 0.86, 0], [-0.42, 0.58, 0.08], 0.075, 0.065, skin).ball(skin, { at: [-0.44, 0.52, 0.1], size: 0.075 })
-      .limb([0.3, 0.86, 0], [0.5, 0.98, 0.1], 0.075, 0.065, skin).ball(skin, { at: [0.54, 1.0, 0.1], size: 0.08 })
       .build(inner);
+    // the left arm swings with the walk; the right arm holds the brush and rises with it
+    const armL = joint(inner, [-0.3, 0.86, 0], (p) => p
+      .limb([-0.3, 0.86, 0], [-0.42, 0.58, 0.08], 0.075, 0.065, skin).ball(skin, { at: [-0.44, 0.52, 0.1], size: 0.075 }));
+    const armR = joint(inner, [0.3, 0.86, 0], (p) => p
+      .limb([0.3, 0.86, 0], [0.5, 0.98, 0.1], 0.075, 0.065, skin).ball(skin, { at: [0.54, 1.0, 0.1], size: 0.08 }));
+    const grip = new V3(0.25, 0.14, 0.1);         // the brush's place in the right hand, in the arm's space
     const head = group(inner, 0, 1.12, 0.03);
     part()
       .ball(skin, { size: [0.31, 0.29, 0.29], seg: [20, 14] })
@@ -770,9 +989,26 @@ const Characters = (() => {
     tip.position.y = 1.5; brush.add(tip);
     const drip = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), tip.material); drip.position.set(0.02, -0.25, 0.02); drip.scale.set(1, 1.5, 1); tip.add(drip);
     const c = rig(g, inner);
+    c.head = head;                     // it turns to look at the hero (look())
     addBlink(c, eyeG);
     c.breathe = inner; c.breatheAmt = 0.02;
-    c.tick = (t) => { tail.rotation.y = Math.sin(t * 2.2 + c.seed) * 0.4; head.rotation.z = Math.sin(t * 1.7 + c.seed) * 0.07; };
+    c.walk = { legs, arms: [armL.sw, null], stride: 0.7, full: 3, amp: 0.6, bob: inner, bobBase: 0, bobAmt: 0.04 };
+    const _h = new V3();
+    c.tick = (t, dt) => {
+      tail.rotation.y = Math.sin(t * 2.2 + c.seed) * 0.4; head.rotation.z = Math.sin(t * 1.7 + c.seed) * 0.07;
+      // the level turns brush.rotation.x (0 at rest, down to -2.2 when he winds up): the arm
+      // goes up and back with it, and the brush moves to stay in the hand
+      // waiting: now and then he twirls the brush in his fingers (the level only ever turns its x)
+      const tw = idle(c, dt, 2.2);
+      brush.rotation.y += dt * 14 * tw;
+      brush.rotation.z = Math.sin(t * 7) * 0.3 * tw;
+      head.rotation.x = 0.15 * tw;
+      const up = clamp(-brush.rotation.x / 2.2, 0, 1), ease = Math.min(1, dt * 18);
+      armR.sw.rotation.z += (up * 0.95 - armR.sw.rotation.z) * ease;
+      armR.sw.rotation.x += (-up * 0.45 - armR.sw.rotation.x) * ease;
+      armR.sw.updateWorldMatrix(true, false); g.updateWorldMatrix(true, false);
+      brush.position.copy(g.worldToLocal(armR.sw.localToWorld(_h.copy(grip))));
+    };
     return { g, brush, tip, head };
   }
 
@@ -827,9 +1063,11 @@ const Characters = (() => {
     const inner = group(g);
     const fur = 0x5a3a22, face = 0xd9a873, muzzle = 0xe8c090;
     const furC = (q) => mix(fur, 0x6e4a2c, hash(Math.floor(q.x * 12), Math.floor(q.y * 12), Math.floor(q.z * 12)) * 0.8);
+    // short heavy legs on hip joints, for the walk cycle
+    const legs = [-1, 1].map(sx => ({ hip: joint(inner, [sx * 0.5, 0.75, 0], (p) => p
+      .limb([sx * 0.5, 0.75, 0], [sx * 0.56, 0.2, 0.05], 0.32, 0.27, furC)
+      .ball(0x8a6a4a, { at: [sx * 0.56, 0.1, 0.18], size: [0.3, 0.14, 0.4] })).sw }));
     part()
-      .limb([-0.5, 0.75, 0], [-0.56, 0.2, 0.05], 0.32, 0.27, furC).limb([0.5, 0.75, 0], [0.56, 0.2, 0.05], 0.32, 0.27, furC)
-      .ball(0x8a6a4a, { at: [-0.56, 0.1, 0.18], size: [0.3, 0.14, 0.4] }).ball(0x8a6a4a, { at: [0.56, 0.1, 0.18], size: [0.3, 0.14, 0.4] })
       .ball(furC, { at: [0, 1.45, 0], size: [0.98, 0.95, 0.78] })
       .ball(face, { at: [0, 1.5, 0.44], size: [0.62, 0.62, 0.38], seg: [20, 14] })
       .torus(0xc8946a, { at: [0, 1.78, 0.66], rot: [-0.5, 0, Math.PI], size: [0.3, 0.12, 0.3], tube: 0.12, arc: Math.PI })
@@ -855,21 +1093,34 @@ const Characters = (() => {
       .ball(0xfff2b0, { at: [0, 0.58, 0.61], rot: [-0.4, 0, 0], size: [0.08, 0.08, 0.03], kind: "lit" })
       .build(head);
     const eyeG = eyes(head, { y: 0.17, z: 0.56, gap: 0.16, rx: 0.095, ry: 0.11, rz: 0.06, iris: 0x5a3010, yaw: 0.3 });
-    const arms = [];
+    const arms = [], swings = [];
     for (const sx of [-1, 1]) {
-      const a = group(g, sx * 0.95, 2.1, 0);
+      // the level turns the shoulder (a: holding the beam, lowering the arms); the walk cycle
+      // swings the inner group (sw) with the steps, so the two never fight
+      const a = group(g, sx * 0.95, 2.1, 0), sw = group(a);
       part()
         .limb([0, 0, 0], [0, 1.25, 0], 0.3, 0.26, furC)
         .ball(face, { at: [0, 1.5, 0.02], size: [0.36, 0.33, 0.33] })
         .ball(0xc8946a, { at: [0, 1.75, 0.05], size: [0.3, 0.1, 0.26] })
-        .build(a);
+        .build(sw);
       a.rotation.z = sx * -0.35;
-      arms.push(a);
+      a.userData.drives = sx < 0 ? "armL" : "armR";       // an installed model's arm bones follow it
+      arms.push(a); swings.push(sw);
     }
     const c = rig(g, inner);
+    c.friend = true;                   // cheers with the hero (cheer())
+    c.lookFar = 1.6;                   // twice as tall as the others: notices the hero from farther
+    c.head = head;                     // it turns to look at the hero (look())
     addBlink(c, eyeG);
     c.breathe = inner; c.breatheAmt = 0.012;
-    c.tick = (t) => { head.rotation.y = Math.sin(t * 0.6 + c.seed) * 0.1; };
+    // the arms hang down from the shoulder (the level turned it by about pi) when he walks, so the
+    // swing is about the arm's own x: forward and back against the legs, never the air pose
+    c.walk = { legs, arms: [], stride: 1.7, full: 5, amp: 0.4, bob: inner, bobBase: 0, bobAmt: 0.07, sway: 0.07 };
+    c.tick = (t, dt) => {
+      head.rotation.y = Math.sin(t * 0.6 + c.seed) * 0.1;
+      const k = clamp(c.speed / 5, 0, 1), s = Math.sin(c.phase) * 0.35 * k;
+      swings.forEach((sw, i) => { sw.rotation.x += ((i ? s : -s) - sw.rotation.x) * Math.min(1, dt * 12); });
+    };
     return { g, arms, head };
   }
 
@@ -890,9 +1141,11 @@ const Characters = (() => {
       .ball(0xc06a3a, { at: [0, 1.04, -0.33], size: [0.27, 0.05, 0.24] })
       .box(0x6a3a20, { at: [-0.36, 0.82, -0.3], size: [0.03, 0.32, 0.06], rot: [0, 0, 0.35] })
       .box(0x6a3a20, { at: [0.36, 0.82, -0.3], size: [0.03, 0.32, 0.06], rot: [0, 0, -0.35] })
-      .limb([-0.3, 0.9, 0.3], [-0.36, 0.72, 0.5], 0.07, 0.06, teal).limb([0.3, 0.9, 0.3], [0.36, 0.72, 0.5], 0.07, 0.06, teal)
-      .ball(light, { at: [-0.37, 0.68, 0.54], size: 0.07 }).ball(light, { at: [0.37, 0.68, 0.54], size: 0.07 })
       .build(inner);
+    // the little arms on shoulder joints: they swing with the steps
+    const arms = [-1, 1].map(sx => joint(inner, [sx * 0.3, 0.9, 0.3], (p) => p
+      .limb([sx * 0.3, 0.9, 0.3], [sx * 0.36, 0.72, 0.5], 0.07, 0.06, teal)
+      .ball(light, { at: [sx * 0.37, 0.68, 0.54], size: 0.07 })).sw);
     const plates = part();
     [[1.18, 0.4, 0.6], [1.0, 0.17, 0.55], [0.86, -0.75, 0.5], [0.76, -0.98, 0.42], [0.66, -1.2, 0.34]].forEach(([y, z, s]) =>
       plates.ball(plate, { at: [0, y + 0.05, z - 0.06], rot: [0.5, 0, 0], size: [0.04, 0.16 * s / 0.6, 0.12 * s / 0.6] }));
@@ -901,14 +1154,17 @@ const Characters = (() => {
     part().tube([[0, 0, 0], [0, -0.08, -0.35], [0, -0.12, -0.7], [0.06, -0.04, -0.95]], 0.24, 0.05, teal, { noEnds: true }).build(tail);
     const legs = [];
     for (const sx of [-1, 1]) {
+      // thigh on the hip, shin and foot on the knee
       const hip = group(inner, sx * 0.27, 0.58, -0.12);
       part()
         .ball(teal, { at: [0, -0.02, 0], size: [0.2, 0.26, 0.26] })
-        .limb([0, -0.1, 0], [0, -0.42, 0.06], 0.13, 0.11, teal)
-        .ball(0xd86a30, { at: [0, -0.5, 0.12], size: [0.17, 0.11, 0.24] })
-        .ball(0xf6ecd0, { at: [0, -0.56, 0.12], size: [0.17, 0.035, 0.24] })
+        .limb([0, -0.1, 0], [0, -0.27, 0.03], 0.13, 0.12, teal)
         .build(hip);
-      legs.push({ hip });
+      const knee = joint(hip, [0, -0.27, 0.03], (p) => p
+        .limb([0, -0.27, 0.03], [0, -0.42, 0.06], 0.12, 0.11, teal)
+        .ball(0xd86a30, { at: [0, -0.5, 0.12], size: [0.17, 0.11, 0.24] })
+        .ball(0xf6ecd0, { at: [0, -0.56, 0.12], size: [0.17, 0.035, 0.24] })).sw;
+      legs.push({ hip, knee });
     }
     const head = group(inner, 0, 1.45, 0.55);
     part()
@@ -923,10 +1179,18 @@ const Characters = (() => {
       .build(head);
     const eyeG = eyes(head, { y: 0.27, z: 0.17, gap: 0.135, rx: 0.11, ry: 0.14, rz: 0.08, iris: 0x3a2a1a, yaw: 0.35 });
     const c = rig(g, inner);
+    c.friend = true;                   // cheers with the hero (cheer())
+    c.head = head;                     // it turns to look at the hero (look())
     addBlink(c, eyeG);
     c.breathe = inner; c.breatheAmt = 0.012;
-    c.walk = { legs, arms: [], stride: 1.2, full: 5, amp: 0.55, bob: inner, bobBase: 0, bobAmt: 0.04 };
-    c.tick = (t) => { tail.rotation.y = Math.sin(t * 2 + c.seed) * 0.25; head.rotation.x = Math.sin(t * 1.1 + c.seed) * 0.05; };
+    c.walk = { legs, arms, stride: 1.2, full: 5, amp: 0.55, bob: inner, bobBase: 0, bobAmt: 0.04, noPunch: true, flutter: true, dip: 0.05 };
+    c.tick = (t, dt) => {
+      // the tail sways slowly at rest, and swings with the steps when it walks; the head nods with them
+      const k = clamp(c.speed / 5, 0, 1);
+      const want = Math.sin(t * 2 + c.seed) * 0.25 * (1 - k) - Math.sin(c.phase) * 0.32 * k;
+      tail.rotation.y += (want - tail.rotation.y) * Math.min(1, dt * 10);
+      head.rotation.x = Math.sin(t * 1.1 + c.seed) * 0.05 * (1 - k) + Math.sin(c.phase * 2) * 0.06 * k;
+    };
     return { g, head, tail };
   }
 
@@ -938,13 +1202,20 @@ const Characters = (() => {
     const g = new THREE.Group();
     const inner = group(g);
     const skin = 0xffe2c4;
+    // legs and the free left arm on joints, for the walk cycle; the right hand keeps the mushroom
+    const legs = [];
+    for (const sx of [-1, 1]) {
+      const L = joint(inner, [sx * 0.08, 0.2, 0], (p) => p
+        .ball(0x6b4423, { at: [sx * 0.09, 0.05, 0.03], size: [0.08, 0.055, 0.12] })
+        .limb([sx * 0.08, 0.2, 0], [sx * 0.09, 0.08, 0.01], 0.05, 0.045, 0xf4ecd8));
+      legs.push({ hip: L.sw });
+    }
+    const armL = joint(inner, [-0.18, 0.4, 0.02], (p) => p
+      .limb([-0.18, 0.4, 0.02], [-0.26, 0.24, 0.1], 0.045, 0.04, 0x7aaa52).ball(skin, { at: [-0.27, 0.22, 0.12], size: 0.045 }));
     part()
-      .ball(0x6b4423, { at: [-0.09, 0.05, 0.03], size: [0.08, 0.055, 0.12] }).ball(0x6b4423, { at: [0.09, 0.05, 0.03], size: [0.08, 0.055, 0.12] })
-      .limb([-0.08, 0.2, 0], [-0.09, 0.08, 0.01], 0.05, 0.045, 0xf4ecd8).limb([0.08, 0.2, 0], [0.09, 0.08, 0.01], 0.05, 0.045, 0xf4ecd8)
       .lathe([[0.0, 0.48], [0.15, 0.47], [0.24, 0.36], [0.26, 0.24], [0.2, 0.18], [0, 0.18]], (q) => mix(0x5a8a3a, 0x7aaa52, (q.y - 0.18) / 0.3), { seg: 20 })
       .torus(0x4a7a30, { at: [0, 0.46, 0], rot: [Math.PI / 2, 0, 0], size: 0.13, tube: 0.3 })
       .ball(0x8a5a33, { at: [-0.2, 0.26, 0.05], size: [0.07, 0.07, 0.04], rot: [0, -0.4, 0] })
-      .limb([-0.18, 0.4, 0.02], [-0.26, 0.24, 0.1], 0.045, 0.04, 0x7aaa52).ball(skin, { at: [-0.27, 0.22, 0.12], size: 0.045 })
       .limb([0.18, 0.4, 0.02], [0.22, 0.32, 0.2], 0.045, 0.04, 0x7aaa52).ball(skin, { at: [0.22, 0.31, 0.23], size: 0.045 })
       .ball(skin, { at: [0, 0.62, 0.03], size: [0.23, 0.21, 0.2] })
       .torus(0x8a3a2a, { at: [0, 0.55, 0.215], rot: [-0.3, 0, Math.PI], size: 0.04, tube: 0.28, arc: Math.PI })
@@ -963,8 +1234,10 @@ const Characters = (() => {
     glow.build(inner, { noShadow: true });
     const eyeG = eyes(inner, { y: 0.65, z: 0.18, gap: 0.08, rx: 0.055, ry: 0.075, rz: 0.04, iris: 0x2a3a6a, yaw: 0.3 });
     const c = rig(g, inner);
+    c.friend = true;                   // cheers with the hero (cheer())
     addBlink(c, eyeG);
     c.breathe = inner; c.breatheAmt = 0.02;
+    c.walk = { legs, arms: [armL.sw, null], stride: 0.45, full: 2, amp: 0.6, bob: inner, bobBase: 0, bobAmt: 0.02 };
     return { g };
   }
 
@@ -1002,6 +1275,7 @@ const Characters = (() => {
     const eyeG = eyes(upper, { y: 0.5, z: 0.13, gap: 0.15, rx: 0.07, ry: 0.08, rz: 0.065, iris: 0xd8c020, yaw: 0.25 });
     const dazed = dazedStars(stem, 2.2, 0.4);
     const c = rig(g, stem);
+    c.head = head;                     // it turns to look at the hero (look())
     addBlink(c, eyeG);
     c.tick = (t, dt) => {
       const bend = clamp(-stem.rotation.x / 0.75, 0, 1);          // the level bends the stem back before a bite
@@ -1016,7 +1290,7 @@ const Characters = (() => {
   }
 
   return {
-    update, drive, part, eyes,
+    update, drive, part, eyes, attach, mount, look, cheer,
     brother, mushroomWalker, wingedTurtle, basaltBeetle, mineMonkey, youngVillain, inkSquid, bigApe, dinosaur, mushroomFriend, swampSnapper,
     get count() { return live.length; },
     rigs: () => live            // QA: the animation state of every character
