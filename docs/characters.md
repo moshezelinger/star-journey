@@ -39,6 +39,7 @@ The hero and Bowser keep their models. The big ape, the dinosaur, the mushroom f
 - **The dinosaur and the big ape** (30.11.2026, `?models=code`). The dinosaur's hind legs have a knee (thigh on the hip, shin and foot on the knee), and its little arms swing with the steps but never punch when the tongue comes out (`walk.noPunch`). The big ape's legs are on hip joints, and each arm swings against the legs inside the shoulder the level turns. The dinosaur's legs kick fast while it hovers (`walk.flutter`, told by `index.html` through `Characters.drive`), its tail swings with the steps and it dips a little on landing. The big ape walks heavily: a deeper bob and the body rocking onto the leg that carries it (`walk.sway`).
 
 ![The big ape and the dinosaur walking, the dinosaur hovering](frames/ape-dinosaur-motion.jpg)
+- **Leaning into a turn** (`walk.bank`, default 0.05). `update` measures how fast each character turns about its own up, and the walk cycle leans the body toward the inside of the turn, up to 0.18 rad, more at speed, never in the air. Every character with a walk cycle has it, the rigged models too: the brother leans about 4° walking a circle of radius 3 at speed 4, and stays upright on a straight line.
 - **Lean and landing** (`walk.lean`, `walk.dip`, the brother only for now). The body leans forward with the speed, about the feet, and less in the air. When the feet touch down after a jump the hips sink and the knees bend for a fifth of a second.
 
 ![Limbs in motion](frames/limbs-motion.jpg)

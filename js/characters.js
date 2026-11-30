@@ -259,27 +259,32 @@ const Characters = (() => {
     for (let p = o; p; p = p.parent) { if (!p.visible) return false; if (p.isScene) return true; }
     return false;
   }
-  const _w = new V3(), _d = new V3(), _up = new V3(), _wq = new THREE.Quaternion();
+  const _w = new V3(), _d = new V3(), _up = new V3(), _fw = new V3(), _x = new V3(), _wq = new THREE.Quaternion();
   function update(dt) {
     dt = Math.min(dt || 0, 0.1);
     if (!dt) return;
     time += dt;
     for (const c of live) {
-      if (!showing(c.probe)) { c.last = null; continue; }
+      if (!showing(c.probe)) { c.last = null; c.fw = null; continue; }
       // how fast it moves in the world, along the ground and up
       c.root.getWorldPosition(_w);
-      let speed = 0, vUp = 0;
+      let speed = 0, vUp = 0, turn = 0;
+      c.root.getWorldQuaternion(_wq); _up.set(0, 1, 0).applyQuaternion(_wq); _fw.set(0, 0, 1).applyQuaternion(_wq);
       if (c.last) {
         _d.subVectors(_w, c.last);
         const v = _d.length() / dt;
         if (v < 40) {              // a teleport is not a step
-          c.root.getWorldQuaternion(_wq); _up.set(0, 1, 0).applyQuaternion(_wq);
           vUp = _d.dot(_up) / dt; speed = Math.sqrt(Math.max(0, v * v - vUp * vUp));
         }
       } else c.last = new V3();
       c.last.copy(_w);
+      // how fast it turns about its own up (positive: to its left), for leaning into a turn
+      if (c.fw) { turn = Math.atan2(_x.crossVectors(c.fw, _fw).dot(_up), c.fw.dot(_fw)) / dt; if (Math.abs(turn) > 20) turn = 0; }
+      else c.fw = new V3();
+      c.fw.copy(_fw);
       c.speed += (speed - c.speed) * Math.min(1, dt * 8);
       c.vUp += (vUp - c.vUp) * Math.min(1, dt * 8);
+      c.turn = (c.turn || 0) + (turn - (c.turn || 0)) * Math.min(1, dt * 6);
       if (c.driveT > 0) c.driveT -= dt; else c.drive = null;
       // blinking: a quick squash every few seconds, now and then twice
       for (const b of c.blink) {
@@ -343,8 +348,12 @@ const Characters = (() => {
     });
     // lean into the run (rotation about the feet), less in the air
     if (W.lean && W.bob) W.bob.rotation.x += ((air ? 0.3 : k) * W.lean - W.bob.rotation.x) * Math.min(1, dt * 8);
-    // a heavy step: the body rocks onto the leg that carries it
-    if (W.sway && W.bob) W.bob.rotation.z += (Math.sin(c.phase) * W.sway * k - W.bob.rotation.z) * Math.min(1, dt * 10);
+    // sideways: a heavy step rocks the body onto the leg that carries it (W.sway), and a turn
+    // leans it in, toward the inside of the turn (W.bank, radians per radian a second)
+    if (W.bob) {
+      const bank = air ? 0 : clamp(-c.turn * k * (W.bank === undefined ? 0.05 : W.bank), -0.18, 0.18);
+      W.bob.rotation.z += ((W.sway ? Math.sin(c.phase) * W.sway * k : 0) + bank - W.bob.rotation.z) * Math.min(1, dt * 10);
+    }
     if (W.bob) W.bob.position.y = (W.bobBase || 0) + Math.abs(Math.sin(c.phase)) * W.bobAmt * k - dip * (W.dip || 0);
   }
   // A model rigged at load (js/models.js) moves like the characters built here. rig = { bones,
