@@ -192,6 +192,17 @@ const Characters = (() => {
   }
   function part() { return new Part(); }
   function group(parent, x, y, z) { const g = new THREE.Group(); g.position.set(x || 0, y || 0, z || 0); if (parent) parent.add(g); return g; }
+  // a limb on its own joint: the pivot sits at `at`, and fn draws the limb in the coordinates of
+  // the parent (the same numbers it had when it was merged into the body), so splitting a limb
+  // off a body does not move it. j is the joint the level may turn, sw the inner swing the walk
+  // cycle turns, so the two never fight.
+  function joint(parent, at, fn) {
+    const j = group(parent, at[0], at[1], at[2]), sw = group(j);
+    const p = part();
+    p.within({ at: [-at[0], -at[1], -at[2]] }, fn);
+    p.build(sw);
+    return { j, sw };
+  }
 
   // ---------- colour helpers ----------
   const mix = (a, b, k) => new THREE.Color(a).lerp(new THREE.Color(b), clamp(k, 0, 1)).getHex();
@@ -675,12 +686,18 @@ const Characters = (() => {
     part()
       .ball(fur, { at: [0, 0.45, 0], size: [0.32, 0.35, 0.29] })
       .ball(tan, { at: [0, 0.42, 0.16], size: [0.21, 0.24, 0.15] })
-      .limb([-0.15, 0.24, 0.04], [-0.2, 0.08, 0.12], 0.09, 0.08, fur).limb([0.15, 0.24, 0.04], [0.2, 0.08, 0.12], 0.09, 0.08, fur)
-      .ball(tan, { at: [-0.21, 0.04, 0.16], size: [0.09, 0.05, 0.12] }).ball(tan, { at: [0.21, 0.04, 0.16], size: [0.09, 0.05, 0.12] })
-      .limb([-0.25, 0.62, 0], [-0.42, 1.02, 0.08], 0.075, 0.065, fur).limb([-0.42, 1.02, 0.08], [-0.36, 1.42, 0.2], 0.065, 0.06, fur)
-      .limb([0.25, 0.62, 0], [0.42, 1.02, 0.08], 0.075, 0.065, fur).limb([0.42, 1.02, 0.08], [0.36, 1.42, 0.2], 0.065, 0.06, fur)
-      .ball(tan, { at: [-0.37, 1.47, 0.2], size: [0.08, 0.09, 0.08] }).ball(tan, { at: [0.37, 1.47, 0.2], size: [0.08, 0.09, 0.08] })
       .build(inner);
+    // legs and arms on their own joints: the legs tuck when it hops or flees, the arms hold the
+    // stone overhead only while the stone is there, and come down in front when it is not
+    const legs = [], arms = [];
+    for (const sx of [-1, 1]) {
+      legs.push(joint(inner, [sx * 0.15, 0.24, 0.04], (p) => p
+        .limb([sx * 0.15, 0.24, 0.04], [sx * 0.2, 0.08, 0.12], 0.09, 0.08, fur)
+        .ball(tan, { at: [sx * 0.21, 0.04, 0.16], size: [0.09, 0.05, 0.12] })));
+      arms.push(joint(inner, [sx * 0.25, 0.62, 0], (p) => p
+        .limb([sx * 0.25, 0.62, 0], [sx * 0.42, 1.02, 0.08], 0.075, 0.065, fur).limb([sx * 0.42, 1.02, 0.08], [sx * 0.36, 1.42, 0.2], 0.065, 0.06, fur)
+        .ball(tan, { at: [sx * 0.37, 1.47, 0.2], size: [0.08, 0.09, 0.08] })));
+    }
     const head = group(inner, 0, 0.98, 0.05);
     part()
       .ball(fur, { size: [0.33, 0.3, 0.3], seg: [18, 12] })
@@ -704,7 +721,22 @@ const Characters = (() => {
     const c = rig(g, inner);
     addBlink(c, eyeG);
     c.breathe = inner; c.breatheAmt = 0.02;
-    c.tick = (t) => { tail.rotation.z = Math.sin(t * 2.6 + c.seed) * 0.35; head.rotation.z = Math.sin(t * 1.3 + c.seed) * 0.08; };
+    c.tick = (t, dt) => {
+      tail.rotation.z = Math.sin(t * 2.6 + c.seed) * 0.35; head.rotation.z = Math.sin(t * 1.3 + c.seed) * 0.08;
+      const ease = Math.min(1, dt * 10);
+      // the level bounces body.position.y (0 to 0.12) while it waits; fleeing is fast and upward
+      const tuck = Math.max(clamp(body.position.y / 0.12, 0, 1), clamp((c.vUp - 1) / 3, 0, 1));
+      legs.forEach((L, i) => {
+        L.sw.rotation.x += (-0.75 * tuck - L.sw.rotation.x) * ease;
+        L.sw.rotation.z += ((i ? 1 : -1) * 0.25 * tuck - L.sw.rotation.z) * ease;
+      });
+      const down = stone.visible ? 0 : 1;            // no stone: knuckles down in front of the feet
+      arms.forEach((A, i) => {
+        const wave = down * Math.sin(t * 5 + c.seed + i * Math.PI) * 0.12;
+        A.sw.rotation.x += (down * 1.9 + wave - A.sw.rotation.x) * ease;
+        A.sw.rotation.z += ((i ? -1 : 1) * down * 0.25 - A.sw.rotation.z) * ease;
+      });
+    };
     return { g, body, stone, head };
   }
 
@@ -720,11 +752,17 @@ const Characters = (() => {
       const h = hash(Math.floor(q.x * 11), Math.floor(q.y * 11), 1);
       return h < 0.09 ? 0xe84a5f : h < 0.17 ? 0x3fb3e0 : h < 0.24 ? 0xf2c230 : h < 0.3 ? 0xb050ff : 0xf6efe0;
     };
+    // legs (with the claws) on hip joints, for the walk cycle
+    const legs = [];
+    for (const sx of [-1, 1]) {
+      const L = joint(inner, [sx * 0.14, 0.36, 0], (p) => p
+        .limb([sx * 0.14, 0.36, 0], [sx * 0.15, 0.1, 0.02], 0.1, 0.09, skin)
+        .ball(skin, { at: [sx * 0.15, 0.06, 0.07], size: [0.11, 0.07, 0.16] })
+        .cone(0xf3e6c8, { at: [sx * 0.2, 0.05, 0.21], rot: [1.57, 0, 0], size: [0.025, 0.06, 0.025] })
+        .cone(0xf3e6c8, { at: [sx * 0.12, 0.05, 0.22], rot: [1.57, 0, 0], size: [0.025, 0.06, 0.025] }));
+      legs.push({ hip: L.sw });
+    }
     part()
-      .limb([-0.14, 0.36, 0], [-0.15, 0.1, 0.02], 0.1, 0.09, skin).limb([0.14, 0.36, 0], [0.15, 0.1, 0.02], 0.1, 0.09, skin)
-      .ball(skin, { at: [-0.15, 0.06, 0.07], size: [0.11, 0.07, 0.16] }).ball(skin, { at: [0.15, 0.06, 0.07], size: [0.11, 0.07, 0.16] })
-      .cone(0xf3e6c8, { at: [-0.2, 0.05, 0.21], rot: [1.57, 0, 0], size: [0.025, 0.06, 0.025] }).cone(0xf3e6c8, { at: [-0.12, 0.05, 0.22], rot: [1.57, 0, 0], size: [0.025, 0.06, 0.025] })
-      .cone(0xf3e6c8, { at: [0.2, 0.05, 0.21], rot: [1.57, 0, 0], size: [0.025, 0.06, 0.025] }).cone(0xf3e6c8, { at: [0.12, 0.05, 0.22], rot: [1.57, 0, 0], size: [0.025, 0.06, 0.025] })
       .ball(skin, { at: [0, 0.64, 0], size: [0.34, 0.37, 0.3] })
       .ball(splash, { at: [0, 0.6, 0.15], size: [0.29, 0.31, 0.18], seg: [18, 12] })
       .box(0xf4ecd8, { at: [-0.17, 0.88, 0.1], rot: [0.3, 0, 0.35], size: [0.06, 0.22, 0.03] })
@@ -732,9 +770,13 @@ const Characters = (() => {
       .ball(0xe84a5f, { at: [0, 0.96, 0.2], size: [0.06, 0.04, 0.04] })
       .cone(0xe84a5f, { at: [-0.04, 0.9, 0.22], rot: [0.2, 0, 0.5], size: [0.03, 0.1, 0.02] })
       .cone(0xe84a5f, { at: [0.04, 0.9, 0.22], rot: [0.2, 0, -0.5], size: [0.03, 0.1, 0.02] })
-      .limb([-0.3, 0.86, 0], [-0.42, 0.58, 0.08], 0.075, 0.065, skin).ball(skin, { at: [-0.44, 0.52, 0.1], size: 0.075 })
-      .limb([0.3, 0.86, 0], [0.5, 0.98, 0.1], 0.075, 0.065, skin).ball(skin, { at: [0.54, 1.0, 0.1], size: 0.08 })
       .build(inner);
+    // the left arm swings with the walk; the right arm holds the brush and rises with it
+    const armL = joint(inner, [-0.3, 0.86, 0], (p) => p
+      .limb([-0.3, 0.86, 0], [-0.42, 0.58, 0.08], 0.075, 0.065, skin).ball(skin, { at: [-0.44, 0.52, 0.1], size: 0.075 }));
+    const armR = joint(inner, [0.3, 0.86, 0], (p) => p
+      .limb([0.3, 0.86, 0], [0.5, 0.98, 0.1], 0.075, 0.065, skin).ball(skin, { at: [0.54, 1.0, 0.1], size: 0.08 }));
+    const grip = new V3(0.25, 0.14, 0.1);         // the brush's place in the right hand, in the arm's space
     const head = group(inner, 0, 1.12, 0.03);
     part()
       .ball(skin, { size: [0.31, 0.29, 0.29], seg: [20, 14] })
@@ -772,7 +814,18 @@ const Characters = (() => {
     const c = rig(g, inner);
     addBlink(c, eyeG);
     c.breathe = inner; c.breatheAmt = 0.02;
-    c.tick = (t) => { tail.rotation.y = Math.sin(t * 2.2 + c.seed) * 0.4; head.rotation.z = Math.sin(t * 1.7 + c.seed) * 0.07; };
+    c.walk = { legs, arms: [armL.sw, null], stride: 0.7, full: 3, amp: 0.6, bob: inner, bobBase: 0, bobAmt: 0.04 };
+    const _h = new V3();
+    c.tick = (t, dt) => {
+      tail.rotation.y = Math.sin(t * 2.2 + c.seed) * 0.4; head.rotation.z = Math.sin(t * 1.7 + c.seed) * 0.07;
+      // the level turns brush.rotation.x (0 at rest, down to -2.2 when he winds up): the arm
+      // goes up and back with it, and the brush moves to stay in the hand
+      const up = clamp(-brush.rotation.x / 2.2, 0, 1), ease = Math.min(1, dt * 18);
+      armR.sw.rotation.z += (up * 0.95 - armR.sw.rotation.z) * ease;
+      armR.sw.rotation.x += (-up * 0.45 - armR.sw.rotation.x) * ease;
+      armR.sw.updateWorldMatrix(true, false); g.updateWorldMatrix(true, false);
+      brush.position.copy(g.worldToLocal(armR.sw.localToWorld(_h.copy(grip))));
+    };
     return { g, brush, tip, head };
   }
 
@@ -938,13 +991,20 @@ const Characters = (() => {
     const g = new THREE.Group();
     const inner = group(g);
     const skin = 0xffe2c4;
+    // legs and the free left arm on joints, for the walk cycle; the right hand keeps the mushroom
+    const legs = [];
+    for (const sx of [-1, 1]) {
+      const L = joint(inner, [sx * 0.08, 0.2, 0], (p) => p
+        .ball(0x6b4423, { at: [sx * 0.09, 0.05, 0.03], size: [0.08, 0.055, 0.12] })
+        .limb([sx * 0.08, 0.2, 0], [sx * 0.09, 0.08, 0.01], 0.05, 0.045, 0xf4ecd8));
+      legs.push({ hip: L.sw });
+    }
+    const armL = joint(inner, [-0.18, 0.4, 0.02], (p) => p
+      .limb([-0.18, 0.4, 0.02], [-0.26, 0.24, 0.1], 0.045, 0.04, 0x7aaa52).ball(skin, { at: [-0.27, 0.22, 0.12], size: 0.045 }));
     part()
-      .ball(0x6b4423, { at: [-0.09, 0.05, 0.03], size: [0.08, 0.055, 0.12] }).ball(0x6b4423, { at: [0.09, 0.05, 0.03], size: [0.08, 0.055, 0.12] })
-      .limb([-0.08, 0.2, 0], [-0.09, 0.08, 0.01], 0.05, 0.045, 0xf4ecd8).limb([0.08, 0.2, 0], [0.09, 0.08, 0.01], 0.05, 0.045, 0xf4ecd8)
       .lathe([[0.0, 0.48], [0.15, 0.47], [0.24, 0.36], [0.26, 0.24], [0.2, 0.18], [0, 0.18]], (q) => mix(0x5a8a3a, 0x7aaa52, (q.y - 0.18) / 0.3), { seg: 20 })
       .torus(0x4a7a30, { at: [0, 0.46, 0], rot: [Math.PI / 2, 0, 0], size: 0.13, tube: 0.3 })
       .ball(0x8a5a33, { at: [-0.2, 0.26, 0.05], size: [0.07, 0.07, 0.04], rot: [0, -0.4, 0] })
-      .limb([-0.18, 0.4, 0.02], [-0.26, 0.24, 0.1], 0.045, 0.04, 0x7aaa52).ball(skin, { at: [-0.27, 0.22, 0.12], size: 0.045 })
       .limb([0.18, 0.4, 0.02], [0.22, 0.32, 0.2], 0.045, 0.04, 0x7aaa52).ball(skin, { at: [0.22, 0.31, 0.23], size: 0.045 })
       .ball(skin, { at: [0, 0.62, 0.03], size: [0.23, 0.21, 0.2] })
       .torus(0x8a3a2a, { at: [0, 0.55, 0.215], rot: [-0.3, 0, Math.PI], size: 0.04, tube: 0.28, arc: Math.PI })
@@ -965,6 +1025,7 @@ const Characters = (() => {
     const c = rig(g, inner);
     addBlink(c, eyeG);
     c.breathe = inner; c.breatheAmt = 0.02;
+    c.walk = { legs, arms: [armL.sw, null], stride: 0.45, full: 2, amp: 0.6, bob: inner, bobBase: 0, bobAmt: 0.02 };
     return { g };
   }
 
