@@ -16,7 +16,7 @@ Moshe's decision (21.11.2026): the characters are improved with what the game al
 | Basalt beetle | `basaltBeetle({ crackMat })` | star 2 | a dome of basalt columns (hexagon pattern), a front shield with a horn, glowing eyes, six legs in two tripods; stars while it is stuck | `g`, `body`, `back` (the glowing cracks), `dazed` |
 | Mine monkey | `mineMonkey()` | star 2 | round and brown, pale face and belly, big ears, a miner's helmet with a lamp, a curled tail, a stone overhead | `g`, `body`, `stone` |
 | Young villain | `youngVillain()` | star 2 and the flight to star 3 | a small blue-violet imp, orange beret, paint-splashed apron, little horns, a grin with one tooth, a tail dipped in paint | `g`, `brush`, `tip` |
-| Big ape | `bigApe()` | star 2 (`?models=code`) | dark fur, tan face and chest, yellow hard hat with a lamp, red neckerchief, huge hands | `g`, `arms[]` (pointing up, holding the beam) |
+| Big ape | `bigApe()` | star 2 (`?models=code`) | dark fur, tan face and chest, yellow hard hat with a lamp, red neckerchief, huge hands | `g`, `arms[]` (the shoulders: pointing up, holding the beam, lowered when he walks; the walk swings an inner group) |
 | Dinosaur | `dinosaur()` | star 3 (`?models=code`) | teal with a cream belly, orange plates along the neck and tail, freckled snout, a leather saddle | the rider group, the tongue is the level's |
 | Mushroom friend | `mushroomFriend()` | star 3 (`?models=code`) | small, under a deep-blue cap with glowing cyan spots, moss-green poncho, a glowing mushroom in his hand | `g` |
 | Ink squid | `inkSquid()` | star 3 | indigo mantle fading to lavender, fins, glowing lilac spots, sleepy purple eyes, eight tentacles that pulse | `g` (the level scales it before it spits) |
@@ -36,6 +36,7 @@ The hero and Bowser keep their models. The big ape, the dinosaur, the mushroom f
 - **Animation** (`Characters.update(dt)`, once per frame in `index.html`): breathing, blinking, and a walk cycle driven by how fast the character really moves in the world, so the level code did not change. Extras per character: the walker's feet and sprout, the turtle's nodding head, the beetle's tripod legs, the monkey's and the villain's tails, the squid's tentacles, the snapper's jaws. On star 3 `index.html` tells the brother when the hero jumps and punches (`Characters.drive`).
 - **Inner pivots.** The level turns the outer pivot (a shoulder), the walk cycle turns an inner one (the swing), so they never fight.
 - **Limbs on joints** (issue #29, 30.11.2026). `joint(parent, at, fn)` puts a limb on its own pivot at `at` and draws it with the same numbers it had inside the body, so splitting a limb off does not move it. Each joint is one more draw call and no extra triangles. Now on joints, besides the brother and the dinosaur: the young villain (legs and left arm walk; the right arm rises with the brush and keeps it in the hand), the mine monkey (legs tuck when it hops or flees; the arms hold the stone only while it is there, and come down in front when it is not), the mushroom friend (legs and left arm walk; the right hand keeps the glowing mushroom). The brother also has an elbow on each arm (`el`): a little bent at rest, more as the arm swings forward and when he runs, bent in the air, straight at the end of a punch, and on the reins while riding.
+- **The dinosaur and the big ape** (30.11.2026, `?models=code`). The dinosaur's hind legs have a knee (thigh on the hip, shin and foot on the knee), and its little arms swing with the steps but never punch when the tongue comes out (`walk.noPunch`). The big ape's legs are on hip joints, and each arm swings against the legs inside the shoulder the level turns.
 - **Lean and landing** (`walk.lean`, `walk.dip`, the brother only for now). The body leans forward with the speed, about the feet, and less in the air. When the feet touch down after a jump the hips sink and the knees bend for a fifth of a second.
 
 ![Limbs in motion](frames/limbs-motion.jpg)
@@ -58,7 +59,7 @@ Measured with `node tools/char-frames.js` (headless, software rendering; the num
 | Young villain | 11 → 8 → 12 (limbs) | 1,216 → 4,758 | 186k → 189k |
 | Ink squid | 11 → 4 | 752 → 4,712 | 302k → 310k |
 
-With `?models=code` (installed model → code version): big ape 1 → 7 draw calls and 704 → 8,700 triangles, dinosaur 2 → 7 and 687 → 6,574, mushroom friend 1 → 3 (6 with limbs) and 14,458 → 3,654, swamp plant 15 → 5 and 794 → 4,378.
+With `?models=code` (installed model → code version): big ape 1 → 7 draw calls and 704 → 8,700 triangles (9 draw calls with leg joints, same triangles), dinosaur 2 → 7 and 687 → 6,574 (11 and 6,786 with knees and arms), mushroom friend 1 → 3 (6 with limbs) and 14,458 → 3,654, swamp plant 15 → 5 and 794 → 4,378.
 
 The brother's mustache (22.11.2026) added about 540 triangles and no draw call. The busiest frame is still the balcony on star 1 at 344 thousand triangles and 170 draw calls. Draw calls went down for most characters; triangles went up by 2 to 5 thousand per character, which buys the round shapes and the faces. Frame rate on a real phone has not been measured.
 

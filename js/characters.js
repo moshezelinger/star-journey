@@ -323,7 +323,7 @@ const Characters = (() => {
       if (!A) return;
       let x = (i ? s : -s) * 0.9, z = 0;
       if (air) { x = -0.6; z = (i ? 1 : -1) * 0.9; }              // +z lifts the right arm outward, -z the left
-      if (i === 1 && punch > 0) { x = -1.55 * punch; z = -0.12 * punch; }
+      if (i === 1 && punch > 0 && !W.noPunch) { x = -1.55 * punch; z = -0.12 * punch; }
       A.rotation.x += (x - A.rotation.x) * Math.min(1, dt * 16);
       A.rotation.z += (z + (A.userData.restZ || 0) - A.rotation.z) * Math.min(1, dt * 16);
       // the elbow: a little bent at rest, more as the arm swings forward and when running,
@@ -897,9 +897,11 @@ const Characters = (() => {
     const inner = group(g);
     const fur = 0x5a3a22, face = 0xd9a873, muzzle = 0xe8c090;
     const furC = (q) => mix(fur, 0x6e4a2c, hash(Math.floor(q.x * 12), Math.floor(q.y * 12), Math.floor(q.z * 12)) * 0.8);
+    // short heavy legs on hip joints, for the walk cycle
+    const legs = [-1, 1].map(sx => ({ hip: joint(inner, [sx * 0.5, 0.75, 0], (p) => p
+      .limb([sx * 0.5, 0.75, 0], [sx * 0.56, 0.2, 0.05], 0.32, 0.27, furC)
+      .ball(0x8a6a4a, { at: [sx * 0.56, 0.1, 0.18], size: [0.3, 0.14, 0.4] })).sw }));
     part()
-      .limb([-0.5, 0.75, 0], [-0.56, 0.2, 0.05], 0.32, 0.27, furC).limb([0.5, 0.75, 0], [0.56, 0.2, 0.05], 0.32, 0.27, furC)
-      .ball(0x8a6a4a, { at: [-0.56, 0.1, 0.18], size: [0.3, 0.14, 0.4] }).ball(0x8a6a4a, { at: [0.56, 0.1, 0.18], size: [0.3, 0.14, 0.4] })
       .ball(furC, { at: [0, 1.45, 0], size: [0.98, 0.95, 0.78] })
       .ball(face, { at: [0, 1.5, 0.44], size: [0.62, 0.62, 0.38], seg: [20, 14] })
       .torus(0xc8946a, { at: [0, 1.78, 0.66], rot: [-0.5, 0, Math.PI], size: [0.3, 0.12, 0.3], tube: 0.12, arc: Math.PI })
@@ -925,21 +927,30 @@ const Characters = (() => {
       .ball(0xfff2b0, { at: [0, 0.58, 0.61], rot: [-0.4, 0, 0], size: [0.08, 0.08, 0.03], kind: "lit" })
       .build(head);
     const eyeG = eyes(head, { y: 0.17, z: 0.56, gap: 0.16, rx: 0.095, ry: 0.11, rz: 0.06, iris: 0x5a3010, yaw: 0.3 });
-    const arms = [];
+    const arms = [], swings = [];
     for (const sx of [-1, 1]) {
-      const a = group(g, sx * 0.95, 2.1, 0);
+      // the level turns the shoulder (a: holding the beam, lowering the arms); the walk cycle
+      // swings the inner group (sw) with the steps, so the two never fight
+      const a = group(g, sx * 0.95, 2.1, 0), sw = group(a);
       part()
         .limb([0, 0, 0], [0, 1.25, 0], 0.3, 0.26, furC)
         .ball(face, { at: [0, 1.5, 0.02], size: [0.36, 0.33, 0.33] })
         .ball(0xc8946a, { at: [0, 1.75, 0.05], size: [0.3, 0.1, 0.26] })
-        .build(a);
+        .build(sw);
       a.rotation.z = sx * -0.35;
-      arms.push(a);
+      arms.push(a); swings.push(sw);
     }
     const c = rig(g, inner);
     addBlink(c, eyeG);
     c.breathe = inner; c.breatheAmt = 0.012;
-    c.tick = (t) => { head.rotation.y = Math.sin(t * 0.6 + c.seed) * 0.1; };
+    // the arms hang down from the shoulder (the level turned it by about pi) when he walks, so the
+    // swing is about the arm's own x: forward and back against the legs, never the air pose
+    c.walk = { legs, arms: [], stride: 1.7, full: 5, amp: 0.4, bob: inner, bobBase: 0, bobAmt: 0.05 };
+    c.tick = (t, dt) => {
+      head.rotation.y = Math.sin(t * 0.6 + c.seed) * 0.1;
+      const k = clamp(c.speed / 5, 0, 1), s = Math.sin(c.phase) * 0.35 * k;
+      swings.forEach((sw, i) => { sw.rotation.x += ((i ? s : -s) - sw.rotation.x) * Math.min(1, dt * 12); });
+    };
     return { g, arms, head };
   }
 
@@ -960,9 +971,11 @@ const Characters = (() => {
       .ball(0xc06a3a, { at: [0, 1.04, -0.33], size: [0.27, 0.05, 0.24] })
       .box(0x6a3a20, { at: [-0.36, 0.82, -0.3], size: [0.03, 0.32, 0.06], rot: [0, 0, 0.35] })
       .box(0x6a3a20, { at: [0.36, 0.82, -0.3], size: [0.03, 0.32, 0.06], rot: [0, 0, -0.35] })
-      .limb([-0.3, 0.9, 0.3], [-0.36, 0.72, 0.5], 0.07, 0.06, teal).limb([0.3, 0.9, 0.3], [0.36, 0.72, 0.5], 0.07, 0.06, teal)
-      .ball(light, { at: [-0.37, 0.68, 0.54], size: 0.07 }).ball(light, { at: [0.37, 0.68, 0.54], size: 0.07 })
       .build(inner);
+    // the little arms on shoulder joints: they swing with the steps
+    const arms = [-1, 1].map(sx => joint(inner, [sx * 0.3, 0.9, 0.3], (p) => p
+      .limb([sx * 0.3, 0.9, 0.3], [sx * 0.36, 0.72, 0.5], 0.07, 0.06, teal)
+      .ball(light, { at: [sx * 0.37, 0.68, 0.54], size: 0.07 })).sw);
     const plates = part();
     [[1.18, 0.4, 0.6], [1.0, 0.17, 0.55], [0.86, -0.75, 0.5], [0.76, -0.98, 0.42], [0.66, -1.2, 0.34]].forEach(([y, z, s]) =>
       plates.ball(plate, { at: [0, y + 0.05, z - 0.06], rot: [0.5, 0, 0], size: [0.04, 0.16 * s / 0.6, 0.12 * s / 0.6] }));
@@ -971,14 +984,17 @@ const Characters = (() => {
     part().tube([[0, 0, 0], [0, -0.08, -0.35], [0, -0.12, -0.7], [0.06, -0.04, -0.95]], 0.24, 0.05, teal, { noEnds: true }).build(tail);
     const legs = [];
     for (const sx of [-1, 1]) {
+      // thigh on the hip, shin and foot on the knee
       const hip = group(inner, sx * 0.27, 0.58, -0.12);
       part()
         .ball(teal, { at: [0, -0.02, 0], size: [0.2, 0.26, 0.26] })
-        .limb([0, -0.1, 0], [0, -0.42, 0.06], 0.13, 0.11, teal)
-        .ball(0xd86a30, { at: [0, -0.5, 0.12], size: [0.17, 0.11, 0.24] })
-        .ball(0xf6ecd0, { at: [0, -0.56, 0.12], size: [0.17, 0.035, 0.24] })
+        .limb([0, -0.1, 0], [0, -0.27, 0.03], 0.13, 0.12, teal)
         .build(hip);
-      legs.push({ hip });
+      const knee = joint(hip, [0, -0.27, 0.03], (p) => p
+        .limb([0, -0.27, 0.03], [0, -0.42, 0.06], 0.12, 0.11, teal)
+        .ball(0xd86a30, { at: [0, -0.5, 0.12], size: [0.17, 0.11, 0.24] })
+        .ball(0xf6ecd0, { at: [0, -0.56, 0.12], size: [0.17, 0.035, 0.24] })).sw;
+      legs.push({ hip, knee });
     }
     const head = group(inner, 0, 1.45, 0.55);
     part()
@@ -995,7 +1011,7 @@ const Characters = (() => {
     const c = rig(g, inner);
     addBlink(c, eyeG);
     c.breathe = inner; c.breatheAmt = 0.012;
-    c.walk = { legs, arms: [], stride: 1.2, full: 5, amp: 0.55, bob: inner, bobBase: 0, bobAmt: 0.04 };
+    c.walk = { legs, arms, stride: 1.2, full: 5, amp: 0.55, bob: inner, bobBase: 0, bobAmt: 0.04, noPunch: true };
     c.tick = (t) => { tail.rotation.y = Math.sin(t * 2 + c.seed) * 0.25; head.rotation.x = Math.sin(t * 1.1 + c.seed) * 0.05; };
     return { g, head, tail };
   }
