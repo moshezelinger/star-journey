@@ -324,7 +324,8 @@ const Characters = (() => {
     c.near = false;
     if (target && !c.drive && c.head.parent) {
       c.head.getWorldPosition(_hp);
-      const dist = _hp.distanceTo(target), w = clamp((8 - dist) / 3, 0, 1);
+      const far = c.lookFar || 1;                                     // a big character notices from farther
+      const dist = _hp.distanceTo(target), w = clamp((8 * far - dist) / (3 * far), 0, 1);
       c.near = w > 0;
       if (w > 0) {
         c.head.parent.updateWorldMatrix(true, false);
@@ -442,6 +443,7 @@ const Characters = (() => {
   function attach(root, probe, rigged, o, standIn) {
     const bones = rigged.bones, c = rig(root, probe), W = o.walk || {};
     c.friend = !!o.friend;
+    c.lookFar = o.lookFar || 1;
     for (const [n, r] of Object.entries(o.rest || {})) {
       bones[n].rotation.set(r[0], r[1], r[2]);
       bones[n].userData.restX = r[0]; bones[n].userData.restZ = r[2];
@@ -1107,6 +1109,7 @@ const Characters = (() => {
     }
     const c = rig(g, inner);
     c.friend = true;                   // cheers with the hero (cheer())
+    c.lookFar = 1.6;                   // twice as tall as the others: notices the hero from farther
     c.head = head;                     // it turns to look at the hero (look())
     addBlink(c, eyeG);
     c.breathe = inner; c.breatheAmt = 0.012;
