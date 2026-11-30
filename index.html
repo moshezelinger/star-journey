@@ -306,6 +306,7 @@ const Audio = {
   victory() {
     const notes = [523, 659, 784, 1047, 1319];
     notes.forEach((n, i) => setTimeout(() => this.tone(n, 0.6, "triangle", 0.2), i * 130));
+    Characters.cheer();          // every rescue and win plays this: the friends on screen cheer with it
   },
   setKey(root) { this.root = root; },
   // gentle pentatonic arpeggio, scheduled from the render loop

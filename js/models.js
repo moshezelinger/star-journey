@@ -33,6 +33,7 @@ const Models = (() => {
       license: "CC-BY-4.0", triangles: 704, height: 3.2, yaw: 0, clip: 0, ready: true,
       // hunched forward: legs at the back (z -0.9), long arms to the fists in front at the sides
       rig: {
+        friend: true,                // cheers with the hero (Characters.cheer)
         bones: {
           body: { at: [0, 1.15, -0.8] },
           head: { parent: "body", at: [0, 2.25, 0.15] },
@@ -77,6 +78,7 @@ const Models = (() => {
       license: "CC-BY-4.0", triangles: 687, height: 1.7, yaw: 0, clip: 0, ready: true,
       // the file stands in a T pose: the arms are turned down to the sides (rest)
       rig: {
+        friend: true,                // cheers with the hero (Characters.cheer)
         bones: {
           body: { at: [0, 0.45, -0.05] },
           head: { parent: "body", at: [0, 1.02, -0.05] },

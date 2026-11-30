@@ -301,6 +301,8 @@ const Characters = (() => {
         c.breathe.scale.set(1 - s * c.breatheAmt * 0.5, 1 + s * c.breatheAmt, 1 - s * c.breatheAmt * 0.5);
       }
       if (c.head && c.lk) { c.head.rotation.y -= c.lk.y; c.head.rotation.x -= c.lk.x; }   // take back last frame's look
+      if (c.cheerT > 0) c.cheerT = Math.max(0, c.cheerT - dt);
+      c.cheerE = c.cheerT > 0 && !c.drive ? clamp(c.cheerT / 0.3, 0, 1) * clamp((CHEER - c.cheerT) / 0.3, 0, 1) : 0;
       if (c.walk) walk(c, dt);
       if (c.tick) c.tick(time, dt, c);
       if (c.head) lookAtHero(c, dt);
@@ -352,6 +354,13 @@ const Characters = (() => {
     return u < 0.25 ? ease(u / 0.25) : u > 0.75 ? ease((1 - u) / 0.25) : 1;
   }
 
+  // ---------- behaviour: cheering ----------
+  // cheer() (index.html calls it with the victory jingle: every rescue, every friend freed, the
+  // win) makes the friends on screen throw their arms up and hop for a moment. An arm that is
+  // already up (the big ape holding the beam) stays as the level has it.
+  const CHEER = 2.4;
+  function cheer() { for (const c of live) if (c.friend && showing(c.probe)) c.cheerT = CHEER; }
+
   // a seat on a mount (the brother on the dinosaur, star 3) follows the body of whichever mount
   // is showing, the code version or the installed model: its bob, landing dip, lean and breath
   const mounts = [];
@@ -401,6 +410,8 @@ const Characters = (() => {
       let x = (i ? -s : s) * 0.9, z = 0;                          // against the leg on the same side
       if (air) { x = -0.6; z = (i ? 1 : -1) * 0.9; }              // +z lifts the right arm outward, -z the left
       if (i === 1 && punch > 0 && !W.noPunch) { x = -1.55 * punch; z = -0.12 * punch; }
+      const ch = c.cheerE || 0;
+      if (ch > 0 && Math.abs(A.userData.restZ || 0) < 1.3) { x += (-2.7 + Math.sin(time * 12 + i) * 0.15 - x) * ch; z += ((i ? 1 : -1) * 0.3 - z) * ch; }
       A.rotation.x += (x + (A.userData.restX || 0) - A.rotation.x) * Math.min(1, dt * 16);
       A.rotation.z += (z + (A.userData.restZ || 0) - A.rotation.z) * Math.min(1, dt * 16);
       // the elbow: a little bent at rest, more as the arm swings forward and when running,
@@ -420,7 +431,8 @@ const Characters = (() => {
       const bank = air ? 0 : clamp(-c.turn * k * (W.bank === undefined ? 0.05 : W.bank), -0.18, 0.18);
       W.bob.rotation.z += ((W.sway ? Math.sin(c.phase) * W.sway * k : 0) + bank - W.bob.rotation.z) * Math.min(1, dt * 10);
     }
-    if (W.bob) W.bob.position.y = (W.bobBase || 0) + Math.abs(Math.sin(c.phase)) * W.bobAmt * k - dip * (W.dip || 0);
+    const hop = (c.cheerE || 0) * Math.abs(Math.sin(time * 9)) * (W.bobAmt || 0.04) * 3;
+    if (W.bob) W.bob.position.y = (W.bobBase || 0) + Math.abs(Math.sin(c.phase)) * W.bobAmt * k - dip * (W.dip || 0) + hop;
   }
   // A model rigged at load (js/models.js) moves like the characters built here. rig = { bones,
   // root }; o = the model's rig spec: o.walk names the bones of the walk cycle, o.rest turns
@@ -429,6 +441,7 @@ const Characters = (() => {
   // userData.drives in the builder) onto the model's arm bones, o.breathe names the chest bone.
   function attach(root, probe, rigged, o, standIn) {
     const bones = rigged.bones, c = rig(root, probe), W = o.walk || {};
+    c.friend = !!o.friend;
     for (const [n, r] of Object.entries(o.rest || {})) {
       bones[n].rotation.set(r[0], r[1], r[2]);
       bones[n].userData.restX = r[0]; bones[n].userData.restZ = r[2];
@@ -579,6 +592,7 @@ const Characters = (() => {
       bulb.position.y = -0.15 * ls; lantern.add(bulb);
     }
     const c = rig(g, inner);
+    c.friend = true;                   // cheers with the hero (cheer())
     c.head = head;                     // it turns to look at the hero (look())
     addBlink(c, eyeG);
     c.walk = { legs, arms: [o.lantern ? null : arms[0].sw, arms[1].sw], elbows: [o.lantern ? null : arms[0].el, arms[1].el],
@@ -596,8 +610,9 @@ const Characters = (() => {
       head.rotation.y = Math.sin(t * 0.5 + c.seed) * 0.12 * (1 - e) - 0.3 * e;
       head.rotation.x = Math.sin(t * 0.37 + c.seed) * 0.04 * (1 - e) + 0.22 * e;
       if (!lantern) return;
-      arms[0].sw.rotation.x = -0.45 - 0.75 * e;
-      arms[0].el.rotation.x = -1.1 * e;
+      const ch = c.cheerE || 0;                                  // cheering: the lantern high over his head
+      arms[0].sw.rotation.x = -0.45 - 0.75 * e - 2.2 * ch;
+      arms[0].el.rotation.x = -1.1 * e * (1 - ch);
       arms[0].sw.rotation.z = -0.05 + 0.2 * e;
       arms[0].el.updateWorldMatrix(true, false); g.updateWorldMatrix(true, false);
       lantern.position.copy(g.worldToLocal(arms[0].el.localToWorld(_g.copy(grip))));
@@ -1091,6 +1106,7 @@ const Characters = (() => {
       arms.push(a); swings.push(sw);
     }
     const c = rig(g, inner);
+    c.friend = true;                   // cheers with the hero (cheer())
     c.head = head;                     // it turns to look at the hero (look())
     addBlink(c, eyeG);
     c.breathe = inner; c.breatheAmt = 0.012;
@@ -1160,6 +1176,7 @@ const Characters = (() => {
       .build(head);
     const eyeG = eyes(head, { y: 0.27, z: 0.17, gap: 0.135, rx: 0.11, ry: 0.14, rz: 0.08, iris: 0x3a2a1a, yaw: 0.35 });
     const c = rig(g, inner);
+    c.friend = true;                   // cheers with the hero (cheer())
     c.head = head;                     // it turns to look at the hero (look())
     addBlink(c, eyeG);
     c.breathe = inner; c.breatheAmt = 0.012;
@@ -1214,6 +1231,7 @@ const Characters = (() => {
     glow.build(inner, { noShadow: true });
     const eyeG = eyes(inner, { y: 0.65, z: 0.18, gap: 0.08, rx: 0.055, ry: 0.075, rz: 0.04, iris: 0x2a3a6a, yaw: 0.3 });
     const c = rig(g, inner);
+    c.friend = true;                   // cheers with the hero (cheer())
     addBlink(c, eyeG);
     c.breathe = inner; c.breatheAmt = 0.02;
     c.walk = { legs, arms: [armL.sw, null], stride: 0.45, full: 2, amp: 0.6, bob: inner, bobBase: 0, bobAmt: 0.02 };
@@ -1269,7 +1287,7 @@ const Characters = (() => {
   }
 
   return {
-    update, drive, part, eyes, attach, mount, look,
+    update, drive, part, eyes, attach, mount, look, cheer,
     brother, mushroomWalker, wingedTurtle, basaltBeetle, mineMonkey, youngVillain, inkSquid, bigApe, dinosaur, mushroomFriend, swampSnapper,
     get count() { return live.length; },
     rigs: () => live            // QA: the animation state of every character

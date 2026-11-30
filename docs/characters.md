@@ -59,6 +59,10 @@ Measured with the hero about 34° to the side, 3 units away (angle between the h
 
 ![At rest and waiting: the brother with his lantern, the monkey scratching, the villain twirling](frames/idle-actions.jpg)
 
+**Cheering** (`Characters.cheer()`, called by the victory jingle in `index.html`, so every rescue, every friend freed and the win). The friends on screen (`c.friend`: the brother, the big ape, the dinosaur, the mushroom friend, and the rigged models) throw their arms up and hop for 2.4 seconds; the brother lifts his lantern over his head. An arm the level already holds up (the big ape under the beam) stays as the level has it, and the character the player drives does not cheer.
+
+![Cheering: the brother, the mushroom friend, the dinosaur, the big ape](frames/cheer.jpg)
+
 ## Installed models with a skeleton
 
 The dinosaur's and the big ape's model files (`assets/yoshi`, `assets/dk`) are static meshes with no skeleton and no animation. Since 30.11.2026 (issue #29), `js/models.js` builds a skeleton for them when they load, and `Characters.attach` moves it with the same walk cycle as the characters built in code. The files on disk do not change, and neither do the draw calls (1 and 2) or the triangles (704 and 687).
