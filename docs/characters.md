@@ -47,6 +47,14 @@ The hero and Bowser keep their models. The big ape, the dinosaur, the mushroom f
 
 ![The brother walking, running and landing](frames/brother-motion.jpg)
 
+## Behaviour: noticing the hero
+
+Since 30.11.2026 (issue #29, stage 3) the characters notice the hero. `index.html` gives `Characters.look` the hero's head every frame, and each character with a head (`c.head`: the brother, the winged turtle, the mine monkey, the young villain, the big ape, the dinosaur, the swamp plant, and the head bones of the rigged models) turns it toward him when he is within 8 units (fully within 5): up to 0.9 rad to the side and 0.35 up or down, not over its shoulder, and back slowly when he leaves. The turn is added after the character's own head motion and taken back before it the next frame, so the two never fight. The character the player drives (`c.drive`) does not look at itself.
+
+Measured with the hero about 34° to the side, 3 units away (angle between the head and the hero, look off → on): brother 25° → 4°, dinosaur model 25° → 5°, winged turtle 25° → 6°. With the hero 71° to the side, past the limit, about half of the angle is closed. Rotations only: draw calls and triangles unchanged.
+
+![The brother with the look off and on: he turns his head to the hero](frames/look-at-hero.jpg)
+
 ## Installed models with a skeleton
 
 The dinosaur's and the big ape's model files (`assets/yoshi`, `assets/dk`) are static meshes with no skeleton and no animation. Since 30.11.2026 (issue #29), `js/models.js` builds a skeleton for them when they load, and `Characters.attach` moves it with the same walk cycle as the characters built in code. The files on disk do not change, and neither do the draw calls (1 and 2) or the triangles (704 and 687).

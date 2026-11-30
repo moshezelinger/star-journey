@@ -844,6 +844,7 @@ player.userData.restRot = {};
 })();
 scene.add(player);
 
+const lookPoint = new THREE.Vector3();       // the hero's head, for Characters.look
 const P = {
   pos: new THREE.Vector3(),
   vel: new THREE.Vector3(),
@@ -1871,6 +1872,8 @@ function animate() {
   Particles.update(dt);
   Models.update(dt);
   updateAvatar();
+  // the characters notice the hero: they turn their heads to him when he is near
+  Characters.look(state === S.PLAYING ? lookPoint.copy(P.pos).addScaledVector(P.up, 1.3) : null);
   Characters.update(dt);
   Audio.update();
   syncMusic();

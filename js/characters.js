@@ -300,11 +300,40 @@ const Characters = (() => {
         const s = Math.sin(time * 2.2 + c.seed);
         c.breathe.scale.set(1 - s * c.breatheAmt * 0.5, 1 + s * c.breatheAmt, 1 - s * c.breatheAmt * 0.5);
       }
+      if (c.head && c.lk) { c.head.rotation.y -= c.lk.y; c.head.rotation.x -= c.lk.x; }   // take back last frame's look
       if (c.walk) walk(c, dt);
       if (c.tick) c.tick(time, dt, c);
+      if (c.head) lookAtHero(c, dt);
     }
     for (const M of mounts) ride(M);
   }
+  // ---------- behaviour: noticing the hero ----------
+  // index.html gives the hero's head every frame (look); a character with a head turns it toward
+  // him when he comes within 8 units (fully within 5), up to 0.9 rad to the side and 0.35 up or
+  // down, and turns it back slowly when he leaves. The turn is added after the character's own
+  // head motion and taken back before it next frame, so the two never fight. The character the
+  // player is driving (c.drive) does not look at itself.
+  let target = null;
+  function look(p) { if (p) (target || (target = new V3())).copy(p); else target = null; }
+  const _hp = new V3(), _hl = new V3();
+  function lookAtHero(c, dt) {
+    const L = c.lk || (c.lk = { x: 0, y: 0 });
+    let wy = 0, wx = 0;
+    if (target && !c.drive && c.head.parent) {
+      c.head.getWorldPosition(_hp);
+      const dist = _hp.distanceTo(target), w = clamp((8 - dist) / 3, 0, 1);
+      if (w > 0) {
+        c.head.parent.updateWorldMatrix(true, false);
+        _hl.copy(target); c.head.parent.worldToLocal(_hl).sub(c.head.position);
+        const yaw = Math.atan2(_hl.x, _hl.z), pitch = -Math.atan2(_hl.y, Math.hypot(_hl.x, _hl.z));
+        if (Math.abs(yaw) < 2.4) { wy = clamp(yaw, -0.9, 0.9) * w; wx = clamp(pitch, -0.35, 0.35) * w; }   // not over its shoulder
+      }
+    }
+    const e = Math.min(1, dt * (wy || wx ? 5 : 2));
+    L.y += (wy - L.y) * e; L.x += (wx - L.x) * e;
+    c.head.rotation.y += L.y; c.head.rotation.x += L.x;
+  }
+
   // a seat on a mount (the brother on the dinosaur, star 3) follows the body of whichever mount
   // is showing, the code version or the installed model: its bob, landing dip, lean and breath
   const mounts = [];
@@ -398,6 +427,7 @@ const Characters = (() => {
     });
     if (o.breathe) { c.breathe = bones[o.breathe]; c.breatheAmt = o.breatheAmt || 0.015; }     // the chest rises and falls
     const tail = o.tail && bones[o.tail], head = o.head && bones[o.head];
+    if (head) c.head = head;
     c.tick = (t, dt) => {
       const k = clamp(c.speed / (W.full || 4), 0, 1);
       if (tail) {
@@ -531,6 +561,7 @@ const Characters = (() => {
       bulb.position.y = -0.15 * ls; lantern.add(bulb);
     }
     const c = rig(g, inner);
+    c.head = head;                     // it turns to look at the hero (look())
     addBlink(c, eyeG);
     c.walk = { legs, arms: [o.lantern ? null : arms[0].sw, arms[1].sw], elbows: [o.lantern ? null : arms[0].el, arms[1].el],
       stride: 1.3, full: 4, amp: 0.65, bob: inner, bobBase: inner.position.y, bobAmt: 0.03 * k, lean: 0.13, dip: 0.09 * k };
@@ -683,6 +714,7 @@ const Characters = (() => {
     ring.position.z = 0.01;
     shadow.add(ring);
     const c = rig(g, inner);
+    c.head = head;                     // it turns to look at the hero (look())
     addBlink(c, eyeG);
     c.breathe = inner; c.breatheAmt = 0.015;
     c.tick = (t, dt) => {
@@ -811,6 +843,7 @@ const Characters = (() => {
     const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.42, 0), new THREE.MeshStandardMaterial({ color: 0x5a5466, roughness: 0.95, flatShading: true }));
     stone.position.set(0, 1.62, 0.2); stone.castShadow = true; g.add(stone);
     const c = rig(g, inner);
+    c.head = head;                     // it turns to look at the hero (look())
     addBlink(c, eyeG);
     c.breathe = inner; c.breatheAmt = 0.02;
     c.tick = (t, dt) => {
@@ -904,6 +937,7 @@ const Characters = (() => {
     tip.position.y = 1.5; brush.add(tip);
     const drip = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), tip.material); drip.position.set(0.02, -0.25, 0.02); drip.scale.set(1, 1.5, 1); tip.add(drip);
     const c = rig(g, inner);
+    c.head = head;                     // it turns to look at the hero (look())
     addBlink(c, eyeG);
     c.breathe = inner; c.breatheAmt = 0.02;
     c.walk = { legs, arms: [armL.sw, null], stride: 0.7, full: 3, amp: 0.6, bob: inner, bobBase: 0, bobAmt: 0.04 };
@@ -1017,6 +1051,7 @@ const Characters = (() => {
       arms.push(a); swings.push(sw);
     }
     const c = rig(g, inner);
+    c.head = head;                     // it turns to look at the hero (look())
     addBlink(c, eyeG);
     c.breathe = inner; c.breatheAmt = 0.012;
     // the arms hang down from the shoulder (the level turned it by about pi) when he walks, so the
@@ -1085,6 +1120,7 @@ const Characters = (() => {
       .build(head);
     const eyeG = eyes(head, { y: 0.27, z: 0.17, gap: 0.135, rx: 0.11, ry: 0.14, rz: 0.08, iris: 0x3a2a1a, yaw: 0.35 });
     const c = rig(g, inner);
+    c.head = head;                     // it turns to look at the hero (look())
     addBlink(c, eyeG);
     c.breathe = inner; c.breatheAmt = 0.012;
     c.walk = { legs, arms, stride: 1.2, full: 5, amp: 0.55, bob: inner, bobBase: 0, bobAmt: 0.04, noPunch: true, flutter: true, dip: 0.05 };
@@ -1178,6 +1214,7 @@ const Characters = (() => {
     const eyeG = eyes(upper, { y: 0.5, z: 0.13, gap: 0.15, rx: 0.07, ry: 0.08, rz: 0.065, iris: 0xd8c020, yaw: 0.25 });
     const dazed = dazedStars(stem, 2.2, 0.4);
     const c = rig(g, stem);
+    c.head = head;                     // it turns to look at the hero (look())
     addBlink(c, eyeG);
     c.tick = (t, dt) => {
       const bend = clamp(-stem.rotation.x / 0.75, 0, 1);          // the level bends the stem back before a bite
@@ -1192,7 +1229,7 @@ const Characters = (() => {
   }
 
   return {
-    update, drive, part, eyes, attach, mount,
+    update, drive, part, eyes, attach, mount, look,
     brother, mushroomWalker, wingedTurtle, basaltBeetle, mineMonkey, youngVillain, inkSquid, bigApe, dinosaur, mushroomFriend, swampSnapper,
     get count() { return live.length; },
     rigs: () => live            // QA: the animation state of every character
