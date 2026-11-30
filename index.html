@@ -1500,8 +1500,9 @@ function updatePlaying(dt) {
   //   - hips (LegL_03 / LegR_06):    Z swings forward/back
   //   - knees (KneeL_04 / KneeR_07): Z bends (mirrored sign L vs R)
   //   - feet (FootL_05 / FootR_08):  Z flexes the ankle (same sign L and R)
-  //   - shoulders (ShoulderL/R):     Y swings vertically (down/up), Z swings forward/back (X runs
-  //     partly along the lowered arm: measured, it moves the hand half as far as Z, issue #29)
+  //   - shoulders (ShoulderL/R):     collarbones; Y lowers the arm, Z swings it (issue #29)
+  //   - upper arms (ArmL/R):         Y lowers the arm (mirrored), X swings the hanging arm
+  //                                  forward/back (same sign on both sides)
   // Left/right bones are mirror images of each other, so the same signed
   // offset produces opposite world-space motion on each side - the formulas
   // below look identical for L/R on purpose; that's what makes them alternate.
@@ -1516,7 +1517,7 @@ function updatePlaying(dt) {
     const t = P.walkPhase;
 
     const legAmp = moveFactor * 0.7;
-    const armAmp = moveFactor * 0.85;
+    const armAmp = moveFactor * 1.0;
     const kneeAmp = moveFactor * 1.1;
 
     const legSwing = Math.sin(t) * legAmp;
@@ -1533,10 +1534,24 @@ function updatePlaying(dt) {
     const elbowBase = 0.5 + 0.25 * moveFactor;
     const elbowL = elbowBase + Math.max(0, -Math.sin(t)) * 0.5 * moveFactor;
     const elbowR = elbowBase + Math.max(0, Math.sin(t)) * 0.5 * moveFactor;
-    // the arms a little away from the body (they hugged it), more at speed so a bent forearm
-    // swinging forward passes beside the belly instead of across it
-    const ARM_SPREAD = 0.18 + 0.17 * moveFactor;
-    const bob = -Math.abs(Math.sin(t)) * 0.02 * moveFactor; // kept tiny - no IK, so feet don't track a bigger bounce
+    // shoulders (issue #29, measured on the rig): ShoulderL/R are collarbones from the middle of
+    // the chest. The loader drops them 1.05 rad from the T pose, which pulls the shoulder joint
+    // itself down and in, 0.10 from the middle instead of 0.175: narrow shoulders. Walking and
+    // standing, the collarbones go back up to a slight slope (CLAV_LIFT of that drop is undone)
+    // and the arm hangs from the shoulder joint (ArmL/R: local Y lowers it, Z swings it
+    // forward/back, mirrored L/R like the rest of the rig). The air, punch and climb poses below
+    // keep the old collarbone poses, with the upper arms straight.
+    const CLAV_LIFT = 0.8;
+    const ARM_HANG = 0.95 - 0.08 - 0.12 * moveFactor;        // a little away from the body, more at speed
+    // the body joins the step: the pelvis turns with the leg going forward (Skl_Root_01 Z), the
+    // chest turns the other way (Spine2_010 X), the head keeps looking ahead (Head_011 X); all
+    // three turn left when positive. The left leg is forward while sin(t) > 0.
+    const twist = Math.sin(t) * 0.12 * moveFactor;
+    // and shifts onto the leg that carries it (mid-stance of the left leg at cos(t) = -1), leaning
+    // a little forward with speed
+    const shift = -Math.cos(t) * 0.02 * moveFactor;
+    const lean = 0.09 * moveFactor;
+    const bob = -Math.abs(Math.sin(t)) * 0.025 * moveFactor; // kept small - no IK, so feet don't track a bigger bounce
     const idleBreathe = moveFactor < 0.05 ? Math.sin(clock.elapsedTime * 1.8) * 0.02 : 0;
 
     if (b.LegL_03) b.LegL_03.rotation.z = rest.LegL_03.z - legSwing;
@@ -1545,12 +1560,21 @@ function updatePlaying(dt) {
     if (b.KneeR_07) b.KneeR_07.rotation.z = rest.KneeR_07.z - kneeR;
     if (b.FootL_05) b.FootL_05.rotation.z = rest.FootL_05.z - kneeL * 0.4;
     if (b.FootR_08) b.FootR_08.rotation.z = rest.FootR_08.z - kneeR * 0.4;
-    if (b.ShoulderL_017) b.ShoulderL_017.rotation.set(rest.ShoulderL_017.x, rest.ShoulderL_017.y - ARM_SPREAD, rest.ShoulderL_017.z + armSwing);
-    if (b.ShoulderR_025) b.ShoulderR_025.rotation.set(rest.ShoulderR_025.x, rest.ShoulderR_025.y + ARM_SPREAD, rest.ShoulderR_025.z + armSwing);
+    if (b.ShoulderL_017) b.ShoulderL_017.rotation.set(rest.ShoulderL_017.x, rest.ShoulderL_017.y - CLAV_LIFT, rest.ShoulderL_017.z);
+    if (b.ShoulderR_025) b.ShoulderR_025.rotation.set(rest.ShoulderR_025.x, rest.ShoulderR_025.y + CLAV_LIFT, rest.ShoulderR_025.z);
+    // the swing is about X, the outermost rotation: it turns the arm that Y has already lowered
+    // about the shoulder's sideways axis, a pendulum (swinging about Z, before the lowering,
+    // twisted the arm and sent the bent forearm across the chest). X is NOT mirrored L/R here.
+    if (b.ArmL_018) b.ArmL_018.rotation.set(rest.ArmL_018.x + armSwing, rest.ArmL_018.y + ARM_HANG, rest.ArmL_018.z);
+    if (b.ArmR_026) b.ArmR_026.rotation.set(rest.ArmR_026.x - armSwing, rest.ArmR_026.y - ARM_HANG, rest.ArmR_026.z);
     if (b.ElbowL_019) b.ElbowL_019.rotation.z = rest.ElbowL_019.z - elbowL;
     if (b.ElbowR_027) b.ElbowR_027.rotation.z = rest.ElbowR_027.z + elbowR;
-    if (b.Spine1_09) b.Spine1_09.rotation.x = rest.Spine1_09.x + idleBreathe;
+    if (b.Skl_Root_01) b.Skl_Root_01.rotation.z = rest.Skl_Root_01.z - twist;
+    if (b.Spine2_010) b.Spine2_010.rotation.x = rest.Spine2_010.x + twist * 1.7;
+    if (b.Head_011) b.Head_011.rotation.x = rest.Head_011.x - twist * 0.7;
+    if (b.Spine1_09) b.Spine1_09.rotation.x = rest.Spine1_09.x + idleBreathe + lean;
     playerRig.position.y = bob;
+    playerRig.position.x = shift;
 
     if (!P.grounded && !P.climbing) {
       const air = 0.9;
@@ -1566,6 +1590,8 @@ function updatePlaying(dt) {
       if (b.KneeR_07) b.KneeR_07.rotation.z = rest.KneeR_07.z - air;
       if (b.ShoulderL_017) b.ShoulderL_017.rotation.set(rest.ShoulderL_017.x, rest.ShoulderL_017.y - raise, rest.ShoulderL_017.z + flapL);
       if (b.ShoulderR_025) b.ShoulderR_025.rotation.set(rest.ShoulderR_025.x, rest.ShoulderR_025.y + raise, rest.ShoulderR_025.z + flapR);
+      if (b.ArmL_018) b.ArmL_018.rotation.copy(rest.ArmL_018);
+      if (b.ArmR_026) b.ArmR_026.rotation.copy(rest.ArmR_026);
       if (b.ElbowL_019) b.ElbowL_019.rotation.z = rest.ElbowL_019.z - 0.6;
       if (b.ElbowR_027) b.ElbowR_027.rotation.z = rest.ElbowR_027.z + 0.6;
       playerRig.position.y = 0.04;
@@ -1578,6 +1604,8 @@ function updatePlaying(dt) {
       // from wherever the arm is (swinging, flapping) to the punch pose and back, so it never jumps
       const R = b.ShoulderR_025, r0 = rest.ShoulderR_025;
       if (R) { R.rotation.x += (r0.x + PUNCH_ARM.x - R.rotation.x) * e; R.rotation.y += (r0.y + PUNCH_ARM.y - R.rotation.y) * e; R.rotation.z += (r0.z - R.rotation.z) * e; }
+      const A = b.ArmR_026, a0 = rest.ArmR_026;      // the upper arm straight at the peak (the old punch pose)
+      if (A) { A.rotation.x += (a0.x - A.rotation.x) * e; A.rotation.y += (a0.y - A.rotation.y) * e; A.rotation.z += (a0.z - A.rotation.z) * e; }
       if (b.ElbowR_027) b.ElbowR_027.rotation.z += (rest.ElbowR_027.z - b.ElbowR_027.rotation.z) * e;
     }
     // ladder climb: both arms reach up
@@ -1585,6 +1613,8 @@ function updatePlaying(dt) {
       const sw = Math.sin(clock.elapsedTime * 9) * 0.5;
       if (b.ShoulderL_017) b.ShoulderL_017.rotation.set(rest.ShoulderL_017.x, rest.ShoulderL_017.y - 1.6 + sw * 0.4, rest.ShoulderL_017.z);
       if (b.ShoulderR_025) b.ShoulderR_025.rotation.set(rest.ShoulderR_025.x, rest.ShoulderR_025.y + 1.6 - sw * 0.4, rest.ShoulderR_025.z);
+      if (b.ArmL_018) b.ArmL_018.rotation.copy(rest.ArmL_018);
+      if (b.ArmR_026) b.ArmR_026.rotation.copy(rest.ArmR_026);
     }
   }
   // a character built in code as the player's look (star 3): tell it about jumps and punches
