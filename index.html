@@ -1500,7 +1500,8 @@ function updatePlaying(dt) {
   //   - hips (LegL_03 / LegR_06):    Z swings forward/back
   //   - knees (KneeL_04 / KneeR_07): Z bends (mirrored sign L vs R)
   //   - feet (FootL_05 / FootR_08):  Z flexes the ankle (same sign L and R)
-  //   - shoulders (ShoulderL/R):     Y swings vertically (down/up), X swings forward/back
+  //   - shoulders (ShoulderL/R):     Y swings vertically (down/up), Z swings forward/back (X runs
+  //     partly along the lowered arm: measured, it moves the hand half as far as Z, issue #29)
   // Left/right bones are mirror images of each other, so the same signed
   // offset produces opposite world-space motion on each side - the formulas
   // below look identical for L/R on purpose; that's what makes them alternate.
@@ -1515,7 +1516,7 @@ function updatePlaying(dt) {
     const t = P.walkPhase;
 
     const legAmp = moveFactor * 0.7;
-    const armAmp = moveFactor * 0.7;
+    const armAmp = moveFactor * 0.85;
     const kneeAmp = moveFactor * 1.1;
 
     const legSwing = Math.sin(t) * legAmp;
@@ -1525,11 +1526,16 @@ function updatePlaying(dt) {
     const kneeL = (kneeRaw > 0 ? kneeRaw * kneeRaw : 0) * kneeAmp;
     const kneeR = (kneeRaw < 0 ? kneeRaw * kneeRaw : 0) * kneeAmp;
     const armSwing = Math.sin(t) * armAmp; // same-side arm crosses opposite the leg automatically (mirrored rig)
-    // elbows: a fully straight arm reads as stiff/robotic even at rest, so keep a
-    // relaxed baseline bend and add a touch more at each swing extreme. Verified
-    // (same per-axis displacement test as the legs/shoulders): elbow local Z is
-    // the flex axis here, mirrored in sign between the left and right arm.
-    const elbowBend = 0.35 + Math.abs(Math.sin(t)) * 0.3 * moveFactor;
+    // elbows: elbow local Z is the flex axis, mirrored in sign between the arms. The forearm is
+    // short, so a small bend does not show (0.35 rad moved the hand 0.05): keep a clear relaxed
+    // bend, more when running, and most while that arm swings forward, like a runner's arms.
+    // The left hand is in front while armSwing < 0, the right one while armSwing > 0.
+    const elbowBase = 0.5 + 0.25 * moveFactor;
+    const elbowL = elbowBase + Math.max(0, -Math.sin(t)) * 0.5 * moveFactor;
+    const elbowR = elbowBase + Math.max(0, Math.sin(t)) * 0.5 * moveFactor;
+    // the arms a little away from the body (they hugged it), more at speed so a bent forearm
+    // swinging forward passes beside the belly instead of across it
+    const ARM_SPREAD = 0.18 + 0.17 * moveFactor;
     const bob = -Math.abs(Math.sin(t)) * 0.02 * moveFactor; // kept tiny - no IK, so feet don't track a bigger bounce
     const idleBreathe = moveFactor < 0.05 ? Math.sin(clock.elapsedTime * 1.8) * 0.02 : 0;
 
@@ -1539,10 +1545,10 @@ function updatePlaying(dt) {
     if (b.KneeR_07) b.KneeR_07.rotation.z = rest.KneeR_07.z - kneeR;
     if (b.FootL_05) b.FootL_05.rotation.z = rest.FootL_05.z - kneeL * 0.4;
     if (b.FootR_08) b.FootR_08.rotation.z = rest.FootR_08.z - kneeR * 0.4;
-    if (b.ShoulderL_017) b.ShoulderL_017.rotation.x = rest.ShoulderL_017.x + armSwing;
-    if (b.ShoulderR_025) b.ShoulderR_025.rotation.x = rest.ShoulderR_025.x + armSwing;
-    if (b.ElbowL_019) b.ElbowL_019.rotation.z = rest.ElbowL_019.z - elbowBend;
-    if (b.ElbowR_027) b.ElbowR_027.rotation.z = rest.ElbowR_027.z + elbowBend;
+    if (b.ShoulderL_017) b.ShoulderL_017.rotation.set(rest.ShoulderL_017.x, rest.ShoulderL_017.y - ARM_SPREAD, rest.ShoulderL_017.z + armSwing);
+    if (b.ShoulderR_025) b.ShoulderR_025.rotation.set(rest.ShoulderR_025.x, rest.ShoulderR_025.y + ARM_SPREAD, rest.ShoulderR_025.z + armSwing);
+    if (b.ElbowL_019) b.ElbowL_019.rotation.z = rest.ElbowL_019.z - elbowL;
+    if (b.ElbowR_027) b.ElbowR_027.rotation.z = rest.ElbowR_027.z + elbowR;
     if (b.Spine1_09) b.Spine1_09.rotation.x = rest.Spine1_09.x + idleBreathe;
     playerRig.position.y = bob;
 
@@ -1558,8 +1564,8 @@ function updatePlaying(dt) {
       const flapR = Math.sin(flapT + Math.PI) * 0.4;
       if (b.KneeL_04) b.KneeL_04.rotation.z = rest.KneeL_04.z + air;
       if (b.KneeR_07) b.KneeR_07.rotation.z = rest.KneeR_07.z - air;
-      if (b.ShoulderL_017) { b.ShoulderL_017.rotation.x = rest.ShoulderL_017.x + flapL; b.ShoulderL_017.rotation.y = rest.ShoulderL_017.y - raise; }
-      if (b.ShoulderR_025) { b.ShoulderR_025.rotation.x = rest.ShoulderR_025.x + flapR; b.ShoulderR_025.rotation.y = rest.ShoulderR_025.y + raise; }
+      if (b.ShoulderL_017) b.ShoulderL_017.rotation.set(rest.ShoulderL_017.x, rest.ShoulderL_017.y - raise, rest.ShoulderL_017.z + flapL);
+      if (b.ShoulderR_025) b.ShoulderR_025.rotation.set(rest.ShoulderR_025.x, rest.ShoulderR_025.y + raise, rest.ShoulderR_025.z + flapR);
       if (b.ElbowL_019) b.ElbowL_019.rotation.z = rest.ElbowL_019.z - 0.6;
       if (b.ElbowR_027) b.ElbowR_027.rotation.z = rest.ElbowR_027.z + 0.6;
       playerRig.position.y = 0.04;
@@ -1569,14 +1575,16 @@ function updatePlaying(dt) {
     if (P.punchT > 0) {
       const k = clamp(1 - P.punchT / PUNCH_TIME, 0, 1);
       const e = Math.sin(k * Math.PI);
-      if (b.ShoulderR_025) { b.ShoulderR_025.rotation.x = rest.ShoulderR_025.x + PUNCH_ARM.x * e; b.ShoulderR_025.rotation.y = rest.ShoulderR_025.y + PUNCH_ARM.y * e; }
-      if (b.ElbowR_027) b.ElbowR_027.rotation.z = rest.ElbowR_027.z + 0.35 * (1 - e);
+      // from wherever the arm is (swinging, flapping) to the punch pose and back, so it never jumps
+      const R = b.ShoulderR_025, r0 = rest.ShoulderR_025;
+      if (R) { R.rotation.x += (r0.x + PUNCH_ARM.x - R.rotation.x) * e; R.rotation.y += (r0.y + PUNCH_ARM.y - R.rotation.y) * e; R.rotation.z += (r0.z - R.rotation.z) * e; }
+      if (b.ElbowR_027) b.ElbowR_027.rotation.z += (rest.ElbowR_027.z - b.ElbowR_027.rotation.z) * e;
     }
     // ladder climb: both arms reach up
     if (P.climbing) {
       const sw = Math.sin(clock.elapsedTime * 9) * 0.5;
-      if (b.ShoulderL_017) b.ShoulderL_017.rotation.y = rest.ShoulderL_017.y - 1.6 + sw * 0.4;
-      if (b.ShoulderR_025) b.ShoulderR_025.rotation.y = rest.ShoulderR_025.y + 1.6 - sw * 0.4;
+      if (b.ShoulderL_017) b.ShoulderL_017.rotation.set(rest.ShoulderL_017.x, rest.ShoulderL_017.y - 1.6 + sw * 0.4, rest.ShoulderL_017.z);
+      if (b.ShoulderR_025) b.ShoulderR_025.rotation.set(rest.ShoulderR_025.x, rest.ShoulderR_025.y + 1.6 - sw * 0.4, rest.ShoulderR_025.z);
     }
   }
   // a character built in code as the player's look (star 3): tell it about jumps and punches

@@ -47,6 +47,14 @@ The hero and Bowser keep their models. The big ape, the dinosaur, the mushroom f
 
 ![The brother walking, running and landing](frames/brother-motion.jpg)
 
+## The hero's arms (`index.html`, the walk pose of the Mario model)
+
+Moshe (30.11.2026): the hero needs elbows, and the shoulder movement was too narrow. Measured on the model: the walk swung the shoulder about its x axis, which runs partly along the lowered arm, so the hand moved only 0.11 units per half radian; about z it moves 0.21, almost purely forward and back. The forearm is short, so the elbow's old bend (0.35 to 0.65 rad) moved the hand less than 0.07. Now the shoulder swings about z (amplitude 0.85 at full speed), the elbow bends 0.5 rad at rest, more when running and most while that arm swings forward, and the arms open away from the body (0.18 rad, 0.35 at full speed). The air, punch and climb poses start from wherever the arm is, so nothing jumps.
+
+Measured walking at full speed, before → after: the hand's forward-and-back travel 0.265 → 0.588, the elbow with the hand in front 34° → 64°, the hands apart 0.434 → 0.542 (standing: 0.492 → 0.616); the arm still swings against the leg on its side (correlation -0.97). Rotations only: no cost.
+
+![The hero walking, before (top) and after (bottom): from the side, from the front, standing](frames/hero-arms-before-after.jpg)
+
 ## Behaviour: noticing the hero
 
 Since 30.11.2026 (issue #29, stage 3) the characters notice the hero. `index.html` gives `Characters.look` the hero's head every frame, and each character with a head (`c.head`: the brother, the winged turtle, the mine monkey, the young villain, the big ape, the dinosaur, the swamp plant, and the head bones of the rigged models) turns it toward him when he is within 8 units (fully within 5; the big ape, twice as tall, from 1.6 times farther: `c.lookFar`): up to 0.9 rad to the side and 0.35 up or down, not over its shoulder, and back slowly when he leaves. The turn is added after the character's own head motion and taken back before it the next frame, so the two never fight. The character the player drives (`c.drive`) does not look at itself.
