@@ -30,7 +30,25 @@ const Models = (() => {
     dk: {
       title: "Donkey Kong 64", author: "chicosantossaraiva", authorUrl: "https://sketchfab.com/chicosantossaraiva",
       url: "https://sketchfab.com/3d-models/donkey-kong-64-131973a2107e45e8a61822c556f252f2",
-      license: "CC-BY-4.0", triangles: 704, height: 3.2, yaw: 0, clip: 0, ready: true
+      license: "CC-BY-4.0", triangles: 704, height: 3.2, yaw: 0, clip: 0, ready: true,
+      // hunched forward: legs at the back (z -0.9), long arms to the fists in front at the sides
+      rig: {
+        bones: {
+          body: { at: [0, 1.15, -0.8] },
+          head: { parent: "body", at: [0, 2.25, 0.15] },
+          armL: { parent: "body", at: [-0.85, 1.9, -0.05] }, armR: { parent: "body", at: [0.85, 1.9, -0.05] },
+          hipL: { at: [-0.4, 1.1, -0.85] }, hipR: { at: [0.4, 1.1, -0.85] }
+        },
+        segs: [
+          ["body", [-0.35, 1.1, -0.8], [-0.35, 2.0, -0.15], 0.45], ["body", [0.35, 1.1, -0.8], [0.35, 2.0, -0.15], 0.45],
+          ["head", [0, 2.45, 0.2], [0, 2.75, 0.8], 0.38],
+          ["armL", [-0.95, 1.8, -0.05], [-1.02, 0.25, -0.1], 0.2], ["armR", [0.95, 1.8, -0.05], [1.02, 0.25, -0.1], 0.2],
+          ["hipL", [-0.4, 1.0, -0.85], [-0.4, 0.1, -0.85], 0.25], ["hipR", [0.4, 1.0, -0.85], [0.4, 0.1, -0.85], 0.25]
+        ],
+        walk: { legs: [["hipL"], ["hipR"]], arms: ["armL", "armR"], stride: 1.7, full: 5, amp: 0.5, bobAmt: 0.07, sway: 0.05 },
+        head: "head",
+        follow: { armL: { z0: 2.8 }, armR: { z0: -2.8 } }        // the stand-in's arms hang at +-2.8 when lowered
+      }
     },
     goomba: {
       title: "Animated Goomba (Super Mario Bros)", author: "Yanez Designs", authorUrl: "https://sketchfab.com/Yanez-Designs",
@@ -56,7 +74,29 @@ const Models = (() => {
     yoshi: {
       title: "DS DSi - Super Mario 64 DS - Yoshi", author: "DokigerElRojito", authorUrl: "https://sketchfab.com/dokigerelrojito",
       url: "https://sketchfab.com/3d-models/ds-dsi-super-mario-64-ds-yoshi-8772d361a56949c0902401b73b1e749e",
-      license: "CC-BY-4.0", triangles: 687, height: 1.7, yaw: 0, clip: 0, ready: true
+      license: "CC-BY-4.0", triangles: 687, height: 1.7, yaw: 0, clip: 0, ready: true,
+      // the file stands in a T pose: the arms are turned down to the sides (rest)
+      rig: {
+        bones: {
+          body: { at: [0, 0.45, -0.05] },
+          head: { parent: "body", at: [0, 1.02, -0.05] },
+          tail: { parent: "body", at: [0, 0.5, -0.22] },
+          armL: { parent: "body", at: [-0.3, 0.86, -0.12] }, armR: { parent: "body", at: [0.3, 0.86, -0.12] },
+          hipL: { at: [-0.21, 0.4, -0.05] }, hipR: { at: [0.21, 0.4, -0.05] },
+          kneeL: { parent: "hipL", at: [-0.22, 0.2, 0] }, kneeR: { parent: "hipR", at: [0.22, 0.2, 0] }
+        },
+        segs: [
+          ["body", [0, 0.42, -0.05], [0, 0.95, -0.05], 0.27],
+          ["head", [0, 1.12, -0.05], [0, 1.5, 0.05], 0.22], ["head", [0, 1.3, 0.1], [0, 1.3, 0.45], 0.15],
+          ["tail", [0, 0.48, -0.32], [0, 0.42, -0.58], 0.08],
+          ["armL", [-0.36, 0.86, -0.12], [-0.85, 0.86, -0.12], 0.1], ["armR", [0.36, 0.86, -0.12], [0.85, 0.86, -0.12], 0.1],
+          ["hipL", [-0.21, 0.38, -0.03], [-0.22, 0.23, 0], 0.12], ["hipR", [0.21, 0.38, -0.03], [0.22, 0.23, 0], 0.12],
+          ["kneeL", [-0.22, 0.17, 0], [-0.23, 0.04, 0.05], 0.14], ["kneeR", [0.22, 0.17, 0], [0.23, 0.04, 0.05], 0.14]
+        ],
+        rest: { armL: [0, 0, 1.15], armR: [0, 0, -1.15] },
+        walk: { legs: [["hipL", "kneeL"], ["hipR", "kneeR"]], arms: ["armL", "armR"], stride: 1.0, full: 5, amp: 0.75, bobAmt: 0.04, noPunch: true, flutter: true, dip: 0.05 },
+        tail: "tail", head: "head"
+      }
     },
     toad: {
       title: "TOAD", author: "ijosephpinta", authorUrl: "https://sketchfab.com/ijosephpinta",
@@ -149,12 +189,84 @@ const Models = (() => {
       holder.add(fit);
       if (h.standIn) h.standIn.visible = false;
       h.model = fit; h.ready = true;
+      // a model with no animation of its own gets a skeleton, moved by the same walk cycle as
+      // the characters built in code (js/characters.js)
+      if (spec.rig && !(gltf.animations && gltf.animations.length)) {
+        h.rig = skin(fit, model, spec.rig);
+        if (typeof Characters !== "undefined" && Characters.attach) h.anim = Characters.attach(holder, fit, h.rig, spec.rig, h.standIn);
+      }
       if (gltf.animations && gltf.animations.length) {
         const clip = typeof spec.clip === "string" ? THREE.AnimationClip.findByName(gltf.animations, spec.clip) : gltf.animations[spec.clip || 0];
         if (clip) { h.mixer = new THREE.AnimationMixer(model); h.mixer.clipAction(clip).play(); mixers.push(h.mixer); }
       }
     }, undefined, () => { h.failed = true; console.warn("model " + id + " failed to load, keeping the stand-in"); });
     return h;
+  }
+
+  // ---------- a skeleton for a model that has none (docs/characters.md, issue #29) ----------
+  // spec.rig.bones: name -> { at: [x, y, z] in the fitted model's space (feet on y = 0, facing
+  // +Z, world units), parent: name }. spec.rig.segs: [bone, from, to, radius]: each vertex goes
+  // to the bone whose segment surface is nearest, and shares its weight with the next nearest
+  // when that one is its parent or child and almost as near (a soft joint). The meshes are
+  // swapped for skinned copies; the files on disk are not touched. Draw calls and triangles stay.
+  const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _v = new THREE.Vector3(), _ab = new THREE.Vector3();
+  function segDist(v, a, b) {
+    _ab.subVectors(b, a); const t = Math.max(0, Math.min(1, _v.subVectors(v, a).dot(_ab) / Math.max(1e-9, _ab.lengthSq())));
+    return _a.copy(a).addScaledVector(_ab, t).distanceTo(v);
+  }
+  function skin(fit, model, rig) {
+    const names = Object.keys(rig.bones), idx = {}, bones = {};
+    const root = new THREE.Bone(); root.name = "root";
+    const list = [root];
+    names.forEach((n, i) => { const b = new THREE.Bone(); b.name = n; bones[n] = b; idx[n] = i + 1; list.push(b); });
+    for (const n of names) {
+      const d = rig.bones[n], p = d.parent ? rig.bones[d.parent].at : [0, 0, 0];
+      bones[n].position.set(d.at[0] - p[0], d.at[1] - p[1], d.at[2] - p[2]);
+      (d.parent ? bones[d.parent] : root).add(bones[n]);
+    }
+    const near = (x, y) => rig.bones[x].parent === y || rig.bones[y].parent === x;
+    const segs = rig.segs.map(([n, a, bb, r]) => ({ n, a: new THREE.Vector3(...a), b: new THREE.Vector3(...bb), r }));
+    const blend = rig.blend || 0.06;
+    const group = new THREE.Group(); group.name = "rigged";
+    fit.add(group); group.add(root);
+    fit.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(fit.matrixWorld).invert();
+    const meshes = [];
+    model.traverse(m => { if (m.isMesh) meshes.push(m); });
+    const assigned = {};
+    const skinned = [];                        // QA: vertices per bone
+    for (const m of meshes) {
+      const geo = m.geometry.clone();
+      geo.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld));
+      const P = geo.attributes.position, n = P.count;
+      const si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
+      for (let i = 0; i < n; i++) {
+        _b.fromBufferAttribute(P, i);
+        const best = new Map();
+        for (const s of segs) { const d = segDist(_b, s.a, s.b) - s.r; if (!best.has(s.n) || d < best.get(s.n)) best.set(s.n, d); }
+        const order = [...best.entries()].sort((x, y) => x[1] - y[1]);
+        const [n1, d1] = order[0], second = order.find(([nn]) => nn !== n1 && near(nn, n1));
+        let w2 = 0;
+        if (second) w2 = Math.max(0, 0.5 * (1 - (second[1] - d1) / blend));
+        si[i * 4] = idx[n1]; sw[i * 4] = 1 - w2;
+        if (w2 > 0) { si[i * 4 + 1] = idx[second[0]]; sw[i * 4 + 1] = w2; }
+        assigned[n1] = (assigned[n1] || 0) + 1;
+      }
+      geo.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(si, 4));
+      geo.setAttribute("skinWeight", new THREE.Float32BufferAttribute(sw, 4));
+      const mat = Array.isArray(m.material) ? m.material : [m.material];
+      mat.forEach(x => { x.skinning = true; x.needsUpdate = true; });      // three r128 skins only with this flag
+      const sm = new THREE.SkinnedMesh(geo, m.material);
+      sm.castShadow = true; sm.frustumCulled = false;
+      group.add(sm); skinned.push(sm);
+    }
+    model.parent.remove(model);
+    // bind in the rest pose: the bone inverses and the bind matrix come from the same world
+    // matrices, so the level can move the model anywhere afterwards
+    fit.updateMatrixWorld(true);
+    const skel = new THREE.Skeleton(list);
+    for (const sm of skinned) sm.bind(skel);
+    return { bones, root, assigned };
   }
 
   function update(dt) { for (const m of mixers) m.update(dt); }

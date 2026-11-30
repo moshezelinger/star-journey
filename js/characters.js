@@ -327,10 +327,10 @@ const Characters = (() => {
     const punch = c.drive && c.drive.punch || 0;
     W.arms.forEach((A, i) => {
       if (!A) return;
-      let x = (i ? s : -s) * 0.9, z = 0;
+      let x = (i ? -s : s) * 0.9, z = 0;                          // against the leg on the same side
       if (air) { x = -0.6; z = (i ? 1 : -1) * 0.9; }              // +z lifts the right arm outward, -z the left
       if (i === 1 && punch > 0 && !W.noPunch) { x = -1.55 * punch; z = -0.12 * punch; }
-      A.rotation.x += (x - A.rotation.x) * Math.min(1, dt * 16);
+      A.rotation.x += (x + (A.userData.restX || 0) - A.rotation.x) * Math.min(1, dt * 16);
       A.rotation.z += (z + (A.userData.restZ || 0) - A.rotation.z) * Math.min(1, dt * 16);
       // the elbow: a little bent at rest, more as the arm swings forward and when running,
       // bent in the air, straight at the end of a punch
@@ -347,6 +347,44 @@ const Characters = (() => {
     if (W.sway && W.bob) W.bob.rotation.z += (Math.sin(c.phase) * W.sway * k - W.bob.rotation.z) * Math.min(1, dt * 10);
     if (W.bob) W.bob.position.y = (W.bobBase || 0) + Math.abs(Math.sin(c.phase)) * W.bobAmt * k - dip * (W.dip || 0);
   }
+  // A model rigged at load (js/models.js) moves like the characters built here. rig = { bones,
+  // root }; o = the model's rig spec: o.walk names the bones of the walk cycle, o.rest turns
+  // bones away from the file's pose (Yoshi's arms down from the T), o.tail and o.head sway and
+  // nod with the steps, o.follow copies the arms the level turns on the code stand-in (marked
+  // userData.drives in the builder) onto the model's arm bones.
+  function attach(root, probe, rigged, o, standIn) {
+    const bones = rigged.bones, c = rig(root, probe), W = o.walk || {};
+    for (const [n, r] of Object.entries(o.rest || {})) {
+      bones[n].rotation.set(r[0], r[1], r[2]);
+      bones[n].userData.restX = r[0]; bones[n].userData.restZ = r[2];
+    }
+    c.walk = Object.assign({}, W, {
+      legs: (W.legs || []).map(([h, k]) => ({ hip: bones[h], knee: k ? bones[k] : null })),
+      arms: (W.arms || []).map(n => n ? bones[n] : null),
+      bob: rigged.root, bobBase: 0
+    });
+    const follow = [];
+    if (o.follow && standIn) standIn.traverse(s => {
+      const f = s.userData.drives && o.follow[s.userData.drives];
+      if (f) follow.push({ src: s, bone: bones[s.userData.drives], z0: f.z0, rest: (o.rest && o.rest[s.userData.drives]) || [0, 0, 0] });
+    });
+    const tail = o.tail && bones[o.tail], head = o.head && bones[o.head];
+    c.tick = (t, dt) => {
+      const k = clamp(c.speed / (W.full || 4), 0, 1);
+      if (tail) {
+        const want = Math.sin(t * 2 + c.seed) * 0.25 * (1 - k) - Math.sin(c.phase) * 0.32 * k;
+        tail.rotation.y += (want - tail.rotation.y) * Math.min(1, dt * 10);
+      }
+      if (head) head.rotation.x = Math.sin(t * 1.1 + c.seed) * 0.04 * (1 - k) + Math.sin(c.phase * 2) * 0.05 * k;
+      // the level raises the stand-in's arms (holding the beam): the model's arms go with them
+      for (const F of follow) {
+        F.bone.userData.restZ = F.rest[2] + F.src.rotation.z - F.z0;
+        F.bone.userData.restX = F.rest[0] + F.src.rotation.x;
+      }
+    };
+    return c;
+  }
+
   // the game tells the player's avatar what the hero is doing (index.html)
   function drive(obj, d) {
     if (!obj) return;
@@ -946,6 +984,7 @@ const Characters = (() => {
         .ball(0xc8946a, { at: [0, 1.75, 0.05], size: [0.3, 0.1, 0.26] })
         .build(sw);
       a.rotation.z = sx * -0.35;
+      a.userData.drives = sx < 0 ? "armL" : "armR";       // an installed model's arm bones follow it
       arms.push(a); swings.push(sw);
     }
     const c = rig(g, inner);
@@ -1124,7 +1163,7 @@ const Characters = (() => {
   }
 
   return {
-    update, drive, part, eyes,
+    update, drive, part, eyes, attach,
     brother, mushroomWalker, wingedTurtle, basaltBeetle, mineMonkey, youngVillain, inkSquid, bigApe, dinosaur, mushroomFriend, swampSnapper,
     get count() { return live.length; },
     rigs: () => live            // QA: the animation state of every character
