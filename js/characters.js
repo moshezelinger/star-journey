@@ -305,13 +305,18 @@ const Characters = (() => {
     const W = c.walk, k = clamp(c.speed / W.full, 0, 1);
     c.phase += dt * c.speed / W.stride * Math.PI;
     const air = c.drive ? !!c.drive.air : Math.abs(c.vUp) > 3;
+    // landing: a short dip (knees bend, hips sink) right after the feet touch down
+    if (W.wasAir && !air) c.land = 1;
+    W.wasAir = air;
+    const land = c.land = Math.max(0, (c.land || 0) - dt * 5);
+    const dip = W.dip ? Math.sin(land * Math.PI) : 0;
     const s = Math.sin(c.phase) * W.amp * k;
     const knee = (x) => Math.max(0, x) * 1.1;
     W.legs.forEach((L, i) => {
       if (!L) return;
       const sw = i ? -s : s;
-      L.hip.rotation.x += ((air ? (i ? 0.5 : -0.9) : -sw) - L.hip.rotation.x) * Math.min(1, dt * 14);
-      if (L.knee) L.knee.rotation.x += ((air ? (i ? 0.4 : 1.2) : knee(Math.sin(c.phase + (i ? Math.PI : 0) + 0.6)) * k) - L.knee.rotation.x) * Math.min(1, dt * 14);
+      L.hip.rotation.x += ((air ? (i ? 0.5 : -0.9) : -sw - dip * 0.45) - L.hip.rotation.x) * Math.min(1, dt * 14);
+      if (L.knee) L.knee.rotation.x += ((air ? (i ? 0.4 : 1.2) : knee(Math.sin(c.phase + (i ? Math.PI : 0) + 0.6)) * k + dip * 0.9) - L.knee.rotation.x) * Math.min(1, dt * 14);
     });
     const punch = c.drive && c.drive.punch || 0;
     W.arms.forEach((A, i) => {
@@ -321,8 +326,18 @@ const Characters = (() => {
       if (i === 1 && punch > 0) { x = -1.55 * punch; z = -0.12 * punch; }
       A.rotation.x += (x - A.rotation.x) * Math.min(1, dt * 16);
       A.rotation.z += (z + (A.userData.restZ || 0) - A.rotation.z) * Math.min(1, dt * 16);
+      // the elbow: a little bent at rest, more as the arm swings forward and when running,
+      // bent in the air, straight at the end of a punch
+      const E = W.elbows && W.elbows[i];
+      if (E) {
+        let e = air ? -0.7 : -(0.15 + Math.max(0, -x) * 0.7 * k + 0.25 * k);
+        if (i === 1 && punch > 0) e *= 1 - punch;
+        E.rotation.x += (e - E.rotation.x) * Math.min(1, dt * 16);
+      }
     });
-    if (W.bob) W.bob.position.y = (W.bobBase || 0) + Math.abs(Math.sin(c.phase)) * W.bobAmt * k;
+    // lean into the run (rotation about the feet), less in the air
+    if (W.lean && W.bob) W.bob.rotation.x += ((air ? 0.3 : k) * W.lean - W.bob.rotation.x) * Math.min(1, dt * 8);
+    if (W.bob) W.bob.position.y = (W.bobBase || 0) + Math.abs(Math.sin(c.phase)) * W.bobAmt * k - dip * (W.dip || 0);
   }
   // the game tells the player's avatar what the hero is doing (index.html)
   function drive(obj, d) {
@@ -405,13 +420,14 @@ const Characters = (() => {
     for (const sx of [-1, 1]) {
       const sh = group(inner, sx * 0.24, 1.31, 0);
       const sw = group(sh); sw.userData.restZ = sx * 0.1; sw.rotation.z = sw.userData.restZ;
-      part()
-        .limb([0, 0, 0], [sx * 0.04, -0.44, 0.02], 0.062, 0.052, jacket)
+      // upper arm on the shoulder, the forearm and hand on an elbow joint (it bends as the arm swings)
+      part().limb([0, 0, 0], [sx * 0.02, -0.22, 0.01], 0.062, 0.057, jacket).build(sw);
+      const el = joint(sw, [sx * 0.02, -0.22, 0.01], (p) => p
+        .limb([sx * 0.02, -0.22, 0.01], [sx * 0.04, -0.44, 0.02], 0.057, 0.052, jacket)
         .torus(0xf3ead2, { at: [sx * 0.04, -0.43, 0.02], rot: [Math.PI / 2, 0, 0], size: 0.05, tube: 0.35 })
         .ball(SKIN, { at: [sx * 0.045, -0.51, 0.03], size: [0.058, 0.068, 0.058] })
-        .ball(SKIN, { at: [sx * 0.0, -0.49, 0.07], size: 0.025 })
-        .build(sw);
-      arms.push({ sh, sw });
+        .ball(SKIN, { at: [sx * 0.0, -0.49, 0.07], size: 0.025 })).sw;
+      arms.push({ sh, sw, el });
     }
     const armL = arms[0].sh, armR = arms[1].sh;
     const k = fit(inner, o.height);
@@ -441,12 +457,13 @@ const Characters = (() => {
     }
     const c = rig(g, inner);
     addBlink(c, eyeG);
-    c.walk = { legs, arms: [o.lantern ? null : arms[0].sw, arms[1].sw], stride: 1.3, full: 4, amp: 0.65, bob: inner, bobBase: inner.position.y, bobAmt: 0.03 * k };
-    if (o.sit) {                     // riding: hips on the origin, legs astride, both hands forward
+    c.walk = { legs, arms: [o.lantern ? null : arms[0].sw, arms[1].sw], elbows: [o.lantern ? null : arms[0].el, arms[1].el],
+      stride: 1.3, full: 4, amp: 0.65, bob: inner, bobBase: inner.position.y, bobAmt: 0.03 * k, lean: 0.13, dip: 0.09 * k };
+    if (o.sit) {                     // riding: hips on the origin, legs astride, both hands forward on the reins
       c.walk = null;
       inner.position.y = -0.84 * k;
       legs.forEach((L, i) => { L.hip.rotation.set(-1.35, 0, (i ? -1 : 1) * 0.42); L.knee.rotation.x = 1.45; });
-      arms.forEach((A, i) => { A.sw.rotation.set(-0.9, 0, (i ? 1 : -1) * 0.25); });
+      arms.forEach((A, i) => { A.sw.rotation.set(-0.7, 0, (i ? 1 : -1) * 0.25); A.el.rotation.x = -0.6; });
     }
     c.tick = (t) => { head.rotation.y = Math.sin(t * 0.5 + c.seed) * 0.12; head.rotation.x = Math.sin(t * 0.37 + c.seed) * 0.04; };
     return { g, inner, head, armL, armR, legs, lantern, bulb, glass, scale: k };

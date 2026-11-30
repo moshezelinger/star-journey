@@ -35,9 +35,12 @@ The hero and Bowser keep their models. The big ape, the dinosaur, the mushroom f
 - **Eyes** are their own part, placed on the line through both eye centres, so a blink squashes them flat for 0.14 s every 2 to 5 seconds (now and then twice).
 - **Animation** (`Characters.update(dt)`, once per frame in `index.html`): breathing, blinking, and a walk cycle driven by how fast the character really moves in the world, so the level code did not change. Extras per character: the walker's feet and sprout, the turtle's nodding head, the beetle's tripod legs, the monkey's and the villain's tails, the squid's tentacles, the snapper's jaws. On star 3 `index.html` tells the brother when the hero jumps and punches (`Characters.drive`).
 - **Inner pivots.** The level turns the outer pivot (a shoulder), the walk cycle turns an inner one (the swing), so they never fight.
-- **Limbs on joints** (issue #29, 30.11.2026). `joint(parent, at, fn)` puts a limb on its own pivot at `at` and draws it with the same numbers it had inside the body, so splitting a limb off does not move it. Each joint is one more draw call and no extra triangles. Now on joints, besides the brother and the dinosaur: the young villain (legs and left arm walk; the right arm rises with the brush and keeps it in the hand), the mine monkey (legs tuck when it hops or flees; the arms hold the stone only while it is there, and come down in front when it is not), the mushroom friend (legs and left arm walk; the right hand keeps the glowing mushroom).
+- **Limbs on joints** (issue #29, 30.11.2026). `joint(parent, at, fn)` puts a limb on its own pivot at `at` and draws it with the same numbers it had inside the body, so splitting a limb off does not move it. Each joint is one more draw call and no extra triangles. Now on joints, besides the brother and the dinosaur: the young villain (legs and left arm walk; the right arm rises with the brush and keeps it in the hand), the mine monkey (legs tuck when it hops or flees; the arms hold the stone only while it is there, and come down in front when it is not), the mushroom friend (legs and left arm walk; the right hand keeps the glowing mushroom). The brother also has an elbow on each arm (`el`): a little bent at rest, more as the arm swings forward and when he runs, bent in the air, straight at the end of a punch, and on the reins while riding.
+- **Lean and landing** (`walk.lean`, `walk.dip`, the brother only for now). The body leans forward with the speed, about the feet, and less in the air. When the feet touch down after a jump the hips sink and the knees bend for a fifth of a second.
 
 ![Limbs in motion](frames/limbs-motion.jpg)
+
+![The brother walking, running and landing](frames/brother-motion.jpg)
 
 ## Cost
 
@@ -45,9 +48,9 @@ Measured with `node tools/char-frames.js` (headless, software rendering; the num
 
 | Character | Own draw calls, before → after | Own triangles, before → after | Frame triangles, before → after |
 |---|---|---|---|
-| Brother, star 1 (balcony) | 16 → 13 | 1,000 → 6,716 | 338k → 344k |
-| Brother, star 2 | 8 → 12 | 380 → 6,464 | 188k → 188k |
-| Brother, star 3 (the player) | 5 → 9 | 276 → 6,020 | 293k → 298k |
+| Brother, star 1 (balcony) | 16 → 13 → 15 (elbows) | 1,000 → 6,716 → 6,892 | 338k → 344k |
+| Brother, star 2 | 8 → 12 → 14 | 380 → 6,464 → 6,640 | 188k → 188k |
+| Brother, star 3 (the player) | 5 → 9 → 11 | 276 → 6,020 → 6,196 | 293k → 299k |
 | Mushroom walker | 22 → 5 | 2,760 → 3,594 | 309k → 317k |
 | Winged turtle | 29 → 9 | 3,586 → 5,516 | 306k → 313k |
 | Basalt beetle | 16 → 7 | 1,104 → 3,200 | 206k → 206k |
