@@ -319,9 +319,11 @@ const Characters = (() => {
   function lookAtHero(c, dt) {
     const L = c.lk || (c.lk = { x: 0, y: 0 });
     let wy = 0, wx = 0;
+    c.near = false;
     if (target && !c.drive && c.head.parent) {
       c.head.getWorldPosition(_hp);
       const dist = _hp.distanceTo(target), w = clamp((8 - dist) / 3, 0, 1);
+      c.near = w > 0;
       if (w > 0) {
         c.head.parent.updateWorldMatrix(true, false);
         _hl.copy(target); c.head.parent.worldToLocal(_hl).sub(c.head.position);
@@ -332,6 +334,22 @@ const Characters = (() => {
     const e = Math.min(1, dt * (wy || wx ? 5 : 2));
     L.y += (wy - L.y) * e; L.x += (wx - L.x) * e;
     c.head.rotation.y += L.y; c.head.rotation.x += L.x;
+  }
+
+  // ---------- behaviour: small things to do while waiting ----------
+  // idle(c, dt, dur) gives how far into an idle action the character is (0, rising to 1, held,
+  // and back to 0 over dur seconds). It runs only while the character is calm: nobody drives
+  // it, it stands still and the hero is not near (c.near, from lookAtHero). It waits 4 to 10
+  // seconds between actions, and an action the hero interrupts winds down quickly.
+  function idle(c, dt, dur) {
+    const I = c.idleS || (c.idleS = { wait: 4 + Math.random() * 6, t: -1 });
+    const calm = !c.drive && c.speed < 0.3 && !c.near;
+    if (I.t < 0) { if (calm) { I.wait -= dt; if (I.wait <= 0) I.t = 0; } return 0; }
+    I.t += dt * (calm ? 1 : 4);
+    const u = I.t / dur;
+    if (u >= 1) { I.t = -1; I.wait = 6 + Math.random() * 8; return 0; }
+    const ease = (x) => x * x * (3 - 2 * x);
+    return u < 0.25 ? ease(u / 0.25) : u > 0.75 ? ease((1 - u) / 0.25) : 1;
   }
 
   // a seat on a mount (the brother on the dinosaur, star 3) follows the body of whichever mount
@@ -571,7 +589,19 @@ const Characters = (() => {
       legs.forEach((L, i) => { L.hip.rotation.set(-1.35, 0, (i ? -1 : 1) * 0.42); L.knee.rotation.x = 1.45; });
       arms.forEach((A, i) => { A.sw.rotation.set(-0.7, 0, (i ? 1 : -1) * 0.25); A.el.rotation.x = -0.6; });
     }
-    c.tick = (t) => { head.rotation.y = Math.sin(t * 0.5 + c.seed) * 0.12; head.rotation.x = Math.sin(t * 0.37 + c.seed) * 0.04; };
+    // waiting: now and then he lifts the lantern and looks into it; the lantern follows his hand
+    const grip = new V3(-0.02, -0.34, 0.02), _g = new V3();       // the handle, in the left elbow's space
+    c.tick = (t, dt) => {
+      const e = lantern && !o.sit ? idle(c, dt, 3) : 0;
+      head.rotation.y = Math.sin(t * 0.5 + c.seed) * 0.12 * (1 - e) - 0.3 * e;
+      head.rotation.x = Math.sin(t * 0.37 + c.seed) * 0.04 * (1 - e) + 0.22 * e;
+      if (!lantern) return;
+      arms[0].sw.rotation.x = -0.45 - 0.75 * e;
+      arms[0].el.rotation.x = -1.1 * e;
+      arms[0].sw.rotation.z = -0.05 + 0.2 * e;
+      arms[0].el.updateWorldMatrix(true, false); g.updateWorldMatrix(true, false);
+      lantern.position.copy(g.worldToLocal(arms[0].el.localToWorld(_g.copy(grip))));
+    };
     return { g, inner, head, armL, armR, legs, lantern, bulb, glass, scale: k };
   }
 
@@ -856,11 +886,16 @@ const Characters = (() => {
         L.sw.rotation.z += ((i ? 1 : -1) * 0.25 * tuck - L.sw.rotation.z) * ease;
       });
       const down = stone.visible ? 0 : 1;            // no stone: knuckles down in front of the feet
+      // waiting with no stone: now and then it scratches its head with the right hand
+      const sc = down ? idle(c, dt, 2.4) : 0;
       arms.forEach((A, i) => {
         const wave = down * Math.sin(t * 5 + c.seed + i * Math.PI) * 0.12;
-        A.sw.rotation.x += (down * 1.9 + wave - A.sw.rotation.x) * ease;
-        A.sw.rotation.z += ((i ? -1 : 1) * down * 0.25 - A.sw.rotation.z) * ease;
+        let x = down * 1.9 + wave, z = (i ? -1 : 1) * down * 0.25;
+        if (i === 1 && sc > 0) { x += (0.25 + Math.sin(t * 22) * 0.12 - x) * sc; z += (0.55 - z) * sc; }
+        A.sw.rotation.x += (x - A.sw.rotation.x) * ease;
+        A.sw.rotation.z += (z - A.sw.rotation.z) * ease;
       });
+      head.rotation.z += 0.22 * sc;
     };
     return { g, body, stone, head };
   }
@@ -946,6 +981,11 @@ const Characters = (() => {
       tail.rotation.y = Math.sin(t * 2.2 + c.seed) * 0.4; head.rotation.z = Math.sin(t * 1.7 + c.seed) * 0.07;
       // the level turns brush.rotation.x (0 at rest, down to -2.2 when he winds up): the arm
       // goes up and back with it, and the brush moves to stay in the hand
+      // waiting: now and then he twirls the brush in his fingers (the level only ever turns its x)
+      const tw = idle(c, dt, 2.2);
+      brush.rotation.y += dt * 14 * tw;
+      brush.rotation.z = Math.sin(t * 7) * 0.3 * tw;
+      head.rotation.x = 0.15 * tw;
       const up = clamp(-brush.rotation.x / 2.2, 0, 1), ease = Math.min(1, dt * 18);
       armR.sw.rotation.z += (up * 0.95 - armR.sw.rotation.z) * ease;
       armR.sw.rotation.x += (-up * 0.45 - armR.sw.rotation.x) * ease;

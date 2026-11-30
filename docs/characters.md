@@ -55,6 +55,10 @@ Measured with the hero about 34° to the side, 3 units away (angle between the h
 
 ![The brother with the look off and on: he turns his head to the hero](frames/look-at-hero.jpg)
 
+**Waiting** (`idle(c, dt, dur)`). A character that is calm (nobody drives it, it stands still, the hero is not near) does something small every 6 to 14 seconds; the hero's approach winds it down quickly. The brother lifts his lantern with a bent elbow and looks into it (the lantern follows his hand), the mine monkey scratches its helmet when it has no stone, the young villain twirls the brush (the level only turns its x).
+
+![At rest and waiting: the brother with his lantern, the monkey scratching, the villain twirling](frames/idle-actions.jpg)
+
 ## Installed models with a skeleton
 
 The dinosaur's and the big ape's model files (`assets/yoshi`, `assets/dk`) are static meshes with no skeleton and no animation. Since 30.11.2026 (issue #29), `js/models.js` builds a skeleton for them when they load, and `Characters.attach` moves it with the same walk cycle as the characters built in code. The files on disk do not change, and neither do the draw calls (1 and 2) or the triangles (704 and 687).
