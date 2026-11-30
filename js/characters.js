@@ -303,6 +303,25 @@ const Characters = (() => {
       if (c.walk) walk(c, dt);
       if (c.tick) c.tick(time, dt, c);
     }
+    for (const M of mounts) ride(M);
+  }
+  // a seat on a mount (the brother on the dinosaur, star 3) follows the body of whichever mount
+  // is showing, the code version or the installed model: its bob, landing dip, lean and breath
+  const mounts = [];
+  const _mq = new THREE.Quaternion();
+  function under(o, top) { for (let p = o; p; p = p.parent) if (p === top) return true; return false; }
+  function mount(seat, top) { mounts.push({ seat, top, base: seat.position.clone(), c: null }); }
+  function ride(M) {
+    if (!M.c || !showing(M.c.probe)) M.c = live.find(c => c.walk && c.walk.bob && showing(c.probe) && under(c.root, M.top)) || null;
+    const c = M.c;
+    if (!c) return;
+    const bob = c.walk.bob, s = M.seat;
+    _mq.setFromEuler(bob.rotation);
+    s.position.copy(M.base);
+    if (c.breathe) s.position.y *= c.breathe.scale.y;
+    s.position.applyQuaternion(_mq);
+    s.position.x += bob.position.x; s.position.y += bob.position.y - (c.walk.bobBase || 0); s.position.z += bob.position.z;
+    s.quaternion.copy(_mq);
   }
   // legs swing with the distance covered (the stride), arms against them; in the air the
   // legs tuck and the arms rise; a punch throws the right arm forward
@@ -1173,7 +1192,7 @@ const Characters = (() => {
   }
 
   return {
-    update, drive, part, eyes, attach,
+    update, drive, part, eyes, attach, mount,
     brother, mushroomWalker, wingedTurtle, basaltBeetle, mineMonkey, youngVillain, inkSquid, bigApe, dinosaur, mushroomFriend, swampSnapper,
     get count() { return live.length; },
     rigs: () => live            // QA: the animation state of every character

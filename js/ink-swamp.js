@@ -421,6 +421,7 @@ const InkSwamp = (() => {
     const y = new THREE.Group(); y.add(makeYoshiStand()); y.model = withModel("yoshi", y, []); rider.add(y);
     const seat = new THREE.Group(); seat.position.set(0, 0.95, -0.35); seat.scale.setScalar(0.82); seat.add(makeLuigiStand({ sit: true })); rider.add(seat);
     seat.model = withModel("luigi", seat, []);
+    Characters.mount(seat, y);                 // the seat rises and falls with the dinosaur's steps
     tongue = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1, 8), new THREE.MeshStandardMaterial({ color: 0xff5a8a, roughness: 0.4 }));
     tongue.geometry.translate(0, 0.5, 0); tongue.geometry.rotateX(Math.PI / 2);
     const tip = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), tongue.material); tip.position.z = 1; tongue.add(tip);
