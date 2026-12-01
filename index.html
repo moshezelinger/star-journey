@@ -2196,9 +2196,9 @@ function animate() {
 
   if (state === S.MENU) updateMenuCamera(dt);
   else if (state === S.PLAYING) { if (!dbgPause) updatePlayFrame(dt); }
-  if (state !== S.PLAYING) GameFx.update(dt);       // menu, flight, victory: dust settles, debris falls, nothing hangs in the air
   else if (state === S.TRANSITION) { updateTransition(dt); Drama.tick(dt); }
   else if (state === S.VICTORY) updateCameraFollow(dt, 9);
+  if (state !== S.PLAYING) GameFx.update(dt);       // menu, flight, victory: dust settles, debris falls, nothing hangs in the air
 
   Particles.update(dt);
   Models.update(dt);
