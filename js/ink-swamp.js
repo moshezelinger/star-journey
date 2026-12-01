@@ -191,11 +191,16 @@ const InkSwamp = (() => {
   const colliders = [];
   let group = null, planet = null, H = null, env = null;
   const kitGeo = new Map(), kitMat = new Map(), mergeMats = new Set();
+  const kitSurface = {
+    0x4a3828: "bark", 0x6a6470: "stone",
+    0x8a6a40: "timber", 0xc89a5a: "timber", 0x5a3a22: "timber",
+    0x6a4a2a: "timber", 0x7a5a36: "timber"
+  };
   function kitGeometry(key, make) { let g = kitGeo.get(key); if (!g) { g = make(); kitGeo.set(key, g); } return g; }
   function kitMaterial(color, opts) {
     if (color && color.isMaterial) return color;
     const key = color + (opts ? JSON.stringify(opts) : "");
-    let m = kitMat.get(key); if (!m) { m = H.mat(color, opts); kitMat.set(key, m); mergeMats.add(m); } return m;
+    let m = kitMat.get(key); if (!m) { m = Grain.surface(H.mat(color, opts), kitSurface[color]); kitMat.set(key, m); mergeMats.add(m); } return m;
   }
   function box(w, h, d, color, opts) { return new THREE.Mesh(kitGeometry("b" + w + "," + h + "," + d, () => new THREE.BoxGeometry(w, h, d)), kitMaterial(color, opts)); }
   function cyl(rt, rb, h, seg, color, opts) { seg = seg || 10; return new THREE.Mesh(kitGeometry("c" + rt + "," + rb + "," + h + "," + seg, () => new THREE.CylinderGeometry(rt, rb, h, seg)), kitMaterial(color, opts)); }
@@ -302,12 +307,12 @@ const InkSwamp = (() => {
     const stemG = new THREE.CylinderGeometry(0.1, 0.14, 0.6, 6); stemG.translate(0, 0.3, 0);
     const capG = new THREE.SphereGeometry(0.42, 8, 3, 0, Math.PI * 2, 0, Math.PI / 2); capG.scale(1, 0.6, 1); capG.translate(0, 0.55, 0);
     const reedG = new THREE.CylinderGeometry(0.04, 0.06, 1.6, 4); reedG.translate(0, 0.8, 0);
-    placeInstanced(trunkG, H.mat(0x3a2e26), trees);
-    placeInstanced(crownG, H.mat(0x2f5a3a), trees);
-    const mm = H.mat(0x5a7a4a, { side: THREE.DoubleSide }); const mi = placeInstanced(mossG, mm, trees); mi.userData.noCast = true;
-    const si = placeInstanced(stemG, H.mat(0xe8e0d0), shrooms); si.userData.noCast = true;
+    placeInstanced(trunkG, Grain.surface(H.mat(0x3a2e26), "bark"), trees);
+    placeInstanced(crownG, Grain.surface(H.mat(0x2f5a3a), "foliage"), trees);
+    const mm = Grain.surface(H.mat(0x5a7a4a, { side: THREE.DoubleSide }), "foliage"); const mi = placeInstanced(mossG, mm, trees); mi.userData.noCast = true;
+    const si = placeInstanced(stemG, Grain.surface(H.mat(0xe8e0d0), "petals"), shrooms); si.userData.noCast = true;
     const ci = placeInstanced(capG, glowMat, shrooms); ci.userData.noCast = true;
-    const ri = placeInstanced(reedG, H.mat(0x6a7a3a), reeds); ri.userData.noCast = true;
+    const ri = placeInstanced(reedG, Grain.surface(H.mat(0x6a7a3a), "foliage"), reeds); ri.userData.noCast = true;
   }
 
   // ---- props ----
@@ -343,7 +348,7 @@ const InkSwamp = (() => {
       const face = new THREE.Group(); face.position.set(0, 0, 2.55); g.add(face);
       add(face, box(3.2, 2.6, 0.1, 0xc89a5a), 0, 2.3, 0);
       add(face, box(1.0, 1.6, 0.12, 0x5a3a22), 0, 1.6, 0.02);
-      const roof = add(face, new THREE.Mesh(new THREE.ConeGeometry(2.4, 1.4, 4), H.mat(0xa04030)), 0, 4.2, -0.6); roof.rotation.y = Math.PI / 4;
+      const roof = add(face, new THREE.Mesh(new THREE.ConeGeometry(2.4, 1.4, 4), Grain.surface(H.mat(0xa04030), "masonry")), 0, 4.2, -0.6); roof.rotation.y = Math.PI / 4;
       const win = add(face, box(0.7, 0.6, 0.12, i === LAYOUT.realHut ? 0xffd070 : 0x6a5a40, i === LAYOUT.realHut ? { emissive: 0xffa030, emissiveIntensity: 1.4 } : null), 1.0, 2.6, 0.03);
       group.add(put(g, LAYOUT.hutS + 1.2, h.l, terrainH(LAYOUT.hutS + 1.2, h.l) - 0.2));
       const lv = new THREE.Group();
@@ -456,7 +461,7 @@ const InkSwamp = (() => {
   }
 
   function makeMaterials() {
-    glowMat = H.mat(0xffffff, { emissive: 0xffffff, emissiveIntensity: 0.45, flatShading: false });
+    glowMat = Grain.surface(H.mat(0xffffff, { emissive: 0xffffff, emissiveIntensity: 0.45, flatShading: false }), "petals");
     coinMat = H.mat(0xffd84a, { emissive: 0xffa020, emissiveIntensity: 0.6, roughness: 0.3, metalness: 0.5, flatShading: false });
     footMat = new THREE.MeshBasicMaterial({ color: 0xb050ff, transparent: true, opacity: 0.7, depthWrite: false });
   }
