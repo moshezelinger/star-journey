@@ -458,6 +458,31 @@ const FurnaceMoon = (() => {
     S.waveMesh.frustumCulled = false; S.waveMesh.userData.noCast = true; group.add(S.waveMesh);
     S.flames = [];
     for (let k = 0; k < 10; k++) { const f = glowMesh(kitGeometry("flame", () => new THREE.SphereGeometry(0.6, 10, 8)), k % 2 ? 0xff5010 : 0xffb030, 0.85); group.add(f); S.flames.push(f); }
+    // fire rain (issue #34): a glowing mark on the ground where each fireball will land (one mesh:
+    // dim in the middle, bright at the rim, by vertex colour), and the fireballs themselves
+    const markGeo = kitGeometry("rainMark", () => {
+      const g = new THREE.RingGeometry(0.15, RAIN.r, 28, 3); g.rotateX(-Math.PI / 2);
+      const p = g.attributes.position, col = [];
+      for (let i = 0; i < p.count; i++) { const k = Math.hypot(p.getX(i), p.getZ(i)) / RAIN.r, a = k > 0.8 ? 1 : 0.25 + 0.3 * k; col.push(a, a * 0.45, a * 0.12); }
+      g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+      return g;
+    });
+    S.rainMarks = []; S.rainBalls = [];
+    for (let k = 0; k < RAIN.max; k++) {
+      const m = new THREE.Mesh(markGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      m.userData.noCast = true; m.visible = false; group.add(m); S.rainMarks.push(m);
+      const b = glowMesh(kitGeometry("flame", () => new THREE.SphereGeometry(0.6, 10, 8)), 0xffa030, 0.95);
+      b.userData.noCast = true; b.visible = false; group.add(b); S.rainBalls.push(b);
+    }
+    // the fissure stomp: lava geysers that burst along a crack running at the hero
+    const gGeo = kitGeometry("geyser", () => { const g = new THREE.CylinderGeometry(0.35, 0.6, 1, 10, 1, true); g.translate(0, 0.5, 0); return g; });
+    // all the jets are one instanced mesh (one draw call); a jet rises and sinks by its height
+    S.geysers = new THREE.InstancedMesh(gGeo, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), QUAKE.max);
+    const gc = new THREE.Color();
+    for (let k = 0; k < QUAKE.max; k++) S.geysers.setColorAt(k, gc.setHex(k % 2 ? 0xff6a10 : 0xffa030));
+    S.geysers.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    S.geysers.count = 0; S.geysers.frustumCulled = false; S.geysers.userData.noCast = true; group.add(S.geysers);
+    S.jetDummy = new THREE.Object3D();
     // paint balls
     S.ballMeshes = [];
     for (let k = 0; k < 4; k++) {
@@ -573,7 +598,8 @@ const FurnaceMoon = (() => {
     for (const c of LAYOUT.shoreCoins) makeCoin(c[0], c[1], terrainH(c[0], c[1]));
     buildCharacters();
     const keep = [S.shrine, jr.g, bowser, S.markG, S.fireShroom, S.shield, S.waveMesh, S.fireRing, S.reflection, S.wall, S.lightCone]
-      .concat(S.bridgeMeshes, S.cageMeshes.map(c => c.g), S.slabMeshes, S.shroomMeshes, S.flames, S.ballMeshes, S.road, coins.map(c => c.holder), Object.values(friends));
+      .concat(S.bridgeMeshes, S.cageMeshes.map(c => c.g), S.slabMeshes, S.shroomMeshes, S.flames, S.ballMeshes, S.road, coins.map(c => c.holder), Object.values(friends),
+        S.rainMarks, S.rainBalls, [S.geysers]);
     if (FX.merge) mergeStatic(keep);
   }
 
@@ -588,7 +614,7 @@ const FurnaceMoon = (() => {
     S.jr = { phase: "slope", state: "idle", t: 0, hp: 3, s: LAYOUT.slope.jr.s, l: LAYOUT.slope.jr.l, h: 0, blind: 0 };
     S.balls = [];
     S.bowser = { state: "off", t: 0, s: LAYOUT.arena.s, l: LAYOUT.arena.l, ts: 0, tl: 0, ds: 0, dl: 0, left: 0, rage: 0, attack: 0, fireA: 0, fireFrom: 0, fireTo: 0 };
-    S.wave = null;
+    S.wave = null; S.rain = []; S.fissures = [];
     S.caged = false; S.cages = LAYOUT.cages.map(() => "none");   // none | locked | cracked | open
     S.freed = {}; S.friendT = {}; S.friendAt = {};
     S.lit = false; S.marked = false; S.delivered = false; S.shroomBack = 0; S.shroomTaken = false;
@@ -611,6 +637,7 @@ const FurnaceMoon = (() => {
       S.shade.material.opacity = 0.72; S.lightCone.material.opacity = 0;
       S.markG.visible = false; S.fireShroom.visible = false; S.fireRing.visible = false; S.shield.visible = false;
       S.waveMesh.visible = false; S.flames.forEach(f => { f.visible = false; }); S.ballMeshes.forEach(b => { b.visible = false; });
+      clearAttacks();
       S.road.forEach(r => { r.visible = false; r.geometry.setDrawRange(0, 0); });
       S.mouthGlow.material.opacity = 0; S.dizzy.visible = false;
       S.glove.visible = true; S.gloveHalo.visible = true;
@@ -683,7 +710,7 @@ const FurnaceMoon = (() => {
       const on = hs > L.lake.s0 + 1.5 && hs < L.lake.s1 && Math.abs(hl - b.l) < L.bridgeHalf + 0.2 && Math.abs(hh - 0.35) < 0.3;
       if (on) {
         f.gone = true; f.t = 0; bridgeSolids[i].gone = true; S.wrongBridges++;
-        ctx.Audio.tone(300, 0.3, "sawtooth", 0.1, 120);
+        Sfx.play("splash", { pos: worldPos(hs, b.l, 0.4), surface: "lava", size: 1.4 });
         ctx.Particles.spawn(worldPos(hs, b.l, 0.4), 0xb050ff, 30, 4);
         ctx.toast("It was only paint!", 1600);
         ctx.hint("Look at the lava: only the real bridge is reflected in it.", 6500);
@@ -725,7 +752,7 @@ const FurnaceMoon = (() => {
   }
   function deflect(b, ctx) {
     b.back = true; b.t = 0; b.fs = b.ps; b.fl = b.pl; b.fh = b.ph;
-    ctx.Audio.tone(900, 0.15, "square", 0.12, 1500); ctx.shake(0.15);
+    Sfx.play("hit", { pos: worldPos(b.ps, b.pl, b.ph + 0.7), size: 0.8 }); Sfx.play("swoosh", { pos: worldPos(b.ps, b.pl, b.ph + 0.7), size: 1, vol: 1.4 }); ctx.shake(0.15);
     ctx.Particles.spawn(worldPos(b.ps, b.pl, b.ph + 0.7), 0xffffff, 14, 3);
   }
 
@@ -733,7 +760,7 @@ const FurnaceMoon = (() => {
   function blindJr(ctx) {
     const J = S.jr;
     J.state = "blind"; J.t = 0; jr.paint.visible = true;
-    ctx.Audio.tone(260, 0.5, "sawtooth", 0.12, 100);
+    Sfx.play("splash", { pos: worldPos(J.s, J.l, J.h + 1.4), vol: 0.8 }); Sfx.play("chirp", { pos: worldPos(J.s, J.l, J.h + 1.4), f: 700 });
     ctx.Particles.spawn(worldPos(J.s, J.l, J.h + 1.4), 0xb040ff, 24, 3);
     once("blind", ctx, "The paint covers his eyes! He stumbles down.\nNow punch him!", 5000);
   }
@@ -847,7 +874,7 @@ const FurnaceMoon = (() => {
     }
     if (t > 2.4 && Bw.state === "off") {
       Bw.state = "land"; Bw.t = 0; bowser.visible = true;
-      ctx.Audio.roar();
+      ctx.Audio.roar({ pos: worldPos(LAYOUT.citadel.s, 0, 10), vol: 1.6 });
     }
     if (Bw.state === "land") {
       Bw.t += dt;
@@ -856,7 +883,7 @@ const FurnaceMoon = (() => {
       placeAt(bowser, Bw.s, Bw.l, terrainH(Bw.s, 0) + Math.sin(k * Math.PI) * 22, hs, hl);
       if (k >= 1) {
         Bw.state = "roar"; Bw.t = 0;
-        ctx.Audio.boom(); ctx.shake(0.8);
+        Sfx.play("boom", { pos: worldPos(A.s, A.l, 1), size: 4, must: true }); Sfx.play("crack", { pos: worldPos(A.s, A.l, 0.5), vol: 1.5 }); ctx.shake(0.8);
         ctx.Particles.spawn(worldPos(A.s, A.l, 1), 0xff7a30, 50, 8);
         ctx.toast("Bowser breaks the crater rim!", 2600);
         // the cages burst out of the ground around the friends' new places
@@ -869,14 +896,20 @@ const FurnaceMoon = (() => {
   }
 
   // ---- the fight with the villain ----
-  const ATTACKS = ["charge", "fire", "charge", "slam"];
+  // A charge comes between every two other attacks: only his charge cracks a cage (issue #34 added
+  // the fire rain and the fissure stomp to his breath and his slam).
+  const ATTACKS = ["charge", "fire", "charge", "rain", "charge", "slam", "charge", "quake"];
+  // fire rain: marks on the ground first (the warning), the fireballs land `fall` s later, one after another
+  const RAIN = { max: 8, r: 1.9, warn: 1.25, gap: 0.2, fall: 0.85, height: 18, hurt: 1.9 };
+  // fissure stomp: three stamps; each sends a crack toward where the hero stood, with geysers along it
+  const QUAKE = { max: 30, stamps: 3, every: 0.6, speed: 9, length: 22, step: 1.4, up: 0.55, hurt: 1.0, height: 3.4 };
   function updateBowser(dt, ctx, hs, hl, hh) {
     const Bw = S.bowser, A = LAYOUT.arena;
     if (!S.caged || S.beaten) return;
     Bw.t += dt;
     const rage = Bw.rage, gnd = terrainH(Bw.s, Bw.l);
     const face = (s, l) => placeAt(bowser, Bw.s, Bw.l, gnd, s, l);
-    S.mouthGlow.material.opacity = 0; S.dizzy.visible = false; bowser.inner.position.y = 0; bowser.inner.rotation.x = 0;
+    S.mouthGlow.material.opacity = 0; S.dizzy.visible = false; bowser.inner.position.y = 0; bowser.inner.rotation.x = 0; bowser.inner.rotation.z = 0;
     if (Bw.state === "roar") { face(hs, hl); bowser.inner.rotation.x = -0.2 * Math.sin(Bw.t * 12); if (Bw.t > 1.6) { Bw.state = "idle"; Bw.t = 0; } return; }
     if (Bw.state === "idle") {
       // walk back toward the middle between attacks
@@ -886,20 +919,24 @@ const FurnaceMoon = (() => {
       if (Bw.t > (S.final ? 0.9 : 1.3 - 0.2 * rage)) {
         Bw.t = 0;
         if (S.final) { Bw.state = "crouch"; }
-        else { const a = ATTACKS[Bw.attack % ATTACKS.length]; Bw.attack++; Bw.state = a === "charge" ? "snort" : a === "fire" ? "inhale" : "crouch"; }
+        else {
+          const a = ATTACKS[Bw.attack % ATTACKS.length]; Bw.attack++;
+          Bw.state = { charge: "snort", fire: "inhale", rain: "rear", slam: "crouch", quake: "stomp" }[a]; Bw.stamps = 0;
+        }
       }
       return;
     }
     // --- charge: he paws the ground, locks onto where the hero stands, and runs straight ---
     if (Bw.state === "snort") {
       face(hs, hl);
+      if (Bw.t === dt) Sfx.play("snort", { pos: worldPos(Bw.s, Bw.l, 3), size: 3.5 });
       bowser.inner.rotation.x = 0.15 * Math.sin(Bw.t * 20);
       Bw.ts = hs; Bw.tl = hl;
       if (Bw.t > 1.0 - 0.1 * rage) {
         Bw.state = "charge"; Bw.t = 0;
         const d = dist(Bw.s, Bw.l, Bw.ts, Bw.tl) || 1;
         Bw.ds = (Bw.ts - Bw.s) / d; Bw.dl = (Bw.tl - Bw.l) / d; Bw.left = d + 2.5;
-        ctx.Audio.roar();
+        ctx.Audio.roar({ pos: worldPos(Bw.s, Bw.l, 3), vol: 0.9 });
       }
       return;
     }
@@ -908,11 +945,12 @@ const FurnaceMoon = (() => {
       Bw.left -= step; Bw.s += Bw.ds * step; Bw.l += Bw.dl * step;
       placeAt(bowser, Bw.s, Bw.l, terrainH(Bw.s, Bw.l), Bw.s + Bw.ds, Bw.l + Bw.dl);
       bowser.inner.rotation.x = 0.25;
-      if (dist(hs, hl, Bw.s, Bw.l) < 1.9 && hh - floorAt(hs, hl, hh) < 2) ctx.hurt(away(hs, hl, Bw.s, Bw.l));
+      if (dist(hs, hl, Bw.s, Bw.l) < 1.9 && hh - floorAt(hs, hl, hh) < 2) ctx.hurt(away(hs, hl, Bw.s, Bw.l), 1);
       const ci = LAYOUT.cages.findIndex((c, i) => S.cages[i] !== "open" && S.cages[i] !== "none" && dist(c.s, c.l, Bw.s, Bw.l) < 2.7);
       if (ci >= 0) {
         Bw.state = "dazed"; Bw.t = 0;
-        ctx.Audio.boom(); ctx.shake(0.45);
+        const cw = worldPos(LAYOUT.cages[ci].s, LAYOUT.cages[ci].l, 1.5);
+        Sfx.play("boom", { pos: cw, size: 3, must: true }); Sfx.play("rockBreak", { pos: cw, size: 3 }); ctx.shake(0.45);
         ctx.Particles.spawn(worldPos(LAYOUT.cages[ci].s, LAYOUT.cages[ci].l, 1.5), 0xff7a20, 30, 5);
         if (S.cages[ci] === "locked") {
           S.cages[ci] = "cracked"; S.cageMeshes[ci].cracks.material.opacity = 0.7;
@@ -933,12 +971,13 @@ const FurnaceMoon = (() => {
     // --- fire breath: his mouth glows, then a sweep of fire along the ground ---
     if (Bw.state === "inhale") {
       face(hs, hl);
+      if (Bw.t === dt) Sfx.play("inhale", { pos: worldPos(Bw.s, Bw.l, 3), size: 3.5 });
       S.mouthGlow.material.opacity = 0.9 * smooth(0, 1, Bw.t);
       if (Bw.t > 1.0) {
         Bw.state = "breath"; Bw.t = 0;
         const a = Math.atan2(hl - Bw.l, hs - Bw.s), span = 1.0 + 0.1 * rage, side = Math.random() < 0.5 ? 1 : -1;
         Bw.fireFrom = a - side * span; Bw.fireTo = a + side * span;
-        ctx.Audio.fire();
+        ctx.Audio.fire({ pos: worldPos(Bw.s, Bw.l, 3), size: 3 });
       }
       return;
     }
@@ -953,12 +992,51 @@ const FurnaceMoon = (() => {
         f.scale.setScalar(0.7 + i * 0.08 + 0.2 * Math.random());
       });
       const ha = Math.atan2(hl - Bw.l, hs - Bw.s), dh = Math.abs(Math.atan2(Math.sin(ha - a), Math.cos(ha - a))), d = dist(hs, hl, Bw.s, Bw.l);
-      if (dh < 0.22 && d < 11 && hh - floorAt(hs, hl, hh) < 1.5 && S.shieldT <= 0) ctx.hurt(away(hs, hl, Bw.s, Bw.l));
+      if (dh < 0.22 && d < 11 && hh - floorAt(hs, hl, hh) < 1.5 && S.shieldT <= 0) ctx.hurt(away(hs, hl, Bw.s, Bw.l), 1);
       if (k >= 1) { Bw.state = "idle"; Bw.t = 0; S.flames.forEach(f => { f.visible = false; }); }
+      return;
+    }
+    // --- fire rain: he rears back and spits fireballs into the sky; glowing marks show where they land ---
+    if (Bw.state === "rear") {
+      face(hs, hl);
+      bowser.inner.rotation.x = -0.4 * smooth(0, 0.6, Bw.t);
+      S.mouthGlow.material.opacity = 0.9 * smooth(0, 0.6, Bw.t);
+      if (Bw.t > 0.7) {
+        Bw.state = "spit"; Bw.t = 0;
+        startRain(ctx, hs, hl, rage);
+        ctx.Audio.roar({ pos: worldPos(Bw.s, Bw.l, 3), vol: 0.8 });
+        once("rain", ctx, "Fire from the sky! Get out of the glowing circles.", 5000);
+      }
+      return;
+    }
+    if (Bw.state === "spit") {                           // head up, fireballs out of his mouth into the sky
+      face(hs, hl);
+      const spitting = Bw.t < 0.2 + RAIN.gap * S.rain.length;
+      bowser.inner.rotation.x = spitting ? -0.4 + 0.1 * Math.sin(Bw.t * 14) : -0.4 * (1 - smooth(0, 0.4, Bw.t - 0.2 - RAIN.gap * S.rain.length));
+      S.mouthGlow.material.opacity = spitting ? 0.9 : 0;
+      if (spitting && Math.random() < dt * 12) ctx.Particles.spawn(worldPos(Bw.s, Bw.l, 4.6), 0xffa030, 3, 2.5);
+      if (!S.rain.length) { Bw.state = "idle"; Bw.t = 0; }      // the attack ends when the last fireball has landed
+      return;
+    }
+    // --- fissure stomp: three stamps; each crack runs at where the hero stood, with lava jets along it ---
+    if (Bw.state === "stomp") {
+      face(hs, hl);
+      const per = QUAKE.every - 0.05 * rage, n = Bw.stamps || 0;
+      if (n < QUAKE.stamps) {
+        const k = clamp((Bw.t - n * per) / per, 0, 1);
+        bowser.inner.rotation.z = (n % 2 ? 1 : -1) * 0.14 * Math.sin(k * Math.PI);   // he rocks onto one foot...
+        bowser.inner.position.y = 0.6 * Math.sin(k * Math.PI);
+        if (Bw.t >= (n + 1) * per) {                                                  // ...and stamps it down
+          Bw.stamps = n + 1;
+          startFissure(ctx, hs, hl, rage);
+          if (n === 0) once("quake", ctx, "He stamps and the ground cracks open!\nStep aside: the lava jets follow the crack.", 6000);
+        }
+      } else if (!(S.fissures && S.fissures.length)) { Bw.state = "idle"; Bw.t = 0; Bw.stamps = 0; }   // over when the last jet sinks
       return;
     }
     // --- ground slam: he crouches, jumps and slams; a shockwave runs out along the ground ---
     if (Bw.state === "crouch") {
+      if (Bw.t === dt) Sfx.play("windup", { pos: worldPos(Bw.s, Bw.l, 2), vol: 1.3 });
       if (S.final) { const d = dist(Bw.s, Bw.l, A.s, A.l); if (d > 0.3) { const st = Math.min(d, 6 * dt); Bw.s += (A.s - Bw.s) / d * st; Bw.l += (A.l - Bw.l) / d * st; } }
       face(hs, hl);
       bowser.inner.scale.y = 1 - 0.18 * smooth(0, 0.9, Bw.t);
@@ -967,11 +1045,13 @@ const FurnaceMoon = (() => {
     }
     if (Bw.state === "jump") {
       face(hs, hl);
+      if (Bw.t < 0.02) Sfx.play("swoosh", { pos: worldPos(Bw.s, Bw.l, 3), size: 3.5, key: "bwJump", gap: 0.5 });
       bowser.inner.position.y = Math.sin(Math.min(1, Bw.t / 0.6) * Math.PI) * 3;
       if (Bw.t > 0.6) {
         Bw.state = "recover"; Bw.t = 0;
         S.wave = { cs: Bw.s, cl: Bw.l, r: 1.5, speed: 10 + 1.5 * rage, max: 24 };
-        ctx.Audio.boom(); ctx.shake(0.5);
+        const sw = worldPos(Bw.s, Bw.l, 0.5);
+        Sfx.play("boom", { pos: sw, size: 3.5, must: true }); Sfx.play("step", { pos: sw, size: 4, surface: "rock", vol: 2 }); Sfx.play("crack", { pos: sw }); ctx.shake(0.5);
         ctx.Particles.spawn(worldPos(Bw.s, Bw.l, 0.5), 0xffc080, 30, 6);
         once("wave", ctx, "A shockwave! Jump over it.", 4000);
       }
@@ -984,6 +1064,134 @@ const FurnaceMoon = (() => {
       if (Bw.t > (S.final ? 2.4 : 1.0)) { Bw.state = "idle"; Bw.t = 0; }
     }
   }
+  // fire rain: the first mark lands on the hero, the others around him and in the arena
+  function startRain(ctx, hs, hl, rage) {
+    const A = LAYOUT.arena, n = Math.min(RAIN.max, 4 + rage);
+    S.rain = [];
+    for (let i = 0; i < n; i++) {
+      let s = hs, l = hl;
+      if (i > 0) for (let tries = 0; tries < 12; tries++) {
+        const a = Math.random() * Math.PI * 2, r = i < 3 ? 3.2 + Math.random() * 2.5 : 4 + Math.random() * 9;
+        s = (i < 3 ? hs : A.s) + Math.cos(a) * r; l = (i < 3 ? hl : A.l) + Math.sin(a) * r;
+        if (dist(s, l, A.s, A.l) < 20 && S.rain.every(o => dist(o.s, o.l, s, l) > RAIN.r * 1.7)) break;
+      }
+      S.rain.push({ s, l, t: -(RAIN.warn + i * RAIN.gap), fell: false, whistled: false, done: false });
+    }
+    Sfx.play("fire", { pos: worldPos(S.bowser.s, S.bowser.l, 4), size: 3, vol: 1.2 });
+  }
+  function updateRain(dt, ctx, hs, hl, hh) {
+    const list = S.rain || [];
+    S.rainMarks.forEach(m => { m.visible = false; }); S.rainBalls.forEach(b => { b.visible = false; });
+    list.forEach((o, i) => {
+      if (o.done) return;
+      o.t += dt;
+      const g = terrainH(o.s, o.l), m = S.rainMarks[i], b = S.rainBalls[i];
+      const toLand = -o.t;                               // seconds until it lands
+      // the mark: fades in, pulses faster as the ball comes
+      m.visible = true; put(m, o.s, o.l, g + 0.06);
+      m.material.opacity = Math.min(1, (RAIN.warn + i * RAIN.gap - toLand) / 0.25) * (0.55 + 0.35 * Math.sin(S.t * (toLand < 0.5 ? 30 : 12)));
+      if (toLand > 0 && toLand < RAIN.fall) {
+        if (!o.whistled) { o.whistled = true; Sfx.play("whistle", { pos: worldPos(o.s, o.l, 6), dur: toLand, vol: i === 0 ? 1.2 : 0.7, key: "whistle" + (i % 3) }); }
+        const k = 1 - toLand / RAIN.fall;
+        b.visible = true; put(b, o.s, o.l, g + 0.6 + RAIN.height * (1 - k * k));
+        b.scale.setScalar(1.1 + 0.2 * Math.sin(S.t * 40));
+      }
+      if (toLand <= 0 && !o.fell) {
+        o.fell = true;
+        const wp = worldPos(o.s, o.l, g + 0.5);
+        ctx.Particles.spawn(wp, 0xff7020, 22, 5); ctx.Particles.spawn(wp, 0xffd060, 10, 3);
+        Sfx.play("fire", { pos: wp, size: 1.4 }); Sfx.play("boom", { pos: wp, size: 1, vol: 0.6, key: "rainBoom", gap: 0.12 });
+        ctx.shake(dist(hs, hl, o.s, o.l) < 6 ? 0.25 : 0.08);
+        if (dist(hs, hl, o.s, o.l) < RAIN.hurt && hh - floorAt(hs, hl, hh) < 2.2 && S.shieldT <= 0) ctx.hurt(away(hs, hl, o.s, o.l), 1);
+      }
+      if (o.t > 0.35) { o.done = true; m.visible = false; }
+      else if (o.fell) { m.material.opacity = 0.9 * (1 - o.t / 0.35); m.scale.setScalar(1 + o.t * 1.5); }
+      else m.scale.setScalar(1);
+    });
+    if (list.length && list.every(o => o.done)) S.rain = [];
+  }
+  // fissure stomp: a crack that runs from his feet toward where the hero stood
+  function startFissure(ctx, hs, hl, rage) {
+    const Bw = S.bowser, d = dist(Bw.s, Bw.l, hs, hl) || 1;
+    const f = { s: Bw.s, l: Bw.l, ds: (hs - Bw.s) / d, dl: (hl - Bw.l) / d, front: 1.6, speed: QUAKE.speed + 1.2 * rage, jets: [] };
+    (S.fissures || (S.fissures = [])).push(f);
+    const wp = worldPos(Bw.s, Bw.l, 0.3);
+    Sfx.play("step", { pos: wp, size: 4, surface: "rock", vol: 1.8 }); Sfx.play("crack", { pos: wp, vol: 1.2 });
+    ctx.shake(0.3);
+    ctx.Particles.spawn(wp, 0xc8a080, 20, 4);
+    Footprints.step(wp, dirAt(Bw.s, Bw.l), worldPos(hs, hl, 0).sub(wp), (Bw.stamps % 2) ? 1 : -1, "scorch", 3.2);
+  }
+  function updateFissures(dt, ctx, hs, hl, hh) {
+    const list = S.fissures || [];
+    let used = 0;
+    for (const f of list) {
+      if (f.front < QUAKE.length) {
+        f.front += f.speed * dt;
+        // a new jet each `step` units the crack runs
+        while ((f.jets.length + 1) * QUAKE.step + 1.6 <= Math.min(f.front, QUAKE.length)) {
+          const r = (f.jets.length + 1) * QUAKE.step + 1.6, s = f.s + f.ds * r, l = f.l + f.dl * r;
+          f.jets.push({ s, l, t: 0 });
+          if (f.jets.length % 2) Sfx.play("geyser", { pos: worldPos(s, l, 1), vol: 0.9, key: "geyser", gap: 0.07 });
+          if (f.jets.length % 3 === 1) ctx.Particles.spawn(worldPos(s, l, terrainH(s, l) + 1.5), 0xff7a20, 8, 3.5);   // one burst per draw call: every third jet
+        }
+        const fs = f.s + f.ds * Math.min(f.front, QUAKE.length), fl = f.l + f.dl * Math.min(f.front, QUAKE.length);
+        Sfx.hold("fissure", "rumble", { pos: worldPos(fs, fl, 0.5), level: 0.9, size: 3, vol: 1.2 });
+      }
+      for (const j of f.jets) {
+        j.t += dt;
+        const up = j.t < 0.12 ? j.t / 0.12 : j.t < QUAKE.up ? 1 : Math.max(0, 1 - (j.t - QUAKE.up) / 0.3);
+        if (up > 0 && used < QUAKE.max) {
+          const m = S.jetDummy, g = terrainH(j.s, j.l);
+          put(m, j.s, j.l, g - 0.1);
+          m.scale.set((1 + 0.15 * Math.sin(S.t * 30 + j.s)) * Math.min(1, up * 1.6), QUAKE.height * up * (0.85 + 0.15 * Math.sin(S.t * 22 + j.l)), 1 + 0.15 * Math.cos(S.t * 27 + j.s));
+          m.updateMatrix(); S.geysers.setMatrixAt(used++, m.matrix);
+          if (up > 0.3 && dist(hs, hl, j.s, j.l) < QUAKE.hurt && hh - floorAt(hs, hl, hh) < QUAKE.height * up && S.shieldT <= 0) ctx.hurt(away(hs, hl, j.s, j.l), 1);
+        }
+      }
+    }
+    S.geysers.count = used; S.geysers.visible = used > 0; S.geysers.instanceMatrix.needsUpdate = true;
+    S.fissures = list.filter(f => f.front < QUAKE.length || f.jets.some(j => j.t < QUAKE.up + 0.3));
+  }
+  function clearAttacks() {
+    S.rain = []; S.fissures = [];
+    if (S.rainMarks) { S.rainMarks.forEach(m => { m.visible = false; }); S.rainBalls.forEach(b => { b.visible = false; }); S.geysers.count = 0; S.geysers.visible = false; }
+  }
+  // the held sounds of the fight: the fire breath where it burns, the shockwave and the ring of fire
+  // at their nearest point to the hero, so they come closer as they do
+  function updateFightSounds(ctx, hs, hl) {
+    const Bw = S.bowser;
+    if (Bw.state === "breath" && S.caged && !S.beaten) {
+      const a = Bw.fireA, r = Math.min(dist(hs, hl, Bw.s, Bw.l), 8);
+      Sfx.hold("breath", "breath", { pos: worldPos(Bw.s + Math.cos(a) * r, Bw.l + Math.sin(a) * r, 1), level: 1, size: 3, vol: 1.2 });
+    }
+    const w = S.wave;
+    if (w) {
+      const d = dist(hs, hl, w.cs, w.cl) || 1, s = w.cs + (hs - w.cs) / d * w.r, l = w.cl + (hl - w.cl) / d * w.r;
+      Sfx.hold("wave", "rumble", { pos: worldPos(s, l, 0.5), level: 1, size: 3, vol: 1.3 * (1 - w.r / w.max) + 0.2 });
+    }
+    if (S.final && !S.beaten) {
+      const A = LAYOUT.arena, d = dist(hs, hl, A.s, A.l) || 1, s = A.s + (hs - A.s) / d * LAYOUT.fireRing, l = A.l + (hl - A.l) / d * LAYOUT.fireRing;
+      Sfx.hold("ring", "breath", { pos: worldPos(s, l, 1), level: 0.4, size: 2, vol: 0.6 });
+    }
+  }
+  // Bowser's own steps: heavy, with a scorched print and a shake when he is close
+  function bowserSteps(ctx, hs, hl) {
+    const Bw = S.bowser;
+    if (!bowser.visible || Bw.state === "off" || Bw.state === "land" || Bw.state === "jump" || S.beaten) { Bw.ps = undefined; return; }
+    if (Bw.ps === undefined) { Bw.ps = Bw.s; Bw.pl = Bw.l; Bw.walked = 0; return; }
+    const d = dist(Bw.ps, Bw.pl, Bw.s, Bw.l);
+    if (d > 0.001 && d < 3) {
+      Bw.walked += d;
+      if (Bw.walked > 1.7) {
+        Bw.walked = 0; Bw.side = -(Bw.side || 1);
+        const wp = worldPos(Bw.s, Bw.l, terrainH(Bw.s, Bw.l)), up = dirAt(Bw.s, Bw.l), fwd = worldPos(Bw.s + (Bw.s - Bw.ps), Bw.l + (Bw.l - Bw.pl), 0).sub(worldPos(Bw.s, Bw.l, 0));
+        Sfx.play("step", { pos: wp, size: 3.5, surface: "rock", vol: Bw.state === "charge" ? 1.4 : 0.9 });
+        Footprints.step(wp, up, fwd, Bw.side, "scorch", 3.2);
+        if (dist(hs, hl, Bw.s, Bw.l) < 14) ctx.shake(Bw.state === "charge" ? 0.12 : 0.06);
+      }
+    }
+    Bw.ps = Bw.s; Bw.pl = Bw.l;
+  }
   function updateWave(dt, ctx, hs, hl, hh) {
     const w = S.wave;
     if (!w) { S.waveMesh.visible = false; return; }
@@ -992,7 +1200,7 @@ const FurnaceMoon = (() => {
     S.waveMesh.geometry.dispose(); S.waveMesh.geometry = geo; S.waveMesh.visible = true;
     S.waveMesh.material.opacity = 0.9 * (1 - w.r / w.max);
     const d = dist(hs, hl, w.cs, w.cl);
-    if (Math.abs(d - w.r) < 0.75 && hh - floorAt(hs, hl, hh) < 0.6) ctx.hurt(away(hs, hl, w.cs, w.cl));
+    if (Math.abs(d - w.r) < 0.75 && hh - floorAt(hs, hl, hh) < 0.6) ctx.hurt(away(hs, hl, w.cs, w.cl), 1);
     if (w.r > w.max) { S.wave = null; S.waveMesh.visible = false; }
   }
 
@@ -1002,7 +1210,7 @@ const FurnaceMoon = (() => {
     S.cages[i] = "open"; cageSolids[i].gone = true; S.cageMeshes[i].g.visible = false;
     S.freed[c.who] = true; S.friendT[c.who] = 0;
     S.bowser.rage++;
-    ctx.Audio.victory(); ctx.shake(0.3);
+    Sfx.play("rockBreak", { pos: worldPos(c.s, c.l, 1.5), size: 3.2, vol: 1.2 }); ctx.Audio.victory(); ctx.shake(0.3);
     ctx.Particles.spawn(worldPos(c.s, c.l, 1.5), 0x9a8a8a, 40, 6);
     split("free-" + c.who);
     const lines = {
@@ -1051,7 +1259,7 @@ const FurnaceMoon = (() => {
       } else if (k === "yoshi") {
         if (walkFriend(k, b.s + 2.2, b.l + 0.5, dt, 5, L.shade.s, L.shade.l) && !S.delivered) {
           if (S.marked) {
-            if (!S.pullT) { S.pullT = 0.001; ctx.Audio.tone(700, 0.12, "sine", 0.12, 1200); }
+            if (!S.pullT) { S.pullT = 0.001; Sfx.play("tongue", { pos: worldPos(b.s + 2.2, b.l + 0.5, 1.4) }); }
           } else once("yoshiWait", ctx, S.lit ? "Yoshi waits: which mushroom should he grab? Toad would know." : "Yoshi can't see a thing over there.", 5000);
         }
         if (S.pullT) {                                  // the tongue reaches over the lava and pulls it back
@@ -1074,7 +1282,7 @@ const FurnaceMoon = (() => {
             if (S.dkT > 0.9) {
               m.visible = false; slabSolids[S.slabsUp].gone = true;
               for (const co of coins) if (co.tag === "slab" && Math.abs(co.s - sl.s) < 1.6 && Math.abs(co.l - sl.l) < 1.6) { co.hidden = false; co.holder.visible = true; }
-              ctx.Audio.boom(); S.slabsUp++; S.dkT = 0;
+              Sfx.play("rockBreak", { pos: worldPos(sl.s, sl.l, 1), size: 2.4, vol: 0.8 }); S.slabsUp++; S.dkT = 0;
               if (S.slabsUp === 1) { split("slabs"); ctx.hint("Coins under the slabs! 9 of them unlock a dash.", 6000); }
             }
           }
@@ -1108,7 +1316,7 @@ const FurnaceMoon = (() => {
       S.fireRing.scale.setScalar(1); S.fireRing.material.opacity = 0.55 + 0.25 * Math.sin(S.t * 13);
       const d = dist(hs, hl, L.arena.s, L.arena.l);
       if (Math.abs(d - L.fireRing) < 0.9 && S.shieldT <= 0) {
-        ctx.hurt(away(hs, hl, L.arena.s, L.arena.l));
+        ctx.hurt(away(hs, hl, L.arena.s, L.arena.l), 1);
         once("ring", ctx, "The ring of fire is too hot! Eat the fire mushroom first.", 6000);
       }
     }
@@ -1123,14 +1331,15 @@ const FurnaceMoon = (() => {
     if (d < 3.2 && hh - terrainH(Bw.s, Bw.l) < 4.5) {
       if (dashing && Bw.state === "recover") { beatBowser(ctx); return; }
       if (Bw.state === "recover") once("tooSlow", ctx, "You need more speed: jump, jump again, and a third time to dash into him!", 6000);
-      else ctx.hurt(away(hs, hl, Bw.s, Bw.l));
+      else ctx.hurt(away(hs, hl, Bw.s, Bw.l), 1);
     }
   }
   function beatBowser(ctx) {
-    S.beaten = true; S.beatenT = 0; S.wave = null; S.waveMesh.visible = false; S.fireRing.visible = false;
+    S.beaten = true; S.beatenT = 0; S.wave = null; S.waveMesh.visible = false; S.fireRing.visible = false; clearAttacks();
     S.flames.forEach(f => { f.visible = false; });
     split("beaten");
-    ctx.Audio.boom(); ctx.Audio.roar(); ctx.shake(0.9);
+    const bw = worldPos(S.bowser.s, S.bowser.l, 2);
+    Sfx.play("bossHit", { pos: bw }); Sfx.play("boom", { pos: bw, size: 3.5, must: true }); ctx.Audio.roar({ pos: bw, vol: 1.3 }); ctx.shake(0.9);
     ctx.Particles.spawn(worldPos(S.bowser.s, S.bowser.l, 2), 0xffe060, 60, 8);
     ctx.toast("Bowser is beaten!", 2600);
     env.refreshHud && env.refreshHud();
@@ -1215,14 +1424,14 @@ const FurnaceMoon = (() => {
       const cg = LAYOUT.cages[i];
       if (S.cages[i] === "none" || S.cages[i] === "open" || dist(c.s, c.l, cg.s, cg.l) > 3.2) continue;
       if (S.cages[i] === "cracked" && P.punchPower) { freeCage(i, ctx); return 1; }
-      ctx.Audio.tone(200, 0.1, "square", 0.1);
+      Sfx.play("rockClink", { pos: worldPos(cg.s, cg.l, 1.2) });
       once(S.cages[i] === "cracked" ? "needPower" : "cageHard", ctx, S.cages[i] === "cracked"
         ? "Almost! Hold Punch until your fist glows, then let go."
         : "Too hard to break... Make Bowser crash into it: stand in front of it and jump aside when he charges.", 6000);
       return 1;
     }
     const Bw = S.bowser;
-    if (S.caged && !S.beaten && dist(c.s, c.l, Bw.s, Bw.l) < 3) { ctx.Audio.tone(160, 0.12, "square", 0.1); once("bowserHard", ctx, S.final ? "Dash into him while he pants after the slam!" : "Bowser is too strong for that. Free your friends first!", 5000); return 1; }
+    if (S.caged && !S.beaten && dist(c.s, c.l, Bw.s, Bw.l) < 3) { Sfx.play("bump", { pos: worldPos(Bw.s, Bw.l, 1.5), size: 2.5 }); once("bowserHard", ctx, S.final ? "Dash into him while he pants after the slam!" : "Bowser is too strong for that. Free your friends first!", 5000); return 1; }
     return 0;
   }
 
@@ -1247,6 +1456,7 @@ const FurnaceMoon = (() => {
     if (hurtRestore) hooks.restoreHealth();
     hooks.fade();
     S.balls.length = 0;
+    clearAttacks();
   }
 
   function update(dt, ctx) {
@@ -1261,6 +1471,10 @@ const FurnaceMoon = (() => {
     updateIntro(dt, ctx, c.s, c.l);
     updateBowser(dt, ctx, c.s, c.l, hh);
     updateWave(dt, ctx, c.s, c.l, hh);
+    updateRain(dt, ctx, c.s, c.l, hh);
+    updateFissures(dt, ctx, c.s, c.l, hh);
+    bowserSteps(ctx, c.s, c.l);
+    updateFightSounds(ctx, c.s, c.l);
     updateFriends(dt, ctx, c.s, c.l);
     updateShield(dt, P, ctx, c.s, c.l, hh);
     updateFinalHit(P, ctx, c.s, c.l, hh);
@@ -1362,9 +1576,18 @@ const FurnaceMoon = (() => {
     models: () => ({ jr: jr.g, bowser, luigi: friends.luigi, yoshi: friends.yoshi, toad: friends.toad, dk: friends.dk })
   };
 
+  // what the ground is made of: ash on the rim and the shore, basalt on the bridges and in the crater
+  function acoustics(pos) {
+    const c = coordsAt(pos), L = LAYOUT;
+    if (c.s > L.lake.s0 - 1 && c.s < L.lake.s1 + 1) return { surface: "rock" };
+    if (c.s > L.pillar.s - 20 && c.s < L.edge.s + 2) return { surface: "rock", wet: 0.22 };
+    return { surface: "ash" };
+  }
+
   function attach(e) { env = e; reset(); }
 
   return {
+    acoustics,
     configure, shapeGround, smoothGround, wantsSmooth, exitDir, build, attach, reset, update, query, drift, constrain,
     punchHit, aim, scripted() {}, objective, hudText, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, dayAxis,
     avatar, abilities, music,

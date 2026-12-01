@@ -133,6 +133,10 @@
   body:not(.desktop) #controlsHint { display:none; }
   #fade { position:fixed; inset:0; background:#05060f; opacity:0; pointer-events:none; z-index:15; transition:opacity .35s ease; }
   #fade.on { opacity:1; }
+  /* a hit on the hero: the edges of the screen flash red for a moment (issue #34) */
+  #hitFlash { position:fixed; inset:0; pointer-events:none; z-index:14; opacity:0; transition:opacity .45s ease-out;
+    background:radial-gradient(ellipse at center, rgba(255,40,30,0) 45%, rgba(255,40,30,.55) 100%); }
+  #hitFlash.on { opacity:1; transition:none; }
 
   #rotate {
     position:fixed; inset:0; z-index:40; display:none;
@@ -196,11 +200,14 @@
   <div id="controlsHint">WASD move &middot; Space jump (twice in air)<br>J / F punch &middot; drag look &middot; wheel zoom &middot; R reset camera</div>
 </div>
 <div id="fade"></div>
+<div id="hitFlash"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="js/shared.js"></script>
 <script src="js/tuning.js"></script>
+<script src="js/sfx.js"></script>
+<script src="js/footprints.js"></script>
 <script src="js/day-cycle.js"></script>
 <script src="js/models.js"></script>
 <script src="js/characters.js"></script>
@@ -252,10 +259,12 @@ const Audio = {
     this.musicGain.gain.value = this.synthQuiet ? 0 : 0.16;
     this.musicGain.connect(this.master);
     this.nextNote = this.ctx.currentTime + 0.2;
+    Sfx.init(this.ctx, this.master);           // the sound effects built in code (js/sfx.js)
   },
   resume() { if (this.ctx && this.ctx.state === "suspended") this.ctx.resume(); },
   setOn(v) {
     this.on = v;
+    Sfx.mute(!v);
     if (this.master) this.master.gain.setTargetAtTime(v ? 0.9 : 0, this.ctx.currentTime, 0.05);
     Music.setOn(v);
   },
@@ -278,34 +287,23 @@ const Audio = {
     o.connect(g); g.connect(this.master);
     o.start(t); o.stop(t + dur + 0.05);
   },
-  noise(dur, vol) {
-    if (!this.ctx || !this.on) return;
-    const t = this.ctx.currentTime;
-    const len = Math.floor(this.ctx.sampleRate * dur);
-    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
-    const src = this.ctx.createBufferSource(); src.buffer = buf;
-    const f = this.ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 700;
-    const g = this.ctx.createGain(); g.gain.value = vol || 0.18;
-    src.connect(f); f.connect(g); g.connect(this.master);
-    src.start(t);
-  },
-  jump() { this.tone(340, 0.22, "sine", 0.18, 720); },
-  land() { this.noise(0.16, 0.16); },
-  collect() { this.tone(880, 0.14, "triangle", 0.16); setTimeout(() => this.tone(1320, 0.22, "triangle", 0.13), 70); },
-  spring() { this.tone(260, 0.3, "sine", 0.2, 1000); },
-  launch() { this.tone(200, 0.7, "sawtooth", 0.12, 900); },
-  click() { this.tone(600, 0.07, "square", 0.09); },
-  gate() { this.tone(520, 0.5, "triangle", 0.14, 780); },
-  hurt() { this.tone(420, 0.35, "square", 0.12, 140); },
-  roar() { this.tone(110, 1.1, "sawtooth", 0.16, 55); this.noise(0.9, 0.22); },
-  fire() { this.noise(0.35, 0.2); this.tone(180, 0.3, "sawtooth", 0.08, 90); },
-  boom() { this.noise(0.6, 0.32); this.tone(70, 0.5, "sine", 0.3, 35); },
-  bossHit() { this.tone(700, 0.12, "square", 0.12); setTimeout(() => this.tone(240, 0.4, "sawtooth", 0.14, 90), 90); },
+  // a short low-passed noise burst (old levels still call it); the buffer is the engine's, made once
+  noise(dur, vol) { Sfx.play("thud", { vol: (vol || 0.18) / 0.18, dur }); },
+  // the named sounds are recipes in js/sfx.js; o (optional): { pos, size, vol, surface }
+  jump(o) { Sfx.play("jump", o); },
+  land(o) { Sfx.play("land", o); },
+  collect(o) { Sfx.play("coin", o); },
+  spring(o) { Sfx.play("spring", o); },
+  launch() { Sfx.play("launch"); },
+  click() { Sfx.play("click"); },
+  gate(o) { Sfx.play("gate", o); },
+  hurt(o) { Sfx.play("hurt", o); },
+  roar(o) { Sfx.play("roar", Object.assign({ size: 3.5 }, o)); },
+  fire(o) { Sfx.play("fire", o); },
+  boom(o) { Sfx.play("boom", Object.assign({ size: 2 }, o)); },
+  bossHit(o) { Sfx.play("bossHit", o); },
   victory() {
-    const notes = [523, 659, 784, 1047, 1319];
-    notes.forEach((n, i) => setTimeout(() => this.tone(n, 0.6, "triangle", 0.2), i * 130));
+    Sfx.play("chime");
     Characters.cheer();          // every rescue and win plays this: the friends on screen cheer with it
   },
   setKey(root) { this.root = root; },
@@ -350,6 +348,7 @@ const clock = new THREE.Clock();
 
 scene = new THREE.Scene();
 scene.background = new THREE.Color(0x05060f);
+Footprints.init(scene);          // the hero's prints on soft ground (js/footprints.js)
 
 // Planets (and the distances between them) are scaled by this factor; Mario,
 // props and collectibles keep their original size.
@@ -1058,11 +1057,12 @@ function orientPlayer(up, forward, t) {
 
 // ---------- Wind Gardens hooks ----------
 let lastObjective = "";
-function hurtWind(away) {
+function hurtWind(away, power) {
   if (P.invuln > 0 || state !== S.PLAYING) return;
   P.health--;
   P.invuln = 1.6;
-  Audio.hurt();
+  Sfx.play("hurt", { power: power || 0 });
+  hitFlash(power);
   camShake = 0.3;
   const up = surfaceUp(P.pos, active);
   P.vel.copy(projectTangent(away, up)).multiplyScalar(7).addScaledVector(up, 7);
@@ -1082,6 +1082,16 @@ function teleportPlayer(pos, forward) {
   player.position.copy(pos); orientPlayer(up, camDir, 1);
   camera.position.copy(pos).addScaledVector(camDir, -camZoom * Math.cos(camPitch)).addScaledVector(up, camZoom * Math.sin(camPitch));
   camFollow.copy(camera.position); camLift = 0;
+}
+// a hit: the screen edges flash red (stronger for a heavy blow) and fade out
+let hitTimer = null;
+function hitFlash(power) {
+  const el = document.getElementById("hitFlash");
+  if (!el) return;
+  el.style.background = power ? "radial-gradient(ellipse at center, rgba(255,60,20,0) 35%, rgba(255,60,20,.7) 100%)" : "";
+  el.classList.add("on");
+  clearTimeout(hitTimer);
+  hitTimer = setTimeout(() => el.classList.remove("on"), 90);
 }
 let fadeTimer = null;
 function fadeFlash() {
@@ -1122,6 +1132,14 @@ function wgFrame() {
 for (const k in LEVELS) LEVELS[k].attach(wgEnv);
 
 // ---------- game flow ----------
+// how each star sounds (js/sfx.js): the reverb of the place
+const SOUND_SPACE = { wind: "open", mines: "cave", swamp: "forest", furnace: "crater" };
+function soundSpace() { Sfx.setSpace(SOUND_SPACE[active.def.theme] || "open"); }
+// what the ground under a spot is made of (the level's acoustics hook), for steps and landings
+function groundSound(pos) {
+  const L = levelOf(active), a = L && L.acoustics ? L.acoustics(pos) : null;
+  return a || { surface: "dirt" };
+}
 function landOnPlanet(index, dirOverride) {
   activeIndex = index;
   active = planets[index];
@@ -1137,6 +1155,7 @@ function landOnPlanet(index, dirOverride) {
   player.position.copy(P.pos);
   orientPlayer(P.up, camDir, 1);
   Audio.setKey(active.def.key);
+  soundSpace(); Footprints.clear();
   configureDay(active);
   applySky();
   player.visible = true;
@@ -1284,6 +1303,33 @@ player.add(chargeGlow);
 let chargeSpark = 0;
 // The player's look: the hero's own model, or what the level gives (star 3: Luigi, then Luigi on the dinosaur)
 let currentAvatar = null;
+// the ears are at the hero, turned like the camera; the place sets the echo (js/sfx.js)
+const _earR = new THREE.Vector3();
+let earsOn = false;
+function updateEars() {
+  if (state === S.PLAYING) {
+    Sfx.listen(P.pos, _earR.setFromMatrixColumn(camera.matrixWorld, 0));
+    Sfx.setWet(groundSound(P.pos).wet);
+    earsOn = true;
+  } else if (earsOn) { Sfx.hush(); earsOn = false; }     // menu, flight, victory: no loops left running
+}
+// every character built in code (and the rigged models) steps: a sound by its size and the ground,
+// a print on soft ground for the one the player drives and for the big ones, and a small shake
+// when a big one walks close by
+Characters.onStep((c, pos, up, fwd, side, size) => {
+  if (state !== S.PLAYING) return;
+  const gs = groundSound(pos);
+  Sfx.play("step", { pos: c.drive ? undefined : pos, size, surface: gs.surface, vol: clamp(c.speed / 5, 0.45, 1) });
+  if (c.drive || size >= 1.8) Footprints.step(pos, up, fwd, side, gs.surface, size);
+  if (size >= 1.8 && !c.drive && pos.distanceTo(P.pos) < 10) camShake = Math.max(camShake, 0.04 * size / 2);
+});
+// how big the body the player moves is, for the loudness of its steps (the hero is 1; on star 3 the
+// brother on foot, then the dinosaur with him on its back)
+function heroSize() {
+  if (!currentAvatar) return 1;
+  const L = levelOf(active), ab = L && L.abilities ? L.abilities() : null;
+  return ab && ab.tongue ? 1.6 : 1.1;
+}
 function updateAvatar() {
   const L = levelOf(active);
   const av = (L && L.avatar && state !== S.MENU) ? L.avatar() : null;
@@ -1298,6 +1344,7 @@ function updateChargeGlow(dt) {
   const k = P.hasPower ? clamp(P.charge / TUNE.power.charge, 0, 1) : 0;
   const ready = k >= 1;
   chargeGlow.visible = k > 0.02;
+  if (k > 0.02 && state === S.PLAYING) Sfx.hold("charge", "charge", { level: k });
   chargeGlow.material.opacity = 0.25 + 0.55 * k;
   chargeGlow.scale.setScalar(0.6 + 1.1 * k + (ready ? 0.25 * Math.sin(clock.elapsedTime * 18) : 0));
   if (ready) {
@@ -1308,6 +1355,9 @@ function updateChargeGlow(dt) {
 
 // ---------- main loop ----------
 function updatePlaying(dt) {
+  Sfx.tick(dt);                  // game time for the sounds; loops nobody held last frame fade out
+  Sfx.listen(P.pos, _earR.setFromMatrixColumn(camera.matrixWorld, 0));   // the ears at the hero, turned like the camera
+  Footprints.update(dt);
   // camera yaw from input
   camYawIdle += dt;
   if (Math.abs(yawInput) > 0) {
@@ -1321,6 +1371,7 @@ function updatePlaying(dt) {
     active = planet;
     activeIndex = planets.indexOf(planet);
     Audio.setKey(active.def.key);
+    soundSpace(); Footprints.clear();
     configureDay(active);
     applySky();
     updateHud();
@@ -1375,8 +1426,8 @@ function updatePlaying(dt) {
     P.punchDir.copy(projectTangent(moving ? moveDir : (P.face.lengthSq() ? P.face : camDir), up));
     if (wg) P.punchDir.copy(wg.aim(P, P.punchDir, up));
     P.face.copy(P.punchDir);
-    if (ab && ab.tongue) Audio.tone(700, 0.12, "sine", 0.12, 1200);       // the tongue: no lunge
-    else { vTan.addScaledVector(P.punchDir, 3.5); Audio.noise(0.1, 0.14); }
+    if (ab && ab.tongue) Sfx.play("tongue");                              // the tongue: no lunge
+    else { vTan.addScaledVector(P.punchDir, 3.5); Sfx.play("punch"); }
   }
   punchQueued = false;
   // power punch: once the glove is found (star 2), holding Punch charges and letting go smashes
@@ -1389,7 +1440,7 @@ function updatePlaying(dt) {
       if (wg) P.punchDir.copy(wg.aim(P, P.punchDir, up));
       P.face.copy(P.punchDir);
       vTan.addScaledVector(P.punchDir, 6);
-      Audio.tone(140, 0.3, "sawtooth", 0.16, 60); Audio.noise(0.2, 0.2);
+      Sfx.play("powerPunch");
       Particles.spawn(P.pos.clone().addScaledVector(up, 1).addScaledVector(P.punchDir, 0.8), 0xffa040, 16, 4);
     }
     P.charge = 0; punchReleased = false;
@@ -1403,16 +1454,16 @@ function updatePlaying(dt) {
     if (P.grounded || P.coyote > 0) {
       vRad.copy(up).multiplyScalar(P.jump * jumpScale);
       P.grounded = false; P.coyote = 0; P.airJumps = 1;
-      Audio.jump();
+      Sfx.play("jump", { surface: groundSound(P.pos).surface, size: heroSize() });
     } else if (P.airJumps > 0 && ab && ab.flutter) {
       // the dinosaur's flutter: a small hop, then hovering while the button is held (TUNE.flutter)
       vRad.copy(up).multiplyScalar(Math.max(vRad.dot(up), P.jump * 0.35 * jumpScale));
       P.airJumps--; P.flutterT = TUNE.flutter.time;
-      Audio.tone(520, 0.5, "triangle", 0.1, 760);
+      Sfx.play("flutter");
     } else if (P.airJumps > 0) {
       vRad.copy(up).multiplyScalar(P.jump * 0.92 * jumpScale);
       P.airJumps--;
-      Audio.jump();
+      Sfx.play("jump", { second: true });
       Particles.spawn(P.pos.clone().addScaledVector(up, 0.3), 0xcfe8ff, 10, 2);
     } else if (ab && ab.dash && !P.dashed) {
       // star 4: a third press in the air dashes forward (TUNE.dash), once per jump
@@ -1420,7 +1471,7 @@ function updatePlaying(dt) {
       vTan.copy(dir).multiplyScalar(TUNE.dash.speed);
       vRad.copy(up).multiplyScalar(Math.max(vRad.dot(up), TUNE.dash.lift));
       P.dashed = true; P.dashT = TUNE.dash.time; P.face.copy(dir);
-      Audio.tone(300, 0.3, "sawtooth", 0.12, 900);
+      Sfx.play("dash");
       Particles.spawn(P.pos.clone().addScaledVector(up, 0.8), 0xffc060, 14, 3);
     }
   }
@@ -1447,12 +1498,16 @@ function updatePlaying(dt) {
     // already inside something before this step (a respawn or a moving solid put him there): let him walk out
     if (q.blocked && wg.query(prevPos, prevH).blocked) q.blocked = false;
     if (q.blocked) {                      // a wall: keep the height gained, undo the sideways step
+      const into = vTan.length();
+      if (!P.blocked && into > 4) Sfx.play("bump", { vol: into / P.speed, size: heroSize(), gap: 0.3 });
+      P.blocked = true;
       const keep = P.pos.distanceTo(active.center);
       P.pos.copy(active.center).addScaledVector(surfaceUp(prevPos, active), keep);
       const vUp = P.vel.dot(up);           // read before overwriting P.vel (it used to read up.up = 1)
       P.vel.copy(up).multiplyScalar(vUp);
       q = wg.query(P.pos, prevH);
     }
+    else P.blocked = false;
     groundR = q.radius;
   }
   const distToCenter = P.pos.distanceTo(active.center);
@@ -1462,7 +1517,9 @@ function updatePlaying(dt) {
     const inward = P.vel.dot(newUp);
     if (inward < 0) P.vel.addScaledVector(newUp, -inward);
     if (!P.grounded) {
-      Audio.land();
+      const gs = groundSound(P.pos);
+      Sfx.play("land", { speed: -inward, surface: gs.surface, size: heroSize() });
+      Footprints.land(P.pos, newUp, P.face, gs.surface, heroSize(), -inward);
       Particles.spawn(P.pos.clone().addScaledVector(newUp, 0.2), 0xffffff, 8, 1.6);
     }
     P.grounded = true;
@@ -1475,7 +1532,7 @@ function updatePlaying(dt) {
       if (P.pos.distanceTo(padPos) < 1.1) {
         P.vel.addScaledVector(newUp, P.jump * 1.9);
         P.grounded = false;
-        Audio.spring();
+        Sfx.play("spring");
         Particles.spawn(padPos.clone().addScaledVector(newUp, 0.4), 0xd7a6ff, 14, 3);
         break;
       }
@@ -1510,7 +1567,14 @@ function updatePlaying(dt) {
   const moveFactor = clamp(speedNow / P.speed, 0, 1);
   // cadence is derived from a fixed stride length, so steps/sec stays realistic at any speed
   const STRIDE_LENGTH = 2.6;
+  const stepWas = Math.floor(P.walkPhase / Math.PI);
   P.walkPhase += dt * (Math.PI * 2 * speedNow / STRIDE_LENGTH);
+  // a footstep each time a foot comes down; on star 3 the character the hero plays steps by itself (js/characters.js)
+  if (Math.floor(P.walkPhase / Math.PI) !== stepWas && P.grounded && !P.climbing && speedNow > 1.2 && !currentAvatar) {
+    const gs = groundSound(P.pos), side = Math.floor(P.walkPhase / Math.PI) % 2 ? 1 : -1;
+    Sfx.play("step", { surface: gs.surface, vol: 0.55 + 0.45 * moveFactor, size: 1 });
+    Footprints.step(P.pos, up, P.face, side, gs.surface, 1);
+  }
   if (player.userData.ready) {
     const b = player.userData.bones;
     const rest = player.userData.restRot;
@@ -1914,6 +1978,7 @@ function animate() {
   // the characters notice the hero: they turn their heads to him when he is near
   Characters.look(state === S.PLAYING ? lookPoint.copy(P.pos).addScaledVector(P.up, 1.3) : null);
   Characters.update(dt);
+  updateEars();
   Audio.update();
   syncMusic();
   Music.update();

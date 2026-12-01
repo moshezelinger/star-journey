@@ -575,7 +575,7 @@ const InkSwamp = (() => {
       S.marioFist.material.opacity = t > 0.6 && t < 1.6 ? 0.8 : 0;
       if (t > 1.6 && !S.bridgeBroken) {
         S.bridgeBroken = true; bridgeSolid.gone = true; S.bridgeMesh.visible = false;
-        ctx.Audio.boom(); ctx.shake(0.25);
+        Sfx.play("woodBreak", { pos: worldPos(LAYOUT.bridge.s, 26, 0.5), size: 2, vol: 1.3 }); Sfx.play("splash", { pos: worldPos(LAYOUT.bridge.s, 26, 0), size: 1.5 }); ctx.shake(0.25);
         ctx.Particles.spawn(worldPos(LAYOUT.bridge.s, 26, 0.5), 0x8a6a40, 30, 5);
         ctx.toast("Mario smashed the bridge!", 2200);
         ctx.hint("That's his power punch... He doesn't know you.\nKeep following, Luigi.", 6000);
@@ -598,7 +598,7 @@ const InkSwamp = (() => {
       const a = S.t * 0.6, ts = A.s + Math.cos(a) * 5, tl = A.l + Math.sin(a) * 6;
       f.s += (ts - f.s) * Math.min(1, dt * 1.5); f.l += (tl - f.l) * Math.min(1, dt * 1.5);
       placeAt(mario, f.s, f.l, terrainH(f.s, f.l), hs, hl);
-      if (f.t > 2.2) { f.state = "windup"; f.t = 0; ctx.Audio.tone(140, 0.6, "sawtooth", 0.12, 260); }
+      if (f.t > 2.2) { f.state = "windup"; f.t = 0; Sfx.play("windup", { pos: worldPos(f.s, f.l, 1) }); }
     } else if (f.state === "windup") {                 // his fist glows; he locks onto where Luigi stands
       placeAt(mario, f.s, f.l, terrainH(f.s, f.l), hs, hl);
       S.marioFist.material.opacity = 0.3 + 0.6 * (f.t / 1.1);
@@ -616,7 +616,7 @@ const InkSwamp = (() => {
         S.marioFist.material.opacity = 0;
         if (trunk) {                                   // the fist goes into the trunk and stays there
           f.state = "stuck"; f.t = 0; f.trunk = trunk;
-          ctx.Audio.boom(); ctx.shake(0.3);
+          Sfx.play("woodBreak", { pos: worldPos(trunk.s, trunk.l, 1.2), size: 1.6 }); Sfx.play("bump", { pos: worldPos(trunk.s, trunk.l, 1.2), size: 2 }); ctx.shake(0.3);
           ctx.Particles.spawn(worldPos(trunk.s, trunk.l, 1.2), 0x8a6a40, 24, 4);
           once("stuck", ctx, S.holding ? "His fist is stuck! Bring him the mushroom, quick!" : "His fist is stuck! Get a glowing mushroom from the bed with the tongue.");
         } else { f.state = "stumble"; f.t = 0; once("noTrunk", ctx, "He missed, but nothing stopped him.\nStand right in front of a trunk, then jump aside."); }
@@ -675,7 +675,7 @@ const InkSwamp = (() => {
     } else if (q.state === "puff") {                     // the warning: it swells and the stone darkens
       squid.body.scale.setScalar(1 + 0.35 * Math.sin(q.t / 0.8 * Math.PI / 2));
       S.stoneMeshes[q.target].ink.material.opacity = 0.25 * Math.abs(Math.sin(q.t * 12));
-      if (q.t > 0.8) { q.state = "spit"; q.t = 0; S.inkBlob.visible = true; ctx.Audio.tone(240, 0.2, "sine", 0.12, 120); }
+      if (q.t > 0.8) { q.state = "spit"; q.t = 0; S.inkBlob.visible = true; Sfx.play("spit", { pos: worldPos(LAYOUT.squid.s, LAYOUT.squid.l, 1.4) }); }
     } else if (q.state === "spit") {
       const st = LAYOUT.stones[q.target], k = Math.min(1, q.t / 0.5);
       S.inkBlob.position.copy(localPos(LAYOUT.squid.s, LAYOUT.squid.l, bob + 1.2)).lerp(localPos(st.s, st.l, 0.4), k).addScaledVector(localPos(st.s, st.l, 0).normalize(), Math.sin(k * Math.PI) * 2.5);
@@ -702,7 +702,7 @@ const InkSwamp = (() => {
         if (d < 4.6 && hh - base < 2.5) { st.state = "bend"; st.t = 0; once("piranha", ctx, "Its stem bends back... it's about to bite! Step away."); }
       } else if (st.state === "bend") {                    // the telegraph
         pl.stem.rotation.x = -0.75 * smooth(0, 0.7, st.t);
-        if (st.t > 0.7) { st.state = "bite"; st.t = 0; st.bs = hs; st.bl = hl; ctx.Audio.tone(500, 0.12, "square", 0.12); }
+        if (st.t > 0.7) { st.state = "bite"; st.t = 0; st.bs = hs; st.bl = hl; Sfx.play("chomp", { pos: worldPos(pp.s, pp.l, 1) }); }
       } else if (st.state === "bite") {
         pl.stem.rotation.x = -0.75 + 2.1 * smooth(0, 0.18, st.t);
         if (st.t > 0.18 && !st.hit) {
@@ -759,7 +759,7 @@ const InkSwamp = (() => {
       const st = S.piranha[i]; if (st.dead) return;
       cands.push({ d: reach(localPos(pp.s, pp.l, 0.6), 1.8), go: () => {
         if (st.state === "stuck") { st.dead = true; st.t = 0; ctx.Audio.collect(); ctx.Particles.spawn(worldPos(pp.s, pp.l, 0.6), 0x3a9a3a, 16, 3); }
-        else { ctx.Audio.tone(900, 0.08, "square", 0.1); once("piranhaTongue", ctx, "Not now! Wait until it bites and misses."); }
+        else { Sfx.play("bump", { pos: worldPos(pp.s, pp.l, 0.6), size: 0.6, vol: 0.6 }); once("piranhaTongue", ctx, "Not now! Wait until it bites and misses."); }
       } });
     });
     const f = S.fight;
@@ -785,7 +785,7 @@ const InkSwamp = (() => {
       split("toad");
     } else {                                    // a painted fake: the paint runs off and the trunk is bare
       S.hutState[i] = "fake"; S.wrongHuts++;
-      ctx.Audio.tone(300, 0.3, "sawtooth", 0.1, 120);
+      Sfx.play("splash", { pos: worldPos(LAYOUT.hutS + 1.2, LAYOUT.huts[i].l, 2.5), vol: 0.7 });
       ctx.Particles.spawn(worldPos(LAYOUT.hutS + 1.2, LAYOUT.huts[i].l, 2.5), 0x9a40ff, 26, 4);
       h.g.children.forEach(c => { if (c.position.z > 2) c.visible = false; });
       ctx.toast("Only paint! A fake hut.", 1800);
@@ -984,9 +984,19 @@ const InkSwamp = (() => {
     models: () => ({ yoshi: rider, toad, mario, squid, piranha: piranhas[0] && piranhas[0].g, yoshiNpc, luigiFoot })
   };
 
+  // what the ground is made of: mud, the stepping stones, the wooden bridge and the ferry raft
+  function acoustics(pos) {
+    const c = coordsAt(pos), h = heightAt(pos);
+    for (const o of stoneSolids) if (inFoot(o, c.s, c.l) && h > -0.4) return { surface: "rock" };
+    if ((!bridgeSolid.gone && inFoot(bridgeSolid, c.s, c.l)) || (inFoot(raftSolid, c.s, c.l) && h > -0.4)) return { surface: "wood" };
+    if (poolAt(c.s) && terrainH(c.s, c.l) < -0.25) return { surface: "water" };
+    return { surface: "mud" };
+  }
+
   function attach(e) { env = e; reset(); }
 
   return {
+    acoustics,
     configure, shapeGround, smoothGround, wantsSmooth, exitDir, build, attach, reset, update, query, drift, constrain,
     punchHit, aim, scripted() {}, objective, hudText, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, dayAxis,
     avatar, abilities,

@@ -306,9 +306,37 @@ const Characters = (() => {
       if (c.walk) walk(c, dt);
       if (c.tick) c.tick(time, dt, c);
       if (c.head) lookAtHero(c, dt);
+      // a footstep each time a foot comes down (half a stride): index.html plays it and leaves a print
+      const sn = Math.floor(c.phase / Math.PI);
+      if (stepHook && c.stepN !== undefined && sn !== c.stepN && c.speed > 0.8 && Math.abs(c.vUp) < 3 && !(c.drive && c.drive.air) && !seated(c))
+        stepHook(c, _w, _up, _fw, sn % 2 ? 1 : -1, sizeOf(c));
+      c.stepN = sn;
     }
     for (const M of mounts) ride(M);
   }
+  // ---------- footsteps ----------
+  // stepHook(c, pos, up, fwd, side, size): set by index.html (sounds in js/sfx.js, prints in
+  // js/footprints.js). size is the character's height against the hero's (1.6 units): the
+  // mushroom friend about 0.7, the brother 1.1, the big ape about 2.
+  let stepHook = null;
+  function onStep(fn) { stepHook = fn; }
+  function seated(c) { for (const M of mounts) if (under(c.root, M.seat)) return true; return false; }
+  const _inv = new THREE.Matrix4(), _bm = new THREE.Matrix4(), _box = new THREE.Box3(), _bb = new THREE.Box3(), _ws = new V3();
+  function sizeOf(c) {
+    if (c.size) return c.size;
+    // the height in the character's own frame (the planets are round, so world boxes lean)
+    c.root.updateMatrixWorld(true);
+    _inv.copy(c.root.matrixWorld).invert(); _box.makeEmpty();
+    c.root.traverse(o => {
+      if (!o.isMesh || !o.geometry) return;
+      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      _bb.copy(o.geometry.boundingBox).applyMatrix4(_bm.multiplyMatrices(_inv, o.matrixWorld)); _box.union(_bb);
+    });
+    c.root.getWorldScale(_ws);
+    const h = _box.isEmpty() ? 1.6 : (_box.max.y - _box.min.y) * _ws.y;
+    return (c.size = clamp(h / 1.6, 0.4, 4));
+  }
+
   // ---------- behaviour: noticing the hero ----------
   // index.html gives the hero's head every frame (look); a character with a head turns it toward
   // him when he comes within 8 units (fully within 5), up to 0.9 rad to the side and 0.35 up or
@@ -1290,7 +1318,7 @@ const Characters = (() => {
   }
 
   return {
-    update, drive, part, eyes, attach, mount, look, cheer,
+    update, drive, part, eyes, attach, mount, look, cheer, onStep, sizeOf,
     brother, mushroomWalker, wingedTurtle, basaltBeetle, mineMonkey, youngVillain, inkSquid, bigApe, dinosaur, mushroomFriend, swampSnapper,
     get count() { return live.length; },
     rigs: () => live            // QA: the animation state of every character

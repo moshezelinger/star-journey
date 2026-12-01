@@ -1071,7 +1071,7 @@ const WindGardens = (() => {
       if (e.pos.distanceTo(e.anchor) > 3) e.pos.lerp(e.anchor, 0.05);
       snap(e.pos, 0);
       body.position.y = 0;
-      if (dist < TUNE.goomba.sightRange && Math.abs(ctx.heightOf(P) - 0) < 3) { e.state = "alert"; e.t = 0; env.Audio.tone(900, 0.2, "square", 0.1); }
+      if (dist < TUNE.goomba.sightRange && Math.abs(ctx.heightOf(P) - 0) < 3) { e.state = "alert"; e.t = 0; Sfx.play("alert", { pos: e.pos.clone().add(center), f: 420, size: 0.8 }); }
     } else if (e.state === "alert") {
       e.fwd.copy(toM); bang.visible = true; bang.position.y = 2.1 + Math.sin(e.t * 20) * 0.1;
       body.position.y = Math.abs(Math.sin(e.t * 10)) * 0.4;
@@ -1131,7 +1131,7 @@ const WindGardens = (() => {
     } else if (e.state === "lock") {      // shadow stops and flashes: the warning
       sh.material.opacity = 0.45 + 0.25 * Math.sin(e.t * 30);
       flap = 14;
-      if (e.t > TUNE.koopa.telegraphTime) { e.state = "dive"; e.t = 0; }
+      if (e.t > TUNE.koopa.telegraphTime) { e.state = "dive"; e.t = 0; Sfx.play("whistle", { pos: e.pos.clone().add(center), dur: TUNE.koopa.diveTime + 0.1, vol: 1.4 }); }
     } else if (e.state === "dive") {
       e.h = Math.max(0.2, 6.5 * (1 - e.t / TUNE.koopa.diveTime));
       flap = 2;
@@ -1139,7 +1139,7 @@ const WindGardens = (() => {
         e.state = "grounded"; e.t = 0; e.h = 0.2;
         env.Particles.spawn(e.pos.clone().add(center).addScaledVector(up, 0.3), 0xffffff, 10, 2.5);
         if (dist < 1.9 && ctx.heightOf(P) < 1.6) ctx.hurt(mp.clone().sub(e.pos));
-        env.Audio.land();
+        Sfx.play("land", { pos: e.pos.clone().add(center), speed: 16, size: 1.2, surface: "grass" });
       }
     } else if (e.state === "grounded") {  // dazed on the ground: the safe moment to punch it
       sh.material.opacity *= 0.9; flap = 0;
@@ -1196,19 +1196,19 @@ const WindGardens = (() => {
       const cw = crateMesh.getWorldPosition(new V3());
       if (cw.distanceTo(origin) < 2.4) {
         crateSolid.gone = true; crateMesh.visible = false; hit++;
-        env.Particles.spawn(cw, 0xd9a35c, 22, 4); env.Audio.bossHit();
+        env.Particles.spawn(cw, 0xd9a35c, 22, 4); Sfx.play("woodBreak", { pos: cw });
         env.toast("Smash!", 900);
       }
     }
     // enemies
     if (S.goomba && !S.goomba.dead && goomba) {
       const gw = goomba.g.getWorldPosition(new V3());
-      if (gw.distanceTo(origin) < 2.8) { defeat(S.goomba, goomba, P, gw.clone().sub(center).normalize()); hit++; env.Audio.bossHit(); }
+      if (gw.distanceTo(origin) < 2.8) { defeat(S.goomba, goomba, P, gw.clone().sub(center).normalize()); hit++; Sfx.play("hit", { pos: gw, size: 0.8 }); }
     }
     if (S.koopa && !S.koopa.dead && koopa && S.koopa.h < 2.2) {
       const kw = koopa.g.getWorldPosition(new V3());
       if (kw.distanceTo(origin) < 2.8) {
-        const e = S.koopa; e.dead = true; e.t = 0; hit++; env.Audio.bossHit();
+        const e = S.koopa; e.dead = true; e.t = 0; hit++; Sfx.play("hit", { pos: kw, size: 1.1 });
         env.Particles.spawn(kw, 0x7fe08a, 18, 4);
       }
     }
@@ -1217,7 +1217,7 @@ const WindGardens = (() => {
       const kw = lever.knob.getWorldPosition(new V3());
       if (kw.distanceTo(origin) < 2.6 && S.blades.state === "spin") {
         S.blades.state = "braking"; brake.engaged = true; hit++;
-        env.Audio.bossHit();
+        Sfx.play("brake", { pos: kw });
         env.Particles.spawn(kw, 0xff6a4a, 12, 3);
       }
     }
@@ -1246,9 +1246,19 @@ const WindGardens = (() => {
       }
     } else if (b.state === "stopped" && !S.climbReady) {
       b.heldT += dt;
-      if (b.heldT > TUNE.mill.brakeSlip) { b.state = "spin"; brake.engaged = false; b.w = 0.1; ctx.Audio.tone(300, 0.3, "sawtooth", 0.08, 160); }
+      if (b.heldT > TUNE.mill.brakeSlip) {
+        b.state = "spin"; brake.engaged = false; b.w = 0.1;
+        const lw = lever.g.getWorldPosition(new V3());
+        Sfx.play("lever", { pos: lw, surface: "wood" }); Sfx.play("creak", { pos: lw, vol: 1.5 });
+      }
     }
+    const quarter = Math.floor(b.angle / (Math.PI / 2));
     b.angle += b.w * dt;
+    if (Math.floor(b.angle / (Math.PI / 2)) !== quarter && b.w > 0.15) {
+      const hub = worldPos(LAYOUT.mill.hubS, 0, 4);
+      Sfx.play("swoosh", { pos: hub, size: 3, vol: b.w / TUNE.mill.bladeSpeed });
+      if (Math.random() < 0.35) Sfx.play("creak", { pos: worldPos(LAYOUT.mill.hubS, 0, LAYOUT.mill.hubH), size: 2.5, vol: 0.8 });
+    }
     for (const bl of blades) bl.g.rotation.z = -(b.angle + bl.index * Math.PI / 2);
     // lever pose follows the shared brake state
     const target = brake.engaged ? 0.75 : -0.5;
@@ -1569,9 +1579,22 @@ const WindGardens = (() => {
     cameraShot: (P) => cameraShot(P)
   };
 
+  // what the ground under a spot is made of, for footsteps and landings (js/sfx.js, issue #34)
+  const _ua = new V3();
+  function acoustics(pos) {
+    const c = coordsOf(_ua.copy(pos).sub(center).normalize()), h = pos.distanceTo(center) - R;
+    const onBridge = Math.abs(c.l) < bridgeHalf + 0.3 && h > -0.6 && ((c.s > LAYOUT.bridgeA[0] && c.s < LAYOUT.bridgeA[1]) || (c.s > LAYOUT.bridgeB[0] && c.s < LAYOUT.bridgeB[1]));
+    if (onBridge || (c.s > bal.s0 && c.s < bal.s1 && c.l > bal.l0 && c.l < bal.l1 && h > bal.top - 1.2)) return { surface: "wood" };
+    if (Math.abs(c.s - LAYOUT.crate.s) < 1 && Math.abs(c.l) < 1 && h > 1.2) return { surface: "wood" };
+    if (c.s > ped.s0 && c.s < ped.s1 && Math.abs(c.l) < ped.half && h > ped.top - 0.5) return { surface: "rock" };
+    if (terrainH(c.s, c.l) < -4) return { surface: "rock", wet: 0.2 };              // the canyon floor echoes
+    return { surface: Math.abs(c.l - 0.25 * Math.sin(c.s * 0.21 + 0.5)) < 2.6 && c.s > -16 && c.s < 162 ? "dirt" : "grass" };
+  }
+
   function attach(e) { env = e; reset(); }
 
   return {
+    acoustics,
     configure, shapeGround, smoothGround, wantsSmooth, dayAxis, hudText, exitDir, build, attach, reset, update, query, drift, constrain,
     punchHit, aim, scripted, objective, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus,
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),
