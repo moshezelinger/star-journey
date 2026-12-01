@@ -952,7 +952,11 @@ const BasaltMines = (() => {
     split("rescue");
     ctx.toast("The beams reached DK!", 2400);
     // the puzzle is solved and the big ape is free: his scene (js/drama.js) films the roof, his roar and the rubble
-    ctx.drama("apeRescue", { who: dk.g, rubble: worldPos(137.4, 0, floorH(137.4) + 1.2) });
+    const f = floorH(LAYOUT.dk.s), cs = LAYOUT.cartStop, ds = LAYOUT.dk.s;
+    ctx.drama("apeRescue", { who: dk.g, frames: [
+      { pos: worldPos(cs - 4.5, -5.2, f + 3.6), look: worldPos(ds + 1, 0, f + 2.2) },          // the chamber framing: he props the roof
+      { pos: worldPos(cs - 2.6, -4.6, f + 1.3), look: worldPos(ds + 0.5, 0, f + 2.9) },        // low, looking up: his arms go up
+      { pos: worldPos(ds - 0.5, -5.2, f + 3.2), look: worldPos(137.4, 0, f + 1.2) } ] });      // the rubble he smashes
   }
   function updateRescue(dt, P, ctx, hs, hl) {
     if (!S.rescued) return;

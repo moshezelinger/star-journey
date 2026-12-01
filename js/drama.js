@@ -376,12 +376,14 @@ const Drama = (function () {
     };
   }
   // close on the subject, from the hero's side (turned by `angle`), pushing in from d0 to d1
+  // (o.away: start from the side of the subject away from that point instead of the hero's side)
   function close(subj, o) {
     o = Object.assign({ d0: 6, d1: 4, h: 1.6, lookH: 1.2, angle: 0.5 }, o);
     return (k) => {
       const s = at(subj, 0);
       if (!s) return null;
-      const u = upAt(s), dir = tangent(env.P.pos.clone().sub(s), u).applyAxisAngle(u, o.angle);
+      const u = upAt(s), from = o.away ? s.clone().multiplyScalar(2).sub(wp(o.away)) : env.P.pos.clone();
+      const dir = tangent(from.sub(s), u).applyAxisAngle(u, o.angle);
       const d = o.d0 + (o.d1 - o.d0) * smooth(0, 1, k);
       return { pos: s.clone().addScaledVector(dir, d).addScaledVector(u, o.h), look: s.clone().addScaledVector(u, o.lookH) };
     };
@@ -394,10 +396,14 @@ const Drama = (function () {
       const s = at(subj, 0);
       if (!s) return null;
       const u = upAt(s);
-      if (!base) base = tangent(env.P.pos.clone().sub(s), u);     // fixed at the start, so the circle is steady
+      if (!base) base = tangent((o.away ? s.clone().multiplyScalar(2).sub(wp(o.away)) : env.P.pos.clone()).sub(s), u);   // fixed at the start: a steady circle
       const dir = tangent(base.clone(), u).applyAxisAngle(u, o.a0 + o.sweep * smooth(0, 1, k));
       return { pos: s.clone().addScaledVector(dir, o.r).addScaledVector(u, o.h), look: s.clone().addScaledVector(u, o.lookH) };
     };
+  }
+  // a framing the level chose itself ({ pos, look } in world space), pushing in a little toward what it looks at
+  function fixed(f, push) {
+    return (k) => ({ pos: f.pos.clone().lerp(f.look, (push || 0) * smooth(0, 1, k)), look: f.look.clone() });
   }
   // from high above the subject down to the follow camera behind the hero (the landing)
   function crane(o) {
@@ -493,11 +499,15 @@ const Drama = (function () {
         { dur: 1.4, cam: over(d.who, { back: 7, h: 5, side: 1.5, lookH: 0, mix: 0.9 }) }],
       cues: [[1.6, () => env.Characters.cheer()]] }),
     // the young villain hangs from the edge
-    jrHang: (d) => ({ dur: 2.2, lock: true, bars: true, look: d.who, lookH: -0.2, jingle: "tension",
-      shots: [{ dur: 2.2, cam: close(d.who, { d0: 5.5, d1: 4, h: 1.6, lookH: -0.2, angle: 0.35 }) }] }),
+    jrHang: (d) => ({ dur: 2.6, lock: true, bars: true, look: d.who, lookH: 1, jingle: "tension",
+      // his frightened face at the rim, then from out over the chasm: his head over the edge, the friends behind
+      // (look at his head: he hangs lower than the floor the camera may go down to, the lava surface)
+      shots: [{ dur: 1.2, cam: close(d.who, { d0: 4.5, d1: 3.5, h: 2.2, lookH: 1, angle: 0.5 }) },
+        { dur: 1.4, cam: close(d.who, { d0: 6, d1: 5.5, h: 2.6, lookH: 1, angle: 2.7 }) }] }),
     // the hero is himself again: a white flash, and the camera circles the two brothers
     heroCured: (d) => ({ dur: 3.4, lock: true, bars: true, look: d.who, jingle: "reunion", flash: ["#ffffff", 0.8, 1.0],
-      shots: [{ dur: 3.4, cam: orbit(() => wp(d.who).lerp(env.P.pos, 0.5), { r: 5.5, h: 1.8, lookH: 1, a0: 1.2, sweep: 1.4 }) }],
+      // (the circle stays on the open side: his fist was stuck in a trunk right next to him)
+      shots: [{ dur: 3.4, cam: orbit(() => wp(d.who).lerp(env.P.pos, 0.5), { r: 5.5, h: 2.4, lookH: 1, a0: -0.5, sweep: 1.0, away: d.trunk }) }],
       cues: [[0.2, () => env.Particles.spawn(at(d.who, 1), 0xd8b0ff, 50, 5)], [0.8, () => env.Characters.cheer()]] }),
     cure: (d) => ({ jingle: "cure", shift: 4 * (d.n || 0) }),
     // a rescue the level already films: the tune of being together again, and the friends cheer
@@ -505,9 +515,8 @@ const Drama = (function () {
     // the cart reached the big ape: he props the roof with a spare beam, raises his arms, smashes the rubble
     // (the level's own timeline: rubble at 4.6 s, "DK joins" at 5.0 s)
     apeRescue: (d) => ({ dur: 5.3, lock: true, bars: true, look: d.who, lookH: 2, jingle: "solve",
-      shots: [{ dur: 2.4, cam: close(d.who, { d0: 8.5, d1: 6.5, h: 2.4, lookH: 2.2, angle: 0.35 }) },
-        { dur: 1.2, cam: close(d.who, { d0: 5, d1: 4.3, h: 0.5, lookH: 2.8, angle: -0.3 }) },
-        { dur: 1.7, cam: over(d.rubble, { back: 6, h: 2.6, side: 1.5, lookH: 0, mix: 0.7 }) }],
+      // (inside the mine the level knows where a camera fits: d.frames are its framings, roof, beam, roar, rubble)
+      shots: [{ dur: 2.4, cam: fixed(d.frames[0], 0.15) }, { dur: 1.2, cam: fixed(d.frames[1], 0.1) }, { dur: 1.7, cam: fixed(d.frames[2], 0.05) }],
       cues: [[3.3, () => jingle("reunion_ape")], [3.4, () => env.Characters.cheer()], [4.6, () => overlay.flash("#ffe6b0", 0.35, 0.5)]] }),
     // a friend out of a cage: a quick look at him, and his tune (each one a step higher)
     friendFree: (d) => ({ dur: 1.7, lock: true, look: d.who, jingle: "friend", shift: [0, 2, 4, 7][d.n || 0], cheer: true,
@@ -578,6 +587,7 @@ const Drama = (function () {
 
   return {
     SCORES, SCENES, jingle, overlay, length,
+    shots: { over, close, orbit, crane, above, fixed },     // the shot builders (for tuning a framing from the console)
     // how many seconds before the landing the star's tune starts: on star 2 all of it, so that it is over
     // when the song's knocks begin; elsewhere the lantern signal plays in the air and its answer on the ground
     approachLead(theme) { return theme === "mines" ? length("arrive_mines") + 0.15 : 1.3; },

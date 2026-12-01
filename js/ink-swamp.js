@@ -650,7 +650,8 @@ const InkSwamp = (() => {
     S.rescued = true; S.rescueT = 0; S.rescueCount++; S.fight.state = "done"; S.marioScene = "rescued";
     env.P.painted = false;
     split("rescue");
-    ctx.drama("heroCured", { who: mario });          // the paint comes off: a white flash, the camera circles the brothers
+    const tr = S.fight.trunk;
+    ctx.drama("heroCured", { who: mario, trunk: tr ? worldPos(tr.s, tr.l, 0) : null });          // the paint comes off: a white flash, the camera circles the brothers
     ctx.toast("Mario: \"Luigi?! It's you!\"", 3000);
     ctx.hint("Mario remembers his brother and takes his hand.\nThe gate is open!", 7000);
     if (planet && planet.gate) planet.gate.holder.visible = true;

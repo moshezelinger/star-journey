@@ -47,9 +47,17 @@ const H = require("./harness");
     window.__finish = () => {
       const d = window.__dbg, D = d.Drama;
       // until there has been no scene for a second and a half (a gate that opens right after a scene gets its own)
-      let quiet = 0;
-      for (let i = 0; i < 60 * 30 && quiet < 90; i++) { d.step(1); quiet = D.active ? 0 : quiet + 1; }
-      const r = { over: !D.active, locked: D.locked() };
+      // and at the moment it hands back: which way the follow camera faces, against what the scene showed
+      let quiet = 0, facing;
+      for (let i = 0; i < 60 * 30 && quiet < 90; i++) {
+        d.step(1); quiet = D.active ? 0 : quiet + 1;
+        if (quiet === 1 && facing === undefined) {
+          const hp = D.handoff();
+          if (hp) { const to = GameShared.projectTangent(hp.clone().sub(d.P.pos), d.P.up); facing = +(Math.acos(Math.min(1, to.dot(GameShared.projectTangent(d.camDir.clone(), d.P.up)))) * 180 / Math.PI).toFixed(1); }
+          else facing = null;
+        }
+      }
+      const r = { over: !D.active, locked: D.locked(), facing };
       const p0 = d.P.pos.clone();
       d.keys.KeyW = true; d.step(20); d.keys.KeyW = false;
       r.moves = +d.P.pos.distanceTo(p0).toFixed(2);
@@ -60,7 +68,7 @@ const H = require("./harness");
   const run = async (label, name, setup, mid, check) => {
     await ev(setup);
     await ev(([n]) => { window.__sceneLen = { arrive: 2.1, gate: 3.9, solve: 2.2, lose: 2.4, villain: 2.4, evilHero: 3.8, bossIntro: 2.6, heroCured: 3.4,
-      apeRescue: 5.3, jrFlee: 3.2, bossArrive: 4.6, friendFree: 1.7, bossRage: 2.0, bossDown: 3.6, jrHang: 2.2 }[n] || 2; }, [name]);
+      apeRescue: 5.3, jrFlee: 3.2, bossArrive: 4.6, friendFree: 1.7, bossRage: 2.0, bossDown: 3.6, jrHang: 2.6 }[n] || 2; }, [name]);
     const r = await ev(([n, m]) => window.__watch(n, m), [name, mid]);
     if (shots && r.ran) { await frame(); await h.shot("drama-" + label); }
     const ok = r.ran && r.notes > 0 && (!r.tune || r.played.includes(r.tune)) && r.moved < 0.3 && !r.hurt;
@@ -72,10 +80,13 @@ const H = require("./harness");
   const finish = async (label) => { const f = await ev(() => window.__finish()); c.ok(label + ": control comes back after it", f.over && !f.locked && f.moves > 0.5 && f.w < 0.05, f); return f; };
 
   // ---------- landing on a star ----------
-  let r = await run("arrive", "arrive", () => { window.goToStar(0); }, 0.3, (r) => {
+  let r = await run("arrive", "arrive", () => {
+    window.goToStar(0);
+    window.__title = { title: document.querySelector("#cineTitle").classList.contains("show"), text: document.querySelector("#cineTitle").textContent };
+  }, 0.3, (r) => {
     aimOk("arrive", r);
   });
-  r = await ev(() => ({ title: document.querySelector("#cineTitle").classList.contains("show"), text: document.querySelector("#cineTitle").textContent, dist: +window.__dbg.cam.dist.toFixed(1) }));
+  r = await ev(() => Object.assign(window.__title, { dist: +window.__dbg.cam.dist.toFixed(1) }));
   c.ok("arrive: the star's title shows, the camera starts high above", r.title && /Star 1 of 4/.test(r.text) && /Wind Gardens/.test(r.text) && r.dist > 12, r);
   await finish("arrive");
   r = await ev(() => ({ dist: +window.__dbg.cam.dist.toFixed(1) }));
@@ -113,13 +124,10 @@ const H = require("./harness");
   });
   c.ok("rescue: the brother's tune (the lantern signal answered)", r.rescued && r.tune === "reunion", r);
   r = await run("gate-1", "gate", () => {}, 0.35, (r) => aimOk("gate-1", r));
-  await finish("gate-1");
-  r = await ev(() => {
-    const d = window.__dbg, g = d.planets[0].gate, top = d.planets[0].center.clone().addScaledVector(g.dir, d.planets[0].radius + 1.7);
-    const to = GameShared.projectTangent(top.sub(d.P.pos), d.P.up);
-    return { facing: +(Math.acos(Math.min(1, to.dot(GameShared.projectTangent(d.camDir.clone(), d.P.up)))) * 180 / Math.PI).toFixed(1), ring: g.ring.scale.x, beam: g.holder.children[2].scale.y };
-  });
-  c.ok("gate-1: afterwards the camera faces the gate (< 45 deg), ring and beam at full size", r.facing < 45 && r.ring === 1 && r.beam === 1, r);
+  const fg = await finish("gate-1");
+  r = await ev(() => { const g = window.__dbg.planets[0].gate; return { ring: g.ring.scale.x, beam: g.holder.children[2].scale.y }; });
+  r.facing = fg.facing;
+  c.ok("gate-1: the hand-back turns the camera to the gate (< 10 deg), ring and beam at full size", r.facing < 10 && r.ring === 1 && r.beam === 1, r);
 
   // ---------- the flight from star 2 to star 3: launch, the ambush, the spell, the landing, the painted hero ----------
   r = await ev(async () => {
@@ -157,8 +165,8 @@ const H = require("./harness");
   await finish("boss-intro-hero");
   r = await run("hero-cured", "heroCured", () => {
     const d = window.__dbg, sw = d.InkSwamp.debug, f = sw.state.fight, tr = sw.layout.trunks[0];
-    f.state = "stuck"; f.t = 0; f.trunk = tr; f.s = tr.s + 1.2; f.l = tr.l; f.cured = 2; sw.state.holding = true;
-    d.place(f.s - 1.4, f.l, 0.3); d.step(2);
+    f.state = "stuck"; f.t = 0; f.trunk = tr; f.s = tr.s + 2.4; f.l = tr.l; f.cured = 2; sw.state.holding = true;    // his fist in the trunk
+    d.place(f.s + 1.4, f.l + 0.6, 0.3); d.step(2);
   }, 0.5, (r) => aimOk("hero-cured", r, 25));
   r = await finish("hero-cured");
   r = await ev(() => { const d = window.__dbg; return { painted: d.painted, gate: d.InkSwamp.debug.gateOpen, scenes: d.Drama.stats.scenes.slice(-3) }; });
