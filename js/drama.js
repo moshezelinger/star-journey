@@ -11,6 +11,8 @@ const Drama = (() => {
     mines: [50, "triangle", [[0, 0, .28], [.32, 7, .14], [.48, 12, .28]]],
     swamp: [55, "sine", [[0, 0, .26], [.3, 3, .12], [.47, 10, .24]]],
     furnace: [45, "triangle", [[0, 0, .32], [.36, 3, .12], [.52, 7, .21], [.72, 12, .34]]],
+    pop: [65, "triangle", [[0, 0, .095], [.07, 7, .115]]],
+    heart: [67, "sine", [[0, 0, .13], [.11, 4, .12], [.21, 9, .15]]],
     solve: [67, "sine", [[0, 0, .18], [.19, 4, .14], [.34, 9, .37]]],
     wrong: [56, "sine", [[0, 0, .12], [.14, -4, .24]]],
     gate: [62, "triangle", [[0, 0, .32], [.35, 7, .13], [.51, 11, .13], [.68, 16, .51]]],
@@ -64,7 +66,8 @@ const Drama = (() => {
     if (!FX.drama || !scores[id]) return false;
     lastCue = id;
     if (!audio.ctx || !audio.on) return true;
-    stopScore();
+    const stinger = id === "pop" || id === "heart";
+    if (!stinger) stopScore();
     const ctx = audio.ctx, at = ctx.currentTime + .015;
     const bus = ctx.createGain(), voices = [];
     const [root, shape, notes] = scores[id];
@@ -95,7 +98,7 @@ const Drama = (() => {
       voices.push(voice);
       end = Math.max(end, when + length);
     }
-    phrase = { bus, voices, end: end + .16, ctx };
+    if (!stinger) phrase = { bus, voices, end: end + .16, ctx };
     return true;
   }
 

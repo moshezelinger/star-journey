@@ -44,6 +44,50 @@ async function openPaused(query) {
     c.ok("final collectible opens and frames the gate; cue protects the player", r.gateCue && r.guarded && r.angle < 20, r);
     c.ok("skip leaves the route in view and gives input back", r.cleared && r.jumpWorks && r.handoff < 45 && r.scale === 1, r);
 
+    const guidance = await h.page.evaluate(() => {
+      const d = window.__dbg;
+      d.goTo(0);
+      active.gate.holder.visible = false;
+      revealGate();
+      d.step(32); Drama.dismiss();
+      const spawn = Particles.spawn;
+      const clouds = [];
+      Particles.spawn = function (pos, color, count, speed) {
+        if (count === 4 && speed === 0.65) clouds.push(pos.clone());
+        return spawn.call(this, pos, color, count, speed);
+      };
+      try {
+        d.step(300);
+        const target = active.gate.holder.getWorldPosition(new THREE.Vector3());
+        const progress = clouds.map(p => p.distanceTo(target));
+        const toward = progress.length > 8 && progress.every((r, i) => i === 0 || r <= progress[i - 1] + 0.25);
+        const n = clouds.length;
+        P.pos.copy(target);
+        updateGateTrail(1);
+        return { toward, stopsNearGate: clouds.length === n && !gateTrail, count: n };
+      } finally {
+        Particles.spawn = spawn;
+        d.goTo(0);
+      }
+    });
+    c.ok("gate sparks advance toward the gate and stop close to it", guidance.toward && guidance.stopsNearGate, guidance);
+
+    const reaction = await h.page.evaluate(() => {
+      const friend = Characters.brother({ lantern: false });
+      scene.add(friend.g);
+      const before = friend.inner.position.clone();
+      Characters.startle();
+      for (let i = 0; i < 12; i++) Characters.update(1 / 60);
+      const raised = friend.inner.position.y > before.y + 0.1;
+      const back = friend.inner.position.z < before.z - 0.1;
+      const guard = friend.armR.children.some(part => part.rotation.x < -0.8);
+      for (let i = 0; i < 60; i++) Characters.update(1 / 60);
+      const settled = friend.inner.position.distanceTo(before) < 0.01;
+      scene.remove(friend.g);
+      return { raised, back, guard, settled };
+    });
+    c.ok("a friend recoils, raises an arm and settles", reaction.raised && reaction.back && reaction.guard && reaction.settled, reaction);
+
     const death = await h.page.evaluate(() => {
       const d = window.__dbg;
       d.health = 1;

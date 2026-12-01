@@ -1025,7 +1025,7 @@ const BasaltMines = (() => {
         ctx.toast("The young villain!", 2400);
         if (!ctx.scene("mine-villain", {
           score: "danger", heading: "At the launch pad", text: "Watch the brush",
-          color: "violet", duration: 1.7, frame: () => cameraShot(P)
+          color: "violet", duration: 1.7, start: Characters.startle, frame: () => cameraShot(P)
         })) ctx.Audio.roar();
         split("villain");
       }
@@ -1104,6 +1104,7 @@ const BasaltMines = (() => {
         hit++;
         if (e.state === "stuck" && power) {
           e.dead = true; e.t = 0;
+          env.cue("pop");
           ctx.Audio.bossHit(); ctx.shake(0.2);
           ctx.Particles.spawn(bp.clone().add(center), 0xff8a30, 22, 4.5);
           S.beetleCoins.forEach((c, k) => { c.s = e.s + Math.cos(k * 2.1) * 1.4; c.l = e.l + Math.sin(k * 2.1) * 1.4; put(c.holder, c.s, c.l, terrainH(c.s, c.l)); c.holder.visible = true; c.revealed = true; });
@@ -1160,7 +1161,7 @@ const BasaltMines = (() => {
         c.taken = true; c.holder.visible = false; S.coins++;
         P.coins = (P.coins || 0) + 1;                  // coins carry over to stars 3 and 4 (abilities)
         ctx.Audio.collect();
-        if (P.coins % 10 === 0 && P.health < 3) { P.health++; ctx.toast("10 coins: a heart back!", 1600); }
+        if (P.coins % 10 === 0 && P.health < 3) { P.health++; ctx.cue("heart"); ctx.toast("10 coins: a heart back!", 1600); }
         else if (P.coins % 10 === 0) ctx.toast(P.coins + " coins!", 1200);
         ctx.Particles.spawn(worldPos(c.s, c.l, terrainH(c.s, c.l) + 1), 0xffd84a, 8, 2.5);
         env.refreshHud && env.refreshHud();

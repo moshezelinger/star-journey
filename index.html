@@ -1239,8 +1239,28 @@ function subjectFrame(look, back = 6, height = 2.8, side = 2) {
   return { pos, look };
 }
 
+let gateTrail = null;
+function updateGateTrail(dt) {
+  if (!gateTrail || Drama.locked) return;
+  const { gate, planet } = gateTrail;
+  const distance = P.pos.distanceTo(gate.holder.getWorldPosition(new THREE.Vector3()));
+  if (active !== planet || !gate.holder.visible || distance < 6 || gateTrail.elapsed >= 6) {
+    gateTrail = null;
+    return;
+  }
+  gateTrail.elapsed += dt;
+  if (gateTrail.elapsed < gateTrail.next) return;
+  gateTrail.next += 0.16;
+  const k = Math.min(1, gateTrail.elapsed / 6);
+  const direction = gateTrail.from.clone().lerp(gate.dir, k).normalize();
+  const point = planet.center.clone().addScaledVector(direction, planet.radius);
+  const { floor } = levelOf(planet).cameraFloor(point);
+  point.addScaledVector(direction, (Number.isFinite(floor) ? floor : 0) + 0.5);
+  Particles.spawn(point, 0x9fe8ff, 4, 0.65);
+}
+
 function revealGate(legacySound = true) {
-  const gate = active.gate;
+  const planet = active, gate = planet.gate;
   if (!gate || gate.holder.visible) return;
   gate.holder.visible = true;
   const look = gate.holder.getWorldPosition(new THREE.Vector3()).addScaledVector(gate.dir, 1.8);
@@ -1267,6 +1287,9 @@ function revealGate(legacySound = true) {
     progress: shapeGate,
     finish() {
       shapeGate(1);
+      if (state === S.PLAYING && active === planet && !reduceMotion.matches && levelOf(planet)) {
+        gateTrail = { planet, gate, from: surfaceUp(P.pos, planet), elapsed: 0, next: 0.001 };
+      }
       const towardGate = projectTangent(look.clone().sub(P.pos), P.up);
       if (towardGate.lengthSq() > .5 && look.distanceTo(P.pos) > 2.6) {
         camDir.copy(towardGate);
@@ -1281,6 +1304,7 @@ function revealGate(legacySound = true) {
 }
 
 function clearStory() {
+  gateTrail = null;
   Drama.clear();
   clearSceneInput();
   for (const p of planets) if (p.gate) {
@@ -1296,6 +1320,7 @@ const wgEnv = {
   cue(id) { return Drama.sound(id, Audio); }, scene: playScene, subjectFrame, revealGate,
   hurt: hurtWind, teleport: teleportPlayer, restoreHealth() { P.health = 3; updateHud(); }, fade: fadeFlash,
   shake(v) { camShake = Math.max(camShake, v); }, refreshHud() { updateHud(); },
+  viewAspect() { return camera.aspect; },
   heightOf(pl) { return pl.pos.distanceTo(active.center) - active.radius; },
   win() { finishJourney(); }
 };
@@ -1368,6 +1393,7 @@ for (const k in LEVELS) LEVELS[k].attach(wgEnv);
 
 // ---------- game flow ----------
 function landOnPlanet(index, dirOverride) {
+  gateTrail = null;
   Footprints.clear();
   Dust.clear();
   P.stopArmed = false;
@@ -2261,6 +2287,7 @@ function updatePlayFrame(dt, gameDt = dt) {
   updatePlaying(gameDt);
   if (state === S.PLAYING) updateCameraFollow(dt, P.grounded ? 0 : 1.2);
   Drama.tick(dt);
+  if (state === S.PLAYING) updateGateTrail(dt);
 }
 
 function playCharacterStep(pos, mass, speed) {

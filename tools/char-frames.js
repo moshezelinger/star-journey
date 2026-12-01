@@ -37,7 +37,8 @@ const SPOTS = [
   try { sharp = require("sharp"); } catch (e) { /* optional */ }
   const h = await H.open({ query, viewport: { width: 640, height: 480 } });
   const rows = [], files = [];
-  for (const sp of SPOTS) {
+  for (const spot of SPOTS) {
+    const sp = { ...spot, startle: label === "startle" };
     const r = await h.page.evaluate((sp) => {
       const d = window.__dbg, L = d[sp.lv];
       d.goTo(sp.star); L.reset();
@@ -60,6 +61,10 @@ const SPOTS = [
         const pq = obj.parent.getWorldQuaternion(new THREE.Quaternion()).invert();
         obj.quaternion.setFromRotationMatrix(m).premultiply(pq);
         obj.updateMatrixWorld(true);
+      }
+      if (sp.startle) {
+        Characters.startle();
+        for (let i = 0; i < 12; i++) Characters.update(1 / 60);
       }
       // the frame as the player sees it (follow camera): the budget counts this one
       renderer.render(scene, camera);

@@ -680,8 +680,13 @@ const InkSwamp = (() => {
       frame: k => {
         const f = S.fight;
         const hero = worldPos(f.s, f.l, terrainH(f.s, f.l) + 1.15);
-        const both = hero.clone().lerp(ctx.P.pos.clone().addScaledVector(ctx.P.up, 1), .38);
-        return { pos: worldPos(f.s - 5 - k, f.l - 4, terrainH(f.s, f.l) + 2.7), look: hero.lerp(both, k) };
+        const riderHead = ctx.P.pos.clone().addScaledVector(ctx.P.up, 1.9);
+        const look = hero.clone().lerp(riderHead, 0.5);
+        const up = look.clone().sub(center).normalize();
+        const side = worldPos(f.s - 1, f.l - 1, terrainH(f.s, f.l)).sub(hero).projectOnPlane(up).normalize();
+        side.applyAxisAngle(up, 0.30 * (k - 0.5));
+        const radius = Math.max(5.5, hero.distanceTo(riderHead) * Math.max(1.7, 1.2 / ctx.viewAspect()));
+        return { pos: look.clone().addScaledVector(side, radius).addScaledVector(up, 1.8), look };
       }
     })) ctx.Audio.victory();
     else Characters.cheer();
@@ -792,11 +797,11 @@ const InkSwamp = (() => {
     for (const c of coins) if (!c.taken) cands.push({ d: reach(localPos(c.s, c.l, c.h + 1), 2.6), go: () => takeCoin(c, ctx) });
     S.huts.forEach((h, i) => { if (S.hutState[i] === "closed") cands.push({ d: reach(localPos(LAYOUT.leverS, LAYOUT.huts[i].l, 1.4), 1.6), go: () => pullLever(i, ctx) }); });
     S.bedShrooms.forEach(b => { if (!b.taken && !S.holding) cands.push({ d: reach(localPos(b.s, b.l, terrainH(b.s, b.l) + 0.6), 1.6), go: () => pickShroom(b, ctx) }); });
-    if (!S.squid.dead) cands.push({ d: reach(localPos(LAYOUT.squid.s, LAYOUT.squid.l, 1.4), 1.8), go: () => { S.squid.dead = true; S.squid.t = 0; ctx.Audio.collect(); ctx.toast("Gulp! The squid is gone.", 1500); } });
+    if (!S.squid.dead) cands.push({ d: reach(localPos(LAYOUT.squid.s, LAYOUT.squid.l, 1.4), 1.8), go: () => { S.squid.dead = true; S.squid.t = 0; if (!ctx.cue("pop")) ctx.Audio.collect(); ctx.toast("Gulp! The squid is gone.", 1500); } });
     LAYOUT.piranhas.forEach((pp, i) => {
       const st = S.piranha[i]; if (st.dead) return;
       cands.push({ d: reach(localPos(pp.s, pp.l, 0.6), 1.8), go: () => {
-        if (st.state === "stuck") { st.dead = true; st.t = 0; ctx.Audio.collect(); ctx.Particles.spawn(worldPos(pp.s, pp.l, 0.6), 0x3a9a3a, 16, 3); }
+        if (st.state === "stuck") { st.dead = true; st.t = 0; if (!ctx.cue("pop")) ctx.Audio.collect(); ctx.Particles.spawn(worldPos(pp.s, pp.l, 0.6), 0x3a9a3a, 16, 3); }
         else { ctx.Audio.tone(900, 0.08, "square", 0.1); once("piranhaTongue", ctx, "Not now! Wait until it bites and misses."); }
       } });
     });
@@ -811,7 +816,7 @@ const InkSwamp = (() => {
     env.P.coins = (env.P.coins || 0) + 1;
     ctx.Audio.collect();
     ctx.Particles.spawn(worldPos(c.s, c.l, c.h + 1), 0xffd84a, 8, 2.5);
-    if (env.P.coins % 10 === 0 && env.P.health < 3) { env.P.health++; ctx.toast("10 coins: a heart back!", 1600); }
+    if (env.P.coins % 10 === 0 && env.P.health < 3) { env.P.health++; ctx.cue("heart"); ctx.toast("10 coins: a heart back!", 1600); }
     env.refreshHud && env.refreshHud();
   }
   function pullLever(i, ctx) {

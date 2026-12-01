@@ -673,7 +673,7 @@ const FurnaceMoon = (() => {
     env.P.coins = (env.P.coins || 0) + 1;
     ctx.Audio.collect();
     ctx.Particles.spawn(worldPos(c.s, c.l, c.h + 1), 0xffd84a, 8, 2.5);
-    if (env.P.coins % 10 === 0 && env.P.health < 3) { env.P.health++; ctx.toast("10 coins: a heart back!", 1600); }
+    if (env.P.coins % 10 === 0 && env.P.health < 3) { env.P.health++; ctx.cue("heart"); ctx.toast("10 coins: a heart back!", 1600); }
     if (c.tag === "slab" && S.slabCoins >= LAYOUT.dashCost && !S.hasDash) {
       S.hasDash = true; env.P.coins = Math.max(0, env.P.coins - LAYOUT.dashCost);
       ctx.Audio.gate(); split("dash");
@@ -914,6 +914,7 @@ const FurnaceMoon = (() => {
       placeAt(bowser, Bw.s, Bw.l, terrainH(Bw.s, 0) + Math.sin(k * Math.PI) * 22, hs, hl);
       if (k >= 1) {
         Bw.state = "roar"; Bw.t = 0;
+        if (FX.drama) Characters.startle();
         ctx.Audio.boom(); ctx.shake(0.8);
         ctx.Particles.spawn(worldPos(A.s, A.l, 1), 0xff7a30, 50, 8);
         ctx.toast("Bowser breaks the crater rim!", 2600);
@@ -1226,7 +1227,7 @@ const FurnaceMoon = (() => {
     const A = LAYOUT.arena;
     ctx.scene("fire-ring", {
       score: "boss", heading: "The last round", text: "A ring of fire closes in",
-      color: "warm", duration: 1.55, pauseWorld: true,
+      color: "warm", duration: 1.55, pauseWorld: true, start: Characters.startle,
       frame: () => ({ pos: worldPos(A.s - 13, A.l - 14, 13), look: worldPos(A.s, A.l, 1.2) })
     });
   }
