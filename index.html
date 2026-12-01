@@ -236,6 +236,7 @@ body.story-playing #hearts, body.story-playing #shards, body.story-playing #plan
 <script src="js/models.js"></script>
 <script src="js/sfx.js"></script>
 <script src="js/footprints.js"></script>
+<script src="js/effects.js"></script>
 <script src="js/characters.js"></script>
 <script src="js/wind-gardens.js"></script>
 <script src="js/basalt-mines.js"></script>
@@ -392,6 +393,7 @@ renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-per
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, QUALITY.pixelRatioCap));
 renderer.setSize(window.innerWidth, window.innerHeight);
 document.body.appendChild(renderer.domElement);
+GameFx.init(scene, camera, renderer);          // dust, ripples, debris, wind streaks, the dash ribbon (js/effects.js)
 
 const hemi = new THREE.HemisphereLight(0xbcd8ff, 0x231b3a, 0.85);
 scene.add(hemi);
@@ -1276,6 +1278,7 @@ function landOnPlanet(index, dirOverride) {
   Audio.effects?.stopLoops();
   activeIndex = index;
   active = planets[index];
+  GameFx.setStar(active, levelOf(active));
   const dir = (dirOverride || active.def.spawnDir).clone().normalize();
   P.pos.copy(active.center).addScaledVector(dir, active.radius);
   P.vel.set(0, 0, 0);
@@ -1487,6 +1490,7 @@ function updateChargeGlow(dt) {
 // ---------- main loop ----------
 let wallContact = false;
 const listenerRight = new THREE.Vector3();
+const _chest = new THREE.Vector3();
 function updatePlaying(dt) {
   if (Drama.locked) {
     jumpQueued = punchQueued = punchReleased = false;
@@ -1508,6 +1512,7 @@ function updatePlaying(dt) {
     Audio.effects?.stopLoops();
     active = planet;
     activeIndex = planets.indexOf(planet);
+    GameFx.setStar(active, levelOf(active));
     Audio.setKey(active.def.key);
     configureDay(active);
     applySky();
@@ -1555,9 +1560,14 @@ function updatePlaying(dt) {
   const vRad = up.clone().multiplyScalar(P.vel.dot(up));
   const vTan = P.vel.clone().sub(vRad);
   const desired = moveDir.clone().multiplyScalar(moving ? P.speed * Math.min(1, inLen || 1) : 0);
-  if (wg) desired.add(wg.drift(P.pos, P.grounded, up));
+  if (wg) {
+    const drift = wg.drift(P.pos, P.grounded, up);
+    desired.add(drift);
+    GameFx.wind(P.pos, up, drift, dt);                 // star 1: lines of wind fly past while it blows
+  }
   if (P.dashT > 0) { P.dashT -= dt; if (Math.random() < 0.5) Particles.spawn(P.pos.clone().addScaledVector(up, 0.8), 0xffa040, 2, 1); }
   else vTan.lerp(desired, P.grounded ? 0.28 : 0.06);
+  GameFx.trail(_chest.copy(P.pos).addScaledVector(up, 0.9), P.dashT > 0, dt);   // star 4: a ribbon behind the dash
 
   // punch: a short lunge, the hit lands partway through the swing
   if (punchQueued && P.punchT <= 0) {
@@ -1662,6 +1672,7 @@ function updatePlaying(dt) {
         Audio.land({ surface, mass: ab?.flutter ? 1.5 : 1, force: impact / 16 });
         const dust = { grass: 0xb5a475, dirt: 0xc6a071, rock: 0xa39998, mud: 0x76605d, wood: 0xb89973, ash: 0x8f7270 };
         Particles.spawn(P.pos.clone().addScaledVector(newUp, 0.12), dust[surface], Math.min(16, Math.round(impact)), 0.8 + Math.min(2.6, impact / 8));
+        if (surface === "mud") GameFx.ripple(P.pos, newUp, 1.1 + Math.min(1.6, impact / 9), 3);   // a landing in the mud: three rings
       }
     }
     P.grounded = true;
@@ -1716,7 +1727,16 @@ function updatePlaying(dt) {
     const surface = wg?.surfaceAt(P.pos) || "rock", mass = ab?.flutter ? 1.5 : 1;
     Audio.effect("step", { surface, mass, force: 0.48 + moveFactor * 0.48 });
     if (wg) Footprints.stamp(active, wg, P.pos, P.face, step % 2 ? 1 : -1, surface, mass);
+    GameFx.stepDust(P.pos, up, P.face, surface, moveFactor);        // a small puff behind each running step
+    if (surface === "mud") GameFx.ripple(P.pos, up, 0.75 * mass, 1);  // star 3: a ring spreads from each step in the mud
   }
+  // a sharp stop from a run: a bigger puff pushed ahead (once, until he runs again)
+  if (P.grounded && moving && speedNow > P.speed * 0.8) P.stopArmed = true;
+  if (P.stopArmed && P.grounded && !moving && speedNow > 2.5) {
+    P.stopArmed = false;
+    GameFx.stopDust(P.pos, up, P.face, wg?.surfaceAt(P.pos) || "rock");
+  }
+  if (!P.grounded) P.stopArmed = false;
   if (player.userData.ready) {
     const b = player.userData.bones;
     const rest = player.userData.restRot;
@@ -2131,6 +2151,7 @@ function updateMenuCamera(dt) {
 
 function updatePlayFrame(dt) {
   Footprints.update(dt);
+  GameFx.update(dt);
   updatePlaying(dt);
   if (state === S.PLAYING) updateCameraFollow(dt, P.grounded ? 0 : 1.2);
   Drama.tick(dt);
@@ -2175,6 +2196,7 @@ function animate() {
 
   if (state === S.MENU) updateMenuCamera(dt);
   else if (state === S.PLAYING) { if (!dbgPause) updatePlayFrame(dt); }
+  if (state !== S.PLAYING) GameFx.update(dt);       // menu, flight, victory: dust settles, debris falls, nothing hangs in the air
   else if (state === S.TRANSITION) { updateTransition(dt); Drama.tick(dt); }
   else if (state === S.VICTORY) updateCameraFollow(dt, 9);
 
