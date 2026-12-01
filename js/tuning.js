@@ -65,6 +65,10 @@ const TUNE_DEFAULTS = {
     interval: 3.0,     // seconds between two stones from one monkey
     speed: 7.5         // units/s a stone rolls down the mine track
   },
+  grain: {
+    strength: 1,       // 0..2: how strong the grain's colour is on ground and natural objects (0 = smooth colours)
+    relief: 1          // 0..3: how strongly the grain catches light and shade (0 = flat)
+  },
   day: {
     length: 300,       // seconds for a full day and night (5 minutes)
     startPhase: 0.0,   // fraction of a full cycle to skip at the start (0 = morning)

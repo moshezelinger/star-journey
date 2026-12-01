@@ -9,8 +9,9 @@
 // falls into shade on the other. It shares the grain's fade, so it costs nothing
 // to the far ground, and it adds no draw call and no triangle.
 const Grain = (() => {
-  // live scale of the relief on every grain material (1 = the heights below)
-  const relief = { value: 1 };
+  // live scales for every grain material, read from the tuning panel (TUNE.grain, 1 = as designed)
+  const relief = { get value() { return TUNE.grain.relief; } };
+  const strength = { get value() { return TUNE.grain.strength; } };
   const grainNoise = `
     varying vec3 vGrainPosition;
 
@@ -32,6 +33,7 @@ const Grain = (() => {
     }
 
     uniform float grainRelief;
+    uniform float grainStrength;
 
     // Tilt the normal by the slope of a height given per pixel (Mikkelsen's
     // surface gradient, as in three.js perturbNormalArb). The facing comes from
@@ -50,6 +52,7 @@ const Grain = (() => {
 
   function inject(shader, grainPosition, grainColor) {
     shader.uniforms.grainRelief = relief;
+    shader.uniforms.grainStrength = strength;
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vGrainPosition;")
       .replace("#include <project_vertex>", `
@@ -82,7 +85,7 @@ const Grain = (() => {
           // Soil and rock get light and dark grains. Grass also shifts from
           // cool greens to warmer yellow greens as the broader patches change.
           vec3 tint = mix(vec3(0.20, 0.25, 0.28), vec3(0.62, 0.05, -0.55), green);
-          diffuseColor.rgb = base * (1.0 + 0.44 * grit + (0.22 + tint) * shadeVariation);
+          diffuseColor.rgb = base * (1.0 + grainStrength * (0.44 * grit + (0.22 + tint) * shadeVariation));
           // height in world units: pebbles of a few centimetres on a gentle swell.
           // Its fade is squared, so the relief is gone before the colour at the far edge.
           grainHeight = 0.08 * grit * gritFade + 0.12 * shadeVariation * patchFade;
@@ -138,7 +141,7 @@ const Grain = (() => {
                           * (1.0 - smoothstep(0.24, 0.66, sceneryFootprint));
         if (sceneryFade > 0.0) {
           float sceneryGrain = grainNoise(samplePosition) * sceneryFade;
-          diffuseColor.rgb *= 1.0 + sceneryGrainTint * sceneryGrain;
+          diffuseColor.rgb *= 1.0 + sceneryGrainTint * sceneryGrain * grainStrength;
           grainHeight = sceneryGrain * sceneryFade * sceneryGrainHeight;   // squared fade, as above
         }
       `);
@@ -151,5 +154,5 @@ const Grain = (() => {
     return material;
   }
 
-  return { apply, surface, relief };
+  return { apply, surface, relief, strength };
 })();

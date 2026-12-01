@@ -3,6 +3,8 @@
 //   node tools/relief-frames.js   -> tools/out/relief-*.png, docs/frames/relief-before-after.jpg
 // Checks, on each star: equal draw calls and triangles, a visible change on the close terrain,
 // no change on the far terrain, and prints the median render time of the player's view.
+// The tuning sliders (TUNE.grain): relief 0 must match ?fx=-relief exactly, and both sliders
+// at 0 must match a game with no grain at all.
 // The terrain views hide everything else, so the pixel comparison is free of animation.
 // Headless SwiftShader renders on the CPU: per-pixel work shows in the time, but the numbers
 // say nothing about a real GPU or a phone. Compare the two rows with each other only.
@@ -18,12 +20,14 @@ const VIEWS = [
   { name: "furnace", level: "FurnaceMoon", s: 13, l: 4 }
 ];
 
+const QUERY = { off: "?fx=-relief", on: "", plain: "?fx=-grain,-sceneryGrain,-relief" };
+
 async function capture(mode) {
-  const h = await H.open({ query: mode === "off" ? "?fx=-relief" : "" });
+  const h = await H.open({ query: QUERY[mode] });
   try {
     const out = [];
     for (const [index, view] of VIEWS.entries()) {
-      const frame = await h.page.evaluate(({ index, view }) => {
+      const frame = await h.page.evaluate(({ index, view, mode }) => {
         const d = window.__dbg;
         d.goTo(index);
         const level = d[view.level].debug, { s, l } = view;
@@ -64,11 +68,20 @@ async function capture(mode) {
         const hidden = [];
         scene.traverseVisible(o => { if ((o.isMesh || o.isPoints || o.isLine) && !terrain.has(o)) { hidden.push(o); o.visible = false; } });
         const near = fixedFrame(3, 4);
+        let near0 = null, nearPlain = null;
+        if (mode === "on") {            // the tuning sliders, set as a player would in the panel
+          const keep = Object.assign({}, TUNE.grain);
+          TUNE.grain.relief = 0; near0 = fixedFrame(3, 4);
+          TUNE.grain.strength = 0; nearPlain = fixedFrame(3, 4);
+          Object.assign(TUNE.grain, keep);
+        }
         const far = fixedFrame(120, 90);
         for (const o of hidden) o.visible = true;
         camera.position.copy(oldPosition); camera.quaternion.copy(oldRotation); camera.up.copy(oldUp);
-        return { game, close, near, far };
-      }, { index, view });
+        const shots = { game, close, near, far };
+        if (near0) Object.assign(shots, { near0, nearPlain });
+        return shots;
+      }, { index, view, mode });
       for (const [kind, data] of Object.entries(frame)) {
         data.filename = path.join(H.OUT, `relief-${mode}-${view.name}-${kind}.png`);
         fs.writeFileSync(data.filename, Buffer.from(data.png, "base64"));
@@ -83,16 +96,18 @@ async function capture(mode) {
   }
 }
 
-async function changed(a, b) {
+async function changed(a, b, tolerance) {
   const pa = await sharp(a).raw().toBuffer(), pb = await sharp(b).raw().toBuffer();
+  const t = tolerance === undefined ? 2 : tolerance;
   let n = 0;
-  for (let i = 0; i < pa.length; i++) if (Math.abs(pa[i] - pb[i]) > 2) n++;
+  for (let i = 0; i < pa.length; i++) if (Math.abs(pa[i] - pb[i]) > t) n++;
   return n / pa.length;
 }
 
 (async () => {
   const off = await capture("off");
   const on = await capture("on");
+  const plain = await capture("plain");
   const check = H.checker("Grain relief");
   for (const [i, view] of VIEWS.entries()) {
     const a = off[i].game, b = on[i].game;
@@ -101,6 +116,10 @@ async function changed(a, b) {
     check.ok(`${view.name}: relief shows on the close terrain`, near > 0.1, (near * 100).toFixed(1) + "% of channels changed");
     const far = await changed(off[i].far.filename, on[i].far.filename);
     check.ok(`${view.name}: far terrain unchanged`, far === 0, (far * 100).toFixed(2) + "% of channels changed");
+    const zero = await changed(on[i].near0.filename, off[i].near.filename, 0);
+    check.ok(`${view.name}: relief slider at 0 matches ?fx=-relief`, zero === 0, (zero * 100).toFixed(2) + "% of channels differ");
+    const flat = await changed(on[i].nearPlain.filename, plain[i].near.filename, 0);
+    check.ok(`${view.name}: both sliders at 0 match no grain`, flat === 0, (flat * 100).toFixed(2) + "% of channels differ");
     console.log(`${view.name}: player's view ${a.ms.toFixed(1)} ms without relief, ${b.ms.toFixed(1)} ms with`);
   }
   // sheet: a column without relief and one with it, the close look of each star
