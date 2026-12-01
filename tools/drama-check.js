@@ -1,6 +1,7 @@
 "use strict";
 // Exercises the story director through actual game events with the render clock paused.
 const H = require("./harness");
+const shots = process.argv.includes("--shots");
 
 async function openPaused(query) {
   const h = await H.open({ query, viewport: { width: 800, height: 450 }, play: false });
@@ -10,10 +11,11 @@ async function openPaused(query) {
 
 (async () => {
   const c = H.checker("story cues");
-  const h = await openPaused("?q=low");
+  const h = await openPaused("?q=high");
   try {
     const r = await h.page.evaluate(() => {
       const d = window.__dbg;
+      const { shards, total } = active;
       active.shards = [{ taken: false, holder: new THREE.Group(), dir: d.P.up.clone() }];
       active.total = 1;
       collectShard(active.shards[0]);
@@ -39,6 +41,7 @@ async function openPaused(query) {
       d.jump();
       d.step(4);
       const jumpWorks = d.P.pos.distanceTo(p) > .1;
+      active.shards = shards; active.total = total;
       return { gateCue, guarded, cleared, jumpWorks, angle, handoff, scale };
     });
     c.ok("final collectible opens and frames the gate; cue protects the player", r.gateCue && r.guarded && r.angle < 20, r);
@@ -51,26 +54,55 @@ async function openPaused(query) {
       revealGate();
       d.step(32); Drama.dismiss();
       const spawn = Particles.spawn;
-      const clouds = [];
+      const clouds = [], meshes = [];
       Particles.spawn = function (pos, color, count, speed) {
-        if (count === 4 && speed === 0.65) clouds.push(pos.clone());
-        return spawn.call(this, pos, color, count, speed);
+        spawn.call(this, pos, color, count, speed);
+        if (count === 4 && speed === 0.65) {
+          clouds.push(pos.clone());
+          meshes.push(this.pool[this.pool.length - 1].pts);
+        }
       };
       try {
         d.step(300);
         const target = active.gate.holder.getWorldPosition(new THREE.Vector3());
         const progress = clouds.map(p => p.distanceTo(target));
         const toward = progress.length > 8 && progress.every((r, i) => i === 0 || r <= progress[i - 1] + 0.25);
-        const n = clouds.length;
+        const n = clouds.length, live = meshes.filter(mesh => mesh.parent);
+        renderer.render(scene, camera);
+        const withTrail = renderer.info.render.calls;
+        live.forEach(mesh => { mesh.visible = false; });
+        renderer.render(scene, camera);
+        const addedCalls = withTrail - renderer.info.render.calls;
+        live.forEach(mesh => { mesh.visible = true; });
         P.pos.copy(target);
         updateGateTrail(1);
-        return { toward, stopsNearGate: clouds.length === n && !gateTrail, count: n };
+        return { toward, stopsNearGate: clouds.length === n && !gateTrail, count: n, addedCalls };
       } finally {
         Particles.spawn = spawn;
         d.goTo(0);
       }
     });
     c.ok("gate sparks advance toward the gate and stop close to it", guidance.toward && guidance.stopsNearGate, guidance);
+    c.ok("gate sparks add at most eight draw calls", guidance.addedCalls > 0 && guidance.addedCalls <= 8, guidance);
+    if (shots) {
+      await h.page.evaluate(() => {
+        const d = window.__dbg;
+        d.place(119, 0, .2);
+        active.gate.holder.visible = false;
+        revealGate();
+        d.step(98);
+        d.step(38);
+      });
+      await h.shot("drama-gate-trail");
+    }
+    const pop = await h.page.evaluate(() => {
+      const d = window.__dbg;
+      d.goTo(0);
+      d.WindGardens.reset();
+      d.place(19.2, 0, .3); d.step(30); d.punch(); d.step(40);
+      return { broken: d.WindGardens.debug.crateGone, score: Drama.lastCue, ducks: Drama.ducking };
+    });
+    c.ok("the crate plays a pop without ducking the music", pop.broken && pop.score === "pop" && !pop.ducks, pop);
 
     const powers = await h.page.evaluate(() => {
       const d = window.__dbg, f = d.FurnaceMoon.debug, L = f.layout;
@@ -257,6 +289,117 @@ async function openPaused(query) {
     c.ok("the live game slows to one quarter and returns to normal while the scene runs in real time",
       timing.idle === 1 && timing.deterministic && timing.slowed >= 0.22 && timing.slowed <= 0.28 &&
       Math.abs(timing.backToNormal - 1) < 0.1, timing);
+    const finale = await h.page.evaluateHandle(() => {
+      const d = window.__dbg, f = d.FurnaceMoon.debug, E = f.layout.edge;
+      const models = f.models(), dt = 1 / 60;
+      const cost = { calls: 0, triangles: 0 };
+      function measure() {
+        renderer.render(scene, camera);
+        const { calls, triangles } = renderer.info.render;
+        cost.calls = Math.max(cost.calls, calls);
+        cost.triangles = Math.max(cost.triangles, triangles);
+      }
+      function angle(point) {
+        return camera.getWorldDirection(new THREE.Vector3())
+          .angleTo(point.sub(camera.position)) * 180 / Math.PI;
+      }
+      let frame = 0;
+      function step(frames) {
+        for (let i = 0; i < frames; i++) {
+          updatePlayFrame(dt, dt * Drama.timeScale());
+          Particles.update(dt);
+          if (frame++ % 4 === 0) measure();
+        }
+      }
+      return { d, f, E, models, cost, angle, step };
+    });
+    const ledge = await finale.evaluate(({ d, f, angle, step }) => {
+      startGame(false);
+      goToStar(3);
+      d.step(239);
+      const afterCrater = !Drama.locked && f.state.t < 4;
+      d.step(3);
+      const start = Drama.id === "jr-ledge" && Drama.lastCue === "villain" && f.state.t >= 4;
+      step(52);
+      const aim = angle(f.worldPos(f.jr.s, f.jr.l, f.jr.h + 1.6));
+      return { afterCrater, start, aim };
+    });
+    c.ok("crater landing leads into a close-up of the young villain", ledge.afterCrater && ledge.start && ledge.aim < 20, ledge);
+    if (shots) await h.shot("drama-jr-ledge");
+
+    const over = await finale.evaluate(({ d, f, angle, step }) => {
+      step(51);
+      const target = f.worldPos(f.jr.s, f.jr.l, f.jr.h + 1.6);
+      const behind = camera.position.clone().sub(d.P.pos).dot(target.clone().sub(d.P.pos)) < 0;
+      return { behind, aim: angle(target) };
+    });
+    c.ok("the next shot shows where the ledge is from behind the hero", over.behind && over.aim < 20, over);
+    if (shots) await h.shot("drama-jr-over");
+
+    const impact = await finale.evaluate(({ d, f, models, step }) => {
+      goToStar(0);
+      goToStar(3);
+      d.step(375);
+      const once = !Drama.locked && !Drama.lastCue;
+      f.skipToJrFight();
+      f.state.jr.phase = "gone";
+      models.jr.visible = false;
+      models.bowser.visible = true;
+      f.state.caged = true;
+      f.state.final = true;
+      f.state.shieldT = 15;
+      f.state.bowser.s = f.layout.arena.s;
+      f.setBowser("recover");
+      d.place(f.state.bowser.s - 2, 0, 1);
+      d.P.dashT = .3;
+      d.step(1);
+      const hit = f.beaten && Drama.id === "boss-falls" && Drama.lastCue === "win";
+      step(26);
+      const slow = Drama.timeScale();
+      return { once, hit, slow };
+    });
+    c.ok("returning to the star in the same journey skips the ledge scene", impact.once, impact);
+    c.ok("the final dash starts the boss sequence at quarter speed", impact.hit && Math.abs(impact.slow - .25) < .01, impact);
+    if (shots) await h.shot("drama-boss-impact");
+
+    const stumble = await finale.evaluate(({ f, models, angle, step }) => {
+      step(66);
+      const feet = models.bowser.getWorldPosition(new THREE.Vector3());
+      const { s, l } = f.coordsOf(feet);
+      return { t: f.state.beatenT, side: Math.abs(f.coordsOf(camera.position).l - l), aim: angle(feet.addScaledVector(f.dirAt(s, l), 2.8)) };
+    });
+    c.ok("the side shot follows the stumbling boss", stumble.side > 6 && stumble.aim < 20, stumble);
+    if (shots) await h.shot("drama-boss-stumble");
+
+    const drop = await finale.evaluate(({ f, E, models, angle, step }) => {
+      step(52);
+      const feet = models.bowser.getWorldPosition(new THREE.Vector3());
+      const { s, l } = f.coordsOf(feet);
+      const depth = f.terrainH(E.s - .5, E.l) - (feet.distanceTo(active.center) - active.radius);
+      const aim = angle(feet.addScaledVector(f.dirAt(s, l), 2.8));
+      return { depth, aim, falling: Drama.id === "boss-falls" && Drama.lastCue === "bossFall", cameraS: f.coordsOf(camera.position).s, edge: E.s };
+    });
+    c.ok("the camera tracks the boss below the edge from the chasm side",
+      drop.falling && drop.depth > .3 && drop.aim < 25 && drop.cameraS > drop.edge, drop);
+    if (shots) await h.shot("drama-boss-drop");
+
+    const end = await finale.evaluate(({ d, f, E, cost, step }) => {
+      let frames = 144, firstAfter = null;
+      while (Drama.locked && frames < 390) {
+        step(1); frames++;
+        if (firstAfter === null && Drama.id !== "boss-falls") firstAfter = Drama.id || "unlocked";
+      }
+      d.place(E.s - 4, 0, f.terrainH(E.s - 4, 0) + .05);
+      const feet = d.P.pos.clone();
+      d.keys.KeyW = true; d.step(12); d.keys.KeyW = false;
+      return { frames, firstAfter, hanging: f.hanging, canMove: d.P.pos.distanceTo(feet) > .15, cost };
+    });
+    c.ok("the hanging scene follows immediately and hands control back by 6.5 s",
+      end.firstAfter === "at-the-edge" && end.hanging && end.canMove && end.frames < 390, end);
+    c.ok("the cinematic frames stay within 350 calls and 350k triangles",
+      end.cost.calls <= 350 && end.cost.triangles <= 350000, end.cost);
+    await finale.dispose();
+
     c.ok("no page errors", h.errors.length === 0, h.errors);
   } finally {
     await h.close();
