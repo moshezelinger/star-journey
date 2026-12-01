@@ -616,7 +616,7 @@ const InkSwamp = (() => {
         S.marioFist.material.opacity = 0;
         if (trunk) {                                   // the fist goes into the trunk and stays there
           f.state = "stuck"; f.t = 0; f.trunk = trunk;
-          ctx.Audio.boom(); ctx.shake(0.3);
+          ctx.Audio.effect("wall", { pos: worldPos(trunk.s, trunk.l, 1.2), force: 1.3, surface: "wood" }); ctx.shake(0.3);
           ctx.Particles.spawn(worldPos(trunk.s, trunk.l, 1.2), 0x8a6a40, 24, 4);
           once("stuck", ctx, S.holding ? "His fist is stuck! Bring him the mushroom, quick!" : "His fist is stuck! Get a glowing mushroom from the bed with the tongue.");
         } else { f.state = "stumble"; f.t = 0; once("noTrunk", ctx, "He missed, but nothing stopped him.\nStand right in front of a trunk, then jump aside."); }
@@ -779,6 +779,7 @@ const InkSwamp = (() => {
   function pullLever(i, ctx) {
     const h = S.huts[i];
     h.stick.rotation.z = 0.9;
+    ctx.Audio.effect("lever", { pos: worldPos(LAYOUT.leverS, LAYOUT.huts[i].l, 1) });
     if (h.real) {
       S.hutState[i] = "open"; S.toadFree = true; S.toadT = 0;
       ctx.Audio.gate(); ctx.toast("The door opens!", 1800);
@@ -984,10 +985,21 @@ const InkSwamp = (() => {
     models: () => ({ yoshi: rider, toad, mario, squid, piranha: piranhas[0] && piranhas[0].g, yoshiNpc, luigiFoot })
   };
 
+  function surfaceAt(pos) {
+    const { s, l } = coordsAt(pos);
+    if (distOnBridge(s, l) || (Math.abs(l) < LAYOUT.ferry.half && s >= LAYOUT.ferry.s0 && s <= LAYOUT.ferry.s1)) return "wood";
+    if (LAYOUT.stones.some(p => Math.hypot(s - p.s, l - p.l) < 1.3)) return "rock";
+    return "mud";
+  }
+  function distOnBridge(s, l) {
+    const b = LAYOUT.bridge;
+    return Math.abs(s - b.s) < 2.5 && l >= b.l0 && l <= b.l1;
+  }
+
   function attach(e) { env = e; reset(); }
 
   return {
-    configure, shapeGround, smoothGround, wantsSmooth, exitDir, build, attach, reset, update, query, drift, constrain,
+    configure, shapeGround, smoothGround, wantsSmooth, exitDir, build, attach, reset, update, query, surfaceAt, drift, constrain,
     punchHit, aim, scripted() {}, objective, hudText, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, dayAxis,
     avatar, abilities,
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),

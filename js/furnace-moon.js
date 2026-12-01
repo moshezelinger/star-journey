@@ -510,6 +510,8 @@ const FurnaceMoon = (() => {
     return g;
   }
   let jr = null, bowser = null;
+  const attackMarks = [], attackOrbs = [];
+  let rainMarkGeometry, crackMarkGeometry;
   const friends = {};
   function buildCharacters() {
     jr = makeJr(); jr.model = withModel("bowserjr", jr.g, [jr.brush]); group.add(jr.g);
@@ -519,6 +521,30 @@ const FurnaceMoon = (() => {
     S.dizzy = add(bowser, new THREE.Group(), 0, 4.6, 0);
     for (let k = 0; k < 3; k++) add(S.dizzy, glowMesh(new THREE.OctahedronGeometry(0.25, 0), 0xffe060, 0.9), Math.cos(k * 2.1) * 0.9, 0, Math.sin(k * 2.1) * 0.9);
     group.add(bowser);
+    rainMarkGeometry = new THREE.RingGeometry(0.82, 1, 28);
+    rainMarkGeometry.rotateX(-Math.PI / 2);
+    const fault = new THREE.Shape();
+    fault.moveTo(0.1, -1);
+    fault.lineTo(-0.34, -0.48); fault.lineTo(0.11, -0.24);
+    fault.lineTo(-0.12, 0.08); fault.lineTo(-0.72, 0.43);
+    fault.lineTo(-0.06, 0.29); fault.lineTo(0.27, 0.59);
+    fault.lineTo(-0.06, 1); fault.lineTo(0.17, 1);
+    fault.lineTo(0.47, 0.58); fault.lineTo(0.14, 0.16);
+    fault.lineTo(0.71, -0.13); fault.lineTo(0.26, -0.04);
+    fault.lineTo(0.39, -0.3); fault.lineTo(-0.08, -0.5);
+    fault.lineTo(0.28, -1); fault.closePath();
+    crackMarkGeometry = new THREE.ShapeGeometry(fault);
+    crackMarkGeometry.rotateX(-Math.PI / 2);
+    const core = new THREE.IcosahedronGeometry(0.37, 1);
+    for (let i = 0; i < 6; i++) {
+      const mark = new THREE.Mesh(rainMarkGeometry, new THREE.MeshBasicMaterial({ color: 0xffbc64,
+        side: THREE.DoubleSide, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+      mark.visible = false; group.add(mark); attackMarks.push(mark);
+      if (i < 4) {
+        const orb = new THREE.Mesh(core, new THREE.MeshBasicMaterial({ color: 0xff8028 }));
+        orb.visible = false; group.add(orb); attackOrbs.push(orb);
+      }
+    }
     // the friends are built in code (js/characters.js); an installed model shows instead where there is one
     const mk = (id, stand) => { const g = new THREE.Group(); g.add(stand); g.model = withModel(id, g, []); group.add(g); return g; };
     const bro = Characters.brother({ height: 1.8, lantern: true, lit: true });
@@ -589,6 +615,8 @@ const FurnaceMoon = (() => {
     S.balls = [];
     S.bowser = { state: "off", t: 0, s: LAYOUT.arena.s, l: LAYOUT.arena.l, ts: 0, tl: 0, ds: 0, dl: 0, left: 0, rage: 0, attack: 0, fireA: 0, fireFrom: 0, fireTo: 0 };
     S.wave = null;
+    S.hazard = null;
+    clearAttackMarks();
     S.caged = false; S.cages = LAYOUT.cages.map(() => "none");   // none | locked | cracked | open
     S.freed = {}; S.friendT = {}; S.friendAt = {};
     S.lit = false; S.marked = false; S.delivered = false; S.shroomBack = 0; S.shroomTaken = false;
@@ -869,7 +897,98 @@ const FurnaceMoon = (() => {
   }
 
   // ---- the fight with the villain ----
-  const ATTACKS = ["charge", "fire", "charge", "slam"];
+  const ATTACKS = ["snort", "inhale", "snort", "crouch", "snort", "rain", "snort", "fissure"];
+  const RAIN_RADIUS = 2.4, CRACK_WIDTH = 1.35;
+  function clearAttackMarks() {
+    for (const m of attackMarks) m.visible = false;
+    for (const m of attackOrbs) m.visible = false;
+  }
+  function startHazard(kind, ctx, hs, hl) {
+    const Bw = S.bowser;
+    const p = worldPos(Bw.s, Bw.l, terrainH(Bw.s, Bw.l) + 2);
+    if (kind === "rain") {
+      const s = clamp(hs, 88, 124), l = clamp(hl, -23, 23);
+      const spots = [[0, 0], [-3.8, -1], [2.6, 3.3], [2.6, -3.3]]
+        .map(([ds, dl], i) => ({ s: s + ds, l: l + dl, at: 1.36 + i * 0.18 }));
+      S.hazard = { kind, spots, end: 2.2 };
+      ctx.Audio.effect("fireWindup", { pos: p });
+      once("rain", ctx, "Fire rain! Run out of the glowing circles.", 4200);
+    } else {
+      const a = Math.atan2(hl - Bw.l, hs - Bw.s);
+      const reach = clamp(dist(hs, hl, Bw.s, Bw.l) + 2, 8, 34);
+      const spots = Array.from({ length: 6 }, (_, i) => {
+        const r = reach * (i + 0.8) / 6;
+        return { s: Bw.s + Math.cos(a) * r, l: Bw.l + Math.sin(a) * r, at: 1.15 + i * 0.102, angle: a };
+      });
+      S.hazard = { kind, spots, end: 2.1, a, reach };
+      once("fissure", ctx, "The ground is splitting! Move sideways off the glowing crack.", 4700);
+    }
+  }
+  function updateHazard(ctx, hs, hl, hh) {
+    const Bw = S.bowser, hazard = S.hazard, t = Bw.t;
+    const rain = hazard.kind === "rain";
+    const origin = worldPos(Bw.s, Bw.l, terrainH(Bw.s, Bw.l) + 1.5);
+    if (rain && !hazard.launched && t >= 0.58) {
+      hazard.launched = true;
+      ctx.Audio.fire({ pos: origin, force: 1, duration: 0.95 });
+    }
+    if (!rain) {
+      // Three increasing stomps. The third sends the crack down its marked path.
+      const times = [0.24, 0.64, 1.03], i = hazard.stomps || 0;
+      if (i < times.length && t >= times[i]) {
+        hazard.stomps = i + 1;
+        ctx.Audio.effect("stomp", { pos: origin, force: 0.59 + i * 0.26 });
+        ctx.shake(0.16 + i * 0.09);
+      }
+    }
+    for (const [i, spot] of hazard.spots.entries()) {
+      const { s, l } = spot, h = floorAt(s, l, 2), mark = attackMarks[i];
+      mark.visible = t < spot.at + 0.22;
+      if (mark.visible) {
+        mark.geometry = rain ? rainMarkGeometry : crackMarkGeometry;
+        put(mark, s, l, h + 0.1);
+        const radius = rain ? RAIN_RADIUS : CRACK_WIDTH;
+        mark.scale.set(radius, 1, rain ? radius : hazard.reach / 9);
+        if (!rain) mark.rotateY(-spot.angle);
+        mark.material.color.setHex(t >= spot.at ? 0xff5225 : 0xffb759);
+        mark.material.opacity = t >= spot.at ? 0.8 : 0.48 + 0.33 * Math.sin(t * 16) ** 2;
+      }
+      if (rain) {
+        const orb = attackOrbs[i], flight = clamp((t - 0.58) / (spot.at - 0.58), 0, 1);
+        orb.visible = t >= 0.58 && t < spot.at;
+        if (orb.visible) {
+          const bs = Bw.s + (s - Bw.s) * flight, bl = Bw.l + (l - Bw.l) * flight;
+          put(orb, bs, bl, h + 3 * (1 - flight) + 11 * Math.sin(flight * Math.PI));
+          orb.scale.set(1.25, 1.7, 1.25);
+        }
+      }
+      if (t >= spot.at && !spot.hit) {
+        spot.hit = true;
+        const pos = worldPos(s, l, h + 0.3);
+        ctx.Audio.effect(rain ? "fire" : "stoneCrack", { pos, force: rain ? 0.78 : 0.57, duration: 0.43 });
+        ctx.Particles.spawn(pos, rain ? 0xffa348 : 0xff6532, rain ? 18 : 13, rain ? 5.2 : 4.1);
+      }
+      if (!spot.hit || t > spot.at + 0.19 || S.shieldT > 0 || hh - floorAt(hs, hl, hh) > 1.75) continue;
+      const ds = hs - s, dl = hl - l;
+      const inside = rain ? Math.hypot(ds, dl) < RAIN_RADIUS :
+        Math.abs(-ds * Math.sin(hazard.a) + dl * Math.cos(hazard.a)) < CRACK_WIDTH &&
+        Math.abs(ds * Math.cos(hazard.a) + dl * Math.sin(hazard.a)) < hazard.reach / 9;
+      if (inside) ctx.hurt(away(hs, hl, Bw.s, Bw.l));
+    }
+    if (t >= hazard.end || S.final) {
+      clearAttackMarks();
+      S.hazard = null;
+      Bw.state = "idle"; Bw.t = 0;
+    }
+  }
+  function bowserStep(Bw, ctx, distance, force) {
+    Bw.stride = (Bw.stride || 0) + distance;
+    if (Bw.stride < 1.9) return;
+    Bw.stride %= 1.9;
+    const pos = worldPos(Bw.s, Bw.l, terrainH(Bw.s, Bw.l));
+    ctx.Audio.effect("step", { pos, surface: "ash", mass: 3.1, force });
+    if (pos.distanceToSquared(ctx.P.pos) < 81) ctx.shake(0.09);
+  }
   function updateBowser(dt, ctx, hs, hl, hh) {
     const Bw = S.bowser, A = LAYOUT.arena;
     if (!S.caged || S.beaten) return;
@@ -881,13 +1000,26 @@ const FurnaceMoon = (() => {
     if (Bw.state === "idle") {
       // walk back toward the middle between attacks
       const d = dist(Bw.s, Bw.l, A.s, A.l), st = Math.min(d, 3 * dt);
-      if (d > 0.5) { Bw.s += (A.s - Bw.s) / d * st; Bw.l += (A.l - Bw.l) / d * st; }
+      if (d > 0.5) { Bw.s += (A.s - Bw.s) / d * st; Bw.l += (A.l - Bw.l) / d * st; bowserStep(Bw, ctx, st, 0.66); }
       face(hs, hl);
       if (Bw.t > (S.final ? 0.9 : 1.3 - 0.2 * rage)) {
         Bw.t = 0;
         if (S.final) { Bw.state = "crouch"; }
-        else { const a = ATTACKS[Bw.attack % ATTACKS.length]; Bw.attack++; Bw.state = a === "charge" ? "snort" : a === "fire" ? "inhale" : "crouch"; }
+        else {
+          const a = ATTACKS[Bw.attack++ % ATTACKS.length];
+          Bw.state = a;
+          if (a === "rain" || a === "fissure") startHazard(a, ctx, hs, hl);
+        }
       }
+      return;
+    }
+    if (Bw.state === "rain" || Bw.state === "fissure") {
+      face(hs, hl);
+      if (Bw.state === "rain") {
+        bowser.inner.rotation.x = -0.34 * Math.sin(Math.min(1, Bw.t / 1.32) * Math.PI);
+        S.mouthGlow.material.opacity = 0.88 * Math.max(0, 1 - Math.abs(Bw.t - 0.58) / 0.58);
+      } else bowser.inner.position.y = 0.24 * Math.abs(Math.sin(Bw.t * Math.PI / 0.4)) * (1 - smooth(0.85, 1.2, Bw.t));
+      updateHazard(ctx, hs, hl, hh);
       return;
     }
     // --- charge: he paws the ground, locks onto where the hero stands, and runs straight ---
@@ -906,13 +1038,14 @@ const FurnaceMoon = (() => {
     if (Bw.state === "charge") {
       const step = Math.min(Bw.left, (12 + 2.5 * rage) * dt);
       Bw.left -= step; Bw.s += Bw.ds * step; Bw.l += Bw.dl * step;
+      bowserStep(Bw, ctx, step, 1.08);
       placeAt(bowser, Bw.s, Bw.l, terrainH(Bw.s, Bw.l), Bw.s + Bw.ds, Bw.l + Bw.dl);
       bowser.inner.rotation.x = 0.25;
       if (dist(hs, hl, Bw.s, Bw.l) < 1.9 && hh - floorAt(hs, hl, hh) < 2) ctx.hurt(away(hs, hl, Bw.s, Bw.l));
       const ci = LAYOUT.cages.findIndex((c, i) => S.cages[i] !== "open" && S.cages[i] !== "none" && dist(c.s, c.l, Bw.s, Bw.l) < 2.7);
       if (ci >= 0) {
         Bw.state = "dazed"; Bw.t = 0;
-        ctx.Audio.boom(); ctx.shake(0.45);
+        ctx.Audio.effect("shatter", { pos: worldPos(Bw.s, Bw.l, gnd), mass: 2.6, force: 1.16 }); ctx.shake(0.45);
         ctx.Particles.spawn(worldPos(LAYOUT.cages[ci].s, LAYOUT.cages[ci].l, 1.5), 0xff7a20, 30, 5);
         if (S.cages[ci] === "locked") {
           S.cages[ci] = "cracked"; S.cageMeshes[ci].cracks.material.opacity = 0.7;
@@ -938,7 +1071,7 @@ const FurnaceMoon = (() => {
         Bw.state = "breath"; Bw.t = 0;
         const a = Math.atan2(hl - Bw.l, hs - Bw.s), span = 1.0 + 0.1 * rage, side = Math.random() < 0.5 ? 1 : -1;
         Bw.fireFrom = a - side * span; Bw.fireTo = a + side * span;
-        ctx.Audio.fire();
+        ctx.Audio.fire({ pos: worldPos(Bw.s, Bw.l, gnd + 3), duration: 1.5 - 0.15 * rage });
       }
       return;
     }
@@ -971,7 +1104,7 @@ const FurnaceMoon = (() => {
       if (Bw.t > 0.6) {
         Bw.state = "recover"; Bw.t = 0;
         S.wave = { cs: Bw.s, cl: Bw.l, r: 1.5, speed: 10 + 1.5 * rage, max: 24 };
-        ctx.Audio.boom(); ctx.shake(0.5);
+        ctx.Audio.effect("stomp", { pos: worldPos(Bw.s, Bw.l, gnd), force: 1.16 }); ctx.shake(0.5);
         ctx.Particles.spawn(worldPos(Bw.s, Bw.l, 0.5), 0xffc080, 30, 6);
         once("wave", ctx, "A shockwave! Jump over it.", 4000);
       }
@@ -1127,6 +1260,8 @@ const FurnaceMoon = (() => {
     }
   }
   function beatBowser(ctx) {
+    clearAttackMarks();
+    S.hazard = null;
     S.beaten = true; S.beatenT = 0; S.wave = null; S.waveMesh.visible = false; S.fireRing.visible = false;
     S.flames.forEach(f => { f.visible = false; });
     split("beaten");
@@ -1362,10 +1497,17 @@ const FurnaceMoon = (() => {
     models: () => ({ jr: jr.g, bowser, luigi: friends.luigi, yoshi: friends.yoshi, toad: friends.toad, dk: friends.dk })
   };
 
+  function surfaceAt(pos) {
+    const { s, l } = coordsAt(pos);
+    if (s >= LAYOUT.lake.s0 && s <= LAYOUT.lake.s1 &&
+        LAYOUT.bridges.some(b => Math.abs(l - b.l) < LAYOUT.bridgeHalf)) return "rock";
+    return s < LAYOUT.wall.s && s > 48 ? "rock" : "ash";
+  }
+
   function attach(e) { env = e; reset(); }
 
   return {
-    configure, shapeGround, smoothGround, wantsSmooth, exitDir, build, attach, reset, update, query, drift, constrain,
+    configure, shapeGround, smoothGround, wantsSmooth, exitDir, build, attach, reset, update, query, surfaceAt, drift, constrain,
     punchHit, aim, scripted() {}, objective, hudText, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, dayAxis,
     avatar, abilities, music,
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),
