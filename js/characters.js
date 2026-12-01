@@ -260,7 +260,7 @@ const Characters = (() => {
     return false;
   }
   const _w = new V3(), _d = new V3(), _up = new V3(), _fw = new V3(), _x = new V3(), _wq = new THREE.Quaternion();
-  function update(dt) {
+  function update(dt, onStep) {
     dt = Math.min(dt || 0, 0.1);
     if (!dt) return;
     time += dt;
@@ -303,7 +303,7 @@ const Characters = (() => {
       if (c.head && c.lk) { c.head.rotation.y -= c.lk.y; c.head.rotation.x -= c.lk.x; }   // take back last frame's look
       if (c.cheerT > 0) c.cheerT = Math.max(0, c.cheerT - dt);
       c.cheerE = c.cheerT > 0 && !c.drive ? clamp(c.cheerT / 0.3, 0, 1) * clamp((CHEER - c.cheerT) / 0.3, 0, 1) : 0;
-      if (c.walk) walk(c, dt);
+      if (c.walk) walk(c, dt, onStep && speed > 0.8 && Math.abs(vUp) < 2.6 ? onStep : null);
       if (c.tick) c.tick(time, dt, c);
       if (c.head) lookAtHero(c, dt);
     }
@@ -385,10 +385,14 @@ const Characters = (() => {
   }
   // legs swing with the distance covered (the stride), arms against them; in the air the
   // legs tuck and the arms rise; a punch throws the right arm forward
-  function walk(c, dt) {
+  function walk(c, dt, onStep) {
     const W = c.walk, k = clamp(c.speed / W.full, 0, 1);
+    const previousStep = Math.floor(c.phase / Math.PI);
     c.phase += dt * c.speed / W.stride * Math.PI;
     const air = c.drive ? !!c.drive.air : Math.abs(c.vUp) > 3;
+    if (onStep && !air && !c.drive && Math.floor(c.phase / Math.PI) !== previousStep) {
+      onStep(_w, W.mass || clamp(0.55 + (W.stride - 0.45) * 1.08, 0.55, 2.5), c.speed);
+    }
     // landing: a short dip (knees bend, hips sink) right after the feet touch down
     if (W.wasAir && !air) c.land = 1;
     W.wasAir = air;

@@ -822,17 +822,29 @@ const BasaltMines = (() => {
     });
     // stones roll down the track (toward -s)
     const keep = [];
+    let nearest = null, closest = Infinity;
     for (const st of S.stones) {
       st.s -= TUNE.rocks.speed * dt; st.rot += TUNE.rocks.speed * dt / st.r;
-      if (st.s < LAYOUT.mineS + 0.5 || st.gone) { if (!st.gone) ctx.Particles.spawn(worldPos(st.s, st.l, floorH(st.s) + 1), 0x8a8070, 8, 2.5); continue; }
-      const f = floorH(st.s);
+      if (st.s < LAYOUT.mineS + 0.5 || st.gone) {
+        if (!st.gone) {
+          const pos = worldPos(st.s, st.l, floorH(st.s) + 1);
+          ctx.Particles.spawn(pos, 0x8a8070, 8, 2.5);
+          ctx.Audio.effect("shatter", { pos, mass: 1.4, force: 0.66 });
+        }
+        continue;
+      }
+      const f = floorH(st.s), d = Math.hypot(hs - st.s, hl - st.l, hh - f);
+      if (d < closest) { closest = d; nearest = st; }
       if (Math.hypot(hs - st.s, hl - st.l) < st.r + 0.55 && hh - f < 2 * st.r + 0.1 && P.invuln <= 0) {
+        ctx.Audio.effect("wall", { pos: P.pos, mass: 1.6, force: 1.1 });
         ctx.hurt(GameShared.projectTangent(localPos(hs - 3, hl, 0).sub(localPos(hs, hl, 0)), dirAt(hs, hl)));
         once("stoneHit", ctx, "Duck into the alcoves with the lanterns when the stones come!");
       }
       keep.push(st);
     }
     S.stones = keep.slice(0, S.stoneMeshes.length);
+    if (nearest) ctx.Audio.moveLoop("rockRoll", TUNE.rocks.speed / 9, worldPos(nearest.s, nearest.l, floorH(nearest.s) + nearest.r));
+    else ctx.Audio.moveLoop("rockRoll", 0);
     S.stoneMeshes.forEach((m, i) => {
       const st = S.stones[i];
       m.visible = !!st;
@@ -858,7 +870,7 @@ const BasaltMines = (() => {
         if (c.u >= 1) {                                   // the dead end: crash, then try again
           c.u = 1; c.state = "crashed"; c.t = 0;
           const p = cartPos(c);
-          ctx.Audio.boom(); ctx.shake(0.25);
+          ctx.Audio.effect("metalCrash", { pos: worldPos(p.s, p.l, floorH(p.s) + 1) }); ctx.shake(0.25);
           ctx.Particles.spawn(worldPos(p.s, p.l, floorH(p.s) + 1.5), 0xc8955a, 26, 5);
           ctx.cue("wrong");
           ctx.toast("Crash! Wrong tunnel.", 1800);
@@ -878,6 +890,7 @@ const BasaltMines = (() => {
     }
     const p = cartPos(c);
     const f = floorH(p.s);
+    ctx.Audio.moveLoop("cartRoll", c.state === "rolling" ? c.v / 6.5 : 0, worldPos(p.s, p.l, f + 0.5));
     let aheadS = p.s + 1, aheadL = p.l;
     if (c.u > 0) { const q = branchPoint(Math.min(1, c.u + 0.05)); aheadS = q.s; aheadL = q.l; }
     placeAt(cart, p.s, p.l, f + 0.05, aheadS, aheadL);
@@ -893,7 +906,8 @@ const BasaltMines = (() => {
     const d = Math.hypot(hs - L.s, hl - L.l);
     if (d < 2.3 && Math.abs(hh - LAYOUT.floorTop) < 2 && !S.luigiLatch && S.cart.state !== "rolling") {
       S.luigiLatch = true; S.switchStraight = !S.switchStraight; S.switchCount++; S.pullT = 0;
-      ctx.Audio.tone(520, 0.12, "square", 0.1); setTimeout(() => ctx.Audio.tone(380, 0.18, "square", 0.1), 120);
+      const lever = LAYOUT.lever;
+      ctx.Audio.effect("lever", { pos: worldPos(lever.s, lever.l, LAYOUT.floorTop + 0.7) });
       ctx.toast(S.switchStraight ? "Luigi: Straight ahead, to the thuds!" : "Luigi: Track to the right.", 1800);
     }
     if (d > 3.6) S.luigiLatch = false;
@@ -1061,13 +1075,13 @@ const BasaltMines = (() => {
       const wp = localPos(b.s, b.l, b.h).add(center);
       if (power) {
         b.solid.gone = true; b.mesh.visible = false;
-        ctx.Audio.boom(); ctx.shake(0.25);
+        ctx.Audio.effect("shatter", { pos: wp, force: 1, mass: 1.3 }); ctx.shake(0.25);
         ctx.Particles.spawn(wp, 0x5a5566, 30, 5); ctx.Particles.spawn(wp, 0xff8a30, 14, 4);
         if (b.gold) { for (const c of S.veinCoins) { c.holder.visible = true; c.revealed = true; } ctx.toast("A gold vein! Coins!", 1600); ctx.Audio.collect(); }
         if (b.kind === "grotto") ctx.toast("A hidden grotto!", 1600);
         if (b.kind === "block") { S.cart.state = "rolling"; S.cart.v = 0.5; S.cart.t = 0; ctx.toast("The cart is rolling!", 1400); }
       } else {
-        ctx.Audio.tone(900, 0.08, "square", 0.12); ctx.Audio.tone(300, 0.2, "triangle", 0.1);
+        ctx.Audio.effect("wall", { pos: wp, force: 0.95 });
         ctx.Particles.spawn(wp, 0xffd8a0, 6, 2);
         P.vel.addScaledVector(fwd, -6);
         once("tooHard", ctx, P.hasPower ? "Too hard for a quick punch.\nHold Punch until your fist glows, then let go!" : "Clang! This rock is too hard. Maybe the glowing glove can help.", 6500);
@@ -1305,10 +1319,22 @@ const BasaltMines = (() => {
   // the young villain for the flight to the next star (index.html, the ambush in updateTransition)
   function makeVillain(parent) { const v = makeJr(); v.model = withModel("bowserjr", v.g, [v.brush]); parent.add(v.g); return v; }
 
+  function surfaceAt(pos) {
+    const { s, l } = coordsAt(pos);
+    const h = heightAt(pos), cart = cartPos(S.cart);
+    if (Math.hypot(s - cart.s, l - cart.l) < 1.8 && Math.abs(h - floorH(cart.s) - 2.1) < 0.25) return "wood";
+    return s < 17 ? "dirt" : "rock";
+  }
+  function acoustics(pos) {
+    const { s, l } = coordsAt(pos);
+    return smooth(LAYOUT.mineS - 3, LAYOUT.mineS + 5, s) *
+      (1 - smooth(132, 140, s)) * (1 - smooth(6, 12, Math.abs(l)));
+  }
+
   function attach(e) { env = e; reset(); }
 
   return {
-    configure, shapeGround, smoothGround, wantsSmooth, exitDir, build, attach, reset, update, query, drift, constrain,
+    configure, shapeGround, smoothGround, wantsSmooth, exitDir, build, attach, reset, update, query, surfaceAt, acoustics, drift, constrain,
     punchHit, aim, scripted() {}, objective, hudText, makeVillain, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, dayAxis,
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),
     isLocked: () => false,

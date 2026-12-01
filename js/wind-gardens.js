@@ -1217,7 +1217,7 @@ const WindGardens = (() => {
       const kw = lever.knob.getWorldPosition(new V3());
       if (kw.distanceTo(origin) < 2.6 && S.blades.state === "spin") {
         S.blades.state = "braking"; brake.engaged = true; hit++;
-        env.Audio.bossHit();
+        env.Audio.effect("lever", { pos: kw });
         env.Particles.spawn(kw, 0xff6a4a, 12, 3);
       }
     }
@@ -1254,6 +1254,7 @@ const WindGardens = (() => {
       if (b.heldT > TUNE.mill.brakeSlip) { b.state = "spin"; brake.engaged = false; b.w = 0.1; ctx.Audio.tone(300, 0.3, "sawtooth", 0.08, 160); }
     }
     b.angle += b.w * dt;
+    ctx.Audio.moveLoop("mill", Math.abs(b.w) / Math.max(0.1, TUNE.mill.bladeSpeed), worldPos(mill.hubS - 3, 0, 6));
     for (const bl of blades) bl.g.rotation.z = -(b.angle + bl.index * Math.PI / 2);
     // lever pose follows the shared brake state
     const target = brake.engaged ? 0.75 : -0.5;
@@ -1577,10 +1578,20 @@ const WindGardens = (() => {
     cameraShot: (P) => cameraShot(P)
   };
 
+  function surfaceAt(pos) {
+    const h = pos.distanceTo(center) - R;
+    const { s, l } = coordsOf(_u.copy(pos).sub(center).normalize());
+    if (h > 0.2 && Math.abs(l) <= bridgeHalf &&
+        [LAYOUT.bridgeA, LAYOUT.bridgeB].some(([a, b]) => s >= a && s <= b)) return "wood";
+    if (h > 2 && s > bal.s0 && s < bal.s1) return "wood";
+    if (h < -0.7 || h > 2) return "rock";
+    return Math.abs(l) < 3.2 && s > -14 && s < 160 ? "dirt" : "grass";
+  }
+
   function attach(e) { env = e; reset(); }
 
   return {
-    configure, shapeGround, smoothGround, wantsSmooth, dayAxis, hudText, exitDir, build, attach, reset, update, query, drift, constrain,
+    configure, shapeGround, smoothGround, wantsSmooth, dayAxis, hudText, exitDir, build, attach, reset, update, query, surfaceAt, drift, constrain,
     punchHit, aim, scripted, objective, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus,
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),
     isLocked: () => S.locked,
