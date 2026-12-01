@@ -12,6 +12,8 @@ When something big happens, the game stops for a second or two: the camera turns
 
 **Skipping** (#44): from half a second into a scene, a new press of jump or punch, a tap or a click ends it (`Drama.wantSkip`); a small "Tap to skip" label shows from then on. Only the running scene ends: one waiting in the queue (the gate after a rescue) still plays, and whatever must happen at its end still happens (back at the flag after a fall). The fall scene plays in full the first time on each star and in a short version (1.3 s, `lose_short`) after that.
 
+**Slow motion** (#45): a scene can carry `slow: [t0, t1, scale]`. The game's own time (physics, the level, the characters, the particles) runs at `dt * Drama.timeScale()`, while the scene's clock, the camera and the music keep the real `dt`, so the scene does not get longer and the camera keeps moving. It eases in over 0.08 s and out over 0.25 s. Used at the dash that beats Bowser (0.25 for 0.7 s), the third mushroom (0.35 for 0.5 s), the last hit on the young villain (0.3 for 0.4 s) and the fall (0.4 for 0.6 s). `__dbg.step` and the level checks are never slowed.
+
 Shot builders (`Drama.shots`): `over` (over the hero's shoulder at the subject), `close` (near the subject, pushing in; `away` starts from the side away from an obstacle), `orbit`, `crane` (from high above down to the follow camera), `above` (straight over the hero), `fixed` (a framing the level chose itself). The first shot starts from wherever the camera is, so there is no jump; `updateCameraFollow` gives a scene's shot priority over the level's own `cameraShot`, and the existing pull-in keeps it out of the ground and the walls.
 
 ## The moments
@@ -49,7 +51,7 @@ Shot builders (`Drama.shots`): `over` (over the hero's shoulder at the subject),
 
 ## Tests
 
-- `node tools/drama-check.js` plays every scene in full (68 checks): it runs, its tune plays, the hero is held and safe, the camera looks at the subject in the middle of the scene, control comes back, the gate's hand-back faces the gate, the fall returns to the flag with three hearts, the flight plays its five moments, the songs dip, the gate scene stays inside the budget, and `?fx=-drama` has no scenes. `--shots` writes `tools/out/drama-*.png`.
+- `node tools/drama-check.js` plays every scene in full (71 checks): it runs, its tune plays, the hero is held and safe, the camera looks at the subject in the middle of the scene, control comes back, the gate's hand-back faces the gate, the fall returns to the flag with three hearts, the flight plays its five moments, the songs dip, the gate scene stays inside the budget, and `?fx=-drama` has no scenes. `--shots` writes `tools/out/drama-*.png`.
 - The level checks cut every scene short (`Drama.fast`, set by `tools/harness.js`), because they test the levels' logic by teleporting the hero and pressing keys at once. Their tune and their effect on the game still happen.
 
 ## Performance

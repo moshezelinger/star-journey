@@ -472,6 +472,7 @@ const Drama = (function () {
       const n = falls[env.theme()] = (falls[env.theme()] || 0) + 1, k = n > 1 ? 0.55 : 1;
       return { dur: 2.4 * k, lock: true, bars: true, tint: ["rgba(190,20,30,.75)"], jingle: n > 1 ? "lose_short" : "lose", blendOut: 0, face: "keep",
         shots: [{ dur: 2.4 * k, cam: above(n > 1 ? { h1: 7 } : {}) }],
+        slow: [0, 0.6 * k, 0.4],
         cues: [[1.95 * k, () => env.fade()], [2.15 * k, () => d.then && d.then(), true]] };
     },
     // the young villain shows up; with `who` the camera goes close to him
@@ -492,7 +493,7 @@ const Drama = (function () {
     hit: () => ({ jingle: "hit" }),
     // the young villain is beaten and flees, calling for his father: the camera follows his look to the citadel
     // (his father's leap cuts in at 2.4 s, out of the citadel the camera is looking at)
-    jrFlee: (d) => ({ dur: 3.2, lock: true, bars: true, look: d.who, jingle: "bossDown",
+    jrFlee: (d) => ({ dur: 3.2, lock: true, bars: true, look: d.who, jingle: "bossDown", slow: [0, 0.4, 0.3],
       shots: [{ dur: 1.3, cam: close(d.who, { d0: 6, d1: 4.5, h: 1.4, lookH: 1, angle: 0.3 }) },
         { dur: 1.9, cam: over(d.citadel, { back: 7, h: 4, side: 2, lookH: 8, mix: 0.9 }) }],
       cues: [[0.4, () => env.Characters.cheer()]] }),
@@ -506,7 +507,7 @@ const Drama = (function () {
     bossRage: (d) => ({ dur: 2.0, lock: true, bars: true, look: d.who, lookH: 2, jingle: "rage", tint: ["rgba(255,90,20,.5)"],
       shots: [{ dur: 2.0, cam: close(d.who, { d0: 11, d1: 8.5, h: 3, lookH: 1.5, angle: 0.3 }) }] }),
     // a boss is beaten: a white flash, the camera circles him, the friends cheer
-    bossDown: (d) => ({ dur: 3.6, lock: true, bars: true, look: d.who, lookH: 2, jingle: "bossDown", flash: ["#ffffff", 0.85, 0.9],
+    bossDown: (d) => ({ dur: 3.6, lock: true, bars: true, look: d.who, lookH: 2, jingle: "bossDown", flash: ["#ffffff", 0.85, 0.9], slow: [0, 0.7, 0.25],
       shots: [{ dur: 2.2, cam: orbit(d.who, { r: 8, h: 2.6, lookH: 1.8, a0: 0.5, sweep: 1.1 }) },
         { dur: 1.4, cam: over(d.who, { back: 7, h: 5, side: 1.5, lookH: 0, mix: 0.9 }) }],
       cues: [[1.6, () => env.Characters.cheer()]] }),
@@ -517,7 +518,7 @@ const Drama = (function () {
       shots: [{ dur: 1.2, cam: close(d.who, { d0: 4.5, d1: 3.5, h: 2.2, lookH: 1, angle: 0.5 }) },
         { dur: 1.4, cam: close(d.who, { d0: 6, d1: 5.5, h: 2.6, lookH: 1, angle: 2.7 }) }] }),
     // the hero is himself again: a white flash, and the camera circles the two brothers
-    heroCured: (d) => ({ dur: 3.4, lock: true, bars: true, look: d.who, jingle: "reunion", flash: ["#ffffff", 0.8, 1.0],
+    heroCured: (d) => ({ dur: 3.4, lock: true, bars: true, look: d.who, jingle: "reunion", flash: ["#ffffff", 0.8, 1.0], slow: [0, 0.5, 0.35],
       // (the circle stays on the open side: his fist was stuck in a trunk right next to him)
       shots: [{ dur: 3.4, cam: orbit(() => wp(d.who).lerp(env.P.pos, 0.5), { r: 5.5, h: 2.4, lookH: 1, a0: -0.5, sweep: 1.0, away: d.trunk }) }],
       cues: [[0.2, () => env.Particles.spawn(at(d.who, 1), 0xd8b0ff, 50, 5)], [0.8, () => env.Characters.cheer()]] }),
@@ -644,6 +645,15 @@ const Drama = (function () {
       end();
       if (!cur) ui.skip.classList.remove("show");
       return true;
+    },
+    // slow motion (#45): how fast the game's own time runs now. A scene's slow: [t0, t1, scale] eases in over
+    // 0.08 s from t0 and back out over 0.25 s from t1. The game (physics, the level, characters, particles)
+    // takes dt * timeScale(); the scene's clock, the camera and the music keep the real dt, so the scene does
+    // not get longer and the camera keeps moving. 1 without a scene, in the level checks (fast) and in step().
+    timeScale() {
+      if (!cur || !cur.slow || fast) return 1;
+      const [a, b, s] = cur.slow, w = smooth(a, a + 0.08, cur.t) * (1 - smooth(b, b + 0.25, cur.t));
+      return Math.max(0.05, 1 - (1 - s) * w);
     },
     // the camera of the running scene, for updateCameraFollow (null when there is none)
     shot() { return cam.on && cur ? { pos: cam.pos, look: cam.look, kind: "drama:" + cur.name, blendIn: 0, blendOut: cam.blendOut } : null; },

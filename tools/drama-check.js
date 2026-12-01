@@ -289,6 +289,28 @@ const H = require("./harness");
   });
   c.ok("budget: the gate scene stays inside 350 calls and 350 thousand triangles", r["gate-scene"].calls <= 350 && r["gate-scene"].tris <= 350000, r);
 
+  // ---------- slow motion at the big impacts (#45), in the real game loop ----------
+  r = await ev(async () => {
+    const d = window.__dbg, D = d.Drama, F = d.FurnaceMoon.debug;
+    const none = D.timeScale();
+    d.goTo(3); D.reset(); d.step(5);
+    D.cue("bossDown", { who: F.models().bowser });
+    const until = (t) => new Promise(res => { const w = () => (!D.active || D.time >= t) ? res() : requestAnimationFrame(w); w(); });
+    const mark = () => ({ game: F.state.t, scene: D.time });
+    d.pause = false;
+    await until(0.12); const a = mark(); const minScale = D.timeScale();
+    await until(0.62); const b = mark();
+    await until(1.1); const c2 = mark();
+    await until(1.6); const e = mark();
+    d.pause = true;
+    const rate = (p, q) => +((q.game - p.game) / Math.max(1e-6, q.scene - p.scene)).toFixed(2);
+    return { none, minScale: +minScale.toFixed(2), during: rate(a, b), after: rate(c2, e), active: D.active };
+  });
+  c.ok("slow motion: no scene, time runs at 1", r.none === 1, r);
+  c.ok("slow motion: Bowser beaten, the game runs at a quarter while the scene's clock runs on", r.during <= 0.35 && r.minScale <= 0.3, r);
+  c.ok("slow motion: then back to full speed", Math.abs(r.after - 1) < 0.1, r);
+  await ev(() => { const d = window.__dbg; for (let i = 0; i < 600 && d.Drama.active; i++) d.step(1); });
+
   c.ok("no page errors", h.errors.length === 0, h.errors.slice(0, 5));
   const failed = c.report();
   await h.close();
