@@ -990,13 +990,15 @@ const WindGardens = (() => {
 
     if (FX.merge) S.mergeInfo = mergeStatic([crateMesh, bladeRoot, lever.g, luigi.g, cart, goomba.g, koopa.g, koopa.shadow, tower, roof, balG, pedMesh, beam]);
 
-    // a few soft clouds well away from the path
+    // A few soft clouds well away from the path, hidden in the orbital menu view.
+    p.clouds = new THREE.Group();
+    group.add(p.clouds);
     const cloudM = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, transparent: true, opacity: 0.8, flatShading: true });
     for (let i = 0; i < 26; i++) {
       const c = new THREE.Group();
       for (let k = 0; k < 4; k++) add(c, new THREE.Mesh(new THREE.IcosahedronGeometry(2.4 + rand() * 2, 0), cloudM), (k - 1.5) * 3, rand(), rand() * 2);
       const s = -40 + rand() * 260, l = (rand() < 0.5 ? -1 : 1) * (35 + rand() * 60);
-      group.add(put(c, s, l, 45 + rand() * 35));
+      p.clouds.add(put(c, s, l, 45 + rand() * 35));
     }
   }
 
