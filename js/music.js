@@ -43,6 +43,7 @@ const Music = (function () {
   let soundOn = true;
   let blocked = false;      // the browser refused to play: wait for a gesture
   let lastT = 0;
+  let duckGain = 1, duckTarget = 1;
   const preloaded = {};
 
   function create() {
@@ -103,6 +104,7 @@ const Music = (function () {
       if (want && TRACKS[want].next) preload(TRACKS[want].next);
     },
     preload,
+    duck(active) { duckTarget = active ? 0.22 : 1; },
     setOn(v) {
       soundOn = v;
       if (!el) return;
@@ -113,6 +115,7 @@ const Music = (function () {
       const now = performance.now();
       const dt = Math.min(0.25, (now - (lastT || now)) / 1000);
       lastT = now;
+      duckGain += (duckTarget - duckGain) * Math.min(1, dt * (duckTarget < duckGain ? 12 : 4));
       if (want && cur !== want && (!el || el.paused || gate <= 0)) load(want);    // nothing to fade out first
       if (!el || !cur) return;
       const T = TRACKS[cur];
@@ -128,7 +131,7 @@ const Music = (function () {
         const t = el.currentTime;
         k *= Math.min(1, t / edgeIn, (dur - t) / EDGE_OUT);
       }
-      el.volume = Math.max(0, Math.min(1, level * k * k));    // squared: a gentler, more natural fade
+      el.volume = Math.max(0, Math.min(1, level * k * k * duckGain));    // squared: a gentler, more natural fade
       if (gate <= 0 && cur !== want) {                        // faded out: rewind, and swap to the next song if there is one
         if (!el.paused) el.pause();
         if (el.currentTime > 0) { try { el.currentTime = 0; } catch (e) {} }

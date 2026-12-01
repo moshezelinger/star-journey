@@ -315,8 +315,11 @@ const Characters = (() => {
   // down, and turns it back slowly when he leaves. The turn is added after the character's own
   // head motion and taken back before it next frame, so the two never fight. The character the
   // player is driving (c.drive) does not look at itself.
-  let target = null;
-  function look(p) { if (p) (target || (target = new V3())).copy(p); else target = null; }
+  let target = null, storyRange = 1;
+  function look(p, story) {
+    if (p) (target || (target = new V3())).copy(p); else target = null;
+    storyRange = story ? 1.8 : 1;
+  }
   const _hp = new V3(), _hl = new V3();
   function lookAtHero(c, dt) {
     const L = c.lk || (c.lk = { x: 0, y: 0 });
@@ -324,7 +327,7 @@ const Characters = (() => {
     c.near = false;
     if (target && !c.drive && c.head.parent) {
       c.head.getWorldPosition(_hp);
-      const far = c.lookFar || 1;                                     // a big character notices from farther
+      const far = (c.lookFar || 1) * storyRange;                                     // a big character notices from farther
       const dist = _hp.distanceTo(target), w = clamp((8 * far - dist) / (3 * far), 0, 1);
       c.near = w > 0;
       if (w > 0) {

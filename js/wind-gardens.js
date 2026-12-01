@@ -1238,8 +1238,13 @@ const WindGardens = (() => {
           S.climbReady = true;
           ladderGlow.forEach(r => { r.material.emissiveIntensity = 1.4; });
           ctx.hint("The ladder blade stopped. Walk up to its glowing end.", 6000);
-          ctx.Audio.gate();
+          const look = worldPos(mill.hubS, 0, Math.max(2, mill.hubH - 4.5));
+          if (!ctx.scene("ladder", {
+            score: "solve", heading: "Windmill", text: "The ladder is lined up",
+            duration: 1.25, frame: () => ({ pos: worldPos(mill.hubS - 13, -6, 7), look })
+          })) ctx.Audio.gate();
         } else {
+          ctx.cue("wrong");
           ctx.toast("Wrong blade!", 1600);
           ctx.hint("Only the blade with the glowing ladder reaches Luigi.\nThe brake will slip. Try again at the lever.", 5000);
         }
@@ -1307,7 +1312,11 @@ const WindGardens = (() => {
     split("rescue");
     hooks.toast("Luigi!", 2400);
     hooks.hint("You found Luigi! Something with the letters DK rolled in below.", 7000);
-    env.Audio.victory();
+    if (!hooks.scene("brother-found", {
+      score: "reunion", heading: "Above the windmill", text: "The lantern led you here",
+      duration: 1.55, frame: () => cameraShot(P)
+    })) env.Audio.victory();
+    else Characters.cheer();
     env.Particles.spawn(luigi.g.getWorldPosition(new V3()).add(new V3(0, 2, 0)), 0xffe08a, 40, 5);
   }
 
@@ -1345,8 +1354,7 @@ const WindGardens = (() => {
       put(cart, LAYOUT.cart.s + 25 * (1 - k), LAYOUT.cart.l, 0);
     }
     if (t > 5.4 && planet.gate && !planet.gate.holder.visible) {
-      planet.gate.holder.visible = true;
-      env.Audio.gate();
+      ctx.revealGate();
       ctx.toast("Luigi joins the journey!", 2600);
       ctx.hint("Follow the DK cart's light to the gate.", 6000);
     }
