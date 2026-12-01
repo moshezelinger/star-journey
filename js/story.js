@@ -65,6 +65,20 @@ const Story = (() => {
     ["toad", 2, 15.0, 0x60e0ff], ["dino", 2, 15.5, 0x70ff90], ["ape", 1, 16.0, 0xffb040], ["brother", 0, 16.5, 0x60ff80], ["hero", 0, 17.1, 0xff5050]
   ];
   const INTRO_END = 22.4, ENDING_END = 16;
+  // [heading, text, colour, sound phrase (js/drama.js), seconds]; each scene's captions add up to its length
+  const CAPTIONS = {
+    intro: [
+      ["The Home Star", "All the friends live together on one little star.", "gold", "home", 9],
+      ["The young villain!", "He comes down with his magic brush.", "violet", "danger", 3],
+      ["Scattered!", "One sweep of the brush flings the friends across the galaxy.", "violet", "curse", 5.6],
+      ["To Wind Gardens", "Find every friend, and bring them all home.", "blue", "launch", 4.8]
+    ],
+    ending: [
+      ["The road home", "Everyone rides the young villain's rainbow back to the Home Star.", "blue", "launch", 7],
+      ["Home at last!", "All the friends are together again.", "green", "reunion", 5],
+      ["The end", "Everyone is home!", "gold", "home", 4]
+    ]
+  };
 
   // ============================================================
   // building: the Home Star (one merged mesh for the ground, one for the scenery) and the cast
@@ -279,6 +293,7 @@ const Story = (() => {
     G.visible = true;
     placeAll();
     run = { kind, t: 0, done: false, said: {}, fly: {}, fireworks: 0 };
+    for (const [heading, text, color, score, duration] of CAPTIONS[kind]) env.caption({ heading, text, color, score, duration });
     if (kind === "ending") {
       for (const k of ["brother", "ape", "dino", "toad"]) cast[k].visible = false;
       rainbow.tubes.forEach(t => { t.visible = true; t.geometry.setDrawRange(0, 0); });
@@ -297,7 +312,7 @@ const Story = (() => {
   function poseHero(dt, up, air) {
     const P = env.P;
     P.vel.set(0, 0, 0); P.grounded = !air; P.climbing = false; P.punchT = 0;
-    env.poseHero(dt, up);
+    env.poseHero();
   }
   function flyCharacter(obj, pos, prev, up) {
     obj.position.copy(pos);
@@ -329,9 +344,8 @@ const Story = (() => {
       if (k < 1) camPos.addScaledVector(UP, Math.sin(k * Math.PI) * 30);
       camTo(camPos.addScaledVector(SIDE, -smooth(6.5, 9, t) * 1.5), look, 1);
     }
-    once("title", () => { env.toast("The Home Star", 3200); env.hint("Once, all the friends lived together on one little star.", 6500); });
     // shot 3: the young villain comes down over the house (9 to 12.5 s)
-    if (t >= 9 && !run.said.jr) { run.said.jr = true; cast.jr.visible = true; A.roar(); env.toast("The young villain!", 2400); }
+    if (t >= 9 && !run.said.jr) { run.said.jr = true; cast.jr.visible = true; A.roar(); }
     if (t >= 9 && t < 22) {
       const k = smooth(9, 11.5, t), hover = 0.25 * Math.sin(t * 3);
       const leaving = smooth(17.4, 19.5, t);
@@ -350,7 +364,7 @@ const Story = (() => {
     }
     // shot 4: the whirl of paint (12 to 17.5 s)
     if (t >= 12 && t < 17.6) {
-      once("whirl", () => { A.fire(); env.hint("One sweep of his magic brush...\nand the friends are flung across the galaxy!", 6000); });
+      once("whirl", () => A.fire());
       swirl.visible = true;
       const k = smooth(12, 13.2, t), fade = 1 - smooth(16.6, 17.6, t);
       swirl.scale.setScalar(Math.max(0.01, k * fade));
@@ -392,7 +406,6 @@ const Story = (() => {
     const hf = run.fly.hero;
     if (hf && t >= 17.6) {
       once("follow", () => {
-        env.hint("Each friend lands on a different star.\nThe hero must find them all and bring them home!", 6500);
         for (const k of ["brother", "ape", "dino", "toad"]) cast[k].visible = false;    // far away now: only their shooting stars
       });
       const dir = hero().position.clone().sub(run.heroLast || hf.from);
@@ -416,7 +429,6 @@ const Story = (() => {
   const ORDER = ["hero", "brother", "dino", "toad", "ape", "jr"];
   function updateEnding(dt) {
     const t = run.t, cam = env.camera, A = env.Audio, L = rainbow.length;
-    once("title", () => { env.toast("The road home!", 2400); env.hint("Everyone follows the young villain's rainbow\nback to the Home Star.", 6000); A.launch(); });
     // the flight along the rainbow (0 to about 7 s)
     const gap = 3.2 / L, lead = smooth(0, 6.6, t) * (1 + gap * (ORDER.length - 1));
     rainbow.tubes.forEach(tb => tb.geometry.setDrawRange(0, Math.floor(tb.geometry.index.count * clamp(lead + 0.004, 0, 1) / 3) * 3));
@@ -460,7 +472,7 @@ const Story = (() => {
       camTo(surf(lerp(5, 3.5, k), lerp(14, 10.5, k), lerp(5, 2.6, k)), surf(0, -0.5, 1.8), Math.min(1, dt * 2.5));
     }
     // everyone home: cheer, and fireworks over the house
-    if (t > 8.6) once("cheer", () => { A.victory(); env.toast("Home at last!", 2600); });
+    if (t > 8.6) once("cheer", () => env.cheer());
     if (t > 9 && t < 12.5 && run.fireworks < Math.floor((t - 9) / 0.6)) {
       run.fireworks++;
       const cols = [0xff6080, 0xffe060, 0x60d0ff, 0x90ff70, 0xd080ff];
@@ -474,7 +486,6 @@ const Story = (() => {
     poseHero(dt, fh && fh.up ? fh.up : UP, !(fh && fh.home) || hop > 0.05);
     // pull back to space: the Home Star with the rainbow arching down to it
     if (t >= 12) {
-      once("home", () => env.toast("Everyone is home!", 3200));
       const k = smooth(12, 15.5, t);
       const far = C.clone().addScaledVector(FRONT.clone().multiplyScalar(0.6).addScaledVector(UP, 0.7).addScaledVector(SIDE, -0.4).normalize(), R * 5);
       camTo(surf(3.5, 10.5, 2.6).lerp(far, k), surf(0, -0.5, 1.8).lerp(C, k), 1);

@@ -21,6 +21,11 @@ const H = require("./harness");
     return ev(() => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }));
   };
   const costs = {};
+  // the story card (js/drama.js): is it up, which caption, is its Skip button showing
+  const card = () => ev(() => ({ up: document.getElementById("storyCue").classList.contains("active"),
+    heading: document.getElementById("storyCueLabel").textContent, skip: !document.getElementById("storyCueSkip").hidden }));
+  const captions = [];
+  const caption = async (where, want) => { const k = await card(); captions.push({ where, want, got: k.heading, up: k.up, skip: k.skip }); };
   // where each friend is, against his place by the house (in units)
   const offSpot = () => ev(() => {
     const S = window.__dbg.Story.debug, out = {};
@@ -39,12 +44,12 @@ const H = require("./harness");
   try { await page.waitForFunction(() => window.__dbg.ready, null, { timeout: 20000 }); } catch (e) { h.errors.push("hero GLB did not report ready"); }
 
   // ---- the opening ----
-  let r = await ev(() => ({ kind: window.__dbg.story.kind, skip: document.getElementById("skip").classList.contains("on"),
+  let r = await ev(() => ({ kind: window.__dbg.story.kind, skip: !document.getElementById("storyCueSkip").hidden && document.getElementById("storyCue").classList.contains("active"),
     hud: document.getElementById("hud").classList.contains("on"), song: Music.wanted }));
-  c.ok("Play starts the opening, with the skip label and no HUD", r.kind === "intro" && r.skip && !r.hud, r);
+  c.ok("Play starts the opening, in the story card with its Skip button, and no HUD", r.kind === "intro" && r.skip && !r.hud, r);
   c.ok("The Lantern Signal plays through the opening", r.song === "lantern", r);
 
-  costs.space = await at(1.5);
+  costs.space = await at(1.5); await caption("opening 1.5 s", "The Home Star");
   await shot("1-space");
   costs.village = await at(7);
   r = await offSpot();
@@ -53,19 +58,20 @@ const H = require("./harness");
   c.ok("the hero stands with them", r < 0.05, r);
   await shot("2-village");
 
-  costs.villain = await at(12.5);
+  costs.villain = await at(10.5); await caption("opening 10.5 s", "The young villain!");
+  costs.villain2 = await at(12.5);
   r = await ev(() => { const S = window.__dbg.Story.debug, p = new THREE.Vector3(); S.cast.jr.getWorldPosition(p); return { visible: S.cast.jr.visible, h: +(p.distanceTo(S.C) - S.R).toFixed(2) }; });
   c.ok("the young villain hovers over the village with his brush", r.visible && r.h > 4 && r.h < 7, r);
   await shot("3-villain");
 
-  costs.whirl = await at(14.5);
+  costs.whirl = await at(14.5); await caption("opening 14.5 s", "Scattered!");
   await shot("4-whirl");
   costs.scatter = await at(16.9);
   r = await offSpot();
   c.ok("the friends are flung away one by one (toad, dinosaur, big ape first)", r.toad.off > 5 && r.dino.off > 3 && r.ape.off > 1, r);
   await shot("5-scatter");
 
-  costs.flight = await at(20);
+  costs.flight = await at(20); await caption("opening 20 s", "To Wind Gardens");
   r = await ev(() => { const d = window.__dbg, p0 = d.planets[0]; return { fromHome: +d.P.pos.distanceTo(d.Story.debug.C).toFixed(0), toWind: +(d.P.pos.distanceTo(p0.center) - p0.radius).toFixed(0) }; });
   c.ok("the camera follows the hero on his way to Wind Gardens", r.fromHome > 200 && r.toWind > 0, r);
   await shot("6-flight");
@@ -75,9 +81,9 @@ const H = require("./harness");
   await at(30);
   r = await ev(() => { const d = window.__dbg, p0 = d.planets[0]; const spawn = p0.center.clone().addScaledVector(p0.def.spawnDir.clone().normalize(), p0.radius);
     return { state: d.state, star: d.active.name, off: +d.P.pos.distanceTo(spawn).toFixed(2), home: d.Story.debug.cast.brother.parent.visible,
-      hud: document.getElementById("hud").classList.contains("on"), skip: document.getElementById("skip").classList.contains("on") }; });
+      hud: document.getElementById("hud").classList.contains("on"), card: document.getElementById("storyCue").classList.contains("active") }; });
   c.ok("the opening ends with the hero on Wind Gardens, at the usual landing spot", r.state === "PLAYING" && r.star === "Wind Gardens" && r.off < 0.5, r);
-  c.ok("the Home Star is hidden again, the HUD is back", !r.home && r.hud && !r.skip, r);
+  c.ok("the Home Star and the story card are gone, the HUD is back", !r.home && r.hud && !r.card, r);
 
   // skip with a key in the middle
   await ev(() => { startGame(); });
@@ -99,17 +105,17 @@ const H = require("./harness");
   r = await ev(() => Music.wanted);
   c.ok("The Lantern Signal plays through the homecoming", r === "lantern", r);
 
-  costs.rainbow = await at(3);
+  costs.rainbow = await at(3); await caption("homecoming 3 s", "The road home");
   r = await ev(() => { const d = window.__dbg; return { fromHome: +d.P.pos.distanceTo(d.Story.debug.C).toFixed(0) }; });
   c.ok("they fly home along the rainbow", r.fromHome > 100, r);
   await shot("7-rainbow");
-  costs.home = await at(9.6);
+  costs.home = await at(9.6); await caption("homecoming 9.6 s", "Home at last!");
   r = await offSpot();
   c.ok("everyone has landed at his place by the house", Object.values(r).every(f => f.off < 0.05 && f.visible), r);
   r = await ev(() => { const S = window.__dbg.Story.debug, p = new THREE.Vector3(); S.cast.jr.getWorldPosition(p); return { visible: S.cast.jr.visible, off: +p.distanceTo(S.surf(3, 3, 0)).toFixed(2) }; });
   c.ok("the young villain came home with them", r.visible && r.off < 0.05, r);
   await shot("8-home");
-  costs.pullback = await at(14.5);
+  costs.pullback = await at(14.5); await caption("homecoming 14.5 s", "The end");
   await shot("9-pullback");
   await at(20);
   r = await ev(() => ({ state: window.__dbg.state, shown: !document.getElementById("victory").classList.contains("hidden"), title: document.querySelector("#victory h2").textContent }));
@@ -118,6 +124,13 @@ const H = require("./harness");
   await ev(() => document.getElementById("menuBtn").click());
   r = await ev(() => ({ state: window.__dbg.state, home: window.__dbg.Story.debug.cast.brother.parent.visible }));
   c.ok("Main Menu leaves the Home Star hidden", r.state === "MENU" && !r.home, r);
+
+  c.ok("each moment shows its caption in the story card, with the Skip button", captions.every(x => x.up && x.skip && x.got === x.want), captions.filter(x => !(x.up && x.skip && x.got === x.want)));
+  // the card's Skip button skips the whole scene
+  await ev(() => { startGame(); window.__dbg.step(60 * 2); });
+  await page.click("#storyCueSkip");
+  r = await ev(() => ({ state: window.__dbg.state, star: window.__dbg.active.name, card: document.getElementById("storyCue").classList.contains("active") }));
+  c.ok("the Skip button skips the whole opening", r.state === "PLAYING" && r.star === "Wind Gardens" && !r.card, r);
 
   // ---- cost ----
   const worst = Object.values(costs).reduce((a, b) => ({ calls: Math.max(a.calls, b.calls), tris: Math.max(a.tris, b.tris) }), { calls: 0, tris: 0 });
