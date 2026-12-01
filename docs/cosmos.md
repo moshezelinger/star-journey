@@ -42,6 +42,10 @@ Every flight now has its own route (`Cosmos.flight`, a Catmull-Rom curve), passi
 - **The launch hint** names the route: "Launching to Basalt Mines, round the comet and through the Meteor Field".
 - The rocks of the meteor field keep 40 units clear of flights 1 and 2. The routes stay at least 40 units above the ground, terrain included (`sky-check`).
 
+## Where the hero is (the HUD)
+
+On a star the name at the top reads "Wind Gardens · The Comet's Trail" (the region hides on screens narrower than 820, where it would run into the objective). In a flight it reads "In space", and a small journey bar under it shows the four stars as dots, the ones already reached lit, and the hero as a red dot moving between them (`updateRouteBar` in `index.html`). Frame: `docs/frames/sky-hud.jpg` (on a star and in a flight, at 1280 and 740 wide). HTML only, no draw calls.
+
 ## The opening screen
 
 - The camera hangs above the start of Wind Gardens' route and looks out over its horizon: the windmill below, the comet across the sky, the sun with its corona on the left, the band and the far galaxy. It sways slowly. Without the old orbit round the whole star, the screen costs 329 draw calls instead of 369 (budget 350).
