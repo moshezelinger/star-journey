@@ -260,6 +260,7 @@ body.story-playing #hearts, body.story-playing #shards, body.story-playing #plan
 <script src="js/grain.js"></script>
 <script src="js/day-cycle.js"></script>
 <script src="js/cosmos.js"></script>
+<script src="js/flight-camera.js"></script>
 <script src="js/models.js"></script>
 <script src="js/sfx.js"></script>
 <script src="js/footprints.js"></script>
@@ -1464,6 +1465,7 @@ planets.forEach((planet, i) => {
 const STAR_MUSIC = { wind: ["lantern", 0.6], mines: ["knock", 1], swamp: ["mushroom", 1] };
 function musicWanted() {
   if (state === S.MENU || state === S.STORY || (state === S.VICTORY && Story.kind)) return ["lantern", 1];
+  if (state === S.TRANSITION) return ["lantern", 0.8];
   if (state !== S.PLAYING || !active) return [null, 1];
   const L = levelOf(active);
   if (L && L.music) return [L.music(), 1];
@@ -1510,7 +1512,7 @@ function startTransition(nextIndex) {
   const away = mid.clone().sub(active.center).normalize().multiplyScalar(26 * WORLD_SCALE);
   transition = {
     t: 0, dur: route ? route.seconds : clamp(P.pos.distanceTo(endPos) / 260, 3.2, 6),
-    route,
+    route, flightCamera: route && FlightCamera.prepare(route.curve, route.seconds, startDir, endDir, reduceMotion.matches),
     a: P.pos.clone(),
     b: mid.add(away),
     c: endPos,
@@ -2096,7 +2098,7 @@ function updateTransition(dt) {
   const tr = transition;
   tr.t += dt;
   const k = clamp(tr.t / tr.dur, 0, 1);
-  const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+  const e = FlightCamera.flightProgress(k);
   const one = 1 - e;
   const pos = tr.route ? tr.route.curve.getPointAt(e) : new THREE.Vector3()
     .addScaledVector(tr.a, one * one)
@@ -2107,34 +2109,26 @@ function updateTransition(dt) {
   player.position.copy(pos);
 
   const dir = tr.route ? tr.route.curve.getTangentAt(e) : pos.clone().sub(prev);
+  if (tr.flightCamera) {
+    tr.flightCamera(camera, pos, k, tr.ambush && FX.drama);
+    P.up.copy(camera.up);
+    ui.flightProgress.value = k;
+  }
   if (dir.lengthSq() > 1e-6) {
     dir.normalize();
-    const targetUp = new THREE.Vector3().lerpVectors(P.up, tr.endDir, e).normalize();
-    orientPlayer(targetUp, dir, 0.15);
-    P.up.copy(targetUp);
-    camUp.lerp(targetUp, Math.min(1, dt * 3)).normalize();
-    const camWant = pos.clone().addScaledVector(dir, -11).addScaledVector(camUp, 3.5);
-    const close = tr.ambush && tr.ambush.stage >= 1 && tr.ambush.stage < 4;
-    const look = pos.clone();
-    if (tr.route) {
-      const origin = Cosmos.sectors[activeIndex].landmark;
-      const destination = Cosmos.sectors[tr.next].landmark;
-      const toward = origin.clone().sub(pos).normalize().lerp(destination.clone().sub(pos).normalize(),
-        THREE.MathUtils.smoothstep(k, 0.38, 0.65)).normalize();
-      const framing = (reduceMotion.matches ? 0.34 : 0.74) * Math.sin(Math.PI * k);
-      const shotDir = dir.clone().lerp(toward, framing).normalize();
-      camWant.copy(pos).addScaledVector(shotDir, -15).addScaledVector(camUp, 3);
-      look.addScaledVector(toward, 3 * framing);
-      // Move with the hero. Ease only the change in angle, so the hero stays readable at speed.
-      camera.position.add(pos.clone().sub(prev));
-      ui.flightProgress.value = k;
+    if (!tr.flightCamera) {
+      P.up.lerp(tr.endDir, e).normalize();
+      camUp.lerp(P.up, Math.min(1, dt * 3)).normalize();
+      const camWant = pos.clone().addScaledVector(dir, -11).addScaledVector(camUp, 3.5);
+      const close = tr.ambush && tr.ambush.stage >= 1 && tr.ambush.stage < 4;
+      if (FX.drama && close && !reduceMotion.matches) {
+        camWant.addScaledVector(new THREE.Vector3().crossVectors(dir, camUp).normalize(), -2.5);
+      }
+      camera.position.lerp(camWant, Math.min(1, dt * (close ? 12 : 4)));
+      camera.up.copy(camUp);
+      camera.lookAt(pos);
     }
-    if (FX.drama && close && !reduceMotion.matches) {
-      camWant.addScaledVector(new THREE.Vector3().crossVectors(dir, camUp).normalize(), -2.5);
-    }
-    camera.position.lerp(camWant, Math.min(1, dt * (close ? 12 : tr.route ? 7 : 4)));
-    camera.up.copy(camUp);
-    camera.lookAt(look);
+    orientPlayer(P.up, dir, 1 - Math.pow(0.85, dt * 60));
   }
 
   if (tr.route && !tr.arrivalSky && k >= 0.61) {
@@ -2194,7 +2188,7 @@ function updateAmbush(tr, k, pos, dt) {
       hint("The young villain's paint... Mario feels strange.\n(To be continued in star 3: the Ink Swamp.)", 7000);
     }
   }
-  if (FX.drama && a.stage > 0 && a.stage < 4) {
+  if (!tr.flightCamera && FX.drama && a.stage > 0 && a.stage < 4) {
     const hero = pos.clone().addScaledVector(P.up, .9);
     const blend = a.stage === 3 ? .12 : .39;
     camera.lookAt(hero.lerp(villain.g.position, blend));

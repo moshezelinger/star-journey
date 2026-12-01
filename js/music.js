@@ -1,13 +1,13 @@
 "use strict";
 /* Recorded music: the Suno songs of the game, one at a time.
    index.html says every frame which song the screen wants (want(name, scale)):
-     the opening screen and the star picker   "lantern"   The Lantern Signal
+     opening, star picker and interstar flight "lantern"   The Lantern Signal
      star 1, Wind Gardens                      "lantern"   the same song, carried on from the menu, softer
      star 2, Basalt Mines                      "knock"     The Three-Knock Trail
      star 3, Ink Swamp                         "mushroom"  Glowing Mushroom
      star 4, Furnace Moon, until Bowser lands  "volcanic"  The Volcanic Path
      star 4, from his landing until he falls   "fight"     The Volcano's Call
-   Anything else (the flight, the victory screen, star 4 after the fight) wants none, and the
+   Anything else (the victory screen, star 4 after the fight) wants none, and the
    generated arpeggio in index.html plays instead (synthQuiet tells it when to wait).
 
    One <audio> element for all the songs: a change of song fades the old one out, swaps the
