@@ -1227,6 +1227,24 @@ function heroFrame(back, height, side) {
   return { pos, look };
 }
 
+function celebrateAbility(name, color, sparkColor) {
+  let approach;
+  return playScene("power", {
+    heading: "New ability", text: name, color, duration: 1.8, pauseWorld: true,
+    start() {
+      approach = projectTangent(camera.position.clone().sub(P.pos), P.up);
+      if (approach.lengthSq() < .5) approach.copy(camDir).negate();
+      Particles.spawn(P.pos.clone().addScaledVector(P.up, 1), sparkColor, 30, 4);
+    },
+    frame(k) {
+      const look = P.pos.clone().addScaledVector(P.up, 1.2);
+      const around = approach.clone().applyAxisAngle(P.up, k * 1.45);
+      const pos = look.clone().addScaledVector(around, 5).addScaledVector(P.up, 2);
+      return { pos, look };
+    }
+  });
+}
+
 // A close shot relative to the subject, aimed from the player's side of the action.
 function subjectFrame(look, back = 6, height = 2.8, side = 2) {
   const up = surfaceUp(look, active);
@@ -1317,7 +1335,7 @@ function clearStory() {
 const wgEnv = {
   P: P, t: 0, grounded: false, isTouch: isTouch,
   Audio: Audio, Particles: Particles, toast: toast, hint: hint,
-  cue(id) { return Drama.sound(id, Audio); }, scene: playScene, subjectFrame, revealGate,
+  cue(id) { return Drama.sound(id, Audio); }, scene: playScene, celebrateAbility, subjectFrame, revealGate,
   hurt: hurtWind, teleport: teleportPlayer, restoreHealth() { P.health = 3; updateHud(); }, fade: fadeFlash,
   shake(v) { camShake = Math.max(camShake, v); }, refreshHud() { updateHud(); },
   viewAspect() { return camera.aspect; },

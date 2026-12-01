@@ -676,7 +676,8 @@ const FurnaceMoon = (() => {
     if (env.P.coins % 10 === 0 && env.P.health < 3) { env.P.health++; ctx.cue("heart"); ctx.toast("10 coins: a heart back!", 1600); }
     if (c.tag === "slab" && S.slabCoins >= LAYOUT.dashCost && !S.hasDash) {
       S.hasDash = true; env.P.coins = Math.max(0, env.P.coins - LAYOUT.dashCost);
-      ctx.Audio.gate(); split("dash");
+      if (!ctx.celebrateAbility("Dash", "violet", 0xc99bff)) ctx.Audio.gate();
+      split("dash");
       ctx.toast("9 coins: the dash is yours!", 2400);
       ctx.hint(ctx.isTouch ? "Jump, tap Jump again in the air, then a third time: Mario dashes forward!" : "Space, Space again in the air, then a third time: Mario dashes forward!", 8000);
     }
@@ -691,7 +692,10 @@ const FurnaceMoon = (() => {
     if (S.coins >= LAYOUT.shrine.cost) {
       S.hasDeflect = true; env.P.coins = Math.max(0, env.P.coins - LAYOUT.shrine.cost);
       S.glove.visible = false; S.gloveHalo.visible = false;
-      ctx.Audio.gate(); ctx.Particles.spawn(worldPos(LAYOUT.shrine.s, LAYOUT.shrine.l, 2.2), 0x80c0ff, 30, 4);
+      if (!ctx.celebrateAbility("Deflect Punch", "blue", 0x80c0ff)) {
+        ctx.Audio.gate();
+        ctx.Particles.spawn(worldPos(LAYOUT.shrine.s, LAYOUT.shrine.l, 2.2), 0x80c0ff, 30, 4);
+      }
       split("deflect");
       ctx.toast("The deflect punch!", 2200);
       ctx.hint("Punch a paint ball just before it reaches you,\nand it flies back the way it came.", 8000);
@@ -1304,7 +1308,8 @@ const FurnaceMoon = (() => {
       if (S.shroomTaken) { S.shroomBack -= dt; if (S.shroomBack <= 0) { S.shroomTaken = false; S.fireShroom.visible = true; } }
       else if (!S.pullT && dist(hs, hl, b.s, b.l) < 1.3 && hh - terrainH(b.s, b.l) < 1.5) {
         S.shroomTaken = true; S.shroomBack = 4; S.fireShroom.visible = false; S.shieldT = 20;
-        ctx.Audio.victory(); split("shield");
+        if (!ctx.cue("power")) ctx.Audio.victory();
+        split("shield");
         ctx.toast("Fire can't hurt Mario now!", 2200);
         if (S.final) ctx.hint("Through the fire! Jump over his shockwave,\nthen dash into him while he pants.", 7000);
       }

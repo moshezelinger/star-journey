@@ -1148,7 +1148,10 @@ const BasaltMines = (() => {
       if (Math.hypot(hs - LAYOUT.shrine.s, hl - LAYOUT.shrine.l) < 1.7 && hh < 2.5) {
         P.hasPower = true; S.shrine.visible = false;
         shrineSolid.gone = true;
-        ctx.Audio.victory(); ctx.Particles.spawn(worldPos(LAYOUT.shrine.s, 0, 1.5), 0xffa040, 40, 5);
+        if (!ctx.celebrateAbility("Power Punch", "gold", 0xffa040)) {
+          ctx.Audio.victory();
+          ctx.Particles.spawn(worldPos(LAYOUT.shrine.s, 0, 1.5), 0xffa040, 40, 5);
+        }
         ctx.toast("Power Punch!", 2400);
         ctx.hint(ctx.isTouch ? "Hold the Punch button until your fist glows, then let go.\nA Power Punch breaks cracked rock." : "Hold J (or F) until your fist glows, then let go.\nA Power Punch breaks cracked rock.", 9000);
         split("glove");

@@ -72,6 +72,65 @@ async function openPaused(query) {
     });
     c.ok("gate sparks advance toward the gate and stop close to it", guidance.toward && guidance.stopsNearGate, guidance);
 
+    const powers = await h.page.evaluate(() => {
+      const d = window.__dbg, f = d.FurnaceMoon.debug, L = f.layout;
+      const aimError = point => camera.getWorldDirection(new THREE.Vector3())
+        .angleTo(point.clone().sub(camera.position)) * 180 / Math.PI;
+      const records = [];
+      const inspect = (name, hasAbility) => {
+        const title = document.getElementById("storyCueTitle").textContent;
+        const granted = hasAbility && Drama.id === "power" && Drama.lastCue === "power";
+        const p = P.pos.clone();
+        const angleBefore = Drama.shot?.pos.clone().sub(Drama.shot.look);
+        d.step(58);
+        const aim = aimError(p.clone().addScaledVector(P.up, 1.2));
+        const shot = Drama.shot;
+        const orbit = shot && angleBefore && angleBefore.angleTo(shot.pos.clone().sub(shot.look)) > 0.5;
+        const held = p.distanceTo(P.pos) < 0.01;
+        let frames = 58;
+        while (Drama.locked && frames < 120) { d.step(1); frames++; }
+        records.push({ name, title, granted, aim, orbit, held, frames });
+      };
+      d.goTo(1);
+      d.place(9, 0, .08); d.step(1);
+      inspect("Power Punch", P.hasPower);
+
+      d.goTo(2);
+      const sw = d.InkSwamp.debug;
+      sw.skipIntro();
+      d.place(sw.layout.yoshi.s, sw.layout.yoshi.l, .2); d.step(1);
+      inspect("Yoshi Ride", sw.mounted);
+      d.InkSwamp.reset();
+
+      d.goTo(3);
+      d.place(L.slope.s1 + 2, 0, .5); d.step(1);
+      f.state.coins = L.shrine.cost;
+      d.place(L.shrine.s, L.shrine.l - 1.6, .3); d.step(1);
+      inspect("Deflect Punch", f.hasDeflect);
+
+      f.state.slabCoins = L.dashCost - 1;
+      const slab = L.slabs[0];
+      f.state.caged = true;
+      f.state.freed.dk = true;
+      f.state.friendAt.dk = { s: slab.s - 2, l: slab.l };
+      f.state.friendT.dk = 0;
+      f.state.dkT = .9;
+      d.step(1);
+      d.place(slab.s, slab.l + .6, .3); d.step(1);
+      inspect("Dash", f.hasDash);
+
+      f.state.delivered = true;
+      d.place(L.bank.s, L.bank.l, .3); d.step(1);
+      return { records, onlyScore: f.shield > 19 && !Drama.locked && Drama.lastCue === "power" };
+    });
+    for (const power of powers.records) {
+      c.ok(power.name + " grants the ability, orbits the hero and hands back after 1.8 s",
+        power.granted && power.title === power.name && power.aim < 20 && power.orbit && power.held &&
+        Math.abs(power.frames - 108) <= 1, power);
+    }
+    c.ok("fire mushroom plays the power cue without locking input", powers.onlyScore);
+    await h.page.evaluate(() => window.__dbg.goTo(0));
+
     const reaction = await h.page.evaluate(() => {
       const friend = Characters.brother({ lantern: false });
       scene.add(friend.g);
