@@ -6,7 +6,7 @@ A browser platformer on small round planets, built with Three.js and no build st
 - **Play online:** [moshezelinger.github.io/star-journey](https://moshezelinger.github.io/star-journey/)
 - **Play locally:** `python3 -m http.server 8765`, then open `http://localhost:8765/`. Keys: WASD, Space (again in the air), J or F to punch, R to reset the camera.
 - **Build diary with screenshots:** [docs/showcase](docs/showcase/README.md)
-- **Technical notes:** [docs/wind-gardens.md](docs/wind-gardens.md), [docs/basalt-mines.md](docs/basalt-mines.md), [docs/ink-swamp.md](docs/ink-swamp.md), [docs/furnace-moon.md](docs/furnace-moon.md)
+- **Technical notes:** [docs/wind-gardens.md](docs/wind-gardens.md), [docs/basalt-mines.md](docs/basalt-mines.md), [docs/ink-swamp.md](docs/ink-swamp.md), [docs/furnace-moon.md](docs/furnace-moon.md), [docs/cosmos.md](docs/cosmos.md) (the space around the stars, the flights and the opening screen)
 - **Story and the four stars:** [game-design/four-planets.md](game-design/four-planets.md) (Hebrew)
 
 Status: prototype. Most characters are original designs built in code (`js/characters.js`); the hero, Bowser and four friends use the models credited below. The game has not yet been tested on a real touch device or with a child.

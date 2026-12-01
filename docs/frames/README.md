@@ -30,3 +30,7 @@ What this does and does not show: the differences are within ±1 ms and go both 
 ## Net, landing and abyss (greyscale check)
 
 `net-and-gap.jpg`: top left the safety net in the training trench (morning), top right the same in greyscale, bottom left the bridge gap in greyscale, bottom right the net at night. Grass is the lightest surface, the trench floor is a darker band with a light rope grid on it, and the canyon falls off into a dark haze, so the three read apart without colour. 1280×720 desktop window, headless SwiftShader.
+
+## The space around the stars (issue #36)
+
+`sky-before.jpg` and `sky-after.jpg`: `node tools/sky-frames.js <label>`, desktop 1280×720, SwiftShader. The before sheet has the landings of stars 2 to 4 by day and the flights at other points; the after sheet: row 1 the opening screen, star 1 at night and in the morning; row 2 night at the landing on stars 2, 3 and 4; row 3 the flights past the comet, along the ink nebula and past the black hole. Draw calls and triangles per frame are in issue #36.

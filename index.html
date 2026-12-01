@@ -140,9 +140,92 @@
     font-size:18px; color:#cfd8ff; text-align:center; padding:30px;
   }
   #legend { font-size:13px; color:#8e9ac4; line-height:1.8; }
-  #starPick { margin-top:10px; align-items:center; gap:8px; }
-  #starPick .pickLabel { font-size:13px; color:#8e9ac4; }
-  #starPick button { min-width:44px; padding:8px 12px; }
+
+  /* Opening screen (issue #36): the space scene shows through; the title on top, the journey map below */
+  #menu {
+    justify-content:flex-start; gap:10px; padding:calc(18px + env(safe-area-inset-top)) 16px calc(12px + env(safe-area-inset-bottom));
+    background:
+      radial-gradient(ellipse 70% 55% at 50% 22%, rgba(5,6,15,.5), rgba(5,6,15,0) 70%),
+      linear-gradient(to bottom, rgba(5,6,15,0) 45%, rgba(5,6,15,.78) 78%, rgba(5,6,15,.92));
+    overflow:hidden;
+  }
+  .menuMain { display:flex; flex-direction:column; align-items:center; gap:12px; }
+  .eyebrow {
+    display:flex; align-items:center; gap:10px; font-size:12px; letter-spacing:3px; text-transform:uppercase;
+    color:#ffe3a6; text-shadow:0 1px 8px rgba(0,0,0,.9);
+  }
+  /* the lantern's signal from the story: one long flash, then two short */
+  .lantern {
+    width:10px; height:10px; border-radius:50%; background:#ffcf6a; flex:none;
+    box-shadow:0 0 6px 2px rgba(255,200,90,.9), 0 0 22px 8px rgba(255,170,60,.55);
+    animation:lanternSignal 3.6s infinite;
+  }
+  @keyframes lanternSignal {
+    0%, 3% { opacity:.15; } 4%, 26% { opacity:1; } 28%, 38% { opacity:.15; } 39%, 43% { opacity:1; }
+    45%, 51% { opacity:.15; } 52%, 56% { opacity:1; } 58%, 100% { opacity:.15; }
+  }
+  #menu h1 { filter:drop-shadow(0 0 22px rgba(255,190,120,.45)) drop-shadow(0 3px 10px rgba(0,0,0,.85)); }
+  #menu .tagline { color:#d5dcf5; text-shadow:0 1px 10px rgba(0,0,0,.95); max-width:520px; }
+  .menuActions { align-items:center; }
+  #playBtn { animation:playGlow 2.8s ease-in-out infinite; }
+  @keyframes playGlow {
+    0%, 100% { box-shadow:0 6px 0 #c4802a, 0 10px 24px rgba(0,0,0,.45), 0 0 0 rgba(255,200,100,0); }
+    50% { box-shadow:0 6px 0 #c4802a, 0 10px 24px rgba(0,0,0,.45), 0 0 34px rgba(255,200,100,.55); }
+  }
+  #soundBtn { background:rgba(10,12,30,.45); backdrop-filter:blur(4px); }
+
+  /* the journey map: the sun, then the four stars along a dotted route, each with its corner of space */
+  .journey { width:100%; max-width:860px; margin:auto auto 0; display:flex; flex-direction:column; align-items:center; gap:6px; }
+  .journey .pickLabel { font-size:11px; letter-spacing:2px; text-transform:uppercase; color:#9fabd6; }
+  .route { list-style:none; display:flex; width:100%; justify-content:space-between; position:relative; }
+  .route li { flex:1 1 0; display:flex; justify-content:center; position:relative; min-width:0; }
+  .route li + li::before {
+    content:""; position:absolute; top:22px; right:calc(50% + 24px); width:calc(100% - 48px);
+    border-top:2px dashed rgba(255,226,160,.38);
+  }
+  .route li.sunStop { flex:0.62 1 0; }
+  .route li.sunStop + li::before { width:calc(100% - 40px); }
+  #starPick button.stop {
+    display:flex; flex-direction:column; align-items:center; gap:3px; min-width:0; width:100%; max-width:170px;
+    padding:4px 4px 6px; border:none; border-radius:14px; background:transparent; color:#e9eeff;
+    transition:background .15s ease, transform .15s ease;
+  }
+  #starPick button.stop:hover, #starPick button.stop:focus-visible { background:rgba(255,255,255,.08); transform:translateY(-2px); outline:none; }
+  .orb { width:36px; height:36px; border-radius:50%; position:relative; flex:none;
+    box-shadow:inset -6px -7px 12px rgba(0,0,0,.55), 0 0 16px rgba(160,200,255,.18); }
+  .orb1 { background:radial-gradient(circle at 34% 30%, #c8f59a, #62b852 52%, #2a6328); }
+  .orb2 { background:radial-gradient(circle at 34% 30%, #b7cfa6, #4d7d44 48%, #3b3a3a 80%); }
+  .orb3 { background:radial-gradient(circle at 34% 30%, #d2b4ff, #5d7a58 50%, #2a2f44); }
+  .orb4 { background:radial-gradient(circle at 34% 30%, #ffc08a, #8a4a36 46%, #2e2222); box-shadow:inset -6px -7px 12px rgba(0,0,0,.55), 0 0 18px rgba(255,120,50,.45); }
+  .sunOrb { width:30px; height:30px; margin-top:3px; border-radius:50%; flex:none;
+    background:radial-gradient(circle, #fffbe8 0 30%, #ffd77a 48%, rgba(255,170,70,0) 72%); box-shadow:0 0 26px 8px rgba(255,190,90,.35); }
+  .orb svg { position:absolute; right:-14px; top:-10px; width:24px; height:24px; overflow:visible; }
+  .stopName { font-family:'Baloo 2', cursive; font-size:14px; font-weight:700; line-height:1.15; white-space:nowrap; text-shadow:0 1px 6px rgba(0,0,0,.9); }
+  .stopRegion { font-size:11px; color:#aab6de; line-height:1.2; text-shadow:0 1px 6px rgba(0,0,0,.9); }
+  .sunStop .stopName { font-size:12px; color:#ffe3a6; margin-top:6px; }
+  .menuFoot { display:flex; flex-direction:column; align-items:center; gap:4px; }
+  #menu #legend { font-size:12px; line-height:1.5; }
+  #menu #credits { font-size:10px; line-height:1.45; max-width:720px; color:#7883ad; }
+
+  /* phones on their side: everything shorter */
+  @media (max-height:500px) {
+    #menu { gap:4px; padding-top:calc(10px + env(safe-area-inset-top)); }
+    .menuMain { gap:6px; }
+    #menu h1 { font-size:clamp(30px, 8vh, 44px); }
+    #menu .tagline, #menu #legend, .journey .pickLabel { display:none; }
+    button.pill { padding:9px 36px; font-size:18px; }
+    .orb { width:28px; height:28px; } .sunOrb { width:24px; height:24px; }
+    .route li + li::before { top:16px; }
+    .stopName { font-size:12px; } .stopRegion { font-size:10px; }
+    #menu #credits { font-size:9px; line-height:1.35; }
+  }
+  /* narrow screens held upright: two lines of names, no sun label */
+  @media (max-width:560px) {
+    .stopName { white-space:normal; font-size:12px; text-align:center; }
+    .stopRegion { font-size:10px; text-align:center; }
+    .sunStop .stopName { display:none; }
+    .orb svg { right:-10px; top:-8px; width:20px; height:20px; }
+  }
   .medal { font-size:52px; filter:drop-shadow(0 0 20px rgba(255,200,90,.6)); }
   #credits { font-size:11px; color:#6f7aa3; max-width:520px; line-height:1.5; }
   #credits a { color:#8e9ac4; }
@@ -154,18 +237,37 @@
 
 <!-- Menu -->
 <div class="screen" id="menu">
-  <h1>Little Star Journey</h1>
-  <p class="tagline">Collect the lost starlight.</p>
-  <button class="pill" id="playBtn">Play</button>
-  <div class="row">
-    <button class="ghost" id="soundBtn">Sound: On</button>
+  <div class="menuMain">
+    <p class="eyebrow"><span class="lantern" aria-hidden="true"></span>Following the lantern's light</p>
+    <h1>Little Star Journey</h1>
+    <p class="tagline">Four stars in four corners of space. Find the lost friends and bring everyone home.</p>
+    <div class="row menuActions">
+      <button class="pill" id="playBtn">Play</button>
+      <button class="ghost" id="soundBtn">Sound: On</button>
+    </div>
   </div>
-  <div class="row" id="starPick">
-    <span class="pickLabel">Jump to star:</span>
-    <button class="ghost" data-star="0">1</button><button class="ghost" data-star="1">2</button><button class="ghost" data-star="2">3</button><button class="ghost" data-star="3">4</button>
+  <nav class="journey" id="starPick" aria-label="Journey map: jump to a star">
+    <span class="pickLabel">The journey &middot; tap a star to jump there</span>
+    <ol class="route">
+      <li class="sunStop" aria-hidden="true"><span class="sunOrb"></span><span class="stopName">The sun</span></li>
+      <li><button class="ghost stop" data-star="0" aria-label="Star 1, Wind Gardens, near the comet">
+        <span class="orb orb1"><svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="tailG" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#9fd0ff" stop-opacity="0"/><stop offset="1" stop-color="#e8f4ff"/></linearGradient></defs><path d="M1 23 L15 9" stroke="url(#tailG)" stroke-width="4" stroke-linecap="round"/><circle cx="17" cy="7" r="3.4" fill="#f4fbff"/></svg></span>
+        <span class="stopName">1 &middot; Wind Gardens</span><span class="stopRegion">The Comet's Trail</span></button></li>
+      <li><button class="ghost stop" data-star="1" aria-label="Star 2, Basalt Mines, in the meteor field">
+        <span class="orb orb2"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9 L8 6 L11 9 L9 13 L5 12 Z" fill="#8c8076"/><path d="M14 3 L18 2 L20 6 L16 8 Z" fill="#a0948a"/><path d="M15 13 L19 12 L21 16 L18 19 L14 17 Z" fill="#7a5c48"/></svg></span>
+        <span class="stopName">2 &middot; Basalt Mines</span><span class="stopRegion">The Meteor Field</span></button></li>
+      <li><button class="ghost stop" data-star="2" aria-label="Star 3, Ink Swamp, inside the ink nebula">
+        <span class="orb orb3"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="12" r="7" fill="#8a4dff" opacity=".7"/><circle cx="15" cy="9" r="6" fill="#2fc4cc" opacity=".6"/><circle cx="16" cy="15" r="5" fill="#d44fb8" opacity=".6"/><circle cx="12" cy="11" r="1.3" fill="#fff"/></svg></span>
+        <span class="stopName">3 &middot; Ink Swamp</span><span class="stopRegion">The Ink Nebula</span></button></li>
+      <li><button class="ghost stop" data-star="3" aria-label="Star 4, Furnace Moon, at the rim of the black hole">
+        <span class="orb orb4"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="12" rx="11" ry="3.6" fill="none" stroke="#ffa04a" stroke-width="2.4" transform="rotate(-14 12 12)"/><circle cx="12" cy="12" r="5" fill="#000" stroke="#ffe0b0" stroke-width="1"/><path d="M2.6 13.4 A11 3.6 -14 0 0 21.4 10.6" fill="none" stroke="#ffd08a" stroke-width="2.4" transform="rotate(0)"/></svg></span>
+        <span class="stopName">4 &middot; Furnace Moon</span><span class="stopRegion">The Black Hole's Rim</span></button></li>
+    </ol>
+  </nav>
+  <div class="menuFoot">
+    <p id="legend">Move with the left stick, jump with the button. On a keyboard: WASD or arrows, Space to jump, drag to look.</p>
+    <p id="credits">Music: "The Lantern Signal", "The Three-Knock Trail", "Glowing Mushroom", "The Volcanic Path" and "The Volcano's Call" by mosheze86, made with Suno.<br>Bowser model: "<a href="https://sketchfab.com/3d-models/bowser-super-mario-bros1-d02c1fa828364677b890ea8b2d408b97" target="_blank" rel="noopener">Bowser Super Mario Bros.1</a>" by <a href="https://sketchfab.com/Vandacvi" target="_blank" rel="noopener">Vandacvi</a>, CC-BY-4.0.<br>Mario model: "<a href="https://sketchfab.com/3d-models/mario-movie-super-mario-movie-13d05e3c76a148568decf1e8f25888f8" target="_blank" rel="noopener">Mario Movie (Super Mario Movie)</a>" by <a href="https://sketchfab.com/guinavarro.al" target="_blank" rel="noopener">Guilherme Navarro</a>, CC-BY-4.0.<br>Unofficial fan project. Mario, Luigi, Bowser and related characters belong to Nintendo.</p>
   </div>
-  <p id="legend">Move with the left stick, jump with the button.<br>On a keyboard: WASD or arrows, Space to jump, drag to look.</p>
-  <p id="credits">Music: "The Lantern Signal", "The Three-Knock Trail", "Glowing Mushroom", "The Volcanic Path" and "The Volcano's Call" by mosheze86, made with Suno.<br>Bowser model: "<a href="https://sketchfab.com/3d-models/bowser-super-mario-bros1-d02c1fa828364677b890ea8b2d408b97" target="_blank" rel="noopener">Bowser Super Mario Bros.1</a>" by <a href="https://sketchfab.com/Vandacvi" target="_blank" rel="noopener">Vandacvi</a>, CC-BY-4.0.<br>Mario model: "<a href="https://sketchfab.com/3d-models/mario-movie-super-mario-movie-13d05e3c76a148568decf1e8f25888f8" target="_blank" rel="noopener">Mario Movie (Super Mario Movie)</a>" by <a href="https://sketchfab.com/guinavarro.al" target="_blank" rel="noopener">Guilherme Navarro</a>, CC-BY-4.0.<br>Unofficial fan project. Mario, Luigi, Bowser and related characters belong to Nintendo.</p>
 </div>
 
 <!-- Victory -->
@@ -202,6 +304,7 @@
 <script src="js/shared.js"></script>
 <script src="js/tuning.js"></script>
 <script src="js/day-cycle.js"></script>
+<script src="js/cosmos.js"></script>
 <script src="js/models.js"></script>
 <script src="js/characters.js"></script>
 <script src="js/wind-gardens.js"></script>
@@ -373,23 +476,9 @@ const rim = new THREE.DirectionalLight(0x8f7dff, 0.5);
 rim.position.set(-70, -30, -60);
 scene.add(rim);
 
-// starfield - a sky shell that follows the camera, far outside every planet
-let starfield = null;
-(function makeStars() {
-  const g = new THREE.BufferGeometry();
-  const n = 1400, pos = new Float32Array(n * 3);
-  const rand = rng(7);
-  for (let i = 0; i < n; i++) {
-    const d = randomDir(rand).multiplyScalar(9000 + rand() * 3000);
-    pos[i * 3] = d.x; pos[i * 3 + 1] = d.y; pos[i * 3 + 2] = d.z;
-  }
-  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-  const m = new THREE.PointsMaterial({ color: 0xffffff, size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0.9, fog: false });
-  const stars = new THREE.Points(g, m);
-  stars.frustumCulled = false;
-  scene.add(stars);
-  starfield = stars;
-})();
+// starfield - a sky shell that follows the camera, far outside every planet: stars in many colours
+// and sizes along the band of the galaxy (js/cosmos.js, issue #36; ?fx=-cosmos gives the old white one)
+const starfield = Cosmos.makeStars(scene);
 // the sun itself, a disc that follows the camera far away along the sun direction
 const sunDisc = new THREE.Mesh(new THREE.SphereGeometry(70, 20, 12),
   new THREE.MeshBasicMaterial({ color: 0xfff1d0, fog: false, depthWrite: false }));
@@ -683,6 +772,11 @@ function buildPlanet(def, index) {
   return p;
 }
 PLANET_DEFS.forEach(buildPlanet);
+// the space around the stars: far galaxies, nebulae, the comet, the meteor field, the ink nebula,
+// the black hole, and the flight paths past them (js/cosmos.js)
+Cosmos.build({ scene, sunDisc, planets: planets.map(p => ({
+  center: p.center, radius: p.radius, spawn: p.def.spawnDir.clone().normalize(),
+  exit: p.exitDir ? p.exitDir.clone() : p.def.spawnDir.clone().normalize() })) });
 
 // Full detail for the planet the hero is on, any planet he is close to, and both ends of a launch.
 function updatePlanetDetail() {
@@ -1242,16 +1336,19 @@ function startTransition(nextIndex) {
   const endPos = target.center.clone().addScaledVector(endDir, target.radius);
   const mid = P.pos.clone().add(endPos).multiplyScalar(0.5);
   const away = mid.clone().sub(active.center).normalize().multiplyScalar(26 * WORLD_SCALE);
+  // each flight takes its own way through space, past the landmarks of the stars it joins (js/cosmos.js)
+  const leg = Cosmos.flight(activeIndex, nextIndex, P.pos, P.up, endPos, endDir);
   transition = {
-    t: 0, dur: clamp(P.pos.distanceTo(endPos) / 260, 3.2, 6),
+    t: 0, dur: leg ? leg.dur : clamp(P.pos.distanceTo(endPos) / 260, 3.2, 6),
     a: P.pos.clone(),
     b: mid.add(away),
     c: endPos,
+    curve: leg ? leg.curve : null, swapped: false,
     next: nextIndex,
     endDir: endDir,
     ambush: active.def.theme === "mines" && !P.painted ? { stage: 0 } : null   // the young villain strikes on the way
   };
-  hint("Launching to " + target.name, 2600);
+  hint("Launching to " + target.name + (leg ? ",\n" + leg.name : ""), 3600);
 }
 
 function collectShard(s) {
@@ -1786,10 +1883,12 @@ function updateTransition(dt) {
   const k = clamp(tr.t / tr.dur, 0, 1);
   const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
   const one = 1 - e;
-  const pos = new THREE.Vector3()
+  const pos = tr.curve ? tr.curve.getPointAt(e) : new THREE.Vector3()
     .addScaledVector(tr.a, one * one)
     .addScaledVector(tr.b, 2 * one * e)
     .addScaledVector(tr.c, e * e);
+  // halfway, out in space, the sun and the day turn to the next star's, where the change does not show
+  if (tr.curve && !tr.swapped && k >= 0.5) { tr.swapped = true; configureDay(planets[tr.next]); }
   const prev = P.pos.clone();
   P.pos.copy(pos);
   player.position.copy(pos);
@@ -1801,9 +1900,19 @@ function updateTransition(dt) {
     orientPlayer(targetUp, dir, 0.15);
     P.up.copy(targetUp);
     camUp.lerp(targetUp, Math.min(1, dt * 3)).normalize();
-    const camWant = pos.clone().addScaledVector(dir, -11).addScaledVector(camUp, 3.5);
-    const close = tr.ambush && tr.ambush.stage >= 1 && tr.ambush.stage < 4;     // keep up with the hero while the villain strikes
-    camera.position.lerp(camWant, Math.min(1, dt * (close ? 12 : 4)));
+    if (tr.curve) {
+      // On the long routes the camera stays close behind the hero and swings round with him, so he is
+      // in the picture with space ahead; it eases in from where the play camera was at the launch.
+      if (!tr.camDir) { tr.camDir = dir.clone(); tr.camFrom = camera.position.clone(); }
+      tr.camDir.lerp(dir, Math.min(1, dt * 2.5)).normalize();
+      const want = pos.clone().addScaledVector(tr.camDir, -12).addScaledVector(camUp, 3.6);
+      const ease = clamp(tr.t / 0.8, 0, 1);
+      camera.position.lerpVectors(tr.camFrom, want, ease * ease * (3 - 2 * ease));
+    } else {
+      const camWant = pos.clone().addScaledVector(dir, -11).addScaledVector(camUp, 3.5);
+      const close = tr.ambush && tr.ambush.stage >= 1 && tr.ambush.stage < 4;     // keep up with the hero while the villain strikes
+      camera.position.lerp(camWant, Math.min(1, dt * (close ? 12 : 4)));
+    }
     camera.up.copy(camUp);
     camera.lookAt(pos);
   }
@@ -1862,9 +1971,21 @@ function updateAmbush(tr, k, pos, dt) {
   }
 }
 
+const _menuLook = new THREE.Vector3();
 function updateMenuCamera(dt) {
   menuAngle += dt * 0.16;
   const p = planets[0];
+  if (Cosmos.on) {
+    // Above the start of Wind Gardens' route, looking out over its horizon (issue #36): the windmill
+    // below, the comet across the sky, the sun with its corona, the band of the galaxy and the far galaxy.
+    // A slow sway and drift, so the scene breathes without moving away.
+    const sway = Math.sin(menuAngle * 0.7) * 0.07, bob = Math.sin(menuAngle * 0.45) * 5;
+    camera.position.set(p.center.x + Math.sin(sway) * 60, p.center.y + 300 + bob, p.center.z - 90);
+    _menuLook.set(p.center.x + Math.sin(sway) * 520, p.center.y + 335, p.center.z + 700);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(_menuLook);
+    return;
+  }
   const r = p.radius * 2.3;
   camera.position.set(
     p.center.x + Math.cos(menuAngle) * r,
@@ -1873,6 +1994,20 @@ function updateMenuCamera(dt) {
   );
   camera.up.set(0, 1, 0);
   camera.lookAt(p.center);
+}
+
+// Out in space between the stars (issue #36): 0 near any planet, 1 once the flight is well clear of
+// the ground. The sky turns into space and back (js/day-cycle.js), and its dome follows the nearest planet.
+function spaceFactor() {
+  if (state !== S.TRANSITION || !transition || !transition.curve) return 0;
+  let h = Infinity;
+  for (const p of planets) h = Math.min(h, camera.position.distanceTo(p.center) - p.radius);
+  const k = clamp((h - 25) / 110, 0, 1);
+  return k * k * (3 - 2 * k);
+}
+function skyCenter() {
+  if (state === S.TRANSITION) return nearestPlanet(camera.position, planets).center;
+  return active && active.center;
 }
 
 function animate() {
@@ -1919,7 +2054,8 @@ function animate() {
   Music.update();
   starfield.position.copy(camera.position);
   updatePlanetDetail();
-  DayCycle.apply(camera, P.pos, active && active.center);
+  DayCycle.apply(camera, P.pos, skyCenter(), spaceFactor());
+  Cosmos.update(dt, camera, renderer);
   updateHeroShadow();
   heroNightGlow();
   TunePanel.update();

@@ -36,7 +36,7 @@ const DayCycle = (() => {
   let refs = null, t = 0, C = new V3(0, 1, 0), F = new V3(0, 0, 1), on = false;
   const out = { sky: new THREE.Color(), fog: new THREE.Color(), sun: new THREE.Color(), hs: new THREE.Color(), hg: new THREE.Color(), sunI: 0, hI: 0, rimI: 0, stars: 0, name: "" };
   const sunDir = new V3();
-  const state = { elev: START_ELEV, daylight: 1, night: 0, phase: 0, name: "morning" };
+  const state = { elev: START_ELEV, daylight: 1, night: 0, phase: 0, name: "morning", space: 0 };
 
   // the speed curve: x is the sun angle from noon on a uniform clock, f(x) the shown angle.
   // f'(x) = 1 - k cos x: slow around noon, fast around midnight. k = TUNE.day.morningHold.
@@ -120,8 +120,12 @@ const DayCycle = (() => {
   }
 
   const _up = new V3(), _glow = new THREE.Color();
-  // focus: the point the shadow map centres on (the hero); center: the planet centre
-  function apply(camera, focus, center) {
+  // Space (issue #36): the look of the menu, which a flight blends into once it leaves the ground.
+  const SPACE = { sky: col(0x05060f), sun: col(0xfff1d0), sunI: 1.05, hs: col(0xbcd8ff), hg: col(0x231b3a), hI: 0.85, rimI: 0.5, dir: new V3(0.55, 0.22, 0.8).normalize() };
+  const cosmos = () => !(typeof FX !== "undefined" && FX.cosmos === false);
+  // focus: the point the shadow map centres on (the hero); center: the planet centre;
+  // space: 0 on the ground, 1 out in space between the stars (index.html spaceFactor)
+  function apply(camera, focus, center, space) {
     if (!refs) return;
     const { scene, sun, hemi, rim, stars, sunDisc } = refs;
     if (FX.shadows && sun.castShadow !== on) sun.castShadow = on;
@@ -134,8 +138,10 @@ const DayCycle = (() => {
       hemi.color.setHex(0xbcd8ff); hemi.groundColor.setHex(0x231b3a); hemi.intensity = 0.85; hemi.position.set(0, 1, 0);
       rim.intensity = 0.5;
       stars.visible = true; stars.material.opacity = 0.9;
-      sunDisc.visible = false;
-      state.elev = 90; state.daylight = 1; state.night = 0; state.name = "space";
+      // with js/cosmos.js the sun shows in space too, where its light comes from
+      sunDisc.visible = cosmos() && !!camera;
+      if (sunDisc.visible) { sunDisc.position.copy(camera.position).addScaledVector(SPACE.dir, 2600); sunDisc.material.color.copy(SPACE.sun); sunDisc.scale.setScalar(1); }
+      state.elev = 90; state.daylight = 1; state.night = 0; state.name = "space"; state.space = 1;
       if (window.GameShared) GameShared.sky = state;
       return;
     }
@@ -143,14 +149,20 @@ const DayCycle = (() => {
     sunDir.copy(C).multiplyScalar(Math.cos(beta)).addScaledVector(F, Math.sin(beta)).normalize();
     const elev = 90 - Math.abs(beta) * 180 / Math.PI;
     const k = lerpKey(elev);
+    const sp = cosmos() ? Math.min(1, Math.max(0, space || 0)) : 0;
+    if (sp > 0) {                    // out in space: the sun of space, the light of space
+      sunDir.lerp(SPACE.dir, sp).normalize();
+      k.sun.lerp(SPACE.sun, sp); k.sunI += (SPACE.sunI - k.sunI) * sp;
+      k.hs.lerp(SPACE.hs, sp); k.hg.lerp(SPACE.hg, sp); k.hI += (SPACE.hI - k.hI) * sp; k.rimI += (SPACE.rimI - k.rimI) * sp;
+    }
     // night darkness: 0 keeps dusk-like light, 1 the darkest allowed night
     const nd = Math.min(1, Math.max(0, TUNE.day.nightDarkness));
     const nightK = Math.min(1, Math.max(0, (-elev - 2) / 32));
     const dark = nightK * nd;
-    scene.background.copy(k.sky).lerp(KEYS[1].sky, nightK * (1 - nd));
-    scene.fog.color.copy(k.fog).lerp(KEYS[1].fog, nightK * (1 - nd));
-    // haze: far in daylight, closer at night so the far planet side fades into the dark
-    scene.fog.near = 70 - 30 * dark; scene.fog.far = 520 - 260 * dark;
+    scene.background.copy(k.sky).lerp(KEYS[1].sky, nightK * (1 - nd)).lerp(SPACE.sky, sp);
+    scene.fog.color.copy(k.fog).lerp(KEYS[1].fog, nightK * (1 - nd)).lerp(SPACE.sky, sp);
+    // haze: far in daylight, closer at night so the far planet side fades into the dark; none in space
+    scene.fog.near = 70 - 30 * dark + sp * 2e4; scene.fog.far = 520 - 260 * dark + sp * 2e4;
     sun.color.copy(k.sun); sun.intensity = k.sunI;
     if (focus) {               // same direction as before; centred on the hero for the shadow map
       sun.target.position.copy(focus);
@@ -160,8 +172,9 @@ const DayCycle = (() => {
     hemi.intensity = Math.max(TUNE.day.minAmbient, k.hI - 0.3 * dark);
     hemi.position.copy(C);
     rim.intensity = k.rimI;
-    stars.material.opacity = 0.9 * k.stars;
-    stars.visible = k.stars > 0.01;
+    const starK = Math.max(k.stars, sp);
+    stars.material.opacity = 0.9 * starK;
+    stars.visible = starK > 0.01;
     if (dome) {
       const u = dome.material.uniforms;
       dome.position.copy(camera.position);
@@ -172,19 +185,19 @@ const DayCycle = (() => {
       u.sunDir.value.copy(sunDir);
       _glow.copy(k.sun).lerp(new THREE.Color(0xffffff), 0.25);
       u.glow.value.copy(_glow);
-      u.glowI.value = 0.55 * Math.max(0, Math.min(1, (elev + 8) / 10)) * (1 - 0.6 * Math.max(0, Math.min(1, (elev - 15) / 40)));
+      u.glowI.value = 0.55 * Math.max(0, Math.min(1, (elev + 8) / 10)) * (1 - 0.6 * Math.max(0, Math.min(1, (elev - 15) / 40))) * (1 - sp);
     }
     // a visible sun disc, following the camera like the starfield
-    sunDisc.visible = elev > -6;
+    sunDisc.visible = elev > -6 || sp > 0.25;
     if (sunDisc.visible) {
       sunDisc.position.copy(camera.position).addScaledVector(sunDir, 2600);
-      sunDisc.material.color.copy(k.sun).lerp(new THREE.Color(0xffffff), Math.max(0, Math.min(1, elev / 40)));
-      const s = 1 + 0.6 * Math.max(0, 1 - Math.abs(elev) / 12);   // a touch larger near the horizon
+      sunDisc.material.color.copy(k.sun).lerp(new THREE.Color(0xffffff), Math.max(0, Math.min(1, elev / 40))).lerp(SPACE.sun, sp);
+      const s = 1 + 0.6 * Math.max(0, 1 - Math.abs(elev) / 12) * (1 - sp);   // a touch larger near the horizon
       sunDisc.scale.setScalar(s);
     }
     state.elev = elev;
     state.daylight = Math.min(1, Math.max(0, (elev + 6) / 20));
-    state.night = nightK;
+    state.night = nightK; state.space = sp;
     state.phase = (t / Math.max(10, TUNE.day.length) + TUNE.day.startPhase) % 1;
     state.name = k.name;
     if (window.GameShared) GameShared.sky = state;
