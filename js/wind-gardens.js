@@ -1107,7 +1107,7 @@ const WindGardens = (() => {
   }
   function defeat(e, mesh, P, up) {
     e.dead = true; e.t = 0; e.state = "dead";
-    env.Audio.collect();
+    if (!env.cue("pop")) env.Audio.collect();
     env.Particles.spawn(e.pos.clone().add(center).addScaledVector(up, 0.8), 0xffd76a, 18, 3.5);
     if (mesh.bang) mesh.bang.visible = false;
   }
@@ -1206,7 +1206,8 @@ const WindGardens = (() => {
       const cw = crateMesh.getWorldPosition(new V3());
       if (cw.distanceTo(origin) < 2.4) {
         crateSolid.gone = true; crateMesh.visible = false; hit++;
-        env.Particles.spawn(cw, 0xd9a35c, 22, 4); env.Audio.bossHit();
+        env.Particles.spawn(cw, 0xd9a35c, 22, 4);
+        if (!env.cue("pop")) env.Audio.bossHit();
         GameFx.debris(cw, 0xc08a4c, 14, 5.5, 1.1);                                     // splinters and boards fall and bounce
         env.toast("Smash!", 900);
       }
@@ -1219,7 +1220,7 @@ const WindGardens = (() => {
     if (S.koopa && !S.koopa.dead && koopa && S.koopa.h < 2.2) {
       const kw = koopa.g.getWorldPosition(new V3());
       if (kw.distanceTo(origin) < 2.8) {
-        const e = S.koopa; e.dead = true; e.t = 0; hit++; env.Audio.bossHit();
+        const e = S.koopa; e.dead = true; e.t = 0; hit++; if (!env.cue("pop")) env.Audio.bossHit();
         env.Particles.spawn(kw, 0x7fe08a, 18, 4);
       }
     }

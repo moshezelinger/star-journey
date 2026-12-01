@@ -204,11 +204,25 @@ const H = require("./harness");
       if (sw.rescued) break;
       d.step(80);
     }
-    return { log, rescued: sw.rescued, painted: d.painted, gate: sw.gateOpen, count: sw.rescueCount, health: d.health };
+    const frame = [];
+    const f = sw.fight;
+    const heads = [sw.worldPos(f.s, f.l, sw.terrainH(f.s, f.l) + 1.15), d.P.pos.clone().addScaledVector(d.P.up, 1.9)];
+    for (let i = 0; i < 115 && Drama.id === "spell-lifted"; i++) {
+      d.step(1);
+      if (i === 45 || i === 75 || i === 105) {
+        camera.updateMatrixWorld();
+        frame.push(heads.every(head => {
+          const p = head.clone().project(camera);
+          return Math.abs(p.x) < 0.9 && Math.abs(p.y) < 0.9 && p.z < 1;
+        }));
+      }
+    }
+    return { log, rescued: sw.rescued, painted: d.painted, gate: sw.gateOpen, count: sw.rescueCount, health: d.health, frame };
   });
   c.ok("Mario's fist gets stuck in a trunk after a dodge (3 times)", r.log.length === 3 && r.log.every(x => x.stuck), r.log);
   c.ok("three mushrooms clean the paint: Mario recognises Luigi", r.rescued && r.count === 1 && r.painted === false, r);
   c.ok("the gate opens after the rescue", r.gate === true, r);
+  c.ok("the reunion keeps both heads in frame", r.frame.length === 3 && r.frame.every(Boolean), r.frame);
   await shot("rescue");
   await ev(() => {
     for (let i = 0; i < 240 && Drama.locked; i++) window.__dbg.step(1);

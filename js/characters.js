@@ -265,7 +265,7 @@ const Characters = (() => {
     if (!dt) return;
     time += dt;
     for (const c of live) {
-      if (!showing(c.probe)) { c.last = null; c.fw = null; continue; }
+      if (!showing(c.probe)) { c.last = null; c.fw = null; c.startleT = 0; continue; }
       // how fast it moves in the world, along the ground and up
       c.root.getWorldPosition(_w);
       let speed = 0, vUp = 0, turn = 0;
@@ -303,6 +303,9 @@ const Characters = (() => {
       if (c.head && c.lk) { c.head.rotation.y -= c.lk.y; c.head.rotation.x -= c.lk.x; }   // take back last frame's look
       if (c.cheerT > 0) c.cheerT = Math.max(0, c.cheerT - dt);
       c.cheerE = c.cheerT > 0 && !c.drive ? clamp(c.cheerT / 0.3, 0, 1) * clamp((CHEER - c.cheerT) / 0.3, 0, 1) : 0;
+      c.startleT = Math.max(0, (c.startleT || 0) - dt);
+      const elapsed = STARTLE - c.startleT;
+      c.startleE = c.drive ? 0 : clamp(elapsed / 0.12, 0, 1) * clamp(c.startleT / 0.65, 0, 1);
       if (c.walk) walk(c, dt, onStep && speed > 0.8 && Math.abs(vUp) < 2.6 ? onStep : null);
       if (c.tick) c.tick(time, dt, c);
       if (c.head) lookAtHero(c, dt);
@@ -362,7 +365,10 @@ const Characters = (() => {
   // cheer() (index.html calls it with the victory jingle: every rescue, every friend freed, the
   // win) makes the friends on screen throw their arms up and hop for a moment. An arm that is
   // already up (the big ape holding the beam) stays as the level has it.
-  const CHEER = 2.4;
+  const CHEER = 2.4, STARTLE = 0.9;
+  function startle() {
+    for (const c of live) if (c.friend && showing(c.probe)) c.startleT = STARTLE;
+  }
   function cheer() { for (const c of live) if (c.friend && showing(c.probe)) c.cheerT = CHEER; }
 
   // a seat on a mount (the brother on the dinosaur, star 3) follows the body of whichever mount
@@ -413,13 +419,17 @@ const Characters = (() => {
       if (L.knee) L.knee.rotation.x += (kneeT - L.knee.rotation.x) * ease;
     });
     const punch = c.drive && c.drive.punch || 0;
+    const surprise = c.startleE || 0;
     W.arms.forEach((A, i) => {
       if (!A) return;
       let x = (i ? -s : s) * 0.9, z = 0;                          // against the leg on the same side
       if (air) { x = -0.6; z = (i ? 1 : -1) * 0.9; }              // +z lifts the right arm outward, -z the left
       if (i === 1 && punch > 0 && !W.noPunch) { x = -1.55 * punch; z = -0.12 * punch; }
-      const ch = c.cheerE || 0;
+      const ch = (c.cheerE || 0) * (1 - surprise);
       if (ch > 0 && Math.abs(A.userData.restZ || 0) < 1.3) { x += (-2.7 + Math.sin(time * 12 + i) * 0.15 - x) * ch; z += ((i ? 1 : -1) * 0.3 - z) * ch; }
+      const guard = Math.abs(A.userData.restZ || 0) < 1.3 ? surprise : 0;
+      x += (-1.45 - x) * guard;
+      z += ((i ? 1 : -1) * 0.22 - z) * guard;
       A.rotation.x += (x + (A.userData.restX || 0) - A.rotation.x) * Math.min(1, dt * 16);
       A.rotation.z += (z + (A.userData.restZ || 0) - A.rotation.z) * Math.min(1, dt * 16);
       // the elbow: a little bent at rest, more as the arm swings forward and when running,
@@ -427,12 +437,13 @@ const Characters = (() => {
       const E = W.elbows && W.elbows[i];
       if (E) {
         let e = air ? -0.7 : -(0.15 + Math.max(0, -x) * 0.7 * k + 0.25 * k);
+        e += (-0.95 - e) * guard;
         if (i === 1 && punch > 0) e *= 1 - punch;
         E.rotation.x += (e - E.rotation.x) * Math.min(1, dt * 16);
       }
     });
     // lean into the run (rotation about the feet), less in the air
-    if (W.lean && W.bob) W.bob.rotation.x += ((air ? 0.3 : k) * W.lean - W.bob.rotation.x) * Math.min(1, dt * 8);
+    if ((W.lean || c.friend) && W.bob) W.bob.rotation.x += ((air ? 0.3 : k) * (W.lean || 0) - 0.29 * surprise - W.bob.rotation.x) * Math.min(1, dt * 8);
     // sideways: a heavy step rocks the body onto the leg that carries it (W.sway), and a turn
     // leans it in, toward the inside of the turn (W.bank, radians per radian a second)
     if (W.bob) {
@@ -440,7 +451,10 @@ const Characters = (() => {
       W.bob.rotation.z += ((W.sway ? Math.sin(c.phase) * W.sway * k : 0) + bank - W.bob.rotation.z) * Math.min(1, dt * 10);
     }
     const hop = (c.cheerE || 0) * Math.abs(Math.sin(time * 9)) * (W.bobAmt || 0.04) * 3;
-    if (W.bob) W.bob.position.y = (W.bobBase || 0) + Math.abs(Math.sin(c.phase)) * W.bobAmt * k - dip * (W.dip || 0) + hop;
+    if (W.bob) {
+      W.bob.position.y = (W.bobBase || 0) + Math.abs(Math.sin(c.phase)) * W.bobAmt * k - dip * (W.dip || 0) + hop + 0.16 * surprise;
+      if (c.friend) W.bob.position.z = (W.bobBaseZ ??= W.bob.position.z) - 0.18 * surprise;
+    }
   }
   // A model rigged at load (js/models.js) moves like the characters built here. rig = { bones,
   // root }; o = the model's rig spec: o.walk names the bones of the walk cycle, o.rest turns
@@ -1126,7 +1140,10 @@ const Characters = (() => {
     c.tick = (t, dt) => {
       head.rotation.y = Math.sin(t * 0.6 + c.seed) * 0.1;
       const k = clamp(c.speed / 5, 0, 1), s = Math.sin(c.phase) * 0.35 * k;
-      swings.forEach((sw, i) => { sw.rotation.x += ((i ? s : -s) - sw.rotation.x) * Math.min(1, dt * 12); });
+      swings.forEach((sw, i) => {
+        const recoil = Math.abs(arms[i].rotation.z) > 1.3 ? -0.85 * c.startleE : 0;
+        sw.rotation.x += ((i ? s : -s) + recoil - sw.rotation.x) * Math.min(1, dt * 12);
+      });
     };
     return { g, arms, head };
   }
@@ -1297,7 +1314,7 @@ const Characters = (() => {
   }
 
   return {
-    update, drive, part, eyes, attach, mount, look, cheer,
+    update, drive, part, eyes, attach, mount, look, cheer, startle,
     brother, mushroomWalker, wingedTurtle, basaltBeetle, mineMonkey, youngVillain, inkSquid, bigApe, dinosaur, mushroomFriend, swampSnapper,
     get count() { return live.length; },
     rigs: () => live            // QA: the animation state of every character
