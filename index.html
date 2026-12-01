@@ -210,6 +210,7 @@
 <script src="js/furnace-moon.js"></script>
 <script src="js/tune-panel.js"></script>
 <script src="js/music.js"></script>
+<script src="js/drama.js"></script>
 <script>
 "use strict";
 const { surfaceUp, nearestPlanet, projectTangent } = GameShared;
@@ -238,7 +239,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // ---------- audio ----------
 const Audio = {
-  ctx: null, master: null, musicGain: null, on: true,
+  ctx: null, master: null, musicGain: null, on: true, duckK: 1,
   nextNote: 0, step: 0, root: 220, synthQuiet: true,
   init() {
     if (this.ctx) return;
@@ -262,7 +263,13 @@ const Audio = {
   // a recorded song is playing (js/music.js): the arpeggio waits
   setSynthQuiet(v) {
     this.synthQuiet = v;
-    if (this.musicGain) this.musicGain.gain.setTargetAtTime(v ? 0 : 0.16, this.ctx.currentTime, v ? 0.15 : 0.6);
+    if (this.musicGain) this.musicGain.gain.setTargetAtTime(v ? 0 : 0.16 * this.duckK, this.ctx.currentTime, v ? 0.15 : 0.6);
+  },
+  // a jingle plays (js/drama.js): the arpeggio dips under it
+  setDuck(k) {
+    if (Math.abs(k - this.duckK) < 0.01) return;
+    this.duckK = k;
+    if (this.musicGain && !this.synthQuiet) this.musicGain.gain.setTargetAtTime(0.16 * k, this.ctx.currentTime, k < 1 ? 0.06 : 0.5);
   },
   tone(freq, dur, type, vol, sweepTo) {
     if (!this.ctx || !this.on) return;
@@ -1059,7 +1066,7 @@ function orientPlayer(up, forward, t) {
 // ---------- Wind Gardens hooks ----------
 let lastObjective = "";
 function hurtWind(away) {
-  if (P.invuln > 0 || state !== S.PLAYING) return;
+  if (P.invuln > 0 || state !== S.PLAYING || Drama.shield()) return;
   P.health--;
   P.invuln = 1.6;
   Audio.hurt();
@@ -1069,9 +1076,9 @@ function hurtWind(away) {
   P.grounded = false;
   Particles.spawn(P.pos.clone().addScaledVector(up, 0.8), 0xff6a4a, 12, 3);
   if (P.health <= 0) {
-    toast("Oops! Try again.", 1600);
-    levelOf(active).respawn(P, wgEnv, true);
-    P.invuln = 1.2;
+    const back = () => { levelOf(active).respawn(P, wgEnv, true); P.invuln = 1.2; toast("Try again!", 1600); updateHud(); };
+    toast("Oops!", 1600);
+    Drama.cue("lose", { then: back });        // the scene, then back to the flag (at once with ?fx=-drama)
   }
   updateHud();
 }
@@ -1095,12 +1102,13 @@ const wgEnv = {
   hurt: hurtWind, teleport: teleportPlayer, restoreHealth() { P.health = 3; updateHud(); }, fade: fadeFlash,
   shake(v) { camShake = Math.max(camShake, v); }, refreshHud() { updateHud(); },
   heightOf(pl) { return pl.pos.distanceTo(active.center) - active.radius; },
-  win() { finishJourney(); }
+  win() { finishJourney(); },
+  drama(name, data) { return Drama.cue(name, data); }       // a big moment of the level (js/drama.js)
 };
 // the end of the whole journey (star 4 calls it once everyone is together)
 function finishJourney() {
   if (state !== S.PLAYING) return;
-  Audio.victory();
+  Drama.cue("finale");
   Particles.spawn(P.pos.clone().addScaledVector(P.up, 2), 0xffe08a, 60, 7);
   finishTime = performance.now() - startTime;
   state = S.VICTORY;
@@ -1120,6 +1128,15 @@ function wgFrame() {
   return wgEnv;
 }
 for (const k in LEVELS) LEVELS[k].attach(wgEnv);
+// the big moments (js/drama.js): what the director needs to know about the game
+const _camFwd = new THREE.Vector3();
+Drama.attach({
+  Audio, Characters, Particles, P,
+  center: () => active.center, theme: () => active.def.theme,
+  camNow: () => ({ pos: camera.position.clone(), look: camera.position.clone().add(camera.getWorldDirection(_camFwd).multiplyScalar(Math.max(4, camera.position.distanceTo(P.pos)))) }),
+  camDir: () => camDir, zoom: () => camZoom, pitch: () => camPitch,
+  shake(v) { camShake = Math.max(camShake, v); }, fade: fadeFlash
+});
 
 // ---------- game flow ----------
 function landOnPlanet(index, dirOverride) {
@@ -1156,6 +1173,7 @@ function resetGame() {
     if (p.grand) { p.grand.taken = false; p.grand.holder.visible = false; }
   });
   transition = null;
+  Drama.reset();
   P.hasPower = false; P.charge = 0; P.coins = 0; P.painted = false;
   villain.g.visible = false; villainPaint.visible = false;
   for (const k in LEVELS) LEVELS[k].reset();
@@ -1187,6 +1205,7 @@ function goToStar(i) {
   i = clamp(i | 0, 0, planets.length - 1);
   if (state !== S.PLAYING && state !== S.TRANSITION) startGame();
   transition = null;
+  Drama.reset();
   const L = levelOf(planets[i]);
   if (L) L.reset();
   P.health = 3; P.invuln = 0; P.charge = 0;
@@ -1197,7 +1216,7 @@ function goToStar(i) {
   applySky();
   updateHud();
   fadeFlash();
-  toast("Star " + (i + 1) + ": " + planets[i].name, 1800);
+  if (!arrive()) toast("Star " + (i + 1) + ": " + planets[i].name, 1800);
 }
 window.goToStar = goToStar;
 document.querySelectorAll("#starPick button").forEach(b => b.addEventListener("click", () => { Audio.init(); Audio.click(); goToStar(+b.dataset.star); }));
@@ -1221,10 +1240,13 @@ function syncMusic() {
     Music.preload(m[0]);
   }
   if (Audio.synthQuiet !== Music.synthQuiet) Audio.setSynthQuiet(Music.synthQuiet);
+  const duck = Drama.duck();              // a jingle plays: the song and the arpeggio dip under it
+  Music.duck(duck); Audio.setDuck(duck);
 }
 
 function goToMenu() {
   state = S.MENU;
+  Drama.reset();
   applySky();
   ui.menu.classList.remove("hidden");
   ui.victory.classList.add("hidden");
@@ -1232,10 +1254,16 @@ function goToMenu() {
   stickEnd();
 }
 
+// a star's title and tune on landing; a level that films its own landing (star 4's crater) keeps its shot
+function arrive(tuned) {
+  const L = levelOf(active);
+  return Drama.cue("arrive", { index: activeIndex, count: planets.length, name: active.name, theme: active.def.theme, tuned, ownShot: !!(L && L.cameraShot(P)) });
+}
+
 function startTransition(nextIndex) {
   state = S.TRANSITION;
   stickEnd();
-  Audio.launch();
+  Drama.cue("launch");
   Particles.spawn(P.pos, 0x9fe8ff, 30, 5);
   const target = planets[nextIndex];
   const endDir = target.def.spawnDir.clone().normalize();
@@ -1355,6 +1383,11 @@ function updatePlaying(dt) {
   if (keys["KeyS"] || keys["ArrowDown"]) iy -= 1;
   if (keys["KeyD"] || keys["ArrowRight"]) ix += 1;
   if (keys["KeyA"] || keys["ArrowLeft"]) ix -= 1;
+  if (Drama.locked()) {                 // a scene (js/drama.js): the hero stands and looks at what it shows
+    ix = 0; iy = 0; jumpQueued = false; punchQueued = false; punchReleased = false; P.charge = 0;
+    const dl = Drama.lookTarget();
+    if (dl) { const to = dl.sub(P.pos); to.addScaledVector(up, -to.dot(up)); if (to.lengthSq() > 0.04) P.face.copy(to.normalize()); }
+  }
   const inLen = Math.hypot(ix, iy);
   if (inLen > 1) { ix /= inLen; iy /= inLen; }
   const moveDir = new THREE.Vector3().addScaledVector(camDir, iy).addScaledVector(right, ix);
@@ -1652,6 +1685,12 @@ function updatePlaying(dt) {
 
   if (wg) wg.update(dt, wgFrame());
 
+  // a gate that has just opened gets its scene: the camera turns to it, then faces it (js/drama.js)
+  if (active.gate) {
+    const open = active.gate.holder.visible;
+    if (open && !active.gate.seen) Drama.cue("gate", { gate: active.gate, planet: active });
+    active.gate.seen = open;
+  }
 }
 
 // Camera floor: how high above the base sphere the first surface under `pos` is.
@@ -1704,6 +1743,7 @@ const CAM_MIN_DIST = 1.4;
 const camFollow = new THREE.Vector3();    // smoothed follow position (before shots and shake)
 let camLift = 0;                           // extra pitch added while the ground blocks the view
 let camShotW = 0, camShotKind = null;      // blend weight toward a fixed shot (mill climb, rescue)
+let camShotIn = 0.7, camShotOut = 1.3;     // how long the blend takes in and out (a scene starts from the camera itself)
 const camShotPos = new THREE.Vector3(), camShotLook = new THREE.Vector3();
 let camYawIdle = 99;                       // seconds since the player last turned the camera
 let camFocusW = 0;                         // blend weight of the brake-lever framing
@@ -1749,15 +1789,25 @@ function updateCameraFollow(dt, extra) {
   camPullIn(target, camFollow, 0.3);
 
   // fixed shots for the mill climb and the rescue, with a smooth hand-back to the player
-  const shot = (levelOf(active) && state === S.PLAYING) ? levelOf(active).cameraShot(P) : null;
-  if (shot) { camShotPos.copy(shot.pos); camShotLook.copy(shot.look); camShotKind = shot.kind; }
+  const dshot = state === S.PLAYING ? Drama.shot() : null;
+  const shot = dshot || ((levelOf(active) && state === S.PLAYING) ? levelOf(active).cameraShot(P) : null);
+  if (shot) {
+    camShotPos.copy(shot.pos); camShotLook.copy(shot.look); camShotKind = shot.kind;
+    camShotIn = shot.blendIn === undefined ? 0.7 : shot.blendIn; camShotOut = shot.blendOut === undefined ? 1.3 : shot.blendOut;
+  }
   else if (camShotKind) {
-    // hand back from where the camera is now, so the follow camera does not swing around
-    const back = projectTangent(P.pos.clone().sub(camera.position), up);
-    if (back.lengthSq() > 0.5) camDir.copy(back);
+    if (camShotKind.startsWith("drama:")) {
+      // a scene ends (js/drama.js): the follow camera turns to face what it showed, or stays as it is
+      const h = Drama.handoff();
+      if (h && h.distanceTo(P.pos) > 1.5) camDir.copy(projectTangent(h.clone().sub(P.pos), up));
+    } else {
+      // hand back from where the camera is now, so the follow camera does not swing around
+      const back = projectTangent(P.pos.clone().sub(camera.position), up);
+      if (back.lengthSq() > 0.5) camDir.copy(back);
+    }
     camShotKind = null;
   }
-  camShotW = clamp(camShotW + (shot ? dt / 0.7 : -dt / 1.3), 0, 1);
+  camShotW = clamp(camShotW + (shot ? (camShotIn > 0 ? dt / camShotIn : 1) : (camShotOut > 0 ? -dt / camShotOut : -1)), 0, 1);
   const e = camShotW * camShotW * (3 - 2 * camShotW);
   const look = target.clone().addScaledVector(camDir, camLookAhead);
   if (fe > 0.001) look.lerp(camFocusPt, 0.4 * fe);
@@ -1809,13 +1859,16 @@ function updateTransition(dt) {
   }
 
   if (tr.ambush) updateAmbush(tr, k, pos, dt);
+  // the next star's tune starts in the air, a little before the landing (js/drama.js)
+  const nextTheme = planets[tr.next].def.theme;
+  if (!tr.tuned && tr.dur - tr.t <= Drama.approachLead(nextTheme)) tr.tuned = Drama.cue("approach", { theme: nextTheme }) || "fallback";
 
   if (k >= 1) {
     transition = null;
     villain.g.visible = false; villainPaint.visible = false;
     landOnPlanet(tr.next, tr.endDir);
     state = S.PLAYING;
-    toast("Welcome to " + active.name);
+    if (!arrive(tr.tuned === true)) toast("Welcome to " + active.name);
     if (active.springs.length) hint("The purple pads bounce you high.\nFollow the beams of light to the shards.", 6000);
     Particles.spawn(P.pos, 0xffffff, 24, 4);
   }
@@ -1835,7 +1888,7 @@ function updateAmbush(tr, k, pos, dt) {
   const spot = pos.clone().addScaledVector(side, 5.5).addScaledVector(P.up, 2.2).addScaledVector(fwd, 3);
   if (a.stage === 0 && k > 0.25) {
     a.stage = 1; villain.g.visible = true; villain.g.position.copy(spot).addScaledVector(P.up, 14);
-    Audio.roar(); toast("The young villain!", 2000);
+    Drama.cue("villain"); toast("The young villain!", 2000);
   }
   if (a.stage >= 1 && a.stage < 4) {
     villain.g.position.lerp(spot, Math.min(1, dt * 4));
@@ -1851,6 +1904,7 @@ function updateAmbush(tr, k, pos, dt) {
       a.stage = 3; villainPaint.visible = false; P.painted = true;
       Particles.spawn(pos.clone().addScaledVector(P.up, 0.9), 0xb050ff, 40, 5);
       Audio.boom(); camShake = 0.5; Audio.hurt();
+      Drama.cue("spell");
       toast("Splat! His paint hit Mario!", 2600);
       hint("The young villain's paint... Mario feels strange.\n(To be continued in star 3: the Ink Swamp.)", 7000);
     }
@@ -1904,15 +1958,17 @@ function animate() {
   }
 
   if (state === S.MENU) updateMenuCamera(dt);
-  else if (state === S.PLAYING) { if (!dbgPause) { updatePlaying(dt); updateCameraFollow(dt, P.grounded ? 0 : 1.2); } }
-  else if (state === S.TRANSITION) updateTransition(dt);
+  else if (state === S.PLAYING) { if (!dbgPause) { Drama.update(dt); updatePlaying(dt); updateCameraFollow(dt, P.grounded ? 0 : 1.2); } }
+  else if (state === S.TRANSITION) { Drama.update(dt); updateTransition(dt); }
   else if (state === S.VICTORY) updateCameraFollow(dt, 9);
 
   Particles.update(dt);
   Models.update(dt);
   updateAvatar();
   // the characters notice the hero: they turn their heads to him when he is near
-  Characters.look(state === S.PLAYING ? lookPoint.copy(P.pos).addScaledVector(P.up, 1.3) : null);
+  // during a scene they all turn to what it shows, from much farther away (js/drama.js)
+  const dLook = state === S.PLAYING ? Drama.lookTarget() : null;
+  Characters.look(dLook || (state === S.PLAYING ? lookPoint.copy(P.pos).addScaledVector(P.up, 1.3) : null), dLook ? 5 : 1);
   Characters.update(dt);
   Audio.update();
   syncMusic();
@@ -2008,7 +2064,7 @@ state = S.MENU;
 syncMusic();
 // test/QA access (see docs/wind-gardens.md)
 let dbgPause = false;
-window.__dbg = { P, camera, get camDir() { return camDir; }, WindGardens, BasaltMines, InkSwamp, FurnaceMoon, QUALITY, Models, get pixelRatio() { return AutoRes.pixelRatio; }, set pause(v) { dbgPause = v; },
+window.__dbg = { P, camera, get camDir() { return camDir; }, WindGardens, BasaltMines, InkSwamp, FurnaceMoon, QUALITY, Models, Drama, Music, get camShot() { return { w: camShotW, kind: camShotKind }; }, get pixelRatio() { return AutoRes.pixelRatio; }, set pause(v) { dbgPause = v; },
   get ready() { return !!player.userData.ready; },
   // place the hero at route coordinates (s, l, height above the base sphere), facing +s
   place(s, l, h, back) {
@@ -2024,10 +2080,11 @@ window.__dbg = { P, camera, get camDir() { return camDir; }, WindGardens, Basalt
   get painted() { return P.painted; }, get transition() { return transition && { k: transition.t / transition.dur, ambush: transition.ambush && transition.ambush.stage }; },
   get health() { return P.health; }, set health(v) { P.health = v; },
   setInvuln(v) { P.invuln = v; },
+  hurt() { hurtWind(P.face.clone().negate()); },     // one hit, as an enemy would (tools/drama-check.js)
   setCam(pitch, zoom) { if (pitch !== undefined) camPitch = pitch; if (zoom !== undefined) camZoom = zoom; },
   DayCycle,
   get camFloor() { return camFloorAt(camera.position); },
-  get cam() { return { pitch: camPitch, zoom: camZoom, dist: camera.position.distanceTo(P.pos), h: camera.position.distanceTo(active.center) - active.radius }; }, step(n, dt) { for (let i = 0; i < n; i++) { if (state === S.PLAYING) { updatePlaying(dt || 1 / 60); updateCameraFollow(dt || 1 / 60, P.grounded ? 0 : 1.2); } Particles.update(dt || 1 / 60); } },  get state() { return state; }, get active() { return active; }, planets, jump() { jumpQueued = true; }, punch() { punchQueued = true; }, keys };
+  get cam() { return { pitch: camPitch, zoom: camZoom, dist: camera.position.distanceTo(P.pos), h: camera.position.distanceTo(active.center) - active.radius }; }, step(n, dt) { for (let i = 0; i < n; i++) { if (state === S.PLAYING) { Drama.update(dt || 1 / 60); updatePlaying(dt || 1 / 60); updateCameraFollow(dt || 1 / 60, P.grounded ? 0 : 1.2); } Particles.update(dt || 1 / 60); } },  get state() { return state; }, get active() { return active; }, planets, jump() { jumpQueued = true; }, punch() { punchQueued = true; }, keys };
 animate();
 </script>
 </body>

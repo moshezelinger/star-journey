@@ -860,7 +860,7 @@ const BasaltMines = (() => {
           const p = cartPos(c);
           ctx.Audio.boom(); ctx.shake(0.25);
           ctx.Particles.spawn(worldPos(p.s, p.l, floorH(p.s) + 1.5), 0xc8955a, 26, 5);
-          ctx.toast("Crash! Wrong tunnel.", 1800);
+          ctx.toast("Crash! Wrong tunnel.", 1800); ctx.drama("fail");
           ctx.hint("The thuds come from the straight tunnel.\nWalk up to Luigi to switch the track, then free the cart again.", 7000);
         }
       } else {
@@ -951,7 +951,8 @@ const BasaltMines = (() => {
     S.rescued = true; S.rescueT = 0; S.rescueCount++;
     split("rescue");
     ctx.toast("The beams reached DK!", 2400);
-    ctx.Audio.gate();
+    // the puzzle is solved and the big ape is free: his scene (js/drama.js) films the roof, his roar and the rubble
+    ctx.drama("apeRescue", { who: dk.g, rubble: worldPos(137.4, 0, floorH(137.4) + 1.2) });
   }
   function updateRescue(dt, P, ctx, hs, hl) {
     if (!S.rescued) return;
@@ -994,7 +995,7 @@ const BasaltMines = (() => {
       if (S.rescued && S.dk.state !== "holding" && hs > 152) {
         j.state = "aim"; j.t = 0; jr.g.visible = true;
         ctx.toast("The young villain!", 2400);
-        ctx.Audio.roar();
+        ctx.drama("villain", { who: jr.g, dur: 2.4 });   // Luigi and DK turn to him; the level films him aiming
         split("villain");
       }
       return;
@@ -1013,8 +1014,7 @@ const BasaltMines = (() => {
       if (j.t > 1.6) { jr.g.visible = false; j.state = "gone"; }
       if (j.t > 0.8 && !S.gateOpen) {
         S.gateOpen = true;
-        if (planet && planet.gate) planet.gate.holder.visible = true;
-        ctx.Audio.gate();
+        if (planet && planet.gate) planet.gate.holder.visible = true;     // index.html plays the gate's scene
         ctx.toast("He flew off! The gate is open.", 2600);
         ctx.hint("Step into the gate with Luigi and DK.\nWatch out for him on the way!", 6000);
       }
@@ -1114,7 +1114,7 @@ const BasaltMines = (() => {
       if (Math.hypot(hs - LAYOUT.shrine.s, hl - LAYOUT.shrine.l) < 1.7 && hh < 2.5) {
         P.hasPower = true; S.shrine.visible = false;
         shrineSolid.gone = true;
-        ctx.Audio.victory(); ctx.Particles.spawn(worldPos(LAYOUT.shrine.s, 0, 1.5), 0xffa040, 40, 5);
+        ctx.drama("power"); ctx.Particles.spawn(worldPos(LAYOUT.shrine.s, 0, 1.5), 0xffa040, 40, 5);
         ctx.toast("Power Punch!", 2400);
         ctx.hint(ctx.isTouch ? "Hold the Punch button until your fist glows, then let go.\nA Power Punch breaks cracked rock." : "Hold J (or F) until your fist glows, then let go.\nA Power Punch breaks cracked rock.", 9000);
         split("glove");

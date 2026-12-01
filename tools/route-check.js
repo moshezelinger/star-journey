@@ -190,7 +190,9 @@ const STEP = 1 / 60;
   // the launch plays in real time; afterwards the follow camera must start next to Mario
   await page.evaluate(() => { window.__dbg.pause = false; });
   await page.waitForFunction(() => window.__dbg.state === "PLAYING", null, { timeout: 60000 });
-  r = await ev(() => { const d = window.__dbg; d.pause = true; d.step(30); return { planet: d.active.name, dist: d.cam.dist, floor: d.camFloor }; });
+  // the landing has its own short scene (js/drama.js: the star's title, the camera coming down from above); after it
+  r = await ev(() => { const d = window.__dbg; d.pause = true; const scene = d.Drama.stats.scenes.includes("arrive"); for (let i = 0; i < 600 && d.Drama.active; i++) d.step(1); d.step(30); return { scene, planet: d.active.name, dist: d.cam.dist, floor: d.camFloor }; });
+  c.ok("the landing plays its scene", r.scene, r);
   c.ok("camera follows Mario on the next planet", r.dist < 11 && r.floor.h > r.floor.floor, r);
 
   if (h.errors.length) c.ok("no page errors", false, h.errors.join(" | "));

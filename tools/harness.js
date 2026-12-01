@@ -59,6 +59,12 @@ async function open(opts) {
     try { await page.waitForFunction(() => window.__dbg.ready, null, { timeout: 20000 }); } catch (e) { errors.push("hero GLB did not report ready"); }
     await page.evaluate(() => { window.__dbg.pause = true; });   // scripts drive time with step()
   }
+  // The short scenes at the big moments (js/drama.js) hold the hero still for a few seconds. The level
+  // scripts test the levels' logic, so by default every scene cuts to its end at once (its tune, its
+  // effect on the game and its hand-back still happen). tools/drama-check.js plays them in full: { scenes: true }.
+  if (!opts.scenes) {
+    try { await page.evaluate(() => { if (window.__dbg && window.__dbg.Drama) window.__dbg.Drama.fast = true; }); } catch (e) {}
+  }
   return {
     browser, context, page, errors, loadMs,
     async shot(name) { const f = path.join(OUT, name + ".png"); await page.screenshot({ path: f }); return f; },

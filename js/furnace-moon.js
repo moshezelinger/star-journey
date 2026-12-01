@@ -642,7 +642,7 @@ const FurnaceMoon = (() => {
     if (env.P.coins % 10 === 0 && env.P.health < 3) { env.P.health++; ctx.toast("10 coins: a heart back!", 1600); }
     if (c.tag === "slab" && S.slabCoins >= LAYOUT.dashCost && !S.hasDash) {
       S.hasDash = true; env.P.coins = Math.max(0, env.P.coins - LAYOUT.dashCost);
-      ctx.Audio.gate(); split("dash");
+      ctx.drama("power"); split("dash");
       ctx.toast("9 coins: the dash is yours!", 2400);
       ctx.hint(ctx.isTouch ? "Jump, tap Jump again in the air, then a third time: Mario dashes forward!" : "Space, Space again in the air, then a third time: Mario dashes forward!", 8000);
     }
@@ -657,7 +657,7 @@ const FurnaceMoon = (() => {
     if (S.coins >= LAYOUT.shrine.cost) {
       S.hasDeflect = true; env.P.coins = Math.max(0, env.P.coins - LAYOUT.shrine.cost);
       S.glove.visible = false; S.gloveHalo.visible = false;
-      ctx.Audio.gate(); ctx.Particles.spawn(worldPos(LAYOUT.shrine.s, LAYOUT.shrine.l, 2.2), 0x80c0ff, 30, 4);
+      ctx.drama("power"); ctx.Particles.spawn(worldPos(LAYOUT.shrine.s, LAYOUT.shrine.l, 2.2), 0x80c0ff, 30, 4);
       split("deflect");
       ctx.toast("The deflect punch!", 2200);
       ctx.hint("Punch a paint ball just before it reaches you,\nand it flies back the way it came.", 8000);
@@ -771,6 +771,7 @@ const FurnaceMoon = (() => {
         placeAt(jr.g, J.s, J.l, J.h, hs, hl);
         jr.g.position.addScaledVector(jr.g.position.clone().normalize(), Math.abs(Math.sin(S.t * 4)) * 0.15);
         if (hs > 58 && S.hasDeflect) { J.state = "idle"; J.t = 0; split("fight1"); ctx.toast("The young villain!", 1600);
+          ctx.drama("bossIntro", { who: jr.g });       // the fight starts: over the shoulder, then close on him (js/drama.js)
           ctx.hint("Wait until he swings his brush.\nPunch the paint ball back just before it reaches you!", 9000); }
         else if (hs > 58 && !S.hasDeflect) once("needDeflect", ctx, "The young villain: \"Ha! You can't touch me up here!\"\nThe shrine by the shore sells something useful.", 6000);
         return;
@@ -825,9 +826,10 @@ const FurnaceMoon = (() => {
       wallSolid.gone = true; S.wall.visible = false;
       split("jr");
       ctx.toast("The young villain: \"Papa! Papaaa!\"", 2600);
+      ctx.drama("jrFlee", { who: jr.g, citadel: worldPos(LAYOUT.citadel.s, LAYOUT.citadel.l, 0) });   // the camera follows his cry to the citadel
       ctx.hint("The paint wall is gone. Something big is coming...", 5000);
       S.introT = 0;   // his father arrives at the other side of the crater
-    } else ctx.toast(J.hp === 2 ? "Got him! Two more." : "One more!", 1400);
+    } else { ctx.toast(J.hp === 2 ? "Got him! Two more." : "One more!", 1400); ctx.drama("hit"); }
     env.refreshHud && env.refreshHud();
   }
 
@@ -848,6 +850,7 @@ const FurnaceMoon = (() => {
     if (t > 2.4 && Bw.state === "off") {
       Bw.state = "land"; Bw.t = 0; bowser.visible = true;
       ctx.Audio.roar();
+      ctx.drama("bossArrive", { who: bowser, arena: worldPos(A.s, A.l, 0) });   // his father leaps out of the citadel
     }
     if (Bw.state === "land") {
       Bw.t += dt;
@@ -1002,7 +1005,7 @@ const FurnaceMoon = (() => {
     S.cages[i] = "open"; cageSolids[i].gone = true; S.cageMeshes[i].g.visible = false;
     S.freed[c.who] = true; S.friendT[c.who] = 0;
     S.bowser.rage++;
-    ctx.Audio.victory(); ctx.shake(0.3);
+    ctx.drama("friendFree", { who: friends[c.who], n: Object.keys(S.freed).length - 1 }); ctx.shake(0.3);
     ctx.Particles.spawn(worldPos(c.s, c.l, 1.5), 0x9a8a8a, 40, 6);
     split("free-" + c.who);
     const lines = {
@@ -1020,6 +1023,7 @@ const FurnaceMoon = (() => {
     S.fireRing.visible = true;
     split("final");
     ctx.Audio.roar(); ctx.shake(0.5);
+    ctx.drama("bossRage", { who: bowser });
     ctx.toast("Bowser surrounds himself with fire!", 2600);
   }
   function updateFriends(dt, ctx, hs, hl) {
@@ -1036,7 +1040,7 @@ const FurnaceMoon = (() => {
       S.friendT[k] += dt;
       if (k === "luigi") {
         if (walkFriend(k, b.s, b.l + 0.5, dt, 5, L.shade.s, L.shade.l) && !S.lit) {
-          S.lit = true; ctx.Audio.gate(); split("lit");
+          S.lit = true; ctx.drama("solve"); split("lit");
           ctx.toast("Luigi lights up the shaded crater!", 2400);
           if (!S.freed.toad) ctx.hint("Three mushrooms over the lava... which one guards from fire? Toad would know.", 6000);
         }
@@ -1061,7 +1065,7 @@ const FurnaceMoon = (() => {
           S.tongue.visible = true; S.tongue.scale.set(1, 1, Math.max(0.05, d * k2));
           placeAt(friends.yoshi, a.s, a.l, terrainH(a.s, a.l), m.s, m.l);
           if (S.pullT > 0.4) { const kk = (S.pullT - 0.4) / 0.5; S.shroomMeshes[L.fireShroom].visible = false; S.fireShroom.visible = true; put(S.fireShroom, m.s + (b.s - m.s) * kk, m.l + (b.l - m.l) * kk, terrainH(b.s, b.l) + Math.sin(kk * Math.PI) * 1.5); }
-          if (S.pullT > 0.9) { S.pullT = 0; S.tongue.visible = false; S.delivered = true; put(S.fireShroom, b.s, b.l, terrainH(b.s, b.l)); ctx.Audio.collect(); split("delivered");
+          if (S.pullT > 0.9) { S.pullT = 0; S.tongue.visible = false; S.delivered = true; put(S.fireShroom, b.s, b.l, terrainH(b.s, b.l)); ctx.drama("solve"); split("delivered");
             ctx.toast("Yoshi pulled the fire mushroom over the lava!", 2600); ctx.hint("Eat the fire mushroom when you need it: fire can't hurt you for a while.", 6000); }
         }
       } else if (k === "dk") {
@@ -1095,7 +1099,7 @@ const FurnaceMoon = (() => {
       if (S.shroomTaken) { S.shroomBack -= dt; if (S.shroomBack <= 0) { S.shroomTaken = false; S.fireShroom.visible = true; } }
       else if (!S.pullT && dist(hs, hl, b.s, b.l) < 1.3 && hh - terrainH(b.s, b.l) < 1.5) {
         S.shroomTaken = true; S.shroomBack = 4; S.fireShroom.visible = false; S.shieldT = 20;
-        ctx.Audio.victory(); split("shield");
+        ctx.drama("power"); split("shield");
         ctx.toast("Fire can't hurt Mario now!", 2200);
         if (S.final) ctx.hint("Through the fire! Jump over his shockwave,\nthen dash into him while he pants.", 7000);
       }
@@ -1133,6 +1137,7 @@ const FurnaceMoon = (() => {
     ctx.Audio.boom(); ctx.Audio.roar(); ctx.shake(0.9);
     ctx.Particles.spawn(worldPos(S.bowser.s, S.bowser.l, 2), 0xffe060, 60, 8);
     ctx.toast("Bowser is beaten!", 2600);
+    ctx.drama("bossDown", { who: bowser });
     env.refreshHud && env.refreshHud();
   }
   function updateBeaten(dt, ctx, hs, hl) {
@@ -1148,6 +1153,7 @@ const FurnaceMoon = (() => {
       jr.g.visible = true; jr.paint.visible = false;
       ctx.Audio.boom(); ctx.shake(0.4);
       ctx.toast("The young villain is slipping off the edge!", 2600);
+      ctx.drama("jrHang", { who: jr.g });
       ctx.hint("His brush fell into the chasm... Reach out to him:\nwalk to the edge and press Punch.", 9000);
     }
   }
@@ -1176,7 +1182,7 @@ const FurnaceMoon = (() => {
   }
   function reachOut(ctx) {
     S.saved = true; S.savedT = 0;
-    ctx.Audio.victory();
+    ctx.drama("reunion", {});
     ctx.toast("Mario takes the young villain's hand.", 2600);
     ctx.hint("The young villain: \"You... saved me? Even after all that?\"\nHe gets his brush back, and paints one road home for everyone.", 9000);
   }

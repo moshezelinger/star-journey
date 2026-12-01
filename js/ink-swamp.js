@@ -514,7 +514,7 @@ const InkSwamp = (() => {
   // ============================================================
   function reset() {
     S.t = 0; S.splits = []; S.cp = 0; S.hints = {}; S.coins = 0;
-    S.mounted = false; S.holding = false; S.marioScene = "intro"; S.sceneT = 0;
+    S.mounted = false; S.holding = false; S.marioScene = "intro"; S.sceneT = 0; S.introCued = false;
     S.squid = { state: "idle", t: 0, target: -1, dead: false, h: 1.0 };
     S.inked = LAYOUT.stones.map(() => 0);
     S.piranha = LAYOUT.piranhas.map(() => ({ state: "idle", t: 0, dead: false, bs: 0, bl: 0 }));
@@ -562,6 +562,8 @@ const InkSwamp = (() => {
     S.sceneT += dt;
     const t = S.sceneT;
     if (S.marioScene === "intro") {
+      // the spell: the painted hero in the middle of the picture before he runs off (js/drama.js)
+      if (!S.introCued) { S.introCued = true; ctx.drama("evilHero", { who: mario }); }
       if (t < 1.8) placeAt(mario, 3, 2.5, terrainH(3, 2.5), hs, hl);
       else if (t < 4.2) {                      // he dashes off along the trail and out of sight
         const k = smooth(1.8, 4.2, t), s = 3 + 32 * k, l = 2.5 + 16 * k * k;
@@ -577,12 +579,13 @@ const InkSwamp = (() => {
         S.bridgeBroken = true; bridgeSolid.gone = true; S.bridgeMesh.visible = false;
         ctx.Audio.boom(); ctx.shake(0.25);
         ctx.Particles.spawn(worldPos(LAYOUT.bridge.s, 26, 0.5), 0x8a6a40, 30, 5);
-        ctx.toast("Mario smashed the bridge!", 2200);
+        ctx.toast("Mario smashed the bridge!", 2200); ctx.drama("sting");
         ctx.hint("That's his power punch... He doesn't know you.\nKeep following, Luigi.", 6000);
       }
       if (t > 3.6) { mario.visible = false; S.marioScene = "waiting"; }
     } else if (S.marioScene === "waiting") {
       if (S.ferry.state === "arrived" && hs > 149) { S.marioScene = "fight"; S.fight.state = "prowl"; S.fight.t = 0; mario.visible = true; split("fight"); ctx.toast("Mario!", 1800);
+        ctx.drama("bossIntro", { who: mario, evil: true });
         ctx.hint("Stand in front of a tree trunk. When Mario charges, jump aside!\nThen give him a glowing mushroom (tongue the mushroom bed first).", 9000); }
     }
     tintMario(S.rescued ? 0 : 3 - S.fight.cured);
@@ -639,6 +642,7 @@ const InkSwamp = (() => {
     f.cured++; f.t = 0;
     ctx.Audio.collect(); ctx.Particles.spawn(worldPos(f.s, f.l, 1.4), 0x60ffd0, 30, 4);
     if (f.cured >= 3) { startRescue(ctx); return; }
+    ctx.drama("cure", { n: f.cured - 1 });
     f.state = "cured";
     ctx.toast(f.cured === 1 ? "The paint is coming off!" : "Almost! His red cap shows again!", 2000);
   }
@@ -646,7 +650,7 @@ const InkSwamp = (() => {
     S.rescued = true; S.rescueT = 0; S.rescueCount++; S.fight.state = "done"; S.marioScene = "rescued";
     env.P.painted = false;
     split("rescue");
-    ctx.Audio.victory();
+    ctx.drama("heroCured", { who: mario });          // the paint comes off: a white flash, the camera circles the brothers
     ctx.toast("Mario: \"Luigi?! It's you!\"", 3000);
     ctx.hint("Mario remembers his brother and takes his hand.\nThe gate is open!", 7000);
     if (planet && planet.gate) planet.gate.holder.visible = true;
@@ -781,14 +785,14 @@ const InkSwamp = (() => {
     h.stick.rotation.z = 0.9;
     if (h.real) {
       S.hutState[i] = "open"; S.toadFree = true; S.toadT = 0;
-      ctx.Audio.gate(); ctx.toast("The door opens!", 1800);
+      ctx.drama("solve", { at: toad, h: 1, dur: 2.6 }); ctx.toast("The door opens!", 1800);   // a look at the door as the friend comes out
       split("toad");
     } else {                                    // a painted fake: the paint runs off and the trunk is bare
       S.hutState[i] = "fake"; S.wrongHuts++;
       ctx.Audio.tone(300, 0.3, "sawtooth", 0.1, 120);
       ctx.Particles.spawn(worldPos(LAYOUT.hutS + 1.2, LAYOUT.huts[i].l, 2.5), 0x9a40ff, 26, 4);
       h.g.children.forEach(c => { if (c.position.z > 2) c.visible = false; });
-      ctx.toast("Only paint! A fake hut.", 1800);
+      ctx.toast("Only paint! A fake hut.", 1800); ctx.drama("fail");
       ctx.hint("Look at the water: only the real hut's light is reflected in the pond.", 6500);
     }
   }
@@ -805,7 +809,7 @@ const InkSwamp = (() => {
     yoshiNpc.position.addScaledVector(yoshiNpc.position.clone().normalize(), Math.abs(Math.sin(S.t * 3)) * 0.12);
     if (Math.hypot(hs - LAYOUT.yoshi.s, hl - LAYOUT.yoshi.l) < 2.2) {
       S.mounted = true; yoshiNpc.visible = false;
-      ctx.Audio.victory(); split("yoshi");
+      ctx.drama("power"); split("yoshi");
       ctx.toast("Yoshi lets Luigi ride!", 2400);
       ctx.hint(ctx.isTouch ? "Jump, then tap Jump again and hold it to flutter.\nThe Punch button is Yoshi's tongue: it grabs coins, levers and more."
         : "Space to jump, press it again in the air and hold to flutter.\nJ or F: Yoshi's tongue. It grabs coins, levers and more.", 9000);

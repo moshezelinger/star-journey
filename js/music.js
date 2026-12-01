@@ -43,6 +43,7 @@ const Music = (function () {
   let soundOn = true;
   let blocked = false;      // the browser refused to play: wait for a gesture
   let lastT = 0;
+  let duckK = 1, duckWant = 1;  // a jingle is playing (js/drama.js): the song dips quickly and comes back slowly
   const preloaded = {};
 
   function create() {
@@ -103,6 +104,8 @@ const Music = (function () {
       if (want && TRACKS[want].next) preload(TRACKS[want].next);
     },
     preload,
+    // called every frame: 1 for the full song, less while a jingle plays over it
+    duck(k) { duckWant = k === undefined ? 1 : k; },
     setOn(v) {
       soundOn = v;
       if (!el) return;
@@ -118,6 +121,7 @@ const Music = (function () {
       const T = TRACKS[cur];
       const goal = T.vol * wantScale;
       level += Math.sign(goal - level) * Math.min(Math.abs(goal - level), LEVEL_RATE * dt);
+      duckK += (duckWant - duckK) * Math.min(1, dt * (duckWant < duckK ? 8 : 1.5));
       const target = cur === want && soundOn ? 1 : 0;
       const rate = target > gate ? (T.inRate || IN_RATE) : (T.outRate || OUT_RATE);
       gate += Math.sign(target - gate) * Math.min(Math.abs(target - gate), rate * dt);
@@ -128,7 +132,7 @@ const Music = (function () {
         const t = el.currentTime;
         k *= Math.min(1, t / edgeIn, (dur - t) / EDGE_OUT);
       }
-      el.volume = Math.max(0, Math.min(1, level * k * k));    // squared: a gentler, more natural fade
+      el.volume = Math.max(0, Math.min(1, level * k * k * duckK));    // squared: a gentler, more natural fade
       if (gate <= 0 && cur !== want) {                        // faded out: rewind, and swap to the next song if there is one
         if (!el.paused) el.pause();
         if (el.currentTime > 0) { try { el.currentTime = 0; } catch (e) {} }
@@ -141,6 +145,7 @@ const Music = (function () {
     get wanted() { return want; },
     get element() { return el; },       // for the QA script
     get blocked() { return blocked; },
-    get playing() { return !!el && !el.paused && el.volume > 0; }
+    get playing() { return !!el && !el.paused && el.volume > 0; },
+    get ducked() { return duckK; }
   };
 })();
