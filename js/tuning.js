@@ -87,9 +87,9 @@ const TUNE = (() => {
 
 /* Visual effects that can be switched off one by one, to measure what each costs:
    index.html?fx=-canyon,-islands   (a leading minus turns that effect off).
-   Names: day, canyon, windmill, markers, islands, stones, path, shadows, sky, merge, grain, jungle (star 2 trees and ferns, star 3 trees, star 4 rocks), islands (star 1 islands, star 4 volcanoes and citadel). */
+   Names: footprints, day, cosmos, canyon, windmill, markers, islands, stones, path, shadows, sky, merge, grain, jungle (star 2 trees and ferns, star 3 trees, star 4 rocks), islands (star 1 islands, star 4 volcanoes and citadel). */
 const FX = (() => {
-  const fx = { day: true, canyon: true, windmill: true, markers: true, islands: true, stones: true, path: true, shadows: true, sky: true, merge: true, grain: true, jungle: true };
+  const fx = { footprints: true, day: true, cosmos: true, canyon: true, windmill: true, markers: true, islands: true, stones: true, path: true, shadows: true, sky: true, merge: true, grain: true, jungle: true, drama: true };
   try {
     const m = /[?&]fx=([^&]*)/.exec(location.search);
     if (m) decodeURIComponent(m[1]).split(",").forEach(k => { k = k.trim(); if (k[0] === "-" && k.slice(1) in fx) fx[k.slice(1)] = false; });
