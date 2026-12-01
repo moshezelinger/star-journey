@@ -249,11 +249,16 @@ const BasaltMines = (() => {
   const colliders = [];
   let group = null, planet = null, H = null, env = null;
   const kitGeo = new Map(), kitMat = new Map(), mergeMats = new Set();
+  const kitSurface = {
+    0x4f4a5a: "stone", 0x48434f: "stone", 0x3f3b49: "stone", 0x433e4c: "stone",
+    0x9a7046: "timber", 0x6e4c2c: "timber", 0x5a3e26: "timber", 0x8a6a40: "timber", 0xc8955a: "timber",
+    0x5a5566: "masonry", 0x5a5f78: "masonry"
+  };
   function kitGeometry(key, make) { let g = kitGeo.get(key); if (!g) { g = make(); kitGeo.set(key, g); } return g; }
   function kitMaterial(color, opts) {
     if (color && color.isMaterial) return color;
     const key = color + (opts ? JSON.stringify(opts) : "");
-    let m = kitMat.get(key); if (!m) { m = H.mat(color, opts); kitMat.set(key, m); mergeMats.add(m); } return m;
+    let m = kitMat.get(key); if (!m) { m = Grain.surface(H.mat(color, opts), kitSurface[color]); kitMat.set(key, m); mergeMats.add(m); } return m;
   }
   function box(w, h, d, color, opts) { return new THREE.Mesh(kitGeometry("b" + w + "," + h + "," + d, () => new THREE.BoxGeometry(w, h, d)), kitMaterial(color, opts)); }
   function cyl(rt, rb, h, seg, color, opts) { seg = seg || 10; return new THREE.Mesh(kitGeometry("c" + rt + "," + rb + "," + h + "," + seg, () => new THREE.CylinderGeometry(rt, rb, h, seg)), kitMaterial(color, opts)); }
@@ -321,6 +326,7 @@ const BasaltMines = (() => {
     }
     const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0,
       polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+    Grain.apply(m.material);
     m.userData.noCast = true;
     group.add(m);
   }
@@ -389,12 +395,12 @@ const BasaltMines = (() => {
     const crown2 = new THREE.IcosahedronGeometry(1.2, 0); crown2.scale(1.1, 0.8, 1.1); crown2.translate(0.6, 5.5, -0.3);
     const fernG = new THREE.ConeGeometry(0.55, 0.9, 5, 1, true); fernG.translate(0, 0.45, 0);
     const colG = new THREE.CylinderGeometry(0.8, 0.85, 2, 6); colG.translate(0, 1, 0);
-    placeInstanced(trunkG, H.mat(0x6b4a2e), trees);
-    placeInstanced(crownG, H.mat(0x2f7a35), trees);
-    placeInstanced(crown2, H.mat(0x3c9440), trees);
-    const fm = H.mat(0xffffff, { side: THREE.DoubleSide }); fm.userData = { noCastAll: true };
+    placeInstanced(trunkG, Grain.surface(H.mat(0x6b4a2e), "bark"), trees);
+    placeInstanced(crownG, Grain.surface(H.mat(0x2f7a35), "foliage"), trees);
+    placeInstanced(crown2, Grain.surface(H.mat(0x3c9440), "foliage"), trees);
+    const fm = Grain.surface(H.mat(0xffffff, { side: THREE.DoubleSide }), "foliage"); fm.userData.noCastAll = true;
     const fi = placeInstanced(fernG, fm, ferns); fi.userData.noCast = true;
-    placeInstanced(colG, H.mat(0xffffff, { roughness: 0.8 }), cols);
+    placeInstanced(colG, Grain.surface(H.mat(0xffffff, { roughness: 0.8 }), "stone"), cols);
   }
 
   // ---- cracked basalt: a dark rock with glowing orange cracks; gold veins for the rich ones ----
@@ -684,8 +690,9 @@ const BasaltMines = (() => {
 
     S.stones = [];
     S.stoneMeshes = [];
+    const rollingStone = Grain.surface(H.mat(0x57525f), "stone");
     for (let i = 0; i < 12; i++) {
-      const m = new THREE.Mesh(kitGeometry("stone", () => new THREE.DodecahedronGeometry(1.5, 1)), H.mat(0x57525f, { flatShading: true }));
+      const m = new THREE.Mesh(kitGeometry("stone", () => new THREE.DodecahedronGeometry(1.5, 1)), rollingStone);
       m.visible = false; group.add(m); S.stoneMeshes.push(m);
     }
 

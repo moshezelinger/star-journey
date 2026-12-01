@@ -209,10 +209,16 @@ const WindGardens = (() => {
   // one material. A material passed in, or one with options (glow, emissive), stays its own,
   // because some of those are changed at run time (ladder rungs, the lever knob).
   const kitGeo = new Map(), kitMat = new Map();
+  const kitSurface = {
+    0xb98b4e: "timber", 0x6a4a2a: "timber", 0x8a5a3b: "timber", 0x9b6a42: "timber",
+    0x6b4b34: "timber", 0xc8935a: "timber", 0xb8854d: "timber", 0xd4a068: "timber",
+    0x7a5233: "timber", 0xf1e3b8: "timber", 0x5a3a22: "timber",
+    0xf0e2c0: "masonry", 0x9a948a: "masonry", 0xb94c3a: "masonry"
+  };
   function kitGeometry(key, make) { let g = kitGeo.get(key); if (!g) { g = make(); kitGeo.set(key, g); } return g; }
   function kitMaterial(color, opts) {
     if (opts || typeof color !== "number") return color && color.isMaterial ? color : H.mat(color, opts);
-    let m = kitMat.get(color); if (!m) { m = H.mat(color); kitMat.set(color, m); } return m;
+    let m = kitMat.get(color); if (!m) { m = Grain.surface(H.mat(color), kitSurface[color]); kitMat.set(color, m); } return m;
   }
   function box(w, h, d, color, opts) {
     return new THREE.Mesh(kitGeometry("b" + w + "," + h + "," + d, () => new THREE.BoxGeometry(w, h, d)), kitMaterial(color, opts));
@@ -405,6 +411,7 @@ const WindGardens = (() => {
     }
     const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0,
       polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+    Grain.apply(m.material);
     m.userData.noCast = true;     // its self-shadow ended in the straight edge of the shadow map
     m.userData.noReceive = true;  // and rim plants threw speckles down the steep walls
     group.add(m);
@@ -462,6 +469,7 @@ const WindGardens = (() => {
       roughness: 1, metalness: 0, emissive: 0xe6c27c, emissiveIntensity: 0,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     const m = new THREE.Mesh(geo, pathMat);
+    Grain.apply(pathMat);
     m.renderOrder = -1;           // before the other see-through things (flags' halos, beams)
     m.receiveShadow = true;
     group.add(m);
@@ -508,7 +516,7 @@ const WindGardens = (() => {
         " float sw = position.y * position.y * (0.25 + 0.35 * uWind);\n" +
         " transformed.x += sw * sin(uTime * 2.3 + ph);\n transformed.z += sw * 0.6 * sin(uTime * 1.7 + ph * 1.3);");
     };
-    return grassM;
+    return Grain.surface(grassM, "foliage");
   }
 
   // ---------- merge static scenery (docs/performance-rules.md) ----------
@@ -631,7 +639,7 @@ const WindGardens = (() => {
   // ---------- light-coloured stones along the path edges: the route reads in greyscale too ----------
   function buildStones(rand) {
     const geo = new THREE.DodecahedronGeometry(0.24, 0);
-    const mesh = new THREE.InstancedMesh(geo, H.mat(0xf2ead8), 260);
+    const mesh = new THREE.InstancedMesh(geo, Grain.surface(H.mat(0xf2ead8), "stone"), 260);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new V3(0, 1, 0), sc = new V3();
     let n = 0;
     const ranges = [[-12, 39], [47, 56], [67, 75.5], [123.5, 158]];
@@ -648,9 +656,9 @@ const WindGardens = (() => {
 
   // ---------- low-contrast floating islands far behind the route ----------
   function buildIslands(rand) {
-    const rock = new THREE.MeshStandardMaterial({ color: 0x9d9aae, roughness: 1, flatShading: true });
-    const top = new THREE.MeshStandardMaterial({ color: 0xa8c8a0, roughness: 1, flatShading: true });
-    const leaf = new THREE.MeshStandardMaterial({ color: 0x8fb898, roughness: 1, flatShading: true });
+    const rock = Grain.surface(H.mat(0x9d9aae, { roughness: 1 }), "stone");
+    const top = Grain.surface(H.mat(0xa8c8a0, { roughness: 1 }), "foliage");
+    const leaf = Grain.surface(H.mat(0x8fb898, { roughness: 1 }), "foliage");
     for (let i = 0; i < 12; i++) {
       const g = new THREE.Group();
       const r = 5 + rand() * 9;
@@ -672,14 +680,14 @@ const WindGardens = (() => {
     // ---------- scatter decoration near the route (rejection sampled) ----------
     const parts = {
       tree: [
-        { geo: new THREE.CylinderGeometry(0.13, 0.18, 1.1, 6), mat: H.mat(0xc9a06a), y: 0.55 },
-        { geo: new THREE.IcosahedronGeometry(0.62, 0), mat: H.mat(0x55bf60), y: 1.35 }],
+        { geo: new THREE.CylinderGeometry(0.13, 0.18, 1.1, 6), mat: Grain.surface(H.mat(0xc9a06a), "bark"), y: 0.55 },
+        { geo: new THREE.IcosahedronGeometry(0.62, 0), mat: Grain.surface(H.mat(0x55bf60), "foliage"), y: 1.35 }],
       flower: [
-        { geo: new THREE.CylinderGeometry(0.04, 0.04, 0.34, 4), mat: H.mat(0x4cae52), y: 0.17 },
-        { geo: new THREE.IcosahedronGeometry(0.16, 0), mat: H.mat(0xfff0a8, { emissive: 0xffc040, emissiveIntensity: 0.25 }), y: 0.4 }],
+        { geo: new THREE.CylinderGeometry(0.04, 0.04, 0.34, 4), mat: Grain.surface(H.mat(0x4cae52), "foliage"), y: 0.17 },
+        { geo: new THREE.IcosahedronGeometry(0.16, 0), mat: Grain.surface(H.mat(0xfff0a8, { emissive: 0xffc040, emissiveIntensity: 0.25 }), "petals"), y: 0.4 }],
       tuft: FX.path ? [{ geo: grassClump(), mat: grassMat(), y: 0, noCast: true }]
-                    : [{ geo: new THREE.ConeGeometry(0.16, 0.5, 4), mat: H.mat(0x62cf6b), y: 0.25 }],
-      rock: [{ geo: new THREE.DodecahedronGeometry(0.45, 0), mat: H.mat(0xa6a39a), y: 0 }]
+                    : [{ geo: new THREE.ConeGeometry(0.16, 0.5, 4), mat: Grain.surface(H.mat(0x62cf6b), "foliage"), y: 0.25 }],
+      rock: [{ geo: new THREE.DodecahedronGeometry(0.45, 0), mat: Grain.surface(H.mat(0xa6a39a), "stone"), y: 0 }]
     };
     const ok = (s, l) => {
       if (Math.abs(l) < 5.5 && s > -16 && s < 165) return false;
@@ -767,7 +775,7 @@ const WindGardens = (() => {
         }
       };
       side(pw, "+l"); side(pw, "-l"); side(pd, "+s"); side(pd, "-s");
-      const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), H.mat(0xffffff), stones.length);
+      const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), Grain.surface(H.mat(0xffffff), "masonry"), stones.length);
       const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new V3(), p = new V3();
       stones.forEach(([place, a, b, r], i) => {
         const len = b - a - 0.06, mid = (a + b) / 2, y = 0.06 + ch * (r + 0.5), hh = ch - 0.07;
@@ -871,14 +879,14 @@ const WindGardens = (() => {
       // cap: a timber curb, an eight-sided roof with a deep overhang, and a finial
       const curbR = rAt(TH) * OCT + 0.35;
       add(towerG, cyl(curbR, curbR, 0.9, 8, wood), 0, TH + 0.45, 0).rotation.y = ROT;
-      roof = new THREE.Mesh(new THREE.ConeGeometry(TR + 1.2, 6.8, 8), H.mat(0xb94c3a));
+      roof = new THREE.Mesh(new THREE.ConeGeometry(TR + 1.2, 6.8, 8), kitMaterial(0xb94c3a));
       roof.position.y = TH + 0.9 + 3.4; roof.rotation.y = ROT; towerG.add(roof);
       add(towerG, cyl(0.12, 0.12, 2.2, 6, 0x5a3a22), 0, TH + 0.9 + 6.8 + 0.9, 0);
       add(towerG, new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), H.mat(0xf2c24a, { emissive: 0x8a5a10, emissiveIntensity: 0.3, roughness: 0.4 })), 0, TH + 0.9 + 6.8 + 2.1, 0);
     } else {
       tower = cyl(TR - 1.4, TR, TH, 14, 0xf0e2c0);
       tower.position.y = TH / 2; towerG.add(tower);
-      roof = new THREE.Mesh(new THREE.ConeGeometry(TR + 0.8, 7, 14), H.mat(0xb94c3a));
+      roof = new THREE.Mesh(new THREE.ConeGeometry(TR + 0.8, 7, 14), kitMaterial(0xb94c3a));
       roof.position.y = TH + 3.2; towerG.add(roof);
       for (let k = 0; k < 4; k++) add(towerG, box(0.4, TH, 0.5, 0x8a5a3b), Math.cos(k * 1.57) * (TR - 0.9), TH / 2, Math.sin(k * 1.57) * (TR - 0.9));
     }

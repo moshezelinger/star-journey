@@ -231,6 +231,7 @@ body.story-playing #hearts, body.story-playing #shards, body.story-playing #plan
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="js/shared.js"></script>
 <script src="js/tuning.js"></script>
+<script src="js/grain.js"></script>
 <script src="js/day-cycle.js"></script>
 <script src="js/cosmos.js"></script>
 <script src="js/models.js"></script>
@@ -575,7 +576,7 @@ function buildPlanet(def, index) {
   if (LV) { LV.configure(def); LV.shapeGround(bodyGeo); }
   const smoothLv = !!(LV && LV.wantsSmooth());
   if (smoothLv) LV.smoothGround(bodyGeo, groundTint(def, index));
-  const body = new THREE.Mesh(bodyGeo, mat(0xffffff, { roughness: 0.95, vertexColors: true, flatShading: !smoothLv }));
+  const body = new THREE.Mesh(bodyGeo, Grain.apply(mat(0xffffff, { roughness: 0.95, vertexColors: true, flatShading: !smoothLv })));
   group.add(body);
 
   const glow = new THREE.Mesh(

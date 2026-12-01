@@ -65,6 +65,10 @@ const TUNE_DEFAULTS = {
     interval: 3.0,     // seconds between two stones from one monkey
     speed: 7.5         // units/s a stone rolls down the mine track
   },
+  grain: {
+    strength: 1,       // 0..2: how strong the grain's colour is on ground and natural objects (0 = smooth colours)
+    relief: 1          // 0..3: how strongly the grain catches light and shade (0 = flat)
+  },
   day: {
     length: 300,       // seconds for a full day and night (5 minutes)
     startPhase: 0.0,   // fraction of a full cycle to skip at the start (0 = morning)
@@ -87,9 +91,9 @@ const TUNE = (() => {
 
 /* Visual effects that can be switched off one by one, to measure what each costs:
    index.html?fx=-canyon,-islands   (a leading minus turns that effect off).
-   Names: footprints, day, cosmos, canyon, windmill, markers, islands, stones, path, shadows, sky, merge, jungle (star 2 trees and ferns, star 3 trees, star 4 rocks), islands (star 1 islands, star 4 volcanoes and citadel). */
+   Names: footprints, day, cosmos, canyon, windmill, markers, islands, stones, path, shadows, sky, merge, grain, sceneryGrain, relief (the grain catches light and shade, js/grain.js), jungle (star 2 trees and ferns, star 3 trees, star 4 rocks), islands (star 1 islands, star 4 volcanoes and citadel). */
 const FX = (() => {
-  const fx = { footprints: true, day: true, cosmos: true, canyon: true, windmill: true, markers: true, islands: true, stones: true, path: true, shadows: true, sky: true, merge: true, jungle: true, drama: true };
+  const fx = { footprints: true, day: true, cosmos: true, canyon: true, windmill: true, markers: true, islands: true, stones: true, path: true, shadows: true, sky: true, merge: true, grain: true, sceneryGrain: true, relief: true, jungle: true, drama: true };
   try {
     const m = /[?&]fx=([^&]*)/.exec(location.search);
     if (m) decodeURIComponent(m[1]).split(",").forEach(k => { k = k.trim(); if (k[0] === "-" && k.slice(1) in fx) fx[k.slice(1)] = false; });
