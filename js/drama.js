@@ -79,6 +79,10 @@ const Drama = (function () {
       pad: [...ch(0, [0, 3, 7], 2), ...ch(2, [-2, 2, 5], 1.5)],
       bass: [[0, -12, 2], [2, -14, 1.5]],
       bell: [[3.5, 12, 0.5], [4, 19, 1.2]] } },
+    // the second fall and after (issue #44): only the line that sinks, quicker
+    lose_short: { bpm: 140, parts: {
+      lead: [[0, 12, 0.75], [0.75, 10, 0.25], [1, 7, 0.75], [1.75, 3, 0.25], [2, 2, 1]],
+      bass: [[0, -12, 2], [2, -14, 1]] } },
     // the young villain shows up: a sneaky creep of semitones and a sharp stab
     villain: { bpm: 150, root: 196, parts: {
       pluck: [[0, 0, 0.25], [0.5, 1, 0.25], [1, 0, 0.25], [1.5, -1, 0.25], [2, 0, 0.25], [2.25, 1, 0.25], [2.5, 6, 0.5]],
@@ -306,13 +310,17 @@ const Drama = (function () {
       "font-family:'Baloo 2',cursive;color:#fff3c9;text-shadow:0 0 24px rgba(255,190,110,.55),0 3px 14px rgba(0,0,0,.85)}",
       "#cineTitle small{display:block;font-family:'Nunito',sans-serif;font-weight:700;font-size:clamp(12px,3.4vw,16px);letter-spacing:.4em;text-transform:uppercase;color:#c9d4ff}",
       "#cineTitle b{display:block;font-size:clamp(34px,9vw,64px);line-height:1.05}",
-      "#cineTitle.show{opacity:1;letter-spacing:.07em}"
+      "#cineTitle.show{opacity:1;letter-spacing:.07em}",
+      "#cineSkip{position:absolute;right:18px;bottom:calc(11vh + 10px);font-family:'Nunito',sans-serif;font-weight:700;font-size:13px;letter-spacing:.08em;",
+      "color:rgba(235,240,255,.8);background:rgba(10,10,25,.45);padding:5px 12px;border-radius:12px;opacity:0;transition:opacity .3s ease}",
+      "#cineSkip.show{opacity:1}"
     ].join("");
     document.head.appendChild(st);
     const root = document.createElement("div"); root.id = "cine";
-    root.innerHTML = '<div id="cineTint"></div><div id="cineFlash"></div><div class="bar top"></div><div class="bar bot"></div><div id="cineTitle"><small></small><b></b></div>';
+    root.innerHTML = '<div id="cineTint"></div><div id="cineFlash"></div><div class="bar top"></div><div class="bar bot"></div><div id="cineTitle"><small></small><b></b></div><div id="cineSkip"></div>';
     document.body.appendChild(root);
-    ui = { root, tint: root.querySelector("#cineTint"), flash: root.querySelector("#cineFlash"), title: root.querySelector("#cineTitle") };
+    ui = { root, tint: root.querySelector("#cineTint"), flash: root.querySelector("#cineFlash"), title: root.querySelector("#cineTitle"), skip: root.querySelector("#cineSkip") };
+    ui.skip.textContent = ("ontouchstart" in window) || navigator.maxTouchPoints > 0 ? "Tap to skip" : "Press to skip";
     return ui;
   }
   let titleTimer = null;
@@ -340,7 +348,7 @@ const Drama = (function () {
     },
     clear() {
       if (!ui) return;
-      overlay.bars(false); overlay.tint(null);
+      overlay.bars(false); overlay.tint(null); ui.skip.classList.remove("show");
       ui.flash.style.transition = "none"; ui.flash.style.opacity = 0;
       clearTimeout(titleTimer); ui.title.classList.remove("show");
     }
@@ -459,9 +467,13 @@ const Drama = (function () {
       shots: d.at ? [{ dur: d.dur || 2.2, cam: over(d.at, { back: 6, h: 3, side: 1.8, lookH: d.h || 0, mix: 0.75 }) }] : null }),
     fail: () => ({ jingle: "fail" }),
     // the hero is down: red edges, the camera rises over him, then back to the flag
-    lose: (d) => ({ dur: 2.4, lock: true, bars: true, tint: ["rgba(190,20,30,.75)"], jingle: "lose", blendOut: 0, face: "keep",
-      shots: [{ dur: 2.4, cam: above({}) }],
-      cues: [[1.95, () => env.fade()], [2.15, () => d.then && d.then(), true]] }),
+    // (the first fall on each star plays in full; from the second one on, a short version: a child falls often, #44)
+    lose: (d) => {
+      const n = falls[env.theme()] = (falls[env.theme()] || 0) + 1, k = n > 1 ? 0.55 : 1;
+      return { dur: 2.4 * k, lock: true, bars: true, tint: ["rgba(190,20,30,.75)"], jingle: n > 1 ? "lose_short" : "lose", blendOut: 0, face: "keep",
+        shots: [{ dur: 2.4 * k, cam: above(n > 1 ? { h1: 7 } : {}) }],
+        cues: [[1.95 * k, () => env.fade()], [2.15 * k, () => d.then && d.then(), true]] };
+    },
     // the young villain shows up; with `who` the camera goes close to him
     villain: (d) => ({ dur: d.who ? (d.dur || 2.2) : 0, lock: !!d.who, look: d.who, jingle: "villain",
       shots: d.cam ? [{ dur: 2.2, cam: close(d.who, { d0: 7, d1: 5, h: 1.4, lookH: 1, angle: 0.4 }) }] : null }),
@@ -531,6 +543,8 @@ const Drama = (function () {
   let cur = null, clockT = 0, shieldUntil = 0;
   let hand = null;             // when a scene hands back: the point the follow camera turns to face (null: it stays as it is)
   let fast = false;            // the QA scripts of the levels: every scene cuts to its end at once (tools/harness.js)
+  let falls = {};              // how many times the hero went down on each star (the fall scene gets shorter)
+  const SKIP_AFTER = 0.5;      // a new press skips a scene from this many seconds in (#44)
   const queue = [];
   const cam = { on: false, pos: new V3(), look: new V3(), fromPos: new V3(), fromLook: new V3(), ix: -1, sw: 0, blendOut: 1.1 };
 
@@ -620,6 +634,16 @@ const Drama = (function () {
       if (sc.tick) sc.tick(sc.t, sc, dt);
       camera(sc, dt);
       if (sc.t >= sc.dur) end();
+      ui.skip.classList.toggle("show", !!(cur && cur.lock && cur.t >= SKIP_AFTER));
+    },
+    // a new press of jump or punch, a tap or a click during a scene (index.html): after half a second it ends
+    // this scene only; one waiting in the queue still plays (the gate after a rescue shows where to go)
+    wantSkip() {
+      if (!cur || !cur.lock || cur.t < SKIP_AFTER) return false;
+      stats.skipped = (stats.skipped || 0) + 1;
+      end();
+      if (!cur) ui.skip.classList.remove("show");
+      return true;
     },
     // the camera of the running scene, for updateCameraFollow (null when there is none)
     shot() { return cam.on && cur ? { pos: cam.pos, look: cam.look, kind: "drama:" + cur.name, blendIn: 0, blendOut: cam.blendOut } : null; },
@@ -637,7 +661,7 @@ const Drama = (function () {
       const t = c.currentTime;
       return curJ && t < curJ.end ? 0.2 : (t < stingEnd ? 0.6 : 1);
     },
-    reset() { cur = null; queue.length = 0; cam.on = false; shieldUntil = 0; overlay.clear(); },
+    reset() { cur = null; queue.length = 0; cam.on = false; shieldUntil = 0; falls = {}; overlay.clear(); },
     // cut the running scene (and the ones waiting) short: what must happen at its end still happens
     skip() { queue.length = 0; if (cur) end(); },
     get fast() { return fast; }, set fast(v) { fast = !!v; if (fast) this.skip(); },

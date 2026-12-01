@@ -993,6 +993,7 @@ function stickEnd() {
 document.addEventListener("touchstart", e => {
   if (TunePanel.owns(e.target)) return;           // let the tuning panel's sliders scroll and slide
   if (state !== S.PLAYING && state !== S.TRANSITION) return;
+  if (state === S.PLAYING && Drama.locked() && !e.changedTouches[0].target.closest("#hudSound,#camReset,#jumpBtn,#punchBtn")) Drama.wantSkip();   // a tap skips a scene (#44)
   for (const t of e.changedTouches) {
     if (t.target === ui.hudSound || t.target === ui.camReset) return;
     const inJump = t.target === ui.jumpBtn;
@@ -1039,7 +1040,7 @@ document.addEventListener("touchcancel", touchClear);
 // mouse look for desktop
 let mouseDown = false, mouseLastX = 0;
 let mouseLastY = 0;
-renderer.domElement.addEventListener("mousedown", e => { mouseDown = true; mouseLastX = e.clientX; mouseLastY = e.clientY; });
+renderer.domElement.addEventListener("mousedown", e => { mouseDown = true; mouseLastX = e.clientX; mouseLastY = e.clientY; if (state === S.PLAYING) Drama.wantSkip(); });
 window.addEventListener("mouseup", () => { mouseDown = false; });
 window.addEventListener("mousemove", e => {
   if (!mouseDown) return;
@@ -1384,6 +1385,9 @@ function updatePlaying(dt) {
   if (keys["KeyD"] || keys["ArrowRight"]) ix += 1;
   if (keys["KeyA"] || keys["ArrowLeft"]) ix -= 1;
   if (Drama.locked()) {                 // a scene (js/drama.js): the hero stands and looks at what it shows
+    if (jumpQueued || punchQueued) Drama.wantSkip();     // a new press skips it after half a second (#44)
+  }
+  if (Drama.locked()) {
     ix = 0; iy = 0; jumpQueued = false; punchQueued = false; punchReleased = false; P.charge = 0;
     const dl = Drama.lookTarget();
     if (dl) { const to = dl.sub(P.pos); to.addScaledVector(up, -to.dot(up)); if (to.lengthSq() > 0.04) P.face.copy(to.normalize()); }

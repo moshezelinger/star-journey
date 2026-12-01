@@ -104,6 +104,34 @@ const H = require("./harness");
   r = await ev(() => { const d = window.__dbg; return { health: d.health, s: +d.WindGardens.debug.coordsOf(d.P.pos).s.toFixed(1) }; });
   c.ok("lose: then back at the flag with three hearts", r.health === 3 && Math.abs(r.s) < 3, r);
 
+  // ---------- skipping a scene, and the shorter fall (#44) ----------
+  r = await ev(() => {
+    const d = window.__dbg, D = d.Drama, lbl = () => document.querySelector("#cineSkip").classList.contains("show");
+    const out = {};
+    // a second fall on the same star: the short version, then back at the flag
+    d.place(30, 0, 0.2); d.step(20); d.health = 1; d.setInvuln(0); d.hurt();
+    let n = 0; while (D.active === "lose" && n < 600) { d.step(1); n++; }
+    out.second = { secs: +(n / 60).toFixed(2), health: d.health, s: +d.WindGardens.debug.coordsOf(d.P.pos).s.toFixed(1) };
+    // a press 0.2 s in does not skip; the label is not there yet (after the half second in which he is still safe once a scene ends)
+    d.place(30, 0, 0.2); d.step(40); d.health = 1; d.setInvuln(0); d.hurt();
+    d.step(12); out.labelEarly = lbl(); d.jump(); d.step(1); out.earlyActive = D.active;
+    // a press after 0.5 s skips, and what must happen at its end still happens (back at the flag)
+    d.step(30); out.labelLate = lbl(); d.jump(); d.step(1);
+    out.lateActive = D.active; out.after = { health: d.health, s: +d.WindGardens.debug.coordsOf(d.P.pos).s.toFixed(1) }; out.labelAfter = lbl();
+    // a scene waiting in the queue still plays after a skip
+    d.step(60);
+    const pt = d.P.pos.clone().add(d.P.face.clone().multiplyScalar(8));
+    D.cue("solve", { at: pt }); D.cue("solve", { at: pt });
+    d.step(40); d.jump(); d.step(1);
+    out.queued = { active: D.active, t: +D.time.toFixed(2) };
+    for (let i = 0; i < 300 && D.active; i++) d.step(1);
+    return out;
+  });
+  c.ok("skip: the second fall on a star is short (1.3 s) and ends at the flag", Math.abs(r.second.secs - 1.32) < 0.15 && r.second.health === 3 && Math.abs(r.second.s) < 3, r.second);
+  c.ok("skip: a press 0.2 s into a scene does not skip it, and there is no label yet", r.earlyActive === "lose" && !r.labelEarly, r);
+  c.ok("skip: a press after 0.5 s skips it, and he is back at the flag with three hearts", r.labelLate && r.lateActive === null && !r.labelAfter && r.after.health === 3 && Math.abs(r.after.s) < 3, r);
+  c.ok("skip: the scene waiting in the queue still plays", r.queued.active === "solve" && r.queued.t < 0.1, r.queued);
+
   // ---------- star 1: the windmill puzzle, the rescue and the gate ----------
   await run("solve-blade", "solve", () => {
     const d = window.__dbg, wg = d.WindGardens.debug, L = wg.layout;
