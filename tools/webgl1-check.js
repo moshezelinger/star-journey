@@ -2,8 +2,10 @@
 // The game on a browser without WebGL2 (older phones and tablets). three.js r128
 // then falls back to WebGL1, where shaders that use dFdx/dFdy (the grain and its
 // relief, js/grain.js) compile only if the material asks for the derivatives
-// extension. This check hides WebGL2, lands on each star, renders a frame and
-// fails on any shader error.
+// extension. This check hides WebGL2, lands on each star, compiles every
+// material and fails on any shader error. Chromium (ANGLE) is lenient and
+// compiles dFdx without the extension, so the last test reads the flag itself:
+// stricter WebGL1 browsers (Safari before WebGL2) reject such a shader.
 const H = require("./harness");
 
 const STARS = ["Wind Gardens", "Basalt Mines", "Ink Swamp", "Furnace Moon"];
@@ -27,14 +29,15 @@ const STARS = ["Wind Gardens", "Basalt Mines", "Ink Swamp", "Furnace Moon"];
         const d = window.__dbg;
         d.goTo(i);
         d.step(30);
+        renderer.compile(scene, camera);   // every material, seen or not
         renderer.render(scene, camera);
         const gl = renderer.getContext();
         const px = new Uint8Array(4);
         gl.readPixels(gl.drawingBufferWidth >> 1, gl.drawingBufferHeight >> 2, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-        return { calls: renderer.info.render.calls, px: Array.from(px) };
+        return { calls: renderer.info.render.calls, programs: renderer.info.programs.length, px: Array.from(px) };
       }, i);
       const errs = h.errors.slice(before).filter(e => /shader|WebGLProgram|program/i.test(e));
-      c.ok(name + ": every shader compiles", errs.length === 0, errs.length ? errs[0].slice(0, 160) : r.calls + " draw calls");
+      c.ok(name + ": every shader compiles", errs.length === 0, errs.length ? errs[0].slice(0, 160) : r.programs + " programs");
     }
     const grain = await h.page.evaluate(() => {
       let n = 0, derivatives = 0;

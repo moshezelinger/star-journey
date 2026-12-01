@@ -103,10 +103,17 @@ const Grain = (() => {
     masonry: { scale: [2.6, 2.6, 2.6], tint: [0.27, 0.25, 0.24], height: 0.04 }
   };
 
+  // dFdx/dFdy need the derivatives extension on WebGL1 (older phones); three.js
+  // adds it only when the material asks. WebGL2 ignores the flag.
+  function derivatives(material) {
+    material.extensions = Object.assign({}, material.extensions, { derivatives: true });
+  }
+
   function surface(material, name) {
     if (!name) return material;
     material.userData.sceneryGrain = name;
     if (!FX.sceneryGrain) return material;
+    derivatives(material);
 
     const { scale, tint, height } = profiles[name];
     const scaleUniform = { value: new THREE.Vector3(...scale) };
@@ -150,7 +157,7 @@ const Grain = (() => {
   }
 
   function apply(material) {
-    if (FX.grain) material.onBeforeCompile = compile;
+    if (FX.grain) { material.onBeforeCompile = compile; derivatives(material); }
     return material;
   }
 
