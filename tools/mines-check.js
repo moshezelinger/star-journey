@@ -213,6 +213,8 @@ const H = require("./harness");
   for (const [s, l] of spots) for (const [pitch, zoom] of [[0.1, 16], [0.1, 4.5], [1.15, 16], [0.38, 9.15]]) {
     const q = await ev(([s, l, pitch, zoom]) => {
       const d = window.__dbg, bm = d.BasaltMines.debug;
+      // Keep the test at the chosen camera spot even inside the beetle's arena.
+      d.setInvuln(2);
       d.place(s, l, bm.terrainH(s, l) + 0.05); d.setCam(pitch, zoom);
       d.step(90);
       const cam = d.cam, f = d.camFloor;
