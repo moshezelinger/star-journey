@@ -1199,6 +1199,7 @@ const WindGardens = (() => {
       if (cw.distanceTo(origin) < 2.4) {
         crateSolid.gone = true; crateMesh.visible = false; hit++;
         env.Particles.spawn(cw, 0xd9a35c, 22, 4); env.Audio.bossHit();
+        GameFx.debris(cw, 0xc08a4c, 14, 5.5, 1.1);                                     // splinters and boards fall and bounce
         env.toast("Smash!", 900);
       }
     }

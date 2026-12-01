@@ -587,6 +587,7 @@ const InkSwamp = (() => {
         S.bridgeBroken = true; bridgeSolid.gone = true; S.bridgeMesh.visible = false;
         ctx.Audio.boom(); ctx.shake(0.25);
         ctx.Particles.spawn(worldPos(LAYOUT.bridge.s, 26, 0.5), 0x8a6a40, 30, 5);
+        GameFx.debris(worldPos(LAYOUT.bridge.s, 26, 0.8), 0x8a6a40, 16, 6, 1.2);
         ctx.toast("Mario smashed the bridge!", 2200);
         ctx.hint("That's his power punch... He doesn't know you.\nKeep following, Luigi.", 6000);
         ctx.scene("bridge-break", {

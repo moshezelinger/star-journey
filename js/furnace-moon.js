@@ -1072,6 +1072,7 @@ const FurnaceMoon = (() => {
         Bw.state = "dazed"; Bw.t = 0;
         ctx.Audio.effect("shatter", { pos: worldPos(Bw.s, Bw.l, gnd), mass: 2.6, force: 1.16 }); ctx.shake(0.45);
         ctx.Particles.spawn(worldPos(LAYOUT.cages[ci].s, LAYOUT.cages[ci].l, 1.5), 0xff7a20, 30, 5);
+        GameFx.debris(worldPos(LAYOUT.cages[ci].s, LAYOUT.cages[ci].l, 1.6), 0x3a3436, 6, 5, 0.9);          // bits knocked off the cage
         if (S.cages[ci] === "locked") {
           S.cages[ci] = "cracked"; S.cageMeshes[ci].cracks.material.opacity = 0.7;
           once("cracked", ctx, "He cracked the cage himself!\nHold Punch to charge a power punch, and let go next to the cage.", 7000);
@@ -1154,7 +1155,6 @@ const FurnaceMoon = (() => {
     if (w.r > w.max) { S.wave = null; S.waveMesh.visible = false; }
   }
 
-  // ---- the cages, the friends and what each of them does once free ----
   // ---- his own fire lights him (issue #34): his materials glow orange and flicker while he breathes
   // in and blows fire, a little while he spits the fire rain. No light is added: emissive only.
   function updateFireGlow(dt) {
@@ -1185,9 +1185,11 @@ const FurnaceMoon = (() => {
   }
   const FIRE_GLOW = new THREE.Color(0xff6a1a);
 
+  // ---- the cages, the friends and what each of them does once free ----
   function freeCage(i, ctx) {
     const c = LAYOUT.cages[i];
     S.cages[i] = "open"; cageSolids[i].gone = true; S.cageMeshes[i].g.visible = false;
+    GameFx.debris(worldPos(c.s, c.l, 1.4), 0x3a3436, 22, 7, 1.5); GameFx.debris(worldPos(c.s, c.l, 1.2), 0xff6a20, 5, 5, 0.7);   // the cage bursts
     S.freed[c.who] = true; S.friendT[c.who] = 0;
     S.bowser.rage++;
     if (!ctx.scene("cage-" + c.who, {
@@ -1476,9 +1478,9 @@ const FurnaceMoon = (() => {
     updateBalls(dt, ctx, c.s, c.l, hh);
     updateIntro(dt, ctx, c.s, c.l);
     updateBowser(dt, ctx, c.s, c.l, hh);
+    updateFireGlow(dt);
     updateWave(dt, ctx, c.s, c.l, hh);
     updateFriends(dt, ctx, c.s, c.l);
-    updateFireGlow(dt);
     updateShield(dt, P, ctx, c.s, c.l, hh);
     updateFinalHit(P, ctx, c.s, c.l, hh);
     updateBeaten(dt, ctx, c.s, c.l);

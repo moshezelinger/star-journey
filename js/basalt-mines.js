@@ -1077,6 +1077,8 @@ const BasaltMines = (() => {
         b.solid.gone = true; b.mesh.visible = false;
         ctx.Audio.effect("shatter", { pos: wp, force: 1, mass: 1.3 }); ctx.shake(0.25);
         ctx.Particles.spawn(wp, 0x5a5566, 30, 5); ctx.Particles.spawn(wp, 0xff8a30, 14, 4);
+        GameFx.debris(wp, 0x55505e, b.kind === "wall" || b.kind === "grotto" ? 18 : 12, 6, 1.3);          // chunks that fall and bounce
+        if (b.gold) GameFx.debris(wp, 0xffc23a, 5, 5, 0.8);
         if (b.gold) { for (const c of S.veinCoins) { c.holder.visible = true; c.revealed = true; } ctx.toast("A gold vein! Coins!", 1600); ctx.Audio.collect(); }
         if (b.kind === "grotto") ctx.toast("A hidden grotto!", 1600);
         if (b.kind === "block") { S.cart.state = "rolling"; S.cart.v = 0.5; S.cart.t = 0; ctx.toast("The cart is rolling!", 1400); }
@@ -1108,7 +1110,7 @@ const BasaltMines = (() => {
     }
     // rolling stones shatter under a power punch
     if (power) for (const st of S.stones) {
-      if (localPos(st.s, st.l, floorH(st.s) + st.r).distanceTo(origin) < st.r + 1.4) { st.gone = true; hit++; ctx.Particles.spawn(localPos(st.s, st.l, floorH(st.s) + 1).add(center), 0x6a6470, 16, 4); ctx.Audio.boom(); }
+      if (localPos(st.s, st.l, floorH(st.s) + st.r).distanceTo(origin) < st.r + 1.4) { st.gone = true; hit++; ctx.Particles.spawn(localPos(st.s, st.l, floorH(st.s) + 1).add(center), 0x6a6470, 16, 4); GameFx.debris(localPos(st.s, st.l, floorH(st.s) + 1).add(center), 0x6a6470, 10, 6, 1.1); ctx.Audio.boom(); }
     }
     // DK's beam: never break it
     if (!S.rescued) {
