@@ -67,7 +67,8 @@ const TUNE_DEFAULTS = {
   },
   grain: {
     strength: 1,       // 0..2: how strong the grain's colour is on ground and natural objects (0 = smooth colours)
-    relief: 1          // 0..3: how strongly the grain catches light and shade (0 = flat)
+    relief: 1,         // 0..3: how strongly the grain catches light and shade (0 = flat)
+    reach: 1           // 0.5..3: how far from the camera the grain lasts, times the quality tier's grainReach
   },
   day: {
     length: 300,       // seconds for a full day and night (5 minutes)
@@ -107,9 +108,9 @@ const FX = (() => {
    render resolution by itself if frames run slow (never in automated tests: navigator.webdriver). */
 const QUALITY = (() => {
   const TIERS = {
-    high:   { name: "high",   shadowMap: 2048, grass: 1.0,  pixelRatioCap: 2,   minPixelRatio: 0.75 },
-    medium: { name: "medium", shadowMap: 1024, grass: 0.6,  pixelRatioCap: 1.5, minPixelRatio: 0.6 },
-    low:    { name: "low",    shadowMap: 0,    grass: 0.35, pixelRatioCap: 1,   minPixelRatio: 0.5 }
+    high:   { name: "high",   shadowMap: 2048, grass: 1.0,  pixelRatioCap: 2,   minPixelRatio: 0.75, grainReach: 2.5 },
+    medium: { name: "medium", shadowMap: 1024, grass: 0.6,  pixelRatioCap: 1.5, minPixelRatio: 0.6,  grainReach: 1 },
+    low:    { name: "low",    shadowMap: 0,    grass: 0.35, pixelRatioCap: 1,   minPixelRatio: 0.5,  grainReach: 1 }
   };
   let pick = null;
   try { const m = /[?&]q=(low|medium|high)\b/.exec(location.search); if (m) pick = m[1]; } catch (e) {}
