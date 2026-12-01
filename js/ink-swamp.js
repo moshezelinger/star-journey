@@ -854,7 +854,8 @@ const InkSwamp = (() => {
     yoshiNpc.position.addScaledVector(yoshiNpc.position.clone().normalize(), Math.abs(Math.sin(S.t * 3)) * 0.12);
     if (Math.hypot(hs - LAYOUT.yoshi.s, hl - LAYOUT.yoshi.l) < 2.2) {
       S.mounted = true; yoshiNpc.visible = false;
-      ctx.Audio.victory(); split("yoshi");
+      if (!ctx.celebrateAbility("Yoshi Ride", "green", 0x9df4cb)) ctx.Audio.victory();
+      split("yoshi");
       ctx.toast("Yoshi lets Luigi ride!", 2400);
       ctx.hint(ctx.isTouch ? "Jump, then tap Jump again and hold it to flutter.\nThe Punch button is Yoshi's tongue: it grabs coins, levers and more."
         : "Space to jump, press it again in the air and hold to flutter.\nJ or F: Yoshi's tongue. It grabs coins, levers and more.", 9000);

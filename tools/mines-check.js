@@ -36,6 +36,7 @@ const H = require("./harness");
   r = await ev(() => {
     const d = window.__dbg;
     d.place(8, 0, 0.05); d.keys.KeyW = true; d.step(40); d.keys.KeyW = false;
+    for (let i = 0; i < 110 && Drama.locked; i++) d.step(1);
     return d.P.hasPower;
   });
   c.ok("walking over the shrine gives the power punch", r === true);

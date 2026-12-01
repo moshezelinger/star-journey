@@ -54,6 +54,7 @@ const H = require("./harness");
     sw.skipIntro();
     for (let i = 0; i < 120 && Drama.locked; i++) d.step(1);
     d.place(5.5, -3, 0.2); d.keys.KeyW = true; d.step(40); d.keys.KeyW = false;
+    for (let i = 0; i < 110 && Drama.locked; i++) d.step(1);
     return sw.mounted;
   });
   c.ok("walking up to Yoshi mounts him", r === true);

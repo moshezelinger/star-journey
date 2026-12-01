@@ -196,6 +196,9 @@ const FurnaceMoon = (() => {
   // build
   // ============================================================
   const S = {};
+  let ledgeSeen = false;
+  const impactDuration = .8, fallStart = 1.48; // cut to the gap just before the descent
+  const bossFallDuration = 3.6, dropProgress = .7;
   const colliders = [];
   let group = null, planet = null, H = null, env = null;
   const kitGeo = new Map(), kitMat = new Map(), mergeMats = new Set();
@@ -612,7 +615,8 @@ const FurnaceMoon = (() => {
   // ============================================================
   // runtime
   // ============================================================
-  function reset() {
+  function reset({ newJourney = false } = {}) {
+    if (newJourney) ledgeSeen = false;
     S.t = 0; S.splits = []; S.cp = 0; S.hints = {}; S.coins = 0; S.slabCoins = 0;
     S.hasDeflect = false; S.hasDash = false;
     S.fake = LAYOUT.bridges.map(() => ({ gone: false, t: 0, steps: 0 }));
@@ -649,6 +653,7 @@ const FurnaceMoon = (() => {
       S.mouthGlow.material.opacity = 0; S.dizzy.visible = false;
       S.glove.visible = true; S.gloveHalo.visible = true;
       jr.paint.visible = false; jr.g.visible = true; jr.g.scale.setScalar(1);
+      jr.brush.visible = true; jr.brush.rotation.set(0, 0, 0);
       placeAt(jr.g, S.jr.s, S.jr.l, terrainH(S.jr.s, S.jr.l), S.jr.s, 0);
       bowser.visible = false; bowser.scale.setScalar(1); bowser.inner.rotation.set(0, 0, 0);
       // the friends stand together at the landing, looking into the crater
@@ -676,7 +681,8 @@ const FurnaceMoon = (() => {
     if (env.P.coins % 10 === 0 && env.P.health < 3) { env.P.health++; ctx.cue("heart"); ctx.toast("10 coins: a heart back!", 1600); }
     if (c.tag === "slab" && S.slabCoins >= LAYOUT.dashCost && !S.hasDash) {
       S.hasDash = true; env.P.coins = Math.max(0, env.P.coins - LAYOUT.dashCost);
-      ctx.Audio.gate(); split("dash");
+      if (!ctx.celebrateAbility("Dash", "violet", 0xc99bff)) ctx.Audio.gate();
+      split("dash");
       ctx.toast("9 coins: the dash is yours!", 2400);
       ctx.hint(ctx.isTouch ? "Jump, tap Jump again in the air, then a third time: Mario dashes forward!" : "Space, Space again in the air, then a third time: Mario dashes forward!", 8000);
     }
@@ -691,7 +697,10 @@ const FurnaceMoon = (() => {
     if (S.coins >= LAYOUT.shrine.cost) {
       S.hasDeflect = true; env.P.coins = Math.max(0, env.P.coins - LAYOUT.shrine.cost);
       S.glove.visible = false; S.gloveHalo.visible = false;
-      ctx.Audio.gate(); ctx.Particles.spawn(worldPos(LAYOUT.shrine.s, LAYOUT.shrine.l, 2.2), 0x80c0ff, 30, 4);
+      if (!ctx.celebrateAbility("Deflect Punch", "blue", 0x80c0ff)) {
+        ctx.Audio.gate();
+        ctx.Particles.spawn(worldPos(LAYOUT.shrine.s, LAYOUT.shrine.l, 2.2), 0x80c0ff, 30, 4);
+      }
       split("deflect");
       ctx.toast("The deflect punch!", 2200);
       ctx.hint("Punch a paint ball just before it reaches you,\nand it flies back the way it came.", 8000);
@@ -771,6 +780,38 @@ const FurnaceMoon = (() => {
     ctx.Particles.spawn(worldPos(J.s, J.l, J.h + 1.4), 0xb040ff, 24, 3);
     once("blind", ctx, "The paint covers his eyes! He stumbles down.\nNow punch him!", 5000);
   }
+  function revealJrLedge(ctx) {
+    const J = S.jr;
+    if (ledgeSeen || S.t < 4 || J.phase !== "slope" || Drama.locked) return;
+    ledgeSeen = true;
+    let brushRest;
+    ctx.scene("jr-ledge", {
+      score: "villain", heading: "Furnace Moon", text: "The young villain!",
+      color: "violet", duration: 2, pauseWorld: true,
+      start() {
+        brushRest = jr.brush.rotation.clone();
+        for (const k in friends) placeFriend(k, J.s, J.l);
+        Characters.startle();
+      },
+      progress(k) {
+        const twirl = smooth(.6, 1, k);
+        jr.brush.rotation.x = brushRest.x - Math.sin(twirl * Math.PI) * 1.35;
+        jr.brush.rotation.y = brushRest.y + twirl * Math.PI * 2;
+      },
+      finish() { jr.brush.rotation.copy(brushRest); },
+      frame(k) {
+        const look = worldPos(J.s, J.l, J.h + 1.6);
+        if (k < .6) return ctx.subjectFrame(look, 7 - 2 * k / .6, 1.5, 2.2);
+        const { P } = ctx;
+        const toward = GameShared.projectTangent(look.clone().sub(P.pos), P.up);
+        const across = new V3().crossVectors(toward, P.up);
+        const pos = P.pos.clone().addScaledVector(toward, -4.8)
+          .addScaledVector(across, 1.6).addScaledVector(P.up, 3.2);
+        return { pos, look };
+      }
+    });
+  }
+
   function updateJr(dt, ctx, hs, hl, hh) {
     const J = S.jr, L = LAYOUT;
     J.t += dt;
@@ -1304,7 +1345,8 @@ const FurnaceMoon = (() => {
       if (S.shroomTaken) { S.shroomBack -= dt; if (S.shroomBack <= 0) { S.shroomTaken = false; S.fireShroom.visible = true; } }
       else if (!S.pullT && dist(hs, hl, b.s, b.l) < 1.3 && hh - terrainH(b.s, b.l) < 1.5) {
         S.shroomTaken = true; S.shroomBack = 4; S.fireShroom.visible = false; S.shieldT = 20;
-        ctx.Audio.victory(); split("shield");
+        if (!ctx.cue("power")) ctx.Audio.victory();
+        split("shield");
         ctx.toast("Fire can't hurt Mario now!", 2200);
         if (S.final) ctx.hint("Through the fire! Jump over his shockwave,\nthen dash into him while he pants.", 7000);
       }
@@ -1338,26 +1380,63 @@ const FurnaceMoon = (() => {
   function beatBowser(ctx) {
     clearAttackMarks();
     S.hazard = null;
+    S.dizzy.visible = false;
     S.beaten = true; S.beatenT = 0; S.wave = null; S.waveMesh.visible = false; S.fireRing.visible = false;
     S.flames.forEach(f => { f.visible = false; });
     split("beaten");
     ctx.Audio.boom(); ctx.Audio.roar(); ctx.shake(0.9);
     ctx.Particles.spawn(worldPos(S.bowser.s, S.bowser.l, 2), 0xffe060, 60, 8);
     ctx.toast("Bowser is beaten!", 2600);
+    let cheered = false, playedFall = false;
     ctx.scene("boss-falls", {
       score: "win", heading: "The final blow", text: "The crater gives way",
-      color: "gold", duration: 2.7, slow: [0.7, 0.25],
-      frame: k => ctx.subjectFrame(bowser.getWorldPosition(new V3()).addScaledVector(dirAt(S.bowser.s, S.bowser.l), 2.4), 8 + k * 3, 3.8, -4)
+      color: "gold", flash: "white", duration: bossFallDuration, slow: [impactDuration, .25],
+      // updateBeaten uses game time. Advance to the next scene as soon as it sets hanging.
+      complete: () => S.hanging,
+      progress(k) {
+        if (!cheered && k * bossFallDuration >= impactDuration) {
+          cheered = true;
+          Characters.cheer();
+        }
+        if (!playedFall && S.beatenT >= fallStart) {
+          playedFall = true;
+          ctx.cue("bossFall");
+        }
+      },
+      frame: k => bossFallFrame(k * bossFallDuration)
     });
     env.refreshHud && env.refreshHud();
   }
+  function bossFallFrame(t) {
+    const E = LAYOUT.edge;
+    const feet = bowser.getWorldPosition(new V3());
+    const { s, l } = coordsAt(feet);
+    const look = feet.addScaledVector(dirAt(s, l), 2.8);
+    if (t < impactDuration) {
+      const angle = -.8 + 1.3 * t / impactDuration;
+      return { pos: worldPos(s - 6 * Math.cos(angle), l - 6 * Math.sin(angle), 4.4), look };
+    }
+    if (S.beatenT < fallStart) {
+      return { pos: worldPos(s - 1.6, l - 8.8, 5.1), look };
+    }
+    return {
+      pos: worldPos(E.s + 6.5, E.l - 4.2, 5),
+      look, lookRate: 24,
+      clearanceLook: worldPos(s, l, 1)
+    };
+  }
+
   function updateBeaten(dt, ctx, hs, hl) {
     if (!S.beaten || S.hanging) return;
     S.beatenT += dt;
     const Bw = S.bowser, k = smooth(0, 2.5, S.beatenT), E = LAYOUT.edge;
     // he stumbles back to the edge and tumbles into the chasm; the rim crumbles under his son
-    const s = Bw.s + (E.s + 4 - Bw.s) * k;
-    placeAt(bowser, s, Bw.l * (1 - k), terrainH(Bw.s, Bw.l) * (1 - k) - 14 * smooth(0.7, 1, k), hs, hl);
+    // At the start of the descent his model must already be over the gap.
+    const lip = E.s + 1.3;
+    const s = k < dropProgress ? THREE.MathUtils.lerp(Bw.s, lip, k / dropProgress)
+      : THREE.MathUtils.lerp(lip, E.s + 4, (k - dropProgress) / (1 - dropProgress));
+    const h = terrainH(Bw.s, Bw.l) * (1 - k) - 14 * smooth(dropProgress, 1, k);
+    placeAt(bowser, s, Bw.l * (1 - k), h, hs, hl);
     bowser.inner.rotation.x = -0.6 * k;
     if (S.beatenT > 2.8) {
       bowser.visible = false; S.hanging = true; S.jr.phase = "hang"; S.jr.t = 0;
@@ -1365,9 +1444,14 @@ const FurnaceMoon = (() => {
       ctx.Audio.boom(); ctx.shake(0.4);
       ctx.toast("The young villain is slipping off the edge!", 2600);
       ctx.scene("at-the-edge", {
-        score: "danger", heading: "The ledge is crumbling", text: "Reach out to him",
+        score: "tension", heading: "The ledge is crumbling", text: "Reach out to him",
         color: "warm", duration: 1.5,
-        frame: () => ({ pos: worldPos(E.s - 6, E.l + 4, terrainH(E.s - 6, E.l + 4) + 2.8), look: worldPos(E.s, E.l, terrainH(E.s - .5, 0) + .4) })
+        frame(k) {
+          const h = terrainH(E.s - .5, E.l);
+          const pos = k < .52 ? worldPos(E.s - 5, E.l + 4, h + 2.8)
+            : worldPos(E.s + 2.4, E.l + 3.6, h + 5);
+          return { pos, look: worldPos(E.s, E.l, h + .65) };
+        }
       });
       ctx.hint("His brush fell into the chasm... Reach out to him:\nwalk to the edge and press Punch.", 9000);
     }
@@ -1482,6 +1566,7 @@ const FurnaceMoon = (() => {
     updateShrine(ctx, c.s, c.l);
     updateBridges(dt, ctx, c.s, c.l, hh);
     updateJr(dt, ctx, c.s, c.l, hh);
+    revealJrLedge(ctx);
     updateBalls(dt, ctx, c.s, c.l, hh);
     updateIntro(dt, ctx, c.s, c.l);
     updateBowser(dt, ctx, c.s, c.l, hh);
