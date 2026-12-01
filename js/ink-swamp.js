@@ -914,7 +914,7 @@ const InkSwamp = (() => {
     if (S.rescued) { S.rescueT += dt; if (S.rescueT < 6) placeAt(mario, S.fight.s, S.fight.l, terrainH(S.fight.s, S.fight.l), c.s, c.l); }
     updateHints(P, ctx, c.s, c.l);
     checkpointUpdate(P, ctx, c.s, c.l, hh);
-    if (hh < LAYOUT.fallRespawn) { ctx.toast("Splash! Back to the last flag.", 1400); respawn(P, ctx, false); }
+    if (hh < LAYOUT.fallRespawn) { Sfx.play("splash", { surface: "paint", size: 1.4, must: true }); ctx.toast("Splash! Back to the last flag.", 1400); respawn(P, ctx, false); }
   }
 
   function constrain(P, curH) {

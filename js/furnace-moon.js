@@ -1485,7 +1485,7 @@ const FurnaceMoon = (() => {
     }
     updateHints(ctx, c.s, c.l);
     checkpointUpdate(ctx, c.s, c.l, hh);
-    if (hh < LAYOUT.fallRespawn && !S.won) { ctx.toast("Too hot! Back to the last flag.", 1400); respawn(P, ctx, false); }
+    if (hh < LAYOUT.fallRespawn && !S.won) { Sfx.play("splash", { surface: "lava", size: 1.4, must: true }); ctx.toast("Too hot! Back to the last flag.", 1400); respawn(P, ctx, false); }
   }
 
   function constrain(P, curH) {

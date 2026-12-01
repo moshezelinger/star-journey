@@ -84,7 +84,9 @@ const H = require("./harness");
     const hurt = since(m).filter(e => e.name === "hurt");
     d.health = 3; d.setInvuln(0);
     const prints = Footprints.count();
-    d.step(60 * 14); const printsLater = Footprints.count();
+    // wait at the landing, out of the walker's sight, so nothing knocks him down and leaves new prints
+    d.place(-8, 0, 0.2); for (let i = 0; i < 60 * 14; i++) { d.setInvuln(1); d.step(1); }
+    const printsLater = Footprints.count();
     return {
       meadow: [...new Set(meadow.filter(e => e.name === "step").map(e => e.surface))], meadowSteps: meadow.filter(e => e.name === "step").length,
       side: [...new Set(side.filter(e => e.name === "step").map(e => e.surface))],
@@ -148,6 +150,9 @@ const H = require("./harness");
     const rim = [...new Set(walk(30).map(e => e.surface))];
     am = mark(); d.step(60 * 8);
     const pops = since(am).filter(e => e.name === "pop").length, lava = Sfx.loops().amb || 0;
+    // into the lava between two bridges: a splash, then back to the flag
+    am = mark(); d.place(30, 4.5, 0.6); for (let i = 0; i < 120; i++) d.step(1);
+    const intoLava = since(am).filter(e => e.name === "splash").map(e => e.surface);
     // the friends walk down to the crater with the hero: their steps, by size
     const f = d.FurnaceMoon.debug;
     f.skipToBowser(); d.place(86, 0, 0.2);
@@ -164,12 +169,13 @@ const H = require("./harness");
     for (let i = 0; i < 60 * 3; i++) { d.setInvuln(2); d.place(96, -6, 0.3); d.step(1); }
     const bw = since(m);
     return {
-      swamp, rim, frogs, pops, lava, sizes: [...new Set(friendSteps.map(e => +e.size.toFixed(2)))].sort((a, b) => a - b),
+      swamp, rim, frogs, pops, lava, intoLava, sizes: [...new Set(friendSteps.map(e => +e.size.toFixed(2)))].sort((a, b) => a - b),
       bowserSteps: bw.filter(e => e.name === "step" && e.size >= 3.5).length, snort: bw.some(e => e.name === "snort"), roar: bw.some(e => e.name === "roar")
     };
   });
   c.ok("star 3: steps in the swamp are mud", r.swamp.includes("mud"), r.swamp);
   c.ok("star 4: steps on the rim are ash", r.rim.includes("ash"), r.rim);
+  c.ok("star 4: falling into the lava splashes and hisses", r.intoLava.includes("lava"), r.intoLava);
   c.ok("star 3: frogs croak in the swamp; star 4: the lava rumbles and bursts", r.frogs >= 1 && r.pops >= 1 && r.lava > 0.05, { frogs: r.frogs, pops: r.pops, lava: r.lava });
   c.ok("the friends step with sizes of their own (at least three)", r.sizes.length >= 3, r.sizes);
   c.ok("Bowser snorts, roars and charges with heavy steps", r.snort && r.roar && r.bowserSteps >= 3, r);
