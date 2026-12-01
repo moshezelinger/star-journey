@@ -87,7 +87,15 @@ The dinosaur's and the big ape's model files (`assets/yoshi`, `assets/dk`) are s
 - **The big ape:** legs, arms and head. His arms follow the arms the level turns on the hidden code version (`rig.follow`, the builder marks them `userData.drives`), so he raises them to the beam on star 2 and lowers them before he walks.
 ![The rigged models walking, the big ape holding the beam, the dinosaur with its arms down](frames/models-rigged.jpg)
 
-- **To rig another model:** draw its vertices coloured by bone and check that no part goes to the wrong bone (the arm that took the side of the big ape's chest was fixed by splitting the body into two segments), then check it walking from the side and the front.
+- **Whole pieces** (`rig.islands`, 1.12.2026). The big ape tore when his arms went up: the bottom of each fist rests by the feet, so a few of its corners were nearer the leg segment and stayed on the ground, and the tip of the tie between the fists went to the arms, so the chest opened into a red V. With `rig.islands: 0.75`, a piece of the file (triangles joined by shared vertex indices) whose vertices go at least 75% to one bone moves whole with it, and a point the file repeats at a seam follows the same bone, so no seam opens. For the big ape this moves the fists, the feet and the tie (draw calls and triangles unchanged: 1 and 704). The dinosaur does not use it.
+- **Star 4.** The code version's arms stand up by default (the beam on star 2), and the model follows them, so in the cage on star 4 the big ape stood with his arms up and walked out that way. `js/furnace-moon.js` lowers them when it builds him (`2.8`, the angle star 2 ends on).
+![The big ape's model alone, arms down, half raised and up: before (left) and after (right)](frames/ape-skin-before-after.jpg)
+![In the game before: holding the beam, lowering the arms, walking out, in the cage on star 4, cheering](frames/ape-before.jpg)
+![The same frames after](frames/ape-after.jpg)
+`node tools/ape-look.js <label>` takes these game frames (front and side of each scene).
+- **Still open:** with the arms high, a thin web of triangles stays under each armpit (the upper arm and the side of the chest are one piece in the file, split between two bones). It shows in the cheer and when he holds the beam, from the side.
+
+- **To rig another model:** draw its vertices coloured by bone and check that no part goes to the wrong bone (the arm that took the side of the big ape's chest was fixed by splitting the body into two segments), then check it with every pose the levels give it (arms up, half way, down), walking, from the side, the front and the back.
 
 ## Cost
 
