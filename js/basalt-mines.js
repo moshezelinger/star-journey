@@ -872,6 +872,7 @@ const BasaltMines = (() => {
           const p = cartPos(c);
           ctx.Audio.effect("metalCrash", { pos: worldPos(p.s, p.l, floorH(p.s) + 1) }); ctx.shake(0.25);
           ctx.Particles.spawn(worldPos(p.s, p.l, floorH(p.s) + 1.5), 0xc8955a, 26, 5);
+          ctx.cue("wrong");
           ctx.toast("Crash! Wrong tunnel.", 1800);
           ctx.hint("The thuds come from the straight tunnel.\nWalk up to Luigi to switch the track, then free the cart again.", 7000);
         }
@@ -965,7 +966,10 @@ const BasaltMines = (() => {
     S.rescued = true; S.rescueT = 0; S.rescueCount++;
     split("rescue");
     ctx.toast("The beams reached DK!", 2400);
-    ctx.Audio.gate();
+    if (!ctx.scene("mine-cart", {
+      score: "solve", heading: "Basalt Mines", text: "The cart brought a spare beam",
+      duration: 2.05, frame: () => cameraShot(ctx.P)
+    })) ctx.Audio.gate();
   }
   function updateRescue(dt, P, ctx, hs, hl) {
     if (!S.rescued) return;
@@ -990,6 +994,10 @@ const BasaltMines = (() => {
       }
     } else if (S.dk.state === "holding") {
       S.dk.state = "walk";
+      ctx.scene("mine-rescue", {
+        score: "reunion", heading: "The roof holds", text: "The way out is clear",
+        duration: 1.5, frame: () => ctx.subjectFrame(dk.g.getWorldPosition(new V3()).addScaledVector(dirAt(S.dk.s, 0), 1.45), 8, 1.7, -1.6)
+      });
       ctx.toast("DK joins the journey!", 2600);
       ctx.hint("Follow DK out of the mine, back to the daylight.", 6000);
     }
@@ -1008,7 +1016,10 @@ const BasaltMines = (() => {
       if (S.rescued && S.dk.state !== "holding" && hs > 152) {
         j.state = "aim"; j.t = 0; jr.g.visible = true;
         ctx.toast("The young villain!", 2400);
-        ctx.Audio.roar();
+        if (!ctx.scene("mine-villain", {
+          score: "danger", heading: "At the launch pad", text: "Watch the brush",
+          color: "violet", duration: 1.7, frame: () => cameraShot(P)
+        })) ctx.Audio.roar();
         split("villain");
       }
       return;
@@ -1027,8 +1038,7 @@ const BasaltMines = (() => {
       if (j.t > 1.6) { jr.g.visible = false; j.state = "gone"; }
       if (j.t > 0.8 && !S.gateOpen) {
         S.gateOpen = true;
-        if (planet && planet.gate) planet.gate.holder.visible = true;
-        ctx.Audio.gate();
+        ctx.revealGate();
         ctx.toast("He flew off! The gate is open.", 2600);
         ctx.hint("Step into the gate with Luigi and DK.\nWatch out for him on the way!", 6000);
       }
