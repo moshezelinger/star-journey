@@ -46,6 +46,7 @@ async function open(opts) {
   const context = await browser.newContext(ctxOpts);
   await context.route(/three(\.min)?\.js$|three@0\.128\.0\/build\/three/, r => r.fulfill({ path: THREE_MIN, contentType: "text/javascript" }));
   await context.route(/GLTFLoader\.js$/, r => r.fulfill({ path: GLTF, contentType: "text/javascript" }));
+  if (opts.init) await context.addInitScript(opts.init);   // runs before the game's scripts
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
