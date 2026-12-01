@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Star Journey | בדיקת צלילים</title>
+<style>
+* { box-sizing: border-box; }
+body { background: #11121c; color: #f1edf4; font: 1rem/1.5 system-ui, sans-serif; margin: 0; }
+main { max-width: 54rem; margin: auto; padding: 1.6rem; }
+h1 { font-size: clamp(1.5rem, 4vw, 2.4rem); margin: 0; }
+h2 { font-size: 1.15rem; margin-block: 1.5rem .45rem; color: #ffc369; }
+p { color: #cbc4d2; margin: .4rem 0; }
+section div { display: flex; flex-wrap: wrap; gap: .5rem; }
+button { border: 1px solid #595367; border-radius: .6rem; background: #262337; color: inherit; font: inherit; min-height: 44px; padding: .5rem .85rem; cursor: pointer; }
+button:hover, button:focus-visible { border-color: #ffc369; background: #38314b; }
+output { display: block; min-height: 1.5rem; color: #ffc369; margin-block: 1rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>הצלילים של <bdi>Star Journey</bdi></h1>
+  <p>לחצו כדי לשמוע כל אפקט. כולם מסונתזים בזמן אמת.</p>
+  <div id="sounds"></div>
+  <output id="status" aria-live="polite"></output>
+</main>
+<script src="../js/sfx.js"></script>
+<script>
+"use strict";
+const groups = {
+  "צעדים לפי משטח": Object.entries({ "דשא": "grass", "עפר": "dirt", "סלע": "rock", "בוץ": "mud", "עץ": "wood", "אפר": "ash" })
+    .map(([label, surface]) => [label, "step", { surface, force: 0.9 }]),
+  "משקל ותנועה": [
+    ["נחיתה קלה", "land", { surface: "dirt", force: 0.44 }],
+    ["נחיתה כבדה", "land", { surface: "dirt", force: 1.3 }],
+    ["קפיצה", "jump"], ["צעד של דמות גדולה", "step", { surface: "ash", mass: 3.1, force: 1.08 }],
+    ["פגיעה בגיבור", "hurt"], ["התנגשות", "wall"]
+  ],
+  "המכרה והטחנה": [
+    ["סלעים מתגלגלים", "rockRoll"], ["סלע נשבר", "shatter"], ["עגלה נוסעת", "cartRoll"],
+    ["התרסקות העגלה", "metalCrash"], ["משיכת ידית", "lever"], ["חריקת הטחנה", "mill"]
+  ],
+  "קרב בירח הכבשן": [
+    ["שאיפה לפני נשיפה", "fireWindup"], ["נשיפת אש", "fire", { duration: 1.4 }],
+    ["שאגה", "roar"], ["רקיעה", "stomp"], ["התפרצות סדק", "stoneCrack"]
+  ]
+};
+let ctx, sfx, timer;
+const status = document.getElementById("status");
+for (const [name, entries] of Object.entries(groups)) {
+  const section = document.createElement("section"), title = document.createElement("h2"), choices = document.createElement("div");
+  title.textContent = name;
+  for (const [label, sound, options] of entries) {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = label;
+    b.addEventListener("click", async () => {
+      try {
+        if (!ctx) {
+          const Context = window.AudioContext || window.webkitAudioContext;
+          ctx = new Context();
+          sfx = GameSfx.create(ctx, GameSfx.output(ctx));
+        }
+        await ctx.resume();
+        clearTimeout(timer);
+        sfx.stopLoops();
+        status.textContent = label;
+        sfx.setListener(null, null, name === "המכרה והטחנה" && sound !== "mill" ? 1 : 0);
+        if (["rockRoll", "cartRoll", "mill"].includes(sound)) {
+          const until = ctx.currentTime + 1.7;
+          const roll = () => {
+            if (ctx.currentTime >= until) { sfx.stopLoops(); return; }
+            sfx.moveLoop(sound, 0.95);
+            timer = setTimeout(roll, 75);
+          };
+          roll();
+        } else sfx.play(sound, options);
+      } catch (error) { status.textContent = "הדפדפן לא הצליח להפעיל שמע."; }
+    });
+    choices.append(b);
+  }
+  section.append(title, choices);
+  document.getElementById("sounds").append(section);
+}
+</script>
+</body>
+</html>
