@@ -263,6 +263,7 @@ body.story-playing #hearts, body.story-playing #shards, body.story-playing #plan
 <script src="js/models.js"></script>
 <script src="js/sfx.js"></script>
 <script src="js/footprints.js"></script>
+<script src="js/dust.js"></script>
 <script src="js/characters.js"></script>
 <script src="js/wind-gardens.js"></script>
 <script src="js/basalt-mines.js"></script>
@@ -430,6 +431,7 @@ const sun = new THREE.DirectionalLight(0xfff1d0, 1.05);
 sun.position.set(60, 90, 40);
 scene.add(sun);
 const rim = new THREE.DirectionalLight(0x8f7dff, 0.5);
+Dust.init(scene, sun, hemi);
 rim.position.set(-70, -30, -60);
 scene.add(rim);
 
@@ -1352,6 +1354,7 @@ for (const k in LEVELS) LEVELS[k].attach(wgEnv);
 // ---------- game flow ----------
 function landOnPlanet(index, dirOverride) {
   Footprints.clear();
+  Dust.clear();
   Audio.effects?.stopLoops();
   activeIndex = index;
   active = planets[index];
@@ -1727,6 +1730,7 @@ function updatePlaying(dt) {
   const planet = nearestPlanet(P.pos, planets);
   if (planet !== active && state === S.PLAYING) {
     Footprints.clear();
+    Dust.clear();
     Audio.effects?.stopLoops();
     active = planet;
     activeIndex = planets.indexOf(planet);
@@ -1882,8 +1886,7 @@ function updatePlaying(dt) {
       if (impact > 2.2) {
         const surface = wg?.surfaceAt(P.pos) || "rock";
         Audio.land({ surface, mass: ab?.flutter ? 1.5 : 1, force: impact / 16 });
-        const dust = { grass: 0xb5a475, dirt: 0xc6a071, rock: 0xa39998, mud: 0x76605d, wood: 0xb89973, ash: 0x8f7270 };
-        Particles.spawn(P.pos.clone().addScaledVector(newUp, 0.12), dust[surface], Math.min(16, Math.round(impact)), 0.8 + Math.min(2.6, impact / 8));
+        Dust.land(P.pos, newUp, surface, impact, ab?.flutter ? 1.5 : 1);
       }
     }
     P.grounded = true;
@@ -1919,6 +1922,7 @@ function updatePlaying(dt) {
     const surface = wg?.surfaceAt(P.pos) || "rock", mass = ab?.flutter ? 1.5 : 1;
     Audio.effect("step", { surface, mass, force: 0.48 + clamp(stepSpeed / P.speed, 0, 1) * 0.48 });
     if (wg) Footprints.stamp(active, wg, P.pos, P.face, step % 2 ? 1 : -1, surface, mass);
+    Dust.step(P.pos, up, P.face, step % 2 ? 1 : -1, surface, clamp(stepSpeed / P.speed, 0, 1), mass);
   }
 
   // a character built in code as the player's look (star 3): tell it about jumps and punches
@@ -2278,6 +2282,7 @@ function animate() {
   else if (state === S.STORY) { if (!dbgPause) Story.update(dt); }
 
   Particles.update(dt);
+  if (!dbgPause || state !== S.PLAYING) Dust.update(dt);   // the checks pause play and step it themselves
   Models.update(dt);
   updateAvatar();
   // the characters notice the hero: they turn their heads to him when he is near
@@ -2408,7 +2413,7 @@ window.__dbg = { P, camera, get camDir() { return camDir; }, WindGardens, Basalt
   setCam(pitch, zoom) { if (pitch !== undefined) camPitch = pitch; if (zoom !== undefined) camZoom = zoom; },
   DayCycle,
   get camFloor() { return camFloorAt(camera.position); },
-  get cam() { return { pitch: camPitch, zoom: camZoom, dist: camera.position.distanceTo(P.pos), h: camera.position.distanceTo(active.center) - active.radius }; }, step(n, dt) { for (let i = 0; i < n; i++) { if (state === S.PLAYING) updatePlayFrame(dt || 1 / 60); else if (state === S.VICTORY) updateVictory(dt || 1 / 60); else if (state === S.STORY) Story.update(dt || 1 / 60); Particles.update(dt || 1 / 60); } },
+  get cam() { return { pitch: camPitch, zoom: camZoom, dist: camera.position.distanceTo(P.pos), h: camera.position.distanceTo(active.center) - active.radius }; }, step(n, dt) { for (let i = 0; i < n; i++) { if (state === S.PLAYING) updatePlayFrame(dt || 1 / 60); else if (state === S.VICTORY) updateVictory(dt || 1 / 60); else if (state === S.STORY) Story.update(dt || 1 / 60); Particles.update(dt || 1 / 60); Dust.update(dt || 1 / 60); } },
   Story, Dialogue, skipStory() { Story.skip(true); }, get story() { return { kind: Story.kind, playing: Story.playing, t: Story.debug.t }; },  get state() { return state; }, get active() { return active; }, planets, jump() { jumpQueued = true; }, punch() { punchQueued = true; }, keys };
 animate();
 </script>
