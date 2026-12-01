@@ -275,6 +275,7 @@ const H = require("./harness");
     const hanging = f.hanging;
     d.place(E.s - 2, 0, f.terrainH(E.s - 2, 0) + 0.05); d.step(3);
     d.P.face.copy(f.worldPos(E.s, 0, 0).sub(f.worldPos(E.s - 2, 0, 0))).normalize(); d.camDir.copy(d.P.face);
+    let waited = 0; while (Drama.locked && waited < 600) { d.step(1); waited++; }   // the "at the edge" scene locks the controls for 1.5 s: wait like a player
     d.punch(); d.step(25);
     const saved = f.saved;
     for (let i = 0; i < 60 * 8 && d.state === "PLAYING"; i++) d.step(1);

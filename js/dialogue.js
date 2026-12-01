@@ -33,6 +33,17 @@ const Dialogue = (() => {
   const HISS = "szcxfhj";
   // a stop after punctuation (seconds)
   const STOP = { ".": 0.16, "!": 0.16, "?": 0.16, ",": 0.09, ";": 0.09, ":": 0.09 };
+  // Typing pace for young readers (issue #31, Moshe 1.12: "too fast, no time to read"): each voice
+  // types at TYPE_PACE of its own speed, and a finished line stays up long enough to read it.
+  const TYPE_PACE = 0.7;
+  const holdFor = text => clamp(1.6 + text.length * 0.08, 2.6, 6);
+  // seconds from say() until the whole line is typed (the same steps as type() below)
+  function typeTime(who, text) {
+    const v = VOICES[who];
+    let t = 0.12;
+    for (let i = 0; i < text.length; i++) { t += 1 / (v.cps * TYPE_PACE); if (STOP[text[i]] && i < text.length - 1) t += STOP[text[i]]; }
+    return t;
+  }
 
   let audio = null, camera = null, root = null, cur = null, noiseBuf = null, blips = 0;
 
@@ -133,7 +144,7 @@ const Dialogue = (() => {
   function type(c, dt) {
     if (c.done) { c.hold -= dt; if (c.hold <= 0) { drop(c); cur = null; } return; }
     if (c.wait > 0) { c.wait -= dt; return; }
-    c.shown += dt * c.v.cps;
+    c.shown += dt * c.v.cps * TYPE_PACE;
     let changed = false;
     while (c.i < c.text.length && c.i < Math.floor(c.shown)) {
       const ch = c.text[c.i];
@@ -143,7 +154,7 @@ const Dialogue = (() => {
       if (stop && c.i < c.text.length) { c.wait = stop; c.shown = c.i; break; }
     }
     if (changed) { c.typed.textContent = c.text.slice(0, c.i); c.rest.textContent = c.text.slice(c.i); }
-    if (c.i >= c.text.length) { c.done = true; c.hold = clamp(1.0 + c.text.length * 0.045, 1.4, 3); }
+    if (c.i >= c.text.length) { c.done = true; c.hold = holdFor(c.text); }
   }
 
   const _p = new V3();
@@ -181,7 +192,7 @@ const Dialogue = (() => {
     let t = 0.12, n = 0;
     const plan = [];
     for (let i = 0; i < text.length; i++) {
-      t += 1 / v.cps;
+      t += 1 / (v.cps * TYPE_PACE);
       if (/[a-z]/i.test(text[i])) plan.push([t, text[i], n++, (i + 1) / text.length]);
       if (STOP[text[i]] && i < text.length - 1) t += STOP[text[i]];
     }
@@ -193,7 +204,7 @@ const Dialogue = (() => {
 
   return {
     attach(e) { audio = e.Audio; camera = e.camera; },
-    say, update, clear, VOICES,
+    say, update, clear, VOICES, typeTime, holdFor, TYPE_PACE,
     debug: {
       get blips() { return blips; },
       get line() { return cur ? { who: cur.who, name: cur.v.name, text: cur.text, shown: cur.text.slice(0, cur.i), done: cur.done } : null; },

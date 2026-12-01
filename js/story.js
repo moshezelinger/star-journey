@@ -65,33 +65,108 @@ const Story = (() => {
     ["toad", 2, 15.0, 0x60e0ff], ["dino", 2, 15.5, 0x70ff90], ["ape", 1, 16.0, 0xffb040], ["brother", 0, 16.5, 0x60ff80], ["hero", 0, 17.1, 0xff5050]
   ];
   const INTRO_END = 22.4, ENDING_END = 16;
-  // what each character says, and when (seconds into the scene). Short lines, so a child can read
-  // them while they are typed (js/dialogue.js: one bubble at a time, a new line replaces the last).
+  // The pace (issue #31, Moshe 1.12: "too fast, and the captions too; slower, so there is time to
+  // read; there was no narration"). Every time in the scene code below is in script seconds, as
+  // it was; the scene clock runs through PACE, a map from real seconds to script seconds that
+  // lingers where there is something to read. LINES and NARRATION are in real seconds, laid out
+  // so that each line is typed and then stays up for 1.2 s + 0.06 s a letter before the next
+  // one, and no line starts while the narrator speaks (tools/story-check.js checks both).
+  // [script, real] pairs: the village 0-15 s, the young villain 15-24.7, the whirl 24.7-30,
+  // the friends flung one by one 30-38, the hero's flight 38-47.
+  const PACE = {
+    intro: [[0, 0], [6.5, 9], [9, 15], [12, 24.7], [15, 30], [16, 33.6], [16.5, 36], [17.1, 38], [22.4, 47]],
+    ending: [[0, 0], [6.6, 14.5], [8.6, 16.8], [12, 31.9], [16, 38.6]]
+  };
+  function scriptAt(kind, real) {
+    const m = PACE[kind];
+    for (let i = 1; i < m.length; i++) {
+      if (real <= m[i][1]) { const [s0, r0] = m[i - 1], [s1, r1] = m[i]; return s0 + (s1 - s0) * (real - r0) / (r1 - r0); }
+    }
+    const [sl, rl] = m[m.length - 1];
+    return sl + (real - rl);
+  }
+  // what each character says, and when (real seconds into the scene); one bubble at a time
+  // (js/dialogue.js), a new line replaces the last
   const LINES = {
     intro: [
-      [5.0,  "brother", "Look, bro! The lantern works!"],
-      [7.2,  "hero",    "Our little star is the best!"],
-      [9.0,  "dino",    "Yoshi?!"],
-      [10.4, "jr",      "Too happy! Way too happy!"],
-      [12.5, "jr",      "One sweep of my brush..."],
-      [14.4, "toad",    "Whoa! It's pulling me!"],
-      [15.9, "ape",     "Ooh-ooh!"],
-      [16.9, "brother", "Mariooo!"],
-      [18.2, "hero",    "I'll find you all and bring you home!"]
+      [5.5,  "brother", "Look, bro! The lantern works!"],
+      [10.5, "hero",    "Our little star is the best!"],
+      [17.8, "dino",    "Yoshi?!"],
+      [20.3, "jr",      "Too happy! Way too happy!"],
+      [24.7, "jr",      "One sweep of my brush..."],
+      [29.0, "toad",    "Whoa! It's pulling me!"],
+      [32.9, "ape",     "Ooh-ooh!"],
+      [35.4, "brother", "Mariooo!"],
+      [37.8, "hero",    "I'll find you all and bring you home!"]
     ],
     ending: [
-      [0.8,  "hero",    "Follow the rainbow, everybody!"],
-      [3.3,  "brother", "Wheee! A rainbow slide!"],
-      [5.5,  "dino",    "Yoshi! Yoshi!"],
-      [8.9,  "toad",    "We're home! We're really home!"],
-      [11.0, "ape",     "Banana party!"],
-      [12.3, "jr",      "Can I stay too?"],
-      [13.9, "hero",    "Of course! Welcome home."]
+      [4.5,  "hero",    "Follow the rainbow, everybody!"],
+      [9.3,  "brother", "Wheee! A rainbow slide!"],
+      [13.5, "dino",    "Yoshi! Yoshi!"],
+      [16.8, "toad",    "We're home! We're really home!"],
+      [21.5, "ape",     "Banana party!"],
+      [24.6, "jr",      "Can I stay too?"],
+      [27.7, "hero",    "Of course! Welcome home."]
     ]
   };
+  // the narrator: [real seconds, heading, text, colour]; the text shows in the story card
+  // (js/drama.js) and is read aloud by the browser's own voice (Narrator below)
+  const NARRATION = {
+    intro: [
+      [0.4,  "The Home Star", "Once, all the friends lived together on one little star.", "gold"],
+      [15.0, "The young villain", "Then the young villain came!", "violet"],
+      [43.2, "To Wind Gardens", "Each friend landed on a different star.", "blue"]
+    ],
+    ending: [
+      [0.3,  "The road home", "The young villain painted a rainbow road home.", "blue"],
+      [31.9, "The end", "And all the friends lived together again, on their little Home Star.", "gold"]
+    ]
+  };
+  // how long the narrator takes to read a sentence (at rate 0.85, about 2.2 words a second)
+  const speakTime = text => 0.4 + text.split(/\s+/).length / 2.2;
+  // The browser's built-in speech (no files): an English voice, a little slow. It is silent when the
+  // game's Sound is off, stops on a skip, and does nothing where the browser has no speech.
+  const Narrator = (() => {
+    const synth = () => (typeof window !== "undefined" && window.speechSynthesis) || null;   // looked up each time (the checks put in a fake)
+    let voice = null, utter = null, listening = false;
+    function pick(sy) {
+      if (!listening && sy.addEventListener) { listening = true; sy.addEventListener("voiceschanged", () => { voice = null; }); }
+      if (voice) return voice;
+      const en = (sy.getVoices ? sy.getVoices() : []).filter(v => /^en([-_]|$)/i.test(v.lang));
+      voice = en.find(v => /natural|google|samantha|daniel|serena|karen|aria|jenny/i.test(v.name)) || en.find(v => v.localService) || en[0] || null;
+      return voice;
+    }
+    return {
+      say(text) {
+        const sy = synth();
+        if (!sy || typeof SpeechSynthesisUtterance === "undefined") return false;
+        sy.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = "en-US"; u.rate = 0.85; u.pitch = 1;
+        const v = pick(sy); if (v) u.voice = v;
+        u.onend = u.onerror = () => { if (utter === u) utter = null; };
+        utter = u;
+        sy.speak(u);
+        return true;
+      },
+      stop() { const sy = synth(); if (sy && (utter || sy.speaking || sy.pending)) sy.cancel(); utter = null; },
+      // phones speak only after a tap: Play calls this from its click, with a silent word
+      unlock() { const sy = synth(); if (!sy || typeof SpeechSynthesisUtterance === "undefined") return; const u = new SpeechSynthesisUtterance(" "); u.volume = 0; sy.speak(u); },
+      get speaking() { return !!utter; }
+    };
+  })();
+  function narrate() {
+    const list = NARRATION[run.kind];
+    while (run.nar < list.length && run.real >= list[run.nar][0]) {
+      const [, heading, text, color] = list[run.nar++];
+      env.card({ heading, text, color, duration: speakTime(text) + 1.2 });
+      if (env.Audio.on) Narrator.say(text);
+    }
+    if (!env.Audio.on && Narrator.speaking) Narrator.stop();     // Sound switched off mid-sentence
+  }
   function speak() {
     const list = LINES[run.kind];
-    while (run.line < list.length && run.t >= list[run.line][0]) {
+    while (run.line < list.length && run.real >= list[run.line][0]) {
       const [, who, text] = list[run.line++];
       Dialogue.say(who, text, who === "hero" ? hero() : cast[who]);
     }
@@ -310,7 +385,7 @@ const Story = (() => {
     build();
     G.visible = true;
     placeAll();
-    run = { kind, t: 0, done: false, said: {}, fly: {}, fireworks: 0, line: 0, dt: 0 };
+    run = { kind, t: 0, real: 0, done: false, said: {}, fly: {}, fireworks: 0, line: 0, nar: 0, dt: 0 };
     Dialogue.clear();
     if (kind === "ending") {
       for (const k of ["brother", "ape", "dino", "toad"]) cast[k].visible = false;
@@ -320,6 +395,7 @@ const Story = (() => {
     env.camera.up.copy(UP);
   }
   function stop() {
+    Narrator.stop();
     run = null;
     Dialogue.clear();
     if (G) G.visible = false;
@@ -363,9 +439,8 @@ const Story = (() => {
       if (k < 1) camPos.addScaledVector(UP, Math.sin(k * Math.PI) * 30);
       camTo(camPos.addScaledVector(SIDE, -smooth(6.5, 9, t) * 1.5), look, 1);
     }
-    once("title", () => { env.toast("The Home Star", 3200); env.hint("Once, all the friends lived together on one little star.", 6500); });
     // shot 3: the young villain comes down over the house (9 to 12.5 s)
-    if (t >= 9 && !run.said.jr) { run.said.jr = true; cast.jr.visible = true; A.roar(); env.toast("The young villain!", 2400); }
+    if (t >= 9 && !run.said.jr) { run.said.jr = true; cast.jr.visible = true; A.roar(); }
     if (t >= 9 && t < 22) {
       const k = smooth(9, 11.5, t), hover = 0.25 * Math.sin(t * 3);
       const leaving = smooth(17.4, 19.5, t);
@@ -384,7 +459,7 @@ const Story = (() => {
     }
     // shot 4: the whirl of paint (12 to 17.5 s)
     if (t >= 12 && t < 17.6) {
-      once("whirl", () => { A.fire(); env.hint("One sweep of his magic brush...\nand the friends are flung across the galaxy!", 6000); });
+      once("whirl", () => A.fire());
       swirl.visible = true;
       const k = smooth(12, 13.2, t), fade = 1 - smooth(16.6, 17.6, t);
       swirl.scale.setScalar(Math.max(0.01, k * fade));
@@ -426,7 +501,6 @@ const Story = (() => {
     const hf = run.fly.hero;
     if (hf && t >= 17.6) {
       once("follow", () => {
-        env.hint("Each friend lands on a different star.\nThe hero must find them all and bring them home!", 6500);
         for (const k of ["brother", "ape", "dino", "toad"]) cast[k].visible = false;    // far away now: only their shooting stars
       });
       const dir = hero().position.clone().sub(run.heroLast || hf.from);
@@ -450,7 +524,7 @@ const Story = (() => {
   const ORDER = ["hero", "brother", "dino", "toad", "ape", "jr"];
   function updateEnding(dt) {
     const t = run.t, cam = env.camera, A = env.Audio, L = rainbow.length;
-    once("title", () => { env.toast("The road home!", 2400); env.hint("Everyone follows the young villain's rainbow\nback to the Home Star.", 6000); A.launch(); });
+    once("title", () => A.launch());
     // the flight along the rainbow (0 to about 7 s)
     const gap = 3.2 / L, lead = smooth(0, 6.6, t) * (1 + gap * (ORDER.length - 1));
     rainbow.tubes.forEach(tb => tb.geometry.setDrawRange(0, Math.floor(tb.geometry.index.count * clamp(lead + 0.004, 0, 1) / 3) * 3));
@@ -494,7 +568,7 @@ const Story = (() => {
       camTo(surf(lerp(5, 3.5, k), lerp(14, 10.5, k), lerp(5, 2.6, k)), surf(0, -0.5, 1.8), Math.min(1, dt * 2.5));
     }
     // everyone home: cheer, and fireworks over the house
-    if (t > 8.6) once("cheer", () => { A.victory(); env.toast("Home at last!", 2600); });
+    if (t > 8.6) once("cheer", () => A.victory());
     if (t > 9 && t < 12.5 && run.fireworks < Math.floor((t - 9) / 0.6)) {
       run.fireworks++;
       const cols = [0xff6080, 0xffe060, 0x60d0ff, 0x90ff70, 0xd080ff];
@@ -508,7 +582,6 @@ const Story = (() => {
     poseHero(dt, fh && fh.up ? fh.up : UP, !(fh && fh.home) || hop > 0.05);
     // pull back to space: the Home Star with the rainbow arching down to it
     if (t >= 12) {
-      once("home", () => env.toast("Everyone is home!", 3200));
       const k = smooth(12, 15.5, t);
       const far = C.clone().addScaledVector(FRONT.clone().multiplyScalar(0.6).addScaledVector(UP, 0.7).addScaledVector(SIDE, -0.4).normalize(), R * 5);
       camTo(surf(3.5, 10.5, 2.6).lerp(far, k), surf(0, -0.5, 1.8).lerp(C, k), 1);
@@ -548,20 +621,26 @@ const Story = (() => {
     if (!run) return;
     if (glow) glow.visible = env.camera.position.distanceTo(C) > R * 1.15;
     if (run.done) { if (run.kind === "ending") updateHold(dt); return; }
-    run.t += dt;
-    if (run.kind === "intro") updateIntro(dt); else updateEnding(dt);
-    if (run && !run.done) { run.dt = dt; speak(); }
+    // the scene clock: real seconds through the pace map (script seconds, which the scene code uses)
+    run.real += dt;
+    const was = run.t;
+    run.t = scriptAt(run.kind, run.real);
+    const sdt = run.t - was;
+    if (run.kind === "intro") updateIntro(sdt); else updateEnding(sdt);
+    if (run && !run.done) { run.dt = dt; narrate(); speak(); }
   }
   // a tap or a key: straight to the end of the scene (not in its first moment, so the tap on Play does not skip it)
-  function skip(force) { if (run && !run.done && (force || run.t > 0.3)) finish(); }
+  function skip(force) { if (run && !run.done && (force || run.real > 0.3)) { Narrator.stop(); finish(); } }
 
   return {
     attach(e) { env = e; },
     start, update, skip, stop,
     get playing() { return !!run && !run.done; },
+    get narrating() { return Narrator.speaking; },          // index.html lowers the music under the narrator
+    unlockSpeech() { Narrator.unlock(); },
     // the friends look at the hero's head while he stands with them (index.html passes it to Characters.look)
     lookPoint(out) { return out.copy(env.P.pos).addScaledVector(UP, 1.3); },
     get kind() { return run ? run.kind : null; },
-    debug: { get t() { return run ? run.t : -1; }, get done() { return !!run && run.done; }, cast, C, R, UP, surf, INTRO_END, ENDING_END }
+    debug: { get t() { return run ? run.t : -1; }, get real() { return run ? run.real : -1; }, LINES, NARRATION, PACE, speakTime, scriptAt, get done() { return !!run && run.done; }, cast, C, R, UP, surf, INTRO_END, ENDING_END }
   };
 })();

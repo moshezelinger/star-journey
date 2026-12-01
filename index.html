@@ -178,6 +178,7 @@ body.story-playing #hearts, body.story-playing #shards, body.story-playing #plan
 #storyCueCard { position: absolute; left: 0; right: 0; bottom: calc(var(--cue-band) - 3px); padding: 14px 70px 10px; text-align: center; color: #fff; background: linear-gradient(0deg,#090b16 5%, transparent 100%); text-shadow: 0 2px 5px #090b16; }
 #storyCueLabel { display: block; color: var(--cue-color); font-size: clamp(9px,1.5vw,13px); font-weight: 700; letter-spacing: .15em; text-transform: uppercase; }
 #storyCueTitle { display: block; font-size: clamp(16px,4vw,34px); line-height: 1.16; font-weight: 750; }
+body.story-scene #storyCueSkip { display: none; }
 #storyCueSkip { position: absolute; z-index: 1; right: max(10px, env(safe-area-inset-right)); bottom: max(4px, env(safe-area-inset-bottom)); color: #eef0ff; background: #242839; border: 1px solid #494f64; border-radius: 14px; padding: 3px 11px; font: inherit; font-size: 12px; pointer-events: auto; }
 </style>
 <link rel="stylesheet" href="js/journey-menu.css">
@@ -1315,12 +1316,16 @@ function beginStory(kind) {
   ui.hud.classList.remove("on");
   ui.skip.classList.add("on");
   ui.hint.classList.remove("show");
+  clearStory();                                   // no story card from play over the scene
+  document.body.classList.add("story-scene");
   Story.start(kind);
   applySky();
 }
 function endStory(kind) {
   ui.skip.classList.remove("on");
+  document.body.classList.remove("story-scene");
   if (kind === "intro") {
+    clearStory();
     Story.stop();
     landOnPlanet(0);
     startTime = performance.now();
@@ -1336,6 +1341,8 @@ Dialogue.attach({ Audio, camera });
 Story.attach({
   scene, camera, planets, player, playerRig, P, Audio, Particles, toast, hint, fade: fadeFlash,
   poseHero(dt, up) { poseHero(dt, up); },
+  // the narrator's line in the story card (js/drama.js), without its music phrase: the narrator's voice is the sound
+  card(o) { return Drama.play("narration", Audio, Object.assign({}, o, { score: "none", flash: false })); },
   onEnd: endStory
 });
 function wgFrame() {
@@ -2274,7 +2281,7 @@ function animate() {
   else if (state === S.PLAYING) { if (!dbgPause) updatePlayFrame(dt); }
   else if (state === S.TRANSITION) { updateTransition(dt); Drama.tick(dt); }
   else if (state === S.VICTORY) { if (!dbgPause) updateVictory(dt); }
-  else if (state === S.STORY) { if (!dbgPause) Story.update(dt); }
+  else if (state === S.STORY) { if (!dbgPause) { Story.update(dt); Drama.tick(dt); } }
 
   Particles.update(dt);
   Models.update(dt);
@@ -2287,7 +2294,7 @@ function animate() {
   if (!worldIsRunning) Audio.effects?.stopLoops();
   Audio.update();
   syncMusic();
-  Music.duck(Drama.ducking && Audio.on);
+  Music.duck((Drama.ducking || Story.narrating) && Audio.on);     // softer under a story phrase and under the narrator
   Music.update();
   if (!cosmos) starfield.position.copy(camera.position);
   updatePlanetDetail();
@@ -2363,8 +2370,8 @@ function heroNightGlow() {
 }
 
 // ---------- buttons ----------
-document.getElementById("playBtn").addEventListener("click", () => { Audio.init(); Audio.click(); startGame(); });
-document.getElementById("againBtn").addEventListener("click", () => { Audio.click(); startGame(); });
+document.getElementById("playBtn").addEventListener("click", () => { Audio.init(); Audio.click(); Story.unlockSpeech(); startGame(); });
+document.getElementById("againBtn").addEventListener("click", () => { Audio.click(); Story.unlockSpeech(); startGame(); });
 document.getElementById("menuBtn").addEventListener("click", () => { Audio.click(); goToMenu(); });
 ui.soundBtn.addEventListener("click", () => { Audio.init(); Audio.setOn(!Audio.on); updateSoundLabels(); Audio.click(); });
 ui.hudSound.addEventListener("click", e => { e.stopPropagation(); Audio.setOn(!Audio.on); updateSoundLabels(); });
@@ -2407,7 +2414,7 @@ window.__dbg = { P, camera, get camDir() { return camDir; }, WindGardens, Basalt
   setCam(pitch, zoom) { if (pitch !== undefined) camPitch = pitch; if (zoom !== undefined) camZoom = zoom; },
   DayCycle,
   get camFloor() { return camFloorAt(camera.position); },
-  get cam() { return { pitch: camPitch, zoom: camZoom, dist: camera.position.distanceTo(P.pos), h: camera.position.distanceTo(active.center) - active.radius }; }, step(n, dt) { for (let i = 0; i < n; i++) { if (state === S.PLAYING) updatePlayFrame(dt || 1 / 60); else if (state === S.VICTORY) updateVictory(dt || 1 / 60); else if (state === S.STORY) Story.update(dt || 1 / 60); Particles.update(dt || 1 / 60); } },
+  get cam() { return { pitch: camPitch, zoom: camZoom, dist: camera.position.distanceTo(P.pos), h: camera.position.distanceTo(active.center) - active.radius }; }, step(n, dt) { for (let i = 0; i < n; i++) { if (state === S.PLAYING) updatePlayFrame(dt || 1 / 60); else if (state === S.VICTORY) updateVictory(dt || 1 / 60); else if (state === S.STORY) { Story.update(dt || 1 / 60); Drama.tick(dt || 1 / 60); } Particles.update(dt || 1 / 60); } },
   Story, Dialogue, skipStory() { Story.skip(true); }, get story() { return { kind: Story.kind, playing: Story.playing, t: Story.debug.t }; },  get state() { return state; }, get active() { return active; }, planets, jump() { jumpQueued = true; }, punch() { punchQueued = true; }, keys };
 animate();
 </script>
