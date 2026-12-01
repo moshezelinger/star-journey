@@ -111,7 +111,7 @@ const shots = process.argv.includes("--shots");
       });
       await capture("footprints");
     }
-    for (const [attack, turn] of [["rain", 5], ["fissure", 7]]) {
+    for (const [attack, turn] of [["rain", 3], ["fissure", 5]]) {
       const outcome = await h.page.evaluate(([attack, turn]) => {
         const d = window.__dbg, f = d.FurnaceMoon.debug;
         function run(dodge) {

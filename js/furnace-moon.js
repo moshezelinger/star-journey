@@ -897,7 +897,8 @@ const FurnaceMoon = (() => {
   }
 
   // ---- the fight with the villain ----
-  const ATTACKS = ["snort", "inhale", "snort", "crouch", "snort", "rain", "snort", "fissure"];
+  // Even a player who cracks every cage on the first try sees both new attacks.
+  const ATTACKS = ["snort", "inhale", "snort", "rain", "snort", "fissure", "snort", "crouch"];
   const RAIN_RADIUS = 2.4, CRACK_WIDTH = 1.35;
   function clearAttackMarks() {
     for (const m of attackMarks) m.visible = false;
