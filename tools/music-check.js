@@ -121,7 +121,10 @@ const H = require("./harness");
   const fd = await page.evaluate(() => Music.element.duration);
   c.ok("the fight song plays (2:49)", s.playing && s.cur === "fight" && Math.abs(fd - 169) < 1, Object.assign({ dur: fd }, s));
   await page.evaluate(() => { window.__dbg.FurnaceMoon.debug.state.beaten = true; });
-  await wait(4000);
+  // The defeat scene starts after a delay in game time and its short phrase (js/drama.js)
+  // ducks the arpeggio on the wall clock. Software rendering runs fewer frames per second,
+  // so wait for the outcome (up to 10 s) rather than a fixed 4 s.
+  await page.waitForFunction(() => !Music.playing && Music.wanted === null && Audio.synthQuiet === false, null, { timeout: 10000 }).catch(() => {});
   s = await state(page);
   c.ok("Bowser falls: the fight song fades and the arpeggio returns", !s.playing && s.want === null && s.quiet === false, s);
   await page.evaluate(() => { window.__dbg.FurnaceMoon.reset(); });
