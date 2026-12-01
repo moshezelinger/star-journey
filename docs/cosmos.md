@@ -39,6 +39,7 @@ Every flight now has its own route (`Cosmos.flight`, a Catmull-Rom curve), passi
 
 - **Space in the middle:** `spaceFactor()` in `index.html` goes from 0 near any planet to 1 once the camera is 135 units clear of the ground. `DayCycle.apply` blends the sky, the haze, the light and the sun toward the look of space (`SPACE` in `js/day-cycle.js`, the same look as the opening screen), so the day's blue turns into black space and back at the landing. Halfway, out in space, the day turns to the next star's (`configureDay`), where the change does not show.
 - **The camera** stays 12 units behind the hero and swings round with him, so he is in the picture with space ahead (before, it trailed some 75 units behind and he was a dot).
+- **Space dust:** out in space and at speed, 340 grains of dust rush past the camera as short streaks drawn back along its velocity (`makeDust`, one `LineSegments`, the grains wrap round the camera in a box of 150). One draw call, only during a flight. Frame: `docs/frames/sky-dust.jpg`.
 - **The launch hint** names the route: "Launching to Basalt Mines, round the comet and through the Meteor Field".
 - The rocks of the meteor field keep 40 units clear of flights 1 and 2. The routes stay at least 40 units above the ground, terrain included (`sky-check`).
 

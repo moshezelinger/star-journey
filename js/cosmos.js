@@ -353,6 +353,43 @@ const Cosmos = (() => {
     "  gl_FragColor = vec4(col * uVis, shadow * uVis);",                      // premultiplied: the hole hides the sky, the light adds
     "}"].join("\n");
 
+  // ---------- space dust: short streaks that rush past the camera in a flight ----------
+  // A box of dust wraps round the camera (so it never runs out); each grain is a line drawn back
+  // along the camera's velocity, as long as the distance it travels in 0.03 s. One draw call.
+  const DUST_VERT = [
+    "attribute vec3 aSeed; attribute float aEnd;",
+    "uniform vec3 uCam; uniform vec3 uVel; uniform float uBox; uniform float uOpacity;",
+    "varying float vA;",
+    "void main(){",
+    "  vec3 p = (fract(aSeed - uCam / uBox) - 0.5) * uBox + uCam;",
+    "  float d = length(p - uCam);",
+    "  vA = uOpacity * smoothstep(5.0, 14.0, d) * (1.0 - smoothstep(0.3 * uBox, 0.5 * uBox, d)) * (1.0 - 0.75 * aEnd);",
+    "  p -= uVel * 0.03 * aEnd;",
+    "  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);",
+    "}"].join("\n");
+  const DUST_FRAG = "varying float vA; void main(){ gl_FragColor = vec4(0.78, 0.86, 1.0, vA); }";
+  let dust = null;
+  const _lastCam = new V3(), _vel = new V3(), _v = new V3();
+  function makeDust(scene, r) {
+    const n = 340, seed = new Float32Array(n * 6), end = new Float32Array(n * 2), pos = new Float32Array(n * 6);
+    for (let i = 0; i < n; i++) {
+      const a = [r(), r(), r()];
+      seed.set(a, i * 6); seed.set(a, i * 6 + 3);
+      end[i * 2] = 0; end[i * 2 + 1] = 1;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(pos, 3));     // unused: the shader places every grain
+    g.setAttribute("aSeed", new THREE.BufferAttribute(seed, 3));
+    g.setAttribute("aEnd", new THREE.BufferAttribute(end, 1));
+    dust = new THREE.LineSegments(g, new THREE.ShaderMaterial({
+      uniforms: { uCam: { value: new V3() }, uVel: { value: new V3() }, uBox: { value: 150 }, uOpacity: { value: 0 } },
+      vertexShader: DUST_VERT, fragmentShader: DUST_FRAG,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
+    }));
+    dust.frustumCulled = false; dust.visible = false; dust.renderOrder = -4;
+    scene.add(dust);
+  }
+
   // ---------- the world ----------
   let built = false, sceneRef = null, atlas = null, far = null, near = null, corona = null, hole = null, rocks = null, rockMat = null, sunDisc = null;
   const landmarks = [];          // per star: { pos, name, ... }
@@ -558,6 +595,8 @@ const Cosmos = (() => {
     scene.add(group);
     rocks.userData.group = group;
 
+    makeDust(scene, r);
+
     // ---- the sun's corona: a glow and long rays around the sun disc ----
     const cb = Billboards();
     cb.add({ pos: new V3(), w: 520, cell: CELL.CORONA, tint: [1, 0.86, 0.62], alpha: 0.9 });
@@ -606,6 +645,18 @@ const Cosmos = (() => {
     const haze = 0.75 * (1 - skyVis);
     rockMat.color.setScalar(1 - haze);
     if (sceneRef.fog) rockMat.emissive.copy(sceneRef.fog.color).multiplyScalar(haze * 0.85);
+    // space dust: only out in space and only at speed (the camera's own velocity, smoothed)
+    if (dt > 0) { _v.copy(camera.position).sub(_lastCam).divideScalar(dt); if (_v.length() < 2000) _vel.lerp(_v, Math.min(1, dt * 6)); }
+    _lastCam.copy(camera.position);
+    const day = typeof DayCycle !== "undefined" ? DayCycle.state : null;
+    const sp = day && day.name !== "space" ? day.space || 0 : 0;                   // not on the opening screen
+    const fast = sstep(40, 160, _vel.length());
+    dust.visible = sp * fast > 0.02;
+    if (dust.visible) {
+      const u = dust.material.uniforms;
+      u.uCam.value.copy(camera.position); u.uVel.value.copy(_vel); u.uOpacity.value = 0.55 * sp * fast;
+    }
+
     // the corona sits on the sun disc whenever the disc shows
     corona.visible = !!(sunDisc && sunDisc.visible);
     if (corona.visible) {
@@ -622,6 +673,6 @@ const Cosmos = (() => {
     get landmarks() { return landmarks; },
     get legs() { return legs; },
     get skyVis() { return skyVis; },
-    debug: { get atlas() { return atlas; }, get far() { return far; }, get near() { return near; }, get hole() { return hole; }, get rocks() { return rocks; }, get corona() { return corona; } }
+    debug: { get dust() { return dust; }, get atlas() { return atlas; }, get far() { return far; }, get near() { return near; }, get hole() { return hole; }, get rocks() { return rocks; }, get corona() { return corona; } }
   };
 })();
