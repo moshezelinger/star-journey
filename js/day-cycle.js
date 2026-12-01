@@ -119,13 +119,15 @@ const DayCycle = (() => {
     return warp(x, k);
   }
 
-  const _up = new V3(), _glow = new THREE.Color();
+  const _up = new V3(), _glow = new THREE.Color(), _spaceDir = new V3(), _lightDir = new V3();
+  const spaceSky = col(0x05060f), spaceSun = col(0xffedc9);
   // focus: the point the shadow map centres on (the hero); center: the planet centre
-  function apply(camera, focus, center) {
+  function apply(camera, focus, center, space = 0, sunPosition = null) {
     if (!refs) return;
     const { scene, sun, hemi, rim, stars, sunDisc } = refs;
-    if (FX.shadows && sun.castShadow !== on) sun.castShadow = on;
-    if (dome) dome.visible = on;
+    const shadows = on && space < 0.75;
+    if (FX.shadows && sun.castShadow !== shadows) sun.castShadow = shadows;
+    if (dome) dome.visible = on && space < 0.999;
     if (!on) {
       sun.target.position.set(0, 0, 0);                                       // other planets and the menu: the old night sky
       scene.background.setHex(0x05060f);
@@ -133,6 +135,12 @@ const DayCycle = (() => {
       sun.color.setHex(0xfff1d0); sun.intensity = 1.05; sun.position.set(60, 90, 40);
       hemi.color.setHex(0xbcd8ff); hemi.groundColor.setHex(0x231b3a); hemi.intensity = 0.85; hemi.position.set(0, 1, 0);
       rim.intensity = 0.5;
+      if (sunPosition) {
+        sun.position.copy(sunPosition).normalize().multiplyScalar(500);
+        sun.intensity = 0.93;
+        hemi.color.setHex(0xc1d2fa);
+        hemi.intensity = 0.62;
+      }
       stars.visible = true; stars.material.opacity = 0.9;
       sunDisc.visible = false;
       state.elev = 90; state.daylight = 1; state.night = 0; state.name = "space";
@@ -147,21 +155,28 @@ const DayCycle = (() => {
     const nd = Math.min(1, Math.max(0, TUNE.day.nightDarkness));
     const nightK = Math.min(1, Math.max(0, (-elev - 2) / 32));
     const dark = nightK * nd;
+    const lightDir = _lightDir.copy(sunDir);
+    if (sunPosition && focus) lightDir.lerp(_spaceDir.copy(sunPosition).sub(focus).normalize(), space).normalize();
     scene.background.copy(k.sky).lerp(KEYS[1].sky, nightK * (1 - nd));
     scene.fog.color.copy(k.fog).lerp(KEYS[1].fog, nightK * (1 - nd));
     // haze: far in daylight, closer at night so the far planet side fades into the dark
-    scene.fog.near = 70 - 30 * dark; scene.fog.far = 520 - 260 * dark;
-    sun.color.copy(k.sun); sun.intensity = k.sunI;
+    scene.background.lerp(spaceSky, space);
+    scene.fog.color.lerp(spaceSky, space);
+    scene.fog.near = THREE.MathUtils.lerp(70 - 30 * dark, 1800, space);
+    scene.fog.far = THREE.MathUtils.lerp(520 - 260 * dark, 12000, space);
+    sun.color.copy(k.sun).lerp(spaceSun, space);
+    sun.intensity = THREE.MathUtils.lerp(k.sunI, 1.05, space);
     if (focus) {               // same direction as before; centred on the hero for the shadow map
       sun.target.position.copy(focus);
-      sun.position.copy(focus).addScaledVector(sunDir, 150);
+      sun.position.copy(focus).addScaledVector(lightDir, 150);
     } else { sun.target.position.set(0, 0, 0); sun.position.copy(sunDir).multiplyScalar(500); }
     hemi.color.copy(k.hs); hemi.groundColor.copy(k.hg);
     hemi.intensity = Math.max(TUNE.day.minAmbient, k.hI - 0.3 * dark);
     hemi.position.copy(C);
     rim.intensity = k.rimI;
-    stars.material.opacity = 0.9 * k.stars;
-    stars.visible = k.stars > 0.01;
+    const starLight = THREE.MathUtils.lerp(k.stars, 1, space);
+    stars.material.opacity = 0.9 * starLight;
+    stars.visible = starLight > 0.01;
     if (dome) {
       const u = dome.material.uniforms;
       dome.position.copy(camera.position);
@@ -172,10 +187,10 @@ const DayCycle = (() => {
       u.sunDir.value.copy(sunDir);
       _glow.copy(k.sun).lerp(new THREE.Color(0xffffff), 0.25);
       u.glow.value.copy(_glow);
-      u.glowI.value = 0.55 * Math.max(0, Math.min(1, (elev + 8) / 10)) * (1 - 0.6 * Math.max(0, Math.min(1, (elev - 15) / 40)));
+      u.glowI.value = (1 - space) * 0.55 * Math.max(0, Math.min(1, (elev + 8) / 10)) * (1 - 0.6 * Math.max(0, Math.min(1, (elev - 15) / 40)));
     }
     // a visible sun disc, following the camera like the starfield
-    sunDisc.visible = elev > -6;
+    sunDisc.visible = elev > -6 && space < 0.92;
     if (sunDisc.visible) {
       sunDisc.position.copy(camera.position).addScaledVector(sunDir, 2600);
       sunDisc.material.color.copy(k.sun).lerp(new THREE.Color(0xffffff), Math.max(0, Math.min(1, elev / 40)));

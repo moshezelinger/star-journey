@@ -139,14 +139,9 @@
     align-items:center; justify-content:center; background:#05060f;
     font-size:18px; color:#cfd8ff; text-align:center; padding:30px;
   }
-  #legend { font-size:13px; color:#8e9ac4; line-height:1.8; }
-  #starPick { margin-top:10px; align-items:center; gap:8px; }
-  #starPick .pickLabel { font-size:13px; color:#8e9ac4; }
-  #starPick button { min-width:44px; padding:8px 12px; }
   .medal { font-size:52px; filter:drop-shadow(0 0 20px rgba(255,200,90,.6)); }
-  #credits { font-size:11px; color:#6f7aa3; max-width:520px; line-height:1.5; }
-  #credits a { color:#8e9ac4; }
 </style>
+<link rel="stylesheet" href="js/journey-menu.css">
 </head>
 <body>
 
@@ -154,18 +149,27 @@
 
 <!-- Menu -->
 <div class="screen" id="menu">
-  <h1>Little Star Journey</h1>
-  <p class="tagline">Collect the lost starlight.</p>
-  <button class="pill" id="playBtn">Play</button>
-  <div class="row">
+  <div class="journey-hero">
+    <div class="lantern-signal" aria-hidden="true"><i></i><i></i><i></i></div>
+    <h1>Little Star <span>Journey</span></h1>
+    <p class="tagline">Collect the lost starlight.</p>
+    <button class="pill" id="playBtn"><span class="play-arrow" aria-hidden="true"></span>Play</button>
+  </div>
+  <nav class="journey-route" aria-label="Choose a world">
+    <h2>Journey map</h2>
+    <div id="starPick"></div>
+  </nav>
+  <div class="journey-links">
     <button class="ghost" id="soundBtn">Sound: On</button>
+    <details name="menu-info">
+      <summary>Controls</summary>
+      <p id="legend">Touch: left stick to move, Jump to jump, Punch to strike.<br>Keyboard: WASD or arrows to move, Space to jump twice, J or F to punch, drag to look.</p>
+    </details>
+    <details name="menu-info">
+      <summary>Credits</summary>
+      <p id="credits">Music: "The Lantern Signal", "The Three-Knock Trail", "Glowing Mushroom", "The Volcanic Path" and "The Volcano's Call" by mosheze86, made with Suno.<br>Bowser model: "<a href="https://sketchfab.com/3d-models/bowser-super-mario-bros1-d02c1fa828364677b890ea8b2d408b97" target="_blank" rel="noopener">Bowser Super Mario Bros.1</a>" by <a href="https://sketchfab.com/Vandacvi" target="_blank" rel="noopener">Vandacvi</a>, CC-BY-4.0.<br>Mario model: "<a href="https://sketchfab.com/3d-models/mario-movie-super-mario-movie-13d05e3c76a148568decf1e8f25888f8" target="_blank" rel="noopener">Mario Movie (Super Mario Movie)</a>" by <a href="https://sketchfab.com/guinavarro.al" target="_blank" rel="noopener">Guilherme Navarro</a>, CC-BY-4.0.<br>Unofficial fan project. Mario, Luigi, Bowser and related characters belong to Nintendo.</p>
+    </details>
   </div>
-  <div class="row" id="starPick">
-    <span class="pickLabel">Jump to star:</span>
-    <button class="ghost" data-star="0">1</button><button class="ghost" data-star="1">2</button><button class="ghost" data-star="2">3</button><button class="ghost" data-star="3">4</button>
-  </div>
-  <p id="legend">Move with the left stick, jump with the button.<br>On a keyboard: WASD or arrows, Space to jump, drag to look.</p>
-  <p id="credits">Music: "The Lantern Signal", "The Three-Knock Trail", "Glowing Mushroom", "The Volcanic Path" and "The Volcano's Call" by mosheze86, made with Suno.<br>Bowser model: "<a href="https://sketchfab.com/3d-models/bowser-super-mario-bros1-d02c1fa828364677b890ea8b2d408b97" target="_blank" rel="noopener">Bowser Super Mario Bros.1</a>" by <a href="https://sketchfab.com/Vandacvi" target="_blank" rel="noopener">Vandacvi</a>, CC-BY-4.0.<br>Mario model: "<a href="https://sketchfab.com/3d-models/mario-movie-super-mario-movie-13d05e3c76a148568decf1e8f25888f8" target="_blank" rel="noopener">Mario Movie (Super Mario Movie)</a>" by <a href="https://sketchfab.com/guinavarro.al" target="_blank" rel="noopener">Guilherme Navarro</a>, CC-BY-4.0.<br>Unofficial fan project. Mario, Luigi, Bowser and related characters belong to Nintendo.</p>
 </div>
 
 <!-- Victory -->
@@ -182,12 +186,17 @@
 
 <!-- HUD -->
 <div id="hud">
-  <div id="planetName">Meadow Planet</div>
+  <div id="planetName"><span id="planetTitle">Wind Gardens</span><span id="planetRegion"></span></div>
   <div id="shards">⭐ 0 / 5</div>
   <div id="hearts"></div>
   <button id="hudSound">🔊</button>
   <div id="hint"></div>
   <div id="toast"></div>
+  <div class="flight-status">
+    <strong id="flightRoute"></strong>
+    <span id="flightSector"></span>
+    <progress id="flightProgress" max="1" value="0" aria-label="Flight progress"></progress>
+  </div>
   <div id="stickBase"></div>
   <div id="stickKnob"></div>
   <div id="jumpBtn">Jump</div>
@@ -202,6 +211,7 @@
 <script src="js/shared.js"></script>
 <script src="js/tuning.js"></script>
 <script src="js/day-cycle.js"></script>
+<script src="js/cosmos.js"></script>
 <script src="js/models.js"></script>
 <script src="js/sfx.js"></script>
 <script src="js/footprints.js"></script>
@@ -372,8 +382,8 @@ rim.position.set(-70, -30, -60);
 scene.add(rim);
 
 // starfield - a sky shell that follows the camera, far outside every planet
-let starfield = null;
-(function makeStars() {
+const cosmos = FX.cosmos ? Cosmos.create(scene, rng, randomDir) : null;
+const starfield = cosmos ? cosmos.stars : (function makeStars() {
   const g = new THREE.BufferGeometry();
   const n = 1400, pos = new Float32Array(n * 3);
   const rand = rng(7);
@@ -386,7 +396,7 @@ let starfield = null;
   const stars = new THREE.Points(g, m);
   stars.frustumCulled = false;
   scene.add(stars);
-  starfield = stars;
+  return stars;
 })();
 // the sun itself, a disc that follows the camera far away along the sun direction
 const sunDisc = new THREE.Mesh(new THREE.SphereGeometry(70, 20, 12),
@@ -682,11 +692,17 @@ function buildPlanet(def, index) {
 }
 PLANET_DEFS.forEach(buildPlanet);
 
-// Full detail for the planet the hero is on, any planet he is close to, and both ends of a launch.
+// Full detail on the ground and near the endpoints of a space flight.
 function updatePlanetDetail() {
   for (const p of planets) {
-    const near = p === active || P.pos.distanceTo(p.center) - p.radius < p.radius * 1.5 ||
+    let near = p === active || P.pos.distanceTo(p.center) - p.radius < p.radius * 1.5 ||
       (state === S.TRANSITION && transition && planets[transition.next] === p);
+    if (cosmos && state === S.MENU) near = p === planets[0];
+    if (state === S.TRANSITION && transition && transition.route) {
+      const otherEnd = p === active || p === planets[transition.next];
+      near = otherEnd && P.pos.distanceTo(p.center) - p.radius < 95;
+    }
+    if (p.clouds && cosmos) p.clouds.visible = state !== S.MENU;
     if (p.detail.visible !== near) p.detail.visible = near;
   }
 }
@@ -880,6 +896,7 @@ let active = planets[0];
 let startTime = 0, finishTime = 0;
 let transition = null;
 let menuAngle = 0;
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 // camera shake (hits, slams, explosions); decays in updateCameraFollow
 let camShake = 0;
@@ -891,7 +908,11 @@ const ui = {
   hud: document.getElementById("hud"),
   shards: document.getElementById("shards"),
   hearts: document.getElementById("hearts"),
-  planetName: document.getElementById("planetName"),
+  planetTitle: document.getElementById("planetTitle"),
+  planetRegion: document.getElementById("planetRegion"),
+  flightRoute: document.getElementById("flightRoute"),
+  flightSector: document.getElementById("flightSector"),
+  flightProgress: document.getElementById("flightProgress"),
   hint: document.getElementById("hint"),
   toast: document.getElementById("toast"),
   soundBtn: document.getElementById("soundBtn"),
@@ -929,7 +950,8 @@ function updateHud() {
   } else {
     ui.shards.textContent = "⭐ " + active.collected + " / " + active.total;
   }
-  ui.planetName.textContent = active.name;
+  ui.planetTitle.textContent = active.name;
+  ui.planetRegion.textContent = cosmos ? Cosmos.sectors[activeIndex].name : "";
 }
 function updateSoundLabels() {
   ui.soundBtn.textContent = "Sound: " + (Audio.on ? "On" : "Off");
@@ -939,7 +961,7 @@ function updateSoundLabels() {
 // ---------- input ----------
 const keys = {};
 window.addEventListener("keydown", e => {
-  if (TunePanel.owns(e.target)) return;           // typing in the tuning panel does not move Mario
+  if (TunePanel.owns(e.target) || state === S.MENU) return;           // typing in the tuning panel does not move Mario
   keys[e.code] = true;
   if (e.code === "Space") { e.preventDefault(); if (!e.repeat) { jumpQueued = true; jumpHeld = true; } }
   if ((e.code === "KeyJ" || e.code === "KeyF" || e.code === "KeyK") && !e.repeat) { punchQueued = true; punchHeld = true; }
@@ -1144,7 +1166,7 @@ function landOnPlanet(index, dirOverride) {
   updateHud();
 }
 
-// Wind Gardens runs the day and night cycle (js/day-cycle.js); every other planet and the menu keep the night sky
+// Each world has a day-night cycle; the opening screen shows it from space.
 function applySky() {
   DayCycle.setEnabled(!!levelOf(active) && state !== S.MENU);
 }
@@ -1175,6 +1197,7 @@ function startGame() {
   state = S.PLAYING;
   applySky();
   ui.menu.classList.add("hidden");
+  ui.menu.querySelectorAll("details[open]").forEach(info => { info.open = false; });
   ui.victory.classList.add("hidden");
   ui.hud.classList.add("on");
   hint(isTouch
@@ -1201,7 +1224,17 @@ function goToStar(i) {
   toast("Star " + (i + 1) + ": " + planets[i].name, 1800);
 }
 window.goToStar = goToStar;
-document.querySelectorAll("#starPick button").forEach(b => b.addEventListener("click", () => { Audio.init(); Audio.click(); goToStar(+b.dataset.star); }));
+const starPick = document.getElementById("starPick");
+planets.forEach((planet, i) => {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.dataset.star = i;
+  button.innerHTML = '<span class="world-orb" aria-hidden="true"></span><span class="world-label"><strong></strong><small></small></span>';
+  button.querySelector("strong").textContent = planet.name;
+  button.querySelector("small").textContent = Cosmos.sectors[i].name;
+  button.addEventListener("click", () => { Audio.init(); Audio.click(); goToStar(i); });
+  starPick.appendChild(button);
+});
 
 // Recorded music (js/music.js): "The Lantern Signal" on the menu and on star 1 (softer in the game),
 // one Suno song on each other star; star 4 asks its level (the volcanic path, then the Bowser fight).
@@ -1241,10 +1274,13 @@ function startTransition(nextIndex) {
   const target = planets[nextIndex];
   const endDir = target.def.spawnDir.clone().normalize();
   const endPos = target.center.clone().addScaledVector(endDir, target.radius);
+  const startDir = P.pos.clone().sub(active.center).normalize();
+  const route = cosmos && Cosmos.flight(activeIndex, P.pos.clone(), startDir, endPos, endDir);
   const mid = P.pos.clone().add(endPos).multiplyScalar(0.5);
   const away = mid.clone().sub(active.center).normalize().multiplyScalar(26 * WORLD_SCALE);
   transition = {
-    t: 0, dur: clamp(P.pos.distanceTo(endPos) / 260, 3.2, 6),
+    t: 0, dur: route ? route.seconds : clamp(P.pos.distanceTo(endPos) / 260, 3.2, 6),
+    route,
     a: P.pos.clone(),
     b: mid.add(away),
     c: endPos,
@@ -1252,7 +1288,11 @@ function startTransition(nextIndex) {
     endDir: endDir,
     ambush: active.def.theme === "mines" && !P.painted ? { stage: 0 } : null   // the young villain strikes on the way
   };
-  hint("Launching to " + target.name, 2600);
+  if (route) {
+    ui.flightRoute.textContent = active.name + " → " + target.name;
+    ui.flightSector.textContent = route.name;
+    ui.flightProgress.value = 0;
+  } else hint("Launching to " + target.name, 2600);
 }
 
 function collectShard(s) {
@@ -1810,7 +1850,7 @@ function updateTransition(dt) {
   const k = clamp(tr.t / tr.dur, 0, 1);
   const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
   const one = 1 - e;
-  const pos = new THREE.Vector3()
+  const pos = tr.route ? tr.route.curve.getPointAt(e) : new THREE.Vector3()
     .addScaledVector(tr.a, one * one)
     .addScaledVector(tr.b, 2 * one * e)
     .addScaledVector(tr.c, e * e);
@@ -1818,7 +1858,7 @@ function updateTransition(dt) {
   P.pos.copy(pos);
   player.position.copy(pos);
 
-  const dir = pos.clone().sub(prev);
+  const dir = tr.route ? tr.route.curve.getTangentAt(e) : pos.clone().sub(prev);
   if (dir.lengthSq() > 1e-6) {
     dir.normalize();
     const targetUp = new THREE.Vector3().lerpVectors(P.up, tr.endDir, e).normalize();
@@ -1827,11 +1867,30 @@ function updateTransition(dt) {
     camUp.lerp(targetUp, Math.min(1, dt * 3)).normalize();
     const camWant = pos.clone().addScaledVector(dir, -11).addScaledVector(camUp, 3.5);
     const close = tr.ambush && tr.ambush.stage >= 1 && tr.ambush.stage < 4;     // keep up with the hero while the villain strikes
-    camera.position.lerp(camWant, Math.min(1, dt * (close ? 12 : 4)));
-    camera.up.copy(camUp);
-    camera.lookAt(pos);
+    if (tr.route) {
+      const origin = Cosmos.sectors[activeIndex].landmark;
+      const destination = Cosmos.sectors[tr.next].landmark;
+      const toward = origin.clone().sub(pos).normalize().lerp(destination.clone().sub(pos).normalize(),
+        THREE.MathUtils.smoothstep(k, 0.38, 0.65)).normalize();
+      const framing = (reduceMotion.matches ? 0.34 : 0.74) * Math.sin(Math.PI * k);
+      const shotDir = dir.clone().lerp(toward, framing).normalize();
+      camWant.copy(pos).addScaledVector(shotDir, -15).addScaledVector(camUp, 3);
+      // Move with the hero. Ease only the change in camera angle, so the hero stays readable at speed.
+      camera.position.add(pos.clone().sub(prev)).lerp(camWant, Math.min(1, dt * 7));
+      camera.up.copy(camUp);
+      camera.lookAt(pos.clone().addScaledVector(toward, 3 * framing));
+      ui.flightProgress.value = k;
+    } else {
+      camera.position.lerp(camWant, Math.min(1, dt * (close ? 12 : 4)));
+      camera.up.copy(camUp);
+      camera.lookAt(pos);
+    }
   }
 
+  if (tr.route && !tr.arrivalSky && k >= 0.61) {
+    configureDay(planets[tr.next]);
+    tr.arrivalSky = true;
+  }
   if (tr.ambush) updateAmbush(tr, k, pos, dt);
 
   if (k >= 1) {
@@ -1887,6 +1946,18 @@ function updateAmbush(tr, k, pos, dt) {
 }
 
 function updateMenuCamera(dt) {
+  if (cosmos) {
+    if (!reduceMotion.matches) menuAngle += dt * 0.19;
+    const portrait = camera.aspect < 0.9;
+    const drift = Math.sin(menuAngle) * 0.035;
+    camera.position.set(510 + 660 * drift, portrait ? 485 : 360, 495 - 620 * drift);
+    const right = new THREE.Vector3(0.70, 0, -0.71);
+    const aim = right.multiplyScalar(portrait ? -4 : -160 * Math.min(camera.aspect, 2.15));
+    if (portrait) aim.y = 16;
+    camera.up.set(0, 1, 0);
+    camera.lookAt(aim);
+    return;
+  }
   menuAngle += dt * 0.16;
   const p = planets[0];
   const r = p.radius * 2.3;
@@ -1951,9 +2022,17 @@ function animate() {
   Audio.update();
   syncMusic();
   Music.update();
-  starfield.position.copy(camera.position);
+  if (!cosmos) starfield.position.copy(camera.position);
   updatePlanetDetail();
-  DayCycle.apply(camera, P.pos, active && active.center);
+  const flying = !!(cosmos && state === S.TRANSITION && transition && transition.route);
+  const flightProgress = flying ? transition.t / transition.dur : 0;
+  const space = flying ? THREE.MathUtils.smoothstep(flightProgress, 0.08, 0.32) *
+    (1 - THREE.MathUtils.smoothstep(flightProgress, 0.73, 0.98)) : 0;
+  ui.hud.classList.toggle("in-flight", flying);
+  const skyPlanet = flying && transition.arrivalSky ? planets[transition.next] : active;
+  const spaceSun = cosmos && (flying || state === S.MENU) ? Cosmos.sun : null;
+  DayCycle.apply(camera, P.pos, skyPlanet.center, space, spaceSun);
+  if (cosmos) cosmos.update(camera, t, renderer.getPixelRatio(), space, sunDisc.visible);
   updateHeroShadow();
   heroNightGlow();
   TunePanel.update();
@@ -2052,7 +2131,7 @@ window.__dbg = { P, camera, get camDir() { return camDir; }, WindGardens, Basalt
     P.grounded = false;
   },
   // land on a planet by index (QA: start a test on star 2 without the launch)
-  goTo(i) { transition = null; landOnPlanet(i); state = S.PLAYING; },
+  goTo(i) { transition = null; state = S.PLAYING; landOnPlanet(i); },
   powerPunch() { P.charge = TUNE.power.charge + 0.01; punchReleased = true; },
   setJumpHeld(v) { jumpHeld = !!v; },
   get painted() { return P.painted; }, get transition() { return transition && { k: transition.t / transition.dur, ambush: transition.ambush && transition.ambush.stage }; },

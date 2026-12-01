@@ -1,0 +1,379 @@
+"use strict";
+
+// The atlas is generated once. The sky and the two billboard batches only sample it at render time.
+const Cosmos = (() => {
+  const V3 = THREE.Vector3;
+  const TAU = Math.PI * 2;
+  const TILE = 256, ATLAS = 1024;
+  const GALACTIC_POLE = new V3(0.44, 0.82, -0.36).normalize();
+  const SUN = new V3(-1069, 147, -1684);
+  const SECTORS = [
+    { name: "Comet Passage", landmark: new V3(209, 320, 219) },
+    { name: "Basalt Belt", landmark: new V3(575, 515, -150) },
+    { name: "Ink Nebula", landmark: new V3(200, 825, -875) },
+    { name: "Black Sun Reach", landmark: new V3(1070, 465, -1700) }
+  ];
+  const CORRIDORS = [
+    { name: "Comet Passage · Basalt Belt", through: [[277, 443, 272], [508, 590, 55]], seconds: 5.5 },
+    { name: "Basalt Belt · Ink Nebula", through: [[550, 585, -265], [267, 980, -820]], seconds: 7.1 },
+    { name: "Ink Nebula · Black Sun Reach", through: [[452, 875, -1120], [754, 560, -1470], [941, 510, -1705]], seconds: 6.5 }
+  ];
+
+  function flight(index, start, startDir, end, endDir) {
+    const corridor = CORRIDORS[index];
+    if (!corridor) return null;
+    const curve = new THREE.CatmullRomCurve3([
+      start,
+      start.clone().addScaledVector(startDir, 85),
+      ...corridor.through.map(point => new V3(...point)),
+      end.clone().addScaledVector(endDir, 95),
+      end
+    ]);
+    curve.arcLengthDivisions = 192;
+    return { curve, name: corridor.name, length: curve.getLength(), seconds: corridor.seconds };
+  }
+
+  const smooth = (a, b, x) => {
+    const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+  const bell = x => Math.exp(-x * x);
+  const mix = (a, b, k) => a + (b - a) * k;
+
+  function noise(x, y, seed) {
+    function hash(a, b) {
+      let h = Math.imul(a, 374761393) + Math.imul(b, 668265263) + seed;
+      h = Math.imul(h ^ (h >>> 13), 1274126177);
+      return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+    }
+    const i = Math.floor(x), j = Math.floor(y);
+    const u = smooth(0, 1, x - i), v = smooth(0, 1, y - j);
+    return mix(mix(hash(i, j), hash(i + 1, j), u), mix(hash(i, j + 1), hash(i + 1, j + 1), u), v);
+  }
+
+  function dust(x, y, seed) {
+    return 0.53 * noise(x, y, seed) + 0.29 * noise(2.15 * x, 2.15 * y, seed + 5) +
+      0.13 * noise(5.1 * x, 5.1 * y, seed + 19) + 0.05 * noise(11 * x, 11 * y, seed + 31);
+  }
+
+  function milkyWay(x, y) {
+    const longitude = Math.PI * x;
+    const px = 7 * Math.cos(longitude), py = 7 * Math.sin(longitude);
+    const clouds = dust(px + y * 5, py - y * 10, 112);
+    const spine = 0.15 * Math.sin(longitude * 3) + 0.08 * Math.cos(longitude * 7);
+    const lane = bell((y - spine) * 9) * smooth(0.32, 0.63, clouds);
+    const halo = bell(y * 2.55);
+    const light = halo * (0.10 + clouds * 0.66) * (1 - lane * 0.77);
+    const core = bell((y - spine) * 4.6) * smooth(0.33, 0.77, clouds);
+    return [96 + core * 126, 124 + core * 104, 209 + core * 39, light * (0.80 + core * 0.45)];
+  }
+
+  function galaxy(x, y) {
+    const ry = y * 2.45, r = Math.hypot(x, ry);
+    const theta = Math.atan2(ry, x);
+    const clouds = dust(x * 10, ry * 10, 248);
+    const arm = Math.pow(0.5 + 0.5 * Math.sin(2 * theta - 7.2 * Math.log(r + 0.2) + clouds * 1.8), 4);
+    const core = bell(r * 6);
+    const arms = arm * bell(r * 1.38) * (0.40 + clouds * 0.80);
+    const lane = bell((ry - 0.11 * Math.sin(x * 8)) * 9) * (1 - core);
+    return [126 + core * 129, 158 + core * 77, 240 - core * 43,
+      (core + arms * 0.79 + bell(r * 2.2) * 0.25) * (1 - lane * 0.42) * (1 - smooth(0.68, 1, r))];
+  }
+
+  function nebula(x, y) {
+    const clouds = dust(x * 4.4 + y * 1.7, y * 6.1, 451);
+    const filament = bell((y + 0.24 * Math.sin(x * 5) + (clouds - 0.5) * 0.65) * 5);
+    const fold = bell((y - 0.38 * Math.sin(2.8 * x + 1)) * 3);
+    const edge = 1 - smooth(0.32, 1, Math.hypot(x, y * 1.05));
+    const intensity = smooth(0.29, 0.79, clouds) * (0.43 + 0.63 * filament + 0.26 * fold) * edge;
+    const blue = smooth(-0.5, 0.55, x + y + (clouds - 0.5) * 2);
+    return [mix(216, 47, blue), mix(77, 212, blue), mix(235, 246, blue), intensity];
+  }
+
+  function comet(x, y) {
+    // Nucleus at the left; the slightly bent dust tail and straighter ion tail extend right.
+    const head = Math.hypot((x + 0.61) * 1.25, y);
+    const along = smooth(-0.68, -0.55, x) * (1 - smooth(-0.39, 1, x));
+    const length = Math.max(0, x + 0.60);
+    const ion = bell(y / (0.041 + length * 0.066)) * along;
+    const dustTail = bell((y - 0.12 * length * length) / (0.075 + length * 0.12)) * along;
+    const grain = dust(x * 8, y * 20, 77);
+    const core = bell(head * 45), coma = bell(head * 11);
+    return [87 + dustTail * 78 + core * 168, 171 + coma * 64 + core * 60, 255,
+      core + coma * 0.74 + (ion * 0.74 + dustTail * 0.29) * (0.52 + grain * 0.68)];
+  }
+
+  function sun(x, y) {
+    const r = Math.hypot(x, y), theta = Math.atan2(y, x);
+    const edge = 0.253;
+    const disk = 1 - smooth(edge - 0.012, edge + 0.012, r);
+    const texture = dust(x * 34, y * 34, 38);
+    const rays = 0.65 + 0.2 * Math.sin(theta * 13 + r * 9) + 0.12 * Math.cos(theta * 27 - r * 5);
+    const corona = bell(Math.max(0, r - edge) * 5.3) * (0.58 + rays * 0.42);
+    const flare = bell((r - edge * 1.10) * 21) * rays;
+    return [255, 117 + 137 * disk + 38 * flare, 48 + disk * (133 + texture * 66),
+      disk * (0.87 + texture * 0.13) + 0.48 * corona + 0.25 * flare];
+  }
+
+  function blackHole(x, y) {
+    const r = Math.hypot(x, y), core = 1 - smooth(0.24, 0.27, r);
+    const bandR = Math.hypot(x, y * 4.8);
+    const upper = 0.36 * Math.sqrt(Math.max(0, 1 - x * x * 2.7));
+    const face = Math.max(bell((y + 0.026) * 22), bell((y + 0.056) * 13) * 0.6);
+    const halo = bell((r - 0.27) * 36) * 0.65;
+    const arch = bell((y + upper) * 26) * (1 - smooth(0.39, 0.65, Math.abs(x))) * 0.65;
+    const ring = face * smooth(0.21, 0.37, bandR) * (1 - smooth(0.62, 0.98, bandR));
+    const disk = ring * (0.67 + 0.33 * dust(x * 31, y * 62, 4));
+    const light = Math.max(disk, arch, halo);
+    const dim = 1 - core * (1 - disk);
+    return [255 * dim, (105 + 150 * disk) * dim, (60 + 144 * disk) * dim,
+      Math.max(light, core, bell(r * 2.8) * 0.34)];
+  }
+
+  function makeAtlas() {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = ATLAS;
+    const ctx = canvas.getContext("2d");
+    [milkyWay, galaxy, nebula, comet, sun, blackHole].forEach((paint, index) => {
+      const data = ctx.createImageData(TILE, TILE);
+      for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) {
+        const pixel = paint(x / (TILE - 1) * 2 - 1, y / (TILE - 1) * 2 - 1);
+        const offset = (y * TILE + x) * 4;
+        for (let c = 0; c < 3; c++) data.data[offset + c] = pixel[c];
+        data.data[offset + 3] = pixel[3] * 255;
+      }
+      ctx.putImageData(data, index % 4 * TILE, Math.floor(index / 4) * TILE);
+    });
+    const map = new THREE.CanvasTexture(canvas);
+    map.generateMipmaps = false;
+    map.minFilter = THREE.LinearFilter;
+    return map;
+  }
+
+  function makeStars(rand, randomDir) {
+    const points = [], shades = [], profiles = [];
+    const tint = [0xabc5ff, 0x9fd8ff, 0xfff5e2, 0xffd098, 0xf3ad95, 0xc9b8ff].map(h => new THREE.Color(h));
+    const axis = new V3(1, 0, 0).projectOnPlane(GALACTIC_POLE).normalize();
+    const other = new V3().crossVectors(GALACTIC_POLE, axis);
+    const count = QUALITY.name === "low" ? 2250 : 4200;
+    for (let i = 0; i < count; i++) {
+      let dir = randomDir(rand);
+      if (i >= count * 0.58) {
+        const theta = rand() * TAU;
+        const latitude = (rand() + rand() - 1) * 0.27;
+        dir = axis.clone().multiplyScalar(Math.cos(theta)).addScaledVector(other, Math.sin(theta))
+          .addScaledVector(GALACTIC_POLE, latitude).normalize();
+      }
+      const star = dir.multiplyScalar(11200 + rand() * 1300);
+      points.push(star.x, star.y, star.z);
+      const color = tint[Math.floor(rand() * tint.length)];
+      shades.push(color.r, color.g, color.b);
+      const brightness = Math.pow(rand(), 3.5);
+      profiles.push(1.5 + brightness * 3.8, 0.38 + brightness * 0.62, rand() * TAU);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
+    geometry.setAttribute("shade", new THREE.Float32BufferAttribute(shades, 3));
+    geometry.setAttribute("profile", new THREE.Float32BufferAttribute(profiles, 3));
+    const material = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { time: { value: 0 }, strength: { value: 1 }, pixels: { value: 1 } },
+      vertexShader: `
+        attribute vec3 shade, profile;
+        varying vec3 ink;
+        varying float power;
+        uniform float time, pixels;
+        void main() {
+          ink = shade;
+          power = profile.y * (0.86 + 0.14 * sin(profile.z + time * (0.75 + profile.y)));
+          gl_PointSize = profile.x * pixels;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+        }`,
+      fragmentShader: `
+        varying vec3 ink;
+        varying float power;
+        uniform float strength;
+        void main() {
+          float d = length(gl_PointCoord - .5) * 2.;
+          float glow = exp(-5.5 * d * d) * (1. - smoothstep(.66, 1., d));
+          gl_FragColor = vec4(ink, glow * power * strength);
+        }`
+    });
+    const stars = new THREE.Points(geometry, material);
+    stars.frustumCulled = false;
+    stars.renderOrder = -16;
+    return stars;
+  }
+
+  function makeBand(map) {
+    const tangent = new V3(1, 0, 0).projectOnPlane(GALACTIC_POLE).normalize();
+    const material = new THREE.ShaderMaterial({
+      side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { map: { value: map }, strength: { value: 0 }, pole: { value: GALACTIC_POLE },
+        tangent: { value: tangent }, bitangent: { value: new V3().crossVectors(GALACTIC_POLE, tangent) } },
+      vertexShader: `
+        varying vec3 ray;
+        void main() {
+          ray = position;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+        }`,
+      fragmentShader: `
+        varying vec3 ray;
+        uniform sampler2D map;
+        uniform vec3 pole, tangent, bitangent;
+        uniform float strength;
+        void main() {
+          vec3 d = normalize(ray);
+          float y = dot(d, pole) * 2.9;
+          if (abs(y) > 1.) discard;
+          float x = atan(dot(d, bitangent), dot(d, tangent)) / 6.2831853 + .5;
+          vec2 uv = (vec2(x, y * .5 + .5) * 255. + vec2(.5, 768.5)) / 1024.;
+          vec4 dust = texture2D(map, uv);
+          gl_FragColor = vec4(dust.rgb, dust.a * strength * (1. - smoothstep(.82, 1., abs(y))));
+        }`
+    });
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(13000, 24, 16), material);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = -18;
+    return mesh;
+  }
+
+  // A batch of camera-facing quads. The centers remain in world space for parallax.
+  // Each row describes a center, size, atlas tile, roll, tint, and a mode for the comet or sun.
+  function billboards(entries, map, { additive = true, order }) {
+    const centers = [], corners = [], uvs = [], tints = [], modes = [];
+    const vertices = [[-1,-1], [1,-1], [1,1], [-1,-1], [1,1], [-1,1]];
+    for (const { center, size, tile, roll = 0, tint = 0xffffff, mode = 0 } of entries) {
+      const color = new THREE.Color(tint);
+      for (const [x, y] of vertices) {
+        centers.push(center.x, center.y, center.z);
+        corners.push(x * size[0] / 2, y * size[1] / 2, roll);
+        uvs.push(((tile % 4 + (x + 1) / 2) * TILE + (x < 0 ? 0.5 : -0.5)) / ATLAS,
+          (ATLAS - (Math.floor(tile / 4) + (1 - y) / 2) * TILE + (y < 0 ? 0.5 : -0.5)) / ATLAS);
+        tints.push(color.r, color.g, color.b);
+        modes.push(mode);
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(centers, 3));
+    geometry.setAttribute("corner", new THREE.Float32BufferAttribute(corners, 3));
+    geometry.setAttribute("tileUv", new THREE.Float32BufferAttribute(uvs, 2));
+    geometry.setAttribute("tint", new THREE.Float32BufferAttribute(tints, 3));
+    geometry.setAttribute("mode", new THREE.Float32BufferAttribute(modes, 1));
+    const material = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false,
+      blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+      uniforms: { map: { value: map }, strength: { value: 1 }, space: { value: 0 }, sun: { value: SUN },
+        sunStrength: { value: 1 } },
+      vertexShader: `
+        attribute vec3 corner, tint;
+        attribute vec2 tileUv;
+        attribute float mode;
+        uniform vec3 sun;
+        varying vec2 atlasUv;
+        varying vec3 ink;
+        varying float kind;
+        void main() {
+          atlasUv = tileUv;
+          ink = tint;
+          kind = mode;
+          vec4 view = modelViewMatrix * vec4(position, 1.);
+          float angle = corner.z;
+          if (mode == 1.) {
+            vec3 antiSun = (viewMatrix * vec4(normalize(position - sun), 0.)).xyz;
+            angle = atan(antiSun.y, antiSun.x);
+            // Offset the quad so the nucleus, left of the texture center, sits on the landmark.
+            view.xy += vec2(cos(angle), sin(angle)) * 0.61 * abs(corner.x);
+          }
+          float s = sin(angle), c = cos(angle);
+          view.xy += mat2(c,s,-s,c) * corner.xy;
+          gl_Position = projectionMatrix * view;
+        }`,
+      fragmentShader: `
+        uniform sampler2D map;
+        uniform float strength, space, sunStrength;
+        varying vec2 atlasUv;
+        varying vec3 ink;
+        varying float kind;
+        void main() {
+          vec4 color = texture2D(map, atlasUv);
+          float alpha = kind == 2. ? sunStrength : mix(strength, 1., space);
+          gl_FragColor = vec4(color.rgb * ink, color.a * alpha);
+        }`
+    });
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = order;
+    return mesh;
+  }
+
+  function asteroidBelt(rand) {
+    const material = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, fog: false });
+    const count = QUALITY.name === "low" ? 53 : 112;
+    const mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), material, count);
+    const rock = new THREE.Object3D(), color = new THREE.Color();
+    for (let i = 0; i < count; i++) {
+      const theta = rand() * TAU, r = 45 + Math.pow(rand(), 0.64) * 153;
+      rock.position.set(r * Math.cos(theta), (rand() - 0.5) * 57, r * Math.sin(theta) * 0.65);
+      rock.rotation.set(rand() * TAU, rand() * TAU, rand() * TAU);
+      const size = i < 8 ? 7 + rand() * 8 : 0.9 + Math.pow(rand(), 2.2) * 6;
+      rock.scale.set(size * (0.85 + rand() * 0.65), size * (0.6 + rand() * 0.45), size);
+      rock.updateMatrix();
+      mesh.setMatrixAt(i, rock.matrix);
+      color.setHSL(0.06 + rand() * 0.07, 0.13 + rand() * 0.32, 0.29 + rand() * 0.38);
+      mesh.setColorAt(i, color);
+    }
+    mesh.position.copy(SECTORS[1].landmark);
+    mesh.rotation.z = 0.64;
+    mesh.rotation.x = 0.25;
+    mesh.renderOrder = -11;
+    return mesh;
+  }
+
+  function create(scene, rng, randomDir) {
+    const rand = rng(3607);
+    const map = makeAtlas();
+    const stars = makeStars(rand, randomDir);
+    const band = makeBand(map);
+    const far = billboards([
+      { center: new V3(-3819, -70, -3941), size: [2300, 1540], tile: 1, roll: 0.44 },
+      { center: new V3(2300, 2400, 6000), size: [2350, 1280], tile: 1, roll: -0.39, tint: 0xffcfb6 },
+      { center: new V3(-2641, -757, -6107), size: [4800, 3500], tile: 2, roll: -0.55, tint: 0x9facff },
+      { center: new V3(6800, 4100, -1700), size: [5100, 3900], tile: 2, roll: 0.4, tint: 0xffb09d }
+    ], map, { order: -17 });
+    const nearby = billboards([
+      { center: SECTORS[0].landmark, size: [262, 82], tile: 3, mode: 1 },
+      { center: SECTORS[2].landmark, size: [740, 490], tile: 2, roll: 0.31 },
+      { center: SECTORS[2].landmark.clone().add(new V3(-220, 115, -120)), size: [660, 490], tile: 2, roll: -0.46, tint: 0x9caeff },
+      { center: SUN, size: [460, 460], tile: 4, mode: 2 }
+    ], map, { order: -14 });
+    const hole = billboards([
+      { center: SECTORS[3].landmark, size: [232, 232], tile: 5, roll: -0.29 }
+    ], map, { additive: false, order: -13 });
+    const belt = asteroidBelt(rand);
+    scene.add(band, far, stars, nearby, hole, belt);
+    return {
+      stars,
+      update(camera, time, pixels, space, sunDiscVisible) {
+        const darkness = stars.material.opacity / 0.9;
+        stars.position.copy(camera.position);
+        band.position.copy(camera.position);
+        stars.material.uniforms.strength.value = darkness;
+        stars.material.uniforms.time.value = time;
+        stars.material.uniforms.pixels.value = pixels;
+        band.visible = far.visible = darkness > 0.01;
+        band.material.uniforms.strength.value = 0.82 * darkness;
+        far.material.uniforms.strength.value = darkness;
+        nearby.material.uniforms.strength.value = mix(0.13, 1, darkness);
+        nearby.material.uniforms.space.value = space;
+        nearby.material.uniforms.sunStrength.value = sunDiscVisible ? space : darkness;
+        hole.material.uniforms.strength.value = mix(0.12, 1, darkness);
+        hole.material.uniforms.space.value = space;
+        belt.material.opacity = mix(0.18, 1, darkness);
+        belt.rotation.y = time * 0.027;
+      }
+    };
+  }
+
+  return { create, sectors: SECTORS, flight, sun: SUN };
+})();

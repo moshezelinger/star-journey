@@ -1,0 +1,146 @@
+#menu {
+  --ink:#f6f3ff;
+  --muted:#b9c4e1;
+  --edge:rgba(167,192,243,.24);
+  display:grid;
+  grid-template: "hero ." 1fr "route route" auto "links links" auto / minmax(0, 1fr) minmax(0, 1fr);
+  gap:clamp(13px, 2.7vh, 26px);
+  padding:max(24px, env(safe-area-inset-top)) max(5vw, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(5vw, env(safe-area-inset-left));
+  text-align:left;
+  background:linear-gradient(90deg, rgba(5,8,21,.92) 0%, rgba(5,8,21,.73) 25%, transparent 62%),
+    linear-gradient(0deg, rgba(5,8,21,.96), transparent 39%);
+}
+#menu.hidden { display:none; }
+.journey-hero { grid-area:hero; align-self:center; max-width:570px; }
+#menu h1 {
+  margin:.15em 0 .16em;
+  color:var(--ink);
+  background:none;
+  filter:none;
+  font-family:'Baloo 2', system-ui, sans-serif;
+  font-size:clamp(47px, 7.35vw, 110px);
+  line-height:.91;
+  letter-spacing:-.066em;
+  text-shadow:0 4px 30px #070b1a;
+}
+#menu h1 span { display:block; color:#ffe5a4; }
+.lantern-signal { display:flex; gap:5px; height:9px; align-items:center; }
+.lantern-signal i {
+  display:block; width:8px; height:4px; border-radius:6px;
+  background:#fed383; box-shadow:0 0 12px #ffc066; opacity:.48;
+  animation:lantern-signal 6s infinite;
+}
+.lantern-signal i:first-child { width:26px; animation-name:lantern-long; }
+.lantern-signal i:nth-child(2) { animation-delay:.94s; }
+.lantern-signal i:last-child { animation-delay:1.28s; }
+@keyframes lantern-signal { 0%,3% { opacity:1; } 6%,100% { opacity:.48; } }
+@keyframes lantern-long { 0%,10% { opacity:1; } 15%,100% { opacity:.48; } }
+#menu .tagline { margin:0 0 1.35em; color:var(--muted); font-size:clamp(14px,1.55vw,20px); }
+#menu #playBtn {
+  display:inline-flex; align-items:center; gap:16px;
+  min-height:48px; padding:9px 28px; border-radius:10px;
+  font-family:'Nunito', system-ui, sans-serif;
+  background:linear-gradient(105deg,#ffe4a0,#f4b86a); color:#271b25;
+  box-shadow:0 4px 0 #91603b, 0 8px 24px #f5b66536;
+}
+#playBtn .play-arrow {
+  width:0; height:0; border-block:6px solid transparent; border-left:9px solid currentColor;
+}
+.journey-route {
+  grid-area:route; align-self:end;
+  padding:12px; border:1px solid var(--edge); border-radius:15px;
+  background:rgba(8,13,30,.86);
+}
+.journey-route h2 {
+  margin:0 0 8px 3px; color:#d9e1fa;
+  font:700 11px/1.2 'Nunito',system-ui,sans-serif; text-transform:uppercase; letter-spacing:.19em;
+}
+#starPick { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:8px; }
+#starPick button {
+  display:flex; align-items:center; gap:11px; min-width:0; min-height:53px;
+  padding:8px 10px; color:var(--ink); text-align:left; cursor:pointer;
+  border:1px solid transparent; border-radius:8px; background:rgba(147,177,231,.075);
+  font-family:inherit;
+}
+#starPick button:hover, #starPick button:focus-visible {
+  border-color:var(--world); background:rgba(147,177,231,.19);
+}
+#starPick button:nth-child(1) { --world:#7ddab7; }
+#starPick button:nth-child(2) { --world:#e2b07e; }
+#starPick button:nth-child(3) { --world:#c291f7; }
+#starPick button:nth-child(4) { --world:#fb906f; }
+.world-orb {
+  flex:none; width:20px; height:20px; border-radius:50%;
+  background:radial-gradient(circle at 32% 26%, #f4eaff, var(--world) 25%, #111629 85%);
+  box-shadow:0 0 12px -3px var(--world);
+}
+.world-label { min-width:0; }
+.world-label strong, .world-label small { display:block; }
+.world-label strong { font-size:clamp(12px,1.3vw,16px); line-height:1.2; }
+.world-label small { margin-top:3px; color:var(--muted); font-size:11px; line-height:1.2; }
+.journey-links {
+  grid-area:links; min-width:0; display:flex; align-items:center; gap:10px;
+  color:var(--muted); font-size:12px;
+}
+.journey-links button, .journey-links summary {
+  display:flex; min-height:32px; align-items:center; padding:5px 10px; border-radius:6px;
+  color:inherit; font:inherit; background:#0c1224; border:1px solid var(--edge); cursor:pointer;
+}
+.journey-links summary { list-style:none; }
+.journey-links summary::-webkit-details-marker { display:none; }
+.journey-links details[open] summary { color:var(--ink); border-color:#ffe2a2; }
+.journey-links details > p {
+  position:absolute; z-index:1; left:max(5vw, env(safe-area-inset-left)); bottom:68px;
+  width:min(520px, 90vw); padding:16px; border-radius:10px; border:1px solid var(--edge);
+  background:#0c1224; color:#d5e0fc; line-height:1.55;
+}
+.journey-links a { color:#bbcaff; }
+#menu :focus-visible { outline:2px solid #ffd789; outline-offset:2px; }
+#planetName { text-align:center; }
+#planetRegion {
+  display:block; margin-top:2px; font-size:10px; letter-spacing:1.5px; color:#d3beaa;
+  text-transform:none;
+}
+.flight-status {
+  display:none; position:absolute; bottom:max(7%, env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%);
+  align-items:center; flex-direction:column; gap:5px; width:min(84vw, 470px); padding:10px 14px;
+  border:1px solid rgba(155,188,245,.34); border-radius:10px; text-align:center;
+  background:rgba(5,10,23,.82); text-shadow:0 1px 4px #080c1d;
+}
+#hud.in-flight .flight-status { display:flex; }
+#hud.in-flight :is(#hearts, #shards, #jumpBtn, #punchBtn, #camReset, #controlsHint, #hint, #planetName) { visibility:hidden; }
+#flightRoute { font-size:13px; color:#ffdfa1; }
+#flightSector { font-size:11px; color:#d7e2ff; }
+#flightProgress { width:100%; height:4px; accent-color:#8be7d5; }
+@media (max-width:600px) and (orientation:portrait) {
+  #menu {
+    grid-template: "hero" auto "." 1fr "route" auto "links" auto / minmax(0, 1fr);
+    gap:10px;
+    background:linear-gradient(180deg,rgba(5,8,21,.88),transparent 36%,transparent 58%,rgba(5,8,21,.97));
+  }
+  #menu h1 { font-size:clamp(42px, 12.5vw, 68px); }
+  #menu .tagline { margin-bottom:9px; }
+  #starPick { grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; }
+  #starPick button { min-height:47px; }
+  .journey-route { padding:9px; }
+}
+@media (max-height:460px) and (orientation:landscape) {
+  #menu { gap:7px; padding-top:10px; padding-bottom:7px; }
+  #menu h1 { font-size:clamp(43px, 7vw, 68px); }
+  #menu .tagline { margin-bottom:7px; }
+  #menu #playBtn { min-height:40px; padding:4px 23px; }
+  .journey-route { padding:7px; }
+  .journey-route h2 { margin-bottom:4px; }
+  #starPick button { min-height:44px; padding:5px 7px; }
+  .journey-links button, .journey-links summary { min-height:27px; }
+  .journey-links details > p { bottom:38px; }
+}
+@media (max-height:640px) and (max-width:600px) and (orientation:portrait) {
+  #menu { gap:6px; padding-top:10px; padding-bottom:8px; }
+  #menu h1 { font-size:43px; }
+  #menu #playBtn { min-height:40px; padding:4px 20px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .lantern-signal i { animation:none; }
+}
