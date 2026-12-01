@@ -250,7 +250,7 @@ body.story-playing #hearts, body.story-playing #shards, body.story-playing #plan
   <div id="storyCueCard" aria-live="polite">
     <span id="storyCueLabel"></span><span id="storyCueTitle"></span>
   </div>
-  <button type="button" id="storyCueSkip" title="Skip scene (Escape)">Skip</button>
+  <button type="button" id="storyCueSkip" title="Skip scene (Escape)" hidden>Tap to skip</button>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -954,6 +954,7 @@ let activeIndex = 0;
 let active = planets[0];
 let startTime = 0, finishTime = 0;
 let transition = null;
+const seenFall = new Set();
 let menuAngle = 0;
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -1025,8 +1026,9 @@ window.addEventListener("keydown", e => {
   if (state === S.STORY) { if (!e.repeat) Story.skip(); if (e.code === "Space") e.preventDefault(); return; }
   if (e.shiftKey && /^Digit[1-4]$/.test(e.code) && !e.repeat) { goToStar(+e.code.slice(5) - 1); return; }
   if (Drama.locked) {
-    if (e.code === "Escape" && !e.repeat) Drama.dismiss();
-    if (e.code === "Space" && e.target !== document.getElementById("storyCueSkip")) e.preventDefault();
+    if (e.code === "Space" && e.target === document.getElementById("storyCueSkip")) return;
+    if (e.code === "Space") e.preventDefault();
+    if (!e.repeat && ["Space", "KeyJ", "KeyF", "KeyK", "Escape"].includes(e.code)) Drama.dismiss();
     return;
   }
   keys[e.code] = true;
@@ -1072,7 +1074,10 @@ function stickEnd() {
 document.addEventListener("touchstart", e => {
   if (TunePanel.owns(e.target)) return;           // let the tuning panel's sliders scroll and slide
   if (state === S.STORY) { Story.skip(); e.preventDefault(); return; }
-  if (Drama.locked) return;
+  if (Drama.locked) {
+    if (e.target === ui.hudSound) return;
+    Drama.dismiss(); e.preventDefault(); return;
+  }
   if (state !== S.PLAYING && state !== S.TRANSITION) return;
   for (const t of e.changedTouches) {
     if (t.target === ui.hudSound || t.target === ui.camReset) return;
@@ -1120,7 +1125,11 @@ document.addEventListener("touchcancel", touchClear);
 // mouse look for desktop
 let mouseDown = false, mouseLastX = 0;
 let mouseLastY = 0;
-renderer.domElement.addEventListener("mousedown", e => { if (state === S.STORY) { Story.skip(); return; } if (Drama.locked) return; mouseDown = true; mouseLastX = e.clientX; mouseLastY = e.clientY; });
+renderer.domElement.addEventListener("mousedown", e => {
+  if (state === S.STORY) { Story.skip(); return; }
+  if (Drama.locked) { if (e.button === 0) Drama.dismiss(); return; }
+  mouseDown = true; mouseLastX = e.clientX; mouseLastY = e.clientY;
+});
 window.addEventListener("mouseup", () => { mouseDown = false; });
 window.addEventListener("mousemove", e => {
   if (!mouseDown || Drama.locked) return;
@@ -1162,9 +1171,12 @@ function hurtWind(away) {
       levelOf(active).respawn(P, wgEnv, true);
       P.invuln = 1.2;
     };
-    const frame = k => heroFrame(4.5, 2 + k * 3.5, 1.8 - k * 2);
+    const repeat = seenFall.has(activeIndex);
+    seenFall.add(activeIndex);
+    const frame = k => heroFrame(4.5, 2 + k * (repeat ? 4.5 : 3.5), 1.8 - k * 2);
     if (!playScene("fall", { heading: "Try again", text: "Back to the last flag", color: "warm",
-      duration: 1.35, flash: true, frame, finish: respawn, pauseWorld: true })) respawn();
+      score: repeat ? "fallShort" : "fall", slow: [repeat ? 0.33 : 0.6, 0.4],
+      duration: repeat ? 1.3 : 2.4, flash: true, frame, finish: respawn, pauseWorld: true })) respawn();
   }
   updateHud();
 }
@@ -1382,6 +1394,7 @@ function applySky() {
 }
 function resetGame() {
   clearStory();
+  seenFall.clear();
   Particles.clear();
   planets.forEach(p => {
     p.collected = 0;
@@ -2231,9 +2244,9 @@ function updateMenuCamera(dt) {
   camera.lookAt(p.center);
 }
 
-function updatePlayFrame(dt) {
-  Footprints.update(dt);
-  updatePlaying(dt);
+function updatePlayFrame(dt, gameDt = dt) {
+  Footprints.update(gameDt);
+  updatePlaying(gameDt);
   if (state === S.PLAYING) updateCameraFollow(dt, P.grounded ? 0 : 1.2);
   Drama.tick(dt);
 }
@@ -2251,6 +2264,7 @@ function animate() {
   requestAnimationFrame(animate);
   const rawDt = clock.getDelta();
   const dt = Math.min(rawDt, 0.05);
+  const gameDt = dt * (state === S.PLAYING ? Drama.timeScale() : 1);
   AutoRes.update(rawDt);
   const t = clock.elapsedTime;
 
@@ -2276,20 +2290,20 @@ function animate() {
   }
 
   if (state === S.MENU) updateMenuCamera(dt);
-  else if (state === S.PLAYING) { if (!dbgPause) updatePlayFrame(dt); }
+  else if (state === S.PLAYING) { if (!dbgPause) updatePlayFrame(dt, gameDt); }
   else if (state === S.TRANSITION) { updateTransition(dt); Drama.tick(dt); }
   else if (state === S.VICTORY) { if (!dbgPause) updateVictory(dt); }
   else if (state === S.STORY) { if (!dbgPause) Story.update(dt); }
 
-  Particles.update(dt);
-  if (!dbgPause || state !== S.PLAYING) Dust.update(dt);   // the checks pause play and step it themselves
-  Models.update(dt);
+  Particles.update(gameDt);
+  if (!dbgPause || state !== S.PLAYING) Dust.update(gameDt);   // the checks pause play and step it themselves
+  Models.update(gameDt);
   updateAvatar();
   // the characters notice the hero: they turn their heads to him when he is near
   const storyAttention = state === S.PLAYING && Drama.locked ? camShotLook : null;
   Characters.look(storyAttention || (state === S.PLAYING ? lookPoint.copy(P.pos).addScaledVector(P.up, 1.3) : state === S.STORY ? Story.lookPoint(lookPoint) : null), !!storyAttention);
   const worldIsRunning = state === S.PLAYING && !dbgPause && !Drama.pauseWorld;
-  Characters.update(dt, worldIsRunning ? playCharacterStep : null);
+  Characters.update(gameDt, worldIsRunning ? playCharacterStep : null);
   if (!worldIsRunning) Audio.effects?.stopLoops();
   Audio.update();
   syncMusic();

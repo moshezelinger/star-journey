@@ -21,6 +21,7 @@ const Drama = (() => {
     boss: [43, "triangle", [[0, 0, .38], [.04, 7, .32], [.4, 1, .16], [.58, 6, .16], [.76, 3, .65]]],
     win: [58, "triangle", [[0, 0, .31], [.35, 4, .16], [.53, 7, .14], [.7, 12, .56], [.7, 7, .5]]],
     fall: [57, "sine", [[0, 0, .27], [.28, -5, .16], [.46, -9, .49]]],
+    fallShort: [57, "sine", [[0, -9, .49]]],
     home: [61, "sine", [[0, 0, .35], [.38, 5, .14], [.56, 9, .14], [.76, 12, .66], [.76, 4, .61]]]
   };
   const overlay = document.getElementById("storyCue");
@@ -34,6 +35,7 @@ const Drama = (() => {
     warm: "#ffa388", green: "#9df4cb"
   };
   const queue = [];
+  const SKIP_DELAY = 0.5;
   let current = null, lastCue = null, flashLeft = 0, flashDuration = 0;
   let phrase = null;
   const timbres = new WeakMap();
@@ -110,7 +112,7 @@ const Drama = (() => {
     overlay.style.setProperty("--cue-color", palette[color || "gold"]);
     label.textContent = heading || "";
     title.textContent = text || "";
-    skip.hidden = scene.duration < 1.15;
+    skip.hidden = true;
     overlay.classList.add("active");
     document.body.classList.add("story-playing");
     sound(score, audio);
@@ -131,6 +133,7 @@ const Drama = (() => {
     current = null;
     if (skipped) stopScore();
     if (scene.finish) scene.finish();
+    if (current) return;
     if (queue.length) begin(queue.shift());
     else hideOverlay();
   }
@@ -142,6 +145,7 @@ const Drama = (() => {
     }
     if (current) {
       current.time += dt;
+      skip.hidden = current.time < SKIP_DELAY;
       if (current.progress) current.progress(Math.min(1, current.time / current.duration));
       if (current.time >= current.duration) end(false);
     }
@@ -150,6 +154,7 @@ const Drama = (() => {
   function hideOverlay() {
     overlay.classList.remove("active");
     document.body.classList.remove("story-playing");
+    skip.hidden = true;
   }
 
   function clear() {
@@ -163,12 +168,20 @@ const Drama = (() => {
   }
 
   function dismiss() {
-    if (current && current.duration >= 1.15 && current.time >= .35) end(true);
+    if (current && current.time >= SKIP_DELAY) end(true);
   }
   skip.addEventListener("click", dismiss);
 
+  function timeScale() {
+    if (!current?.slow) return 1;
+    const [hold, scale] = current.slow;
+    const enter = THREE.MathUtils.smoothstep(current.time, 0, 0.08);
+    const leave = THREE.MathUtils.smoothstep(current.time, hold, hold + 0.25);
+    return 1 - (1 - scale) * enter * (1 - leave);
+  }
+
   return {
-    play, sound, pulse, tick, clear, dismiss, stopScore,
+    play, sound, pulse, tick, clear, dismiss, stopScore, timeScale,
     get locked() { return !!current; },
     get pauseWorld() { return !!(current && current.pauseWorld); },
     get id() { return current && current.id; },

@@ -675,7 +675,7 @@ const InkSwamp = (() => {
     split("rescue");
     if (!ctx.scene("spell-lifted", {
       score: "reunion", heading: "The spell lifts", text: "He recognizes his brother",
-      color: "green", flash: true, duration: 2.1,
+      color: "green", flash: true, duration: 2.1, slow: [0.5, 0.35],
       frame: k => {
         const f = S.fight;
         const hero = worldPos(f.s, f.l, terrainH(f.s, f.l) + 1.15);

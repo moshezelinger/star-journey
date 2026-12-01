@@ -873,7 +873,7 @@ const FurnaceMoon = (() => {
       const C = LAYOUT.citadel;
       ctx.scene("citadel", {
         score: "win", heading: "The paint wall is gone", text: "He calls toward the citadel",
-        color: "warm", duration: 2.25,
+        color: "warm", duration: 2.25, slow: [0.4, 0.3],
         frame: k => k < .43
           ? ctx.subjectFrame(jr.g.getWorldPosition(new V3()).addScaledVector(dirAt(J.s, J.l), 1.4), 8, 3, 4)
           : { pos: worldPos(C.s - 22, -11, 13), look: worldPos(C.s, 0, 8) }
@@ -1313,7 +1313,7 @@ const FurnaceMoon = (() => {
     ctx.toast("Bowser is beaten!", 2600);
     ctx.scene("boss-falls", {
       score: "win", heading: "The final blow", text: "The crater gives way",
-      color: "gold", duration: 2.7,
+      color: "gold", duration: 2.7, slow: [0.7, 0.25],
       frame: k => ctx.subjectFrame(bowser.getWorldPosition(new V3()).addScaledVector(dirAt(S.bowser.s, S.bowser.l), 2.4), 8 + k * 3, 3.8, -4)
     });
     env.refreshHud && env.refreshHud();
