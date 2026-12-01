@@ -1155,6 +1155,36 @@ const FurnaceMoon = (() => {
   }
 
   // ---- the cages, the friends and what each of them does once free ----
+  // ---- his own fire lights him (issue #34): his materials glow orange and flicker while he breathes
+  // in and blows fire, a little while he spits the fire rain. No light is added: emissive only.
+  function updateFireGlow(dt) {
+    const Bw = S.bowser, st = Bw.state;
+    const want = S.beaten || !bowser.visible ? 0 : st === "inhale" ? 0.75 * smooth(0, 1, Bw.t) : st === "breath" ? 1 : st === "rain" ? 0.45 : 0;
+    S.glow = (S.glow || 0) + (want - (S.glow || 0)) * Math.min(1, dt * (want > (S.glow || 0) ? 6 : 3));
+    if (S.glow < 0.002 && !S.glowOn) return;
+    // his materials, made his own once (the stand-in shares kit materials with the scenery)
+    let n = 0; bowser.inner.traverse(o => { if (o.isMesh) n++; });
+    if (!S.glowMats || S.glowCount !== n) {
+      S.glowMats = []; S.glowCount = n;
+      bowser.inner.traverse(o => {
+        if (!o.isMesh) return;
+        const list = Array.isArray(o.material) ? o.material : [o.material];
+        const own = list.map(m => { if (!m || !m.emissive) return m; if (m.userData.glowOwn) return m; const c = m.clone(); c.userData.glowOwn = true; c.userData.base = { e: m.emissive.clone(), i: m.emissiveIntensity }; return c; });
+        o.material = Array.isArray(o.material) ? own : own[0];
+        own.forEach(m => { if (m && m.userData.glowOwn) S.glowMats.push(m); });
+      });
+    }
+    const flick = 0.78 + 0.16 * Math.sin(S.t * 23) + 0.08 * Math.sin(S.t * 57 + 1);
+    const k = S.glow * flick;
+    for (const m of S.glowMats) {
+      const b = m.userData.base;
+      m.emissive.copy(b.e).lerp(FIRE_GLOW, Math.min(1, k * 1.05));
+      m.emissiveIntensity = b.i + k * 0.7;
+    }
+    S.glowOn = S.glow >= 0.002;
+  }
+  const FIRE_GLOW = new THREE.Color(0xff6a1a);
+
   function freeCage(i, ctx) {
     const c = LAYOUT.cages[i];
     S.cages[i] = "open"; cageSolids[i].gone = true; S.cageMeshes[i].g.visible = false;
@@ -1448,6 +1478,7 @@ const FurnaceMoon = (() => {
     updateBowser(dt, ctx, c.s, c.l, hh);
     updateWave(dt, ctx, c.s, c.l, hh);
     updateFriends(dt, ctx, c.s, c.l);
+    updateFireGlow(dt);
     updateShield(dt, P, ctx, c.s, c.l, hh);
     updateFinalHit(P, ctx, c.s, c.l, hh);
     updateBeaten(dt, ctx, c.s, c.l);
