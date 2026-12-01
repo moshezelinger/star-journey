@@ -2,6 +2,8 @@
 
 The opening screen shows an orbital view of Wind Gardens. Play starts the journey. The four destinations in the map still allow a direct jump to a world. Controls and credits are available from the opening screen.
 
+![Opening screen on desktop and a portrait phone](cosmos-menu.jpg)
+
 | World | Sector | Landmark |
 | --- | --- | --- |
 | Wind Gardens | Comet Passage | A comet with twin tails facing away from the sun |
