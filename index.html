@@ -250,7 +250,7 @@ body.story-playing #hearts, body.story-playing #shards, body.story-playing #plan
   <div id="storyCueCard" aria-live="polite">
     <span id="storyCueLabel"></span><span id="storyCueTitle"></span>
   </div>
-  <button type="button" id="storyCueSkip" title="Skip scene (Escape)">Skip</button>
+  <button type="button" id="storyCueSkip" title="Skip scene (Escape)" hidden>Tap to skip</button>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -265,6 +265,7 @@ body.story-playing #hearts, body.story-playing #shards, body.story-playing #plan
 <script src="js/sfx.js"></script>
 <script src="js/footprints.js"></script>
 <script src="js/dust.js"></script>
+<script src="js/effects.js"></script>
 <script src="js/characters.js"></script>
 <script src="js/wind-gardens.js"></script>
 <script src="js/basalt-mines.js"></script>
@@ -423,6 +424,7 @@ renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-per
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, QUALITY.pixelRatioCap));
 renderer.setSize(window.innerWidth, window.innerHeight);
 document.body.appendChild(renderer.domElement);
+GameFx.init(scene, camera, renderer);          // ripples, debris, wind streaks, the dash ribbon (js/effects.js)
 
 const hemi = new THREE.HemisphereLight(0xbcd8ff, 0x231b3a, 0.85);
 scene.add(hemi);
@@ -955,6 +957,7 @@ let activeIndex = 0;
 let active = planets[0];
 let startTime = 0, finishTime = 0;
 let transition = null;
+const seenFall = new Set();
 let menuAngle = 0;
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -1026,8 +1029,9 @@ window.addEventListener("keydown", e => {
   if (state === S.STORY) { if (!e.repeat) Story.skip(); if (e.code === "Space") e.preventDefault(); return; }
   if (e.shiftKey && /^Digit[1-4]$/.test(e.code) && !e.repeat) { goToStar(+e.code.slice(5) - 1); return; }
   if (Drama.locked) {
-    if (e.code === "Escape" && !e.repeat) Drama.dismiss();
-    if (e.code === "Space" && e.target !== document.getElementById("storyCueSkip")) e.preventDefault();
+    if (e.code === "Space" && e.target === document.getElementById("storyCueSkip")) return;
+    if (e.code === "Space") e.preventDefault();
+    if (!e.repeat && ["Space", "KeyJ", "KeyF", "KeyK", "Escape"].includes(e.code)) Drama.dismiss();
     return;
   }
   keys[e.code] = true;
@@ -1073,7 +1077,10 @@ function stickEnd() {
 document.addEventListener("touchstart", e => {
   if (TunePanel.owns(e.target)) return;           // let the tuning panel's sliders scroll and slide
   if (state === S.STORY) { Story.skip(); e.preventDefault(); return; }
-  if (Drama.locked) return;
+  if (Drama.locked) {
+    if (e.target === ui.hudSound) return;
+    Drama.dismiss(); e.preventDefault(); return;
+  }
   if (state !== S.PLAYING && state !== S.TRANSITION) return;
   for (const t of e.changedTouches) {
     if (t.target === ui.hudSound || t.target === ui.camReset) return;
@@ -1121,7 +1128,11 @@ document.addEventListener("touchcancel", touchClear);
 // mouse look for desktop
 let mouseDown = false, mouseLastX = 0;
 let mouseLastY = 0;
-renderer.domElement.addEventListener("mousedown", e => { if (state === S.STORY) { Story.skip(); return; } if (Drama.locked) return; mouseDown = true; mouseLastX = e.clientX; mouseLastY = e.clientY; });
+renderer.domElement.addEventListener("mousedown", e => {
+  if (state === S.STORY) { Story.skip(); return; }
+  if (Drama.locked) { if (e.button === 0) Drama.dismiss(); return; }
+  mouseDown = true; mouseLastX = e.clientX; mouseLastY = e.clientY;
+});
 window.addEventListener("mouseup", () => { mouseDown = false; });
 window.addEventListener("mousemove", e => {
   if (!mouseDown || Drama.locked) return;
@@ -1163,9 +1174,12 @@ function hurtWind(away) {
       levelOf(active).respawn(P, wgEnv, true);
       P.invuln = 1.2;
     };
-    const frame = k => heroFrame(4.5, 2 + k * 3.5, 1.8 - k * 2);
+    const repeat = seenFall.has(activeIndex);
+    seenFall.add(activeIndex);
+    const frame = k => heroFrame(4.5, 2 + k * (repeat ? 4.5 : 3.5), 1.8 - k * 2);
     if (!playScene("fall", { heading: "Try again", text: "Back to the last flag", color: "warm",
-      duration: 1.35, flash: true, frame, finish: respawn, pauseWorld: true })) respawn();
+      score: repeat ? "fallShort" : "fall", slow: [repeat ? 0.33 : 0.6, 0.4],
+      duration: repeat ? 1.3 : 2.4, flash: true, frame, finish: respawn, pauseWorld: true })) respawn();
   }
   updateHud();
 }
@@ -1356,9 +1370,11 @@ for (const k in LEVELS) LEVELS[k].attach(wgEnv);
 function landOnPlanet(index, dirOverride) {
   Footprints.clear();
   Dust.clear();
+  P.stopArmed = false;
   Audio.effects?.stopLoops();
   activeIndex = index;
   active = planets[index];
+  GameFx.setStar(active, levelOf(active));
   const dir = (dirOverride || active.def.spawnDir).clone().normalize();
   P.pos.copy(active.center).addScaledVector(dir, active.radius);
   P.vel.set(0, 0, 0);
@@ -1383,6 +1399,7 @@ function applySky() {
 }
 function resetGame() {
   clearStory();
+  seenFall.clear();
   Particles.clear();
   planets.forEach(p => {
     p.collected = 0;
@@ -1714,6 +1731,7 @@ function poseHero(dt, up) {
 // ---------- main loop ----------
 let wallContact = false;
 const listenerRight = new THREE.Vector3();
+const _chest = new THREE.Vector3();
 function updatePlaying(dt) {
   if (Drama.locked) {
     jumpQueued = punchQueued = punchReleased = false;
@@ -1736,6 +1754,7 @@ function updatePlaying(dt) {
     Audio.effects?.stopLoops();
     active = planet;
     activeIndex = planets.indexOf(planet);
+    GameFx.setStar(active, levelOf(active));
     Audio.setKey(active.def.key);
     configureDay(active);
     applySky();
@@ -1783,9 +1802,14 @@ function updatePlaying(dt) {
   const vRad = up.clone().multiplyScalar(P.vel.dot(up));
   const vTan = P.vel.clone().sub(vRad);
   const desired = moveDir.clone().multiplyScalar(moving ? P.speed * Math.min(1, inLen || 1) : 0);
-  if (wg) desired.add(wg.drift(P.pos, P.grounded, up));
+  if (wg) {
+    const drift = wg.drift(P.pos, P.grounded, up);
+    desired.add(drift);
+    GameFx.wind(P.pos, up, drift, dt);                 // star 1: lines of wind fly past while it blows
+  }
   if (P.dashT > 0) { P.dashT -= dt; if (Math.random() < 0.5) Particles.spawn(P.pos.clone().addScaledVector(up, 0.8), 0xffa040, 2, 1); }
   else vTan.lerp(desired, P.grounded ? 0.28 : 0.06);
+  GameFx.trail(_chest.copy(P.pos).addScaledVector(up, 0.9), P.dashT > 0, dt);   // star 4: a ribbon behind the dash
 
   // punch: a short lunge, the hit lands partway through the swing
   if (punchQueued && P.punchT <= 0) {
@@ -1889,6 +1913,7 @@ function updatePlaying(dt) {
         const surface = wg?.surfaceAt(P.pos) || "rock";
         Audio.land({ surface, mass: ab?.flutter ? 1.5 : 1, force: impact / 16 });
         Dust.land(P.pos, newUp, surface, impact, ab?.flutter ? 1.5 : 1);
+        if (surface === "mud") GameFx.ripple(P.pos, newUp, 1.1 + Math.min(1.6, impact / 9), 3);   // a landing in the mud: three rings
       }
     }
     P.grounded = true;
@@ -1925,7 +1950,13 @@ function updatePlaying(dt) {
     Audio.effect("step", { surface, mass, force: 0.48 + clamp(stepSpeed / P.speed, 0, 1) * 0.48 });
     if (wg) Footprints.stamp(active, wg, P.pos, P.face, step % 2 ? 1 : -1, surface, mass);
     Dust.step(P.pos, up, P.face, step % 2 ? 1 : -1, surface, clamp(stepSpeed / P.speed, 0, 1), mass);
+    if (surface === "mud") GameFx.ripple(P.pos, P.up, 0.75 * mass, 1);
   }
+  if (P.grounded && moving && stepSpeed > P.speed * 0.8) P.stopArmed = true;
+  if (P.stopArmed && P.grounded && !moving && stepSpeed > 2.5) {
+    Dust.stop(P.pos, P.up, P.face, wg?.surfaceAt(P.pos) || "rock");
+  }
+  if (!P.grounded || !moving) P.stopArmed = false;
 
   // a character built in code as the player's look (star 3): tell it about jumps and punches
   if (currentAvatar) Characters.drive(currentAvatar, { air: !P.grounded, flutter: P.flutterT > 0, punch: P.punchT > 0 ? Math.sin(clamp(1 - P.punchT / PUNCH_TIME, 0, 1) * Math.PI) : 0 });
@@ -2225,9 +2256,9 @@ function updateMenuCamera(dt) {
   camera.lookAt(p.center);
 }
 
-function updatePlayFrame(dt) {
-  Footprints.update(dt);
-  updatePlaying(dt);
+function updatePlayFrame(dt, gameDt = dt) {
+  Footprints.update(gameDt);
+  updatePlaying(gameDt);
   if (state === S.PLAYING) updateCameraFollow(dt, P.grounded ? 0 : 1.2);
   Drama.tick(dt);
 }
@@ -2245,6 +2276,7 @@ function animate() {
   requestAnimationFrame(animate);
   const rawDt = clock.getDelta();
   const dt = Math.min(rawDt, 0.05);
+  const gameDt = dt * (state === S.PLAYING ? Drama.timeScale() : 1);
   AutoRes.update(rawDt);
   const t = clock.elapsedTime;
 
@@ -2270,20 +2302,21 @@ function animate() {
   }
 
   if (state === S.MENU) updateMenuCamera(dt);
-  else if (state === S.PLAYING) { if (!dbgPause) updatePlayFrame(dt); }
+  else if (state === S.PLAYING) { if (!dbgPause) updatePlayFrame(dt, gameDt); }
   else if (state === S.TRANSITION) { updateTransition(dt); Drama.tick(dt); }
   else if (state === S.VICTORY) { if (!dbgPause) updateVictory(dt); }
   else if (state === S.STORY) { if (!dbgPause) Story.update(dt); }
 
-  Particles.update(dt);
-  if (!dbgPause || state !== S.PLAYING) Dust.update(dt);   // the checks pause play and step it themselves
-  Models.update(dt);
+  Particles.update(gameDt);
+  if (!dbgPause || state !== S.PLAYING) GameFx.update(gameDt);
+  if (!dbgPause || state !== S.PLAYING) Dust.update(gameDt);   // the checks pause play and step it themselves
+  Models.update(gameDt);
   updateAvatar();
   // the characters notice the hero: they turn their heads to him when he is near
   const storyAttention = state === S.PLAYING && Drama.locked ? camShotLook : null;
   Characters.look(storyAttention || (state === S.PLAYING ? lookPoint.copy(P.pos).addScaledVector(P.up, 1.3) : state === S.STORY ? Story.lookPoint(lookPoint) : null), !!storyAttention);
   const worldIsRunning = state === S.PLAYING && !dbgPause && !Drama.pauseWorld;
-  Characters.update(dt, worldIsRunning ? playCharacterStep : null);
+  Characters.update(gameDt, worldIsRunning ? playCharacterStep : null);
   if (!worldIsRunning) Audio.effects?.stopLoops();
   Audio.update();
   syncMusic();
@@ -2407,7 +2440,7 @@ window.__dbg = { P, camera, get camDir() { return camDir; }, WindGardens, Basalt
   setCam(pitch, zoom) { if (pitch !== undefined) camPitch = pitch; if (zoom !== undefined) camZoom = zoom; },
   DayCycle,
   get camFloor() { return camFloorAt(camera.position); },
-  get cam() { return { pitch: camPitch, zoom: camZoom, dist: camera.position.distanceTo(P.pos), h: camera.position.distanceTo(active.center) - active.radius }; }, step(n, dt) { for (let i = 0; i < n; i++) { if (state === S.PLAYING) updatePlayFrame(dt || 1 / 60); else if (state === S.VICTORY) updateVictory(dt || 1 / 60); else if (state === S.STORY) Story.update(dt || 1 / 60); Particles.update(dt || 1 / 60); Dust.update(dt || 1 / 60); } },
+  get cam() { return { pitch: camPitch, zoom: camZoom, dist: camera.position.distanceTo(P.pos), h: camera.position.distanceTo(active.center) - active.radius }; }, step(n, dt) { for (let i = 0; i < n; i++) { if (state === S.PLAYING) updatePlayFrame(dt || 1 / 60); else if (state === S.VICTORY) updateVictory(dt || 1 / 60); else if (state === S.STORY) Story.update(dt || 1 / 60); Particles.update(dt || 1 / 60); Dust.update(dt || 1 / 60); GameFx.update(dt || 1 / 60); } },
   Story, Dialogue, skipStory() { Story.skip(true); }, get story() { return { kind: Story.kind, playing: Story.playing, t: Story.debug.t }; },  get state() { return state; }, get active() { return active; }, planets, jump() { jumpQueued = true; }, punch() { punchQueued = true; }, keys };
 animate();
 </script>

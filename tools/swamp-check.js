@@ -30,7 +30,7 @@ const H = require("./harness");
   // a hero who ends up inside a solid can walk out of it
   r = await ev(() => {
     const d = window.__dbg, sw = d.InkSwamp.debug, L = sw.layout;
-    d.goTo(2); d.step(5);
+    d.goTo(2); d.step(110); // The landing scene takes input until the opening shot is done.
     d.place(L.hutS + 1.2, 0.6, 0.2); d.step(5);
     d.keys.KeyS = true; d.step(90); d.keys.KeyS = false;
     const c = sw.coordsOf(d.P.pos);
@@ -51,7 +51,9 @@ const H = require("./harness");
 
   r = await ev(() => {
     const d = window.__dbg, sw = d.InkSwamp.debug;
-    sw.skipIntro(); d.place(5.5, -3, 0.2); d.keys.KeyW = true; d.step(40); d.keys.KeyW = false;
+    sw.skipIntro();
+    for (let i = 0; i < 120 && Drama.locked; i++) d.step(1);
+    d.place(5.5, -3, 0.2); d.keys.KeyW = true; d.step(40); d.keys.KeyW = false;
     return sw.mounted;
   });
   c.ok("walking up to Yoshi mounts him", r === true);
@@ -208,6 +210,9 @@ const H = require("./harness");
   c.ok("three mushrooms clean the paint: Mario recognises Luigi", r.rescued && r.count === 1 && r.painted === false, r);
   c.ok("the gate opens after the rescue", r.gate === true, r);
   await shot("rescue");
+  await ev(() => {
+    for (let i = 0; i < 240 && Drama.locked; i++) window.__dbg.step(1);
+  });
 
   // camera above the ground at a few spots
   const camFails = [];

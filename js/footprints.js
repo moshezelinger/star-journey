@@ -26,6 +26,9 @@ const Footprints = (() => {
         "diffuseColor.a *= 1.0 - smoothstep(1.75, 5.0, markTime - born); if (diffuseColor.a < 0.008) discard;\n#include <alphatest_fragment>");
     };
     mesh = new THREE.InstancedMesh(geometry, material, capacity);
+    // the colour buffer made by hand: three r128 sizes it from .count (0 here) when setColorAt first runs,
+    // which left it empty and every print black
+    mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
     mesh.name = "Player footprints";
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false;

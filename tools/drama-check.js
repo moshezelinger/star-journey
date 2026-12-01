@@ -50,10 +50,45 @@ async function openPaused(query) {
       d.setInvuln(0);
       hurtWind(new THREE.Vector3(1, 0, 0));
       const before = Drama.id === "fall" && Drama.lastCue === "fall" && d.health === 0;
-      d.step(90);
-      return { before, restored: d.health === 3 && !Drama.locked };
+      d.step(100);
+      const stillPlaying = Drama.id === "fall";
+      d.step(45);
+      const restored = d.health === 3 && !Drama.locked;
+      d.health = 1;
+      d.setInvuln(0);
+      hurtWind(new THREE.Vector3(1, 0, 0));
+      const shorterScore = Drama.lastCue === "fallShort";
+      d.step(79);
+      return { before, stillPlaying, restored, shorterScore, repeatRestored: d.health === 3 && !Drama.locked };
     });
-    c.ok("last heart has its own cue, then respawns at full health", death.before && death.restored, death);
+    c.ok("first fall lasts 2.4 s; a repeat lasts 1.3 s with a shorter cue and still respawns",
+      Object.values(death).every(Boolean), death);
+
+    const skips = await h.page.evaluate(() => {
+      const d = window.__dbg, button = document.getElementById("storyCueSkip");
+      const press = (code, repeat = false) => window.dispatchEvent(new KeyboardEvent("keydown", { code, repeat }));
+      Drama.clear();
+      let finished = 0;
+      playScene("first", { duration: 1.4, pauseWorld: true, finish: () => finished++ });
+      playScene("second", { duration: 1.4, pauseWorld: true, finish: () => finished++ });
+      press("Space");
+      const waitsBeforeHint = button.hidden && Drama.id === "first";
+      d.step(31);
+      press("KeyJ", true);
+      const waitsForNewPress = !button.hidden && Drama.id === "first";
+      press("Space");
+      const queued = Drama.id === "second" && button.hidden && finished === 1;
+      d.step(31);
+      renderer.domElement.dispatchEvent(new MouseEvent("mousedown", { button: 0 }));
+      const secondFinished = !Drama.locked && button.hidden && finished === 2;
+      playScene("touch", { duration: 1.4, pauseWorld: true });
+      d.step(31);
+      const touch = new TouchEvent("touchstart", { bubbles: true, cancelable: true });
+      renderer.domElement.dispatchEvent(touch);
+      return { waitsBeforeHint, waitsForNewPress, queued, secondFinished, touch: !Drama.locked && touch.defaultPrevented };
+    });
+    c.ok("skip waits half a second, consumes a fresh input and keeps queued scenes",
+      Object.values(skips).every(Boolean), skips);
 
     const trip = await h.page.evaluate(() => {
       const d = window.__dbg;
@@ -92,6 +127,33 @@ async function openPaused(query) {
     });
     c.ok("pillar confrontation is framed before play resumes; boss landing leads to cages",
       boss.pillar === "pillar" && boss.angle < 20 && boss.seen.includes("boss-landing") && boss.cages.every(x => x === "locked"), boss);
+
+    const timing = await h.page.evaluate(async () => {
+      const d = window.__dbg, f = d.FurnaceMoon.debug;
+      d.goTo(3);
+      const idle = Drama.timeScale();
+      const worldStart = f.state.t;
+      let sceneProgress = 0;
+      playScene("slow-test", { duration: 2, slow: [0.7, 0.25], progress: k => { sceneProgress = 2 * k; } });
+      d.step(10);
+      const deterministic = Math.abs(f.state.t - worldStart - sceneProgress) < 0.001;
+      const until = target => new Promise(resolve => {
+        function frame() {
+          if (sceneProgress >= target) resolve({ scene: sceneProgress, world: f.state.t });
+          else requestAnimationFrame(frame);
+        }
+        frame();
+      });
+      d.pause = false;
+      const a = await until(0.22), b = await until(0.6);
+      const x = await until(1.05), y = await until(1.45);
+      d.pause = true;
+      const rate = (first, last) => (last.world - first.world) / (last.scene - first.scene);
+      return { idle, deterministic, slowed: +rate(a, b).toFixed(2), backToNormal: +rate(x, y).toFixed(2) };
+    });
+    c.ok("the live game slows to one quarter and returns to normal while the scene runs in real time",
+      timing.idle === 1 && timing.deterministic && timing.slowed >= 0.22 && timing.slowed <= 0.28 &&
+      Math.abs(timing.backToNormal - 1) < 0.1, timing);
     c.ok("no page errors", h.errors.length === 0, h.errors);
   } finally {
     await h.close();

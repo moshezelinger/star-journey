@@ -273,6 +273,7 @@ const H = require("./harness");
     const d = window.__dbg, f = d.FurnaceMoon.debug, E = f.layout.edge;
     for (let i = 0; i < 60 * 5 && !f.hanging; i++) d.step(1);
     const hanging = f.hanging;
+    for (let i = 0; i < 120 && Drama.locked; i++) d.step(1);
     d.place(E.s - 2, 0, f.terrainH(E.s - 2, 0) + 0.05); d.step(3);
     d.P.face.copy(f.worldPos(E.s, 0, 0).sub(f.worldPos(E.s - 2, 0, 0))).normalize(); d.camDir.copy(d.P.face);
     d.punch(); d.step(25);

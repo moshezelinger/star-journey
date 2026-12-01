@@ -203,6 +203,9 @@ const H = require("./harness");
   c.ok("the young villain appears at the pad, aims and flies off", r.jr.includes("aim") && r.jr.includes("leave"), r);
   c.ok("the gate opens after the villain leaves", r.gate === true && r.count === 1, r);
   await shot("gate");
+  await ev(() => {
+    for (let i = 0; i < 240 && Drama.locked; i++) window.__dbg.step(1);
+  });
 
   // ---------- camera in the mine ----------
   const spots = [[66, 0], [75, -6.5], [90, 0], [104, 0], [112, -4], [129, 0], [53, -14], [45, 0]];
