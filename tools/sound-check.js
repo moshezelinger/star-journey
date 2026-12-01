@@ -20,7 +20,7 @@ const H = require("./harness");
       hit: {}, rockBreak: {}, rockClink: {}, clang: {}, lever: {}, brake: {}, creak: {}, coin: {}, spring: {}, launch: {}, click: {}, gate: {},
       chime: {}, roar: { size: 3.5 }, fire: {}, boom: {}, bossHit: {}, whistle: { dur: 0.9 }, geyser: {}, crack: {}, chirp: {}, alert: {},
       tongue: {}, flutter: {}, dash: {}, splash: { surface: "lava" }, woodBreak: {}, swoosh: { size: 3 }, thud: {}, windup: {}, spit: {}, chomp: {},
-      snort: { size: 3.5 }, inhale: {}, rail: {}, pebble: {}
+      snort: { size: 3.5 }, inhale: {}, rail: {}, pebble: {}, drip: {}, croak: {}, pop: {}
     };
     const out = {};
     for (const name of Object.keys(Sfx.recipes)) {
@@ -89,7 +89,7 @@ const H = require("./harness");
       meadow: [...new Set(meadow.filter(e => e.name === "step").map(e => e.surface))], meadowSteps: meadow.filter(e => e.name === "step").length,
       side: [...new Set(side.filter(e => e.name === "step").map(e => e.surface))],
       bridge: [...new Set(bridge.filter(e => e.name === "step").map(e => e.surface))],
-      low: low && low.speed, high: high && high.speed, jumped, bumped: bumped.length, hurt: hurt.length, flash, prints, printsLater
+      low: low && low.speed, high: high && high.speed, jumped, bumped: bumped.length, hurt: hurt.length, flash, prints, printsLater, wind: Sfx.loops().amb || 0
     };
   });
   c.ok("star 1: steps on the dirt path, about 6 a second at a run", r.meadow.includes("dirt") && r.meadowSteps >= 7 && r.meadowSteps <= 13, r);
@@ -100,6 +100,7 @@ const H = require("./harness");
   c.ok("running into the crate makes one bump", r.bumped === 1, r.bumped);
   c.ok("a hit on the hero sounds and flashes the screen edges red", r.hurt === 1 && r.flash, r);
   c.ok("walking leaves footprints, and they fade", r.prints > 4 && r.printsLater === 0, { prints: r.prints, later: r.printsLater });
+  c.ok("star 1: the wind blows over the meadow", r.wind > 0.05, r.wind);
 
   // star 2: rock in the mine, stones rumbling where they are, the cart on its rails, the switch lever
   r = await ev(() => {
@@ -114,7 +115,7 @@ const H = require("./harness");
       d.setInvuln(2); d.place(70, -5.5, f.floorH(70) + 0.3); d.step(1);
       const L = Sfx.loops(); if (f.stones.length) { withStones++; loudest = Math.max(loudest, L.stone0 || 0); }
     }
-    const pebbles = since(m).filter(e => e.name === "pebble").length;
+    const pebbles = since(m).filter(e => e.name === "pebble").length, drips = since(m).filter(e => e.name === "drip").length, caveHum = Sfx.loops()["amb-cave"] || 0;
     d.place(20, 0, 0.3); for (let i = 0; i < 60 * 3; i++) d.step(1);
     const quiet = Object.keys(Sfx.loops()).filter(k => k.startsWith("stone")).length;
     // the switch: walk up to Luigi
@@ -126,9 +127,10 @@ const H = require("./harness");
     let cartLoud = 0;
     for (let i = 0; i < 60 * 3; i++) { d.setInvuln(2); d.place(108, 4, f.floorH(108) + 0.3); d.step(1); cartLoud = Math.max(cartLoud, Sfx.loops().cart || 0); }
     const rails = since(m).filter(e => e.name === "rail").length;
-    return { surf, loudest, withStones, pebbles, quiet, lever, cartLoud, rails, cartState: f.cart.state };
+    return { surf, loudest, withStones, pebbles, quiet, lever, cartLoud, rails, cartState: f.cart.state, drips, caveHum };
   });
   c.ok("star 2: steps in the mine are rock", r.surf.includes("rock"), r.surf);
+  c.ok("star 2: the mine hums and drops of water fall around the hero", r.caveHum > 0 && r.drips >= 1, r);
   c.ok("star 2: rolling stones rumble while they are on the track, with grit", r.withStones > 30 && r.loudest > 0.1 && r.pebbles > 3, r);
   c.ok("star 2: the rumble stops when no stone is near", r.quiet === 0, r.quiet);
   c.ok("star 2: the switch lever clunks", r.lever === 1, r.lever);
@@ -140,13 +142,17 @@ const H = require("./harness");
     const walk = (frames) => { const m = mark(); d.keys.KeyW = true; for (let i = 0; i < frames; i++) { d.step(1); Characters.update(1 / 60); } d.keys.KeyW = false; return since(m).filter(e => e.name === "step"); };
     window.goToStar(2); d.step(200); updatePlanetDetail(); d.place(4, 0, 0.4); d.step(20);
     const swamp = [...new Set(walk(40).map(e => e.surface))];
+    let am = mark(); d.step(60 * 10);
+    const frogs = since(am).filter(e => e.name === "croak").length;
     window.goToStar(3); d.step(200); updatePlanetDetail(); d.place(2, 0, 1); d.step(20);
     const rim = [...new Set(walk(30).map(e => e.surface))];
+    am = mark(); d.step(60 * 8);
+    const pops = since(am).filter(e => e.name === "pop").length, lava = Sfx.loops().amb || 0;
     // the friends walk down to the crater with the hero: their steps, by size
     const f = d.FurnaceMoon.debug;
     f.skipToBowser(); d.place(86, 0, 0.2);
     // a longer walk for every friend, so each of them takes a few steps before the villain lands
-    for (const k in f.state.friendAt) f.state.friendAt[k] = { s: 80, l: 0, path: [[95, (k === "dk" || k === "yoshi") ? 4 : -4]] };
+    for (const k in f.state.friendAt) { const l = (k === "dk" || k === "yoshi") ? 4 : -4; f.state.friendAt[k] = { s: 62, l, path: [[95, l]] }; }
     let m = mark();
     for (let i = 0; i < 60 * 3; i++) { d.setInvuln(2); d.step(1); Characters.update(1 / 60); }
     const friendSteps = since(m).filter(e => e.name === "step" && e.d > 0);
@@ -158,12 +164,13 @@ const H = require("./harness");
     for (let i = 0; i < 60 * 3; i++) { d.setInvuln(2); d.place(96, -6, 0.3); d.step(1); }
     const bw = since(m);
     return {
-      swamp, rim, sizes: [...new Set(friendSteps.map(e => +e.size.toFixed(2)))].sort((a, b) => a - b),
+      swamp, rim, frogs, pops, lava, sizes: [...new Set(friendSteps.map(e => +e.size.toFixed(2)))].sort((a, b) => a - b),
       bowserSteps: bw.filter(e => e.name === "step" && e.size >= 3.5).length, snort: bw.some(e => e.name === "snort"), roar: bw.some(e => e.name === "roar")
     };
   });
   c.ok("star 3: steps in the swamp are mud", r.swamp.includes("mud"), r.swamp);
   c.ok("star 4: steps on the rim are ash", r.rim.includes("ash"), r.rim);
+  c.ok("star 3: frogs croak in the swamp; star 4: the lava rumbles and bursts", r.frogs >= 1 && r.pops >= 1 && r.lava > 0.05, { frogs: r.frogs, pops: r.pops, lava: r.lava });
   c.ok("the friends step with sizes of their own (at least three)", r.sizes.length >= 3, r.sizes);
   c.ok("Bowser snorts, roars and charges with heavy steps", r.snort && r.roar && r.bowserSteps >= 3, r);
 

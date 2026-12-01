@@ -538,7 +538,7 @@ const Sfx = (() => {
     noise(v, v.t, "white", 0.12, 0.3, "bandpass", 900, 3200, 5, 0.005); tone(v, v.t, "sine", 500, 1100, 0.1, 0.12, 0.005);
   };
   R.flutter = (o) => {         // the dinosaur hovering: quick beats
-    const v = voice(0.6, o, 0.3); if (!v) return;
+    const v = voice(0.6, o, 0.5); if (!v) return;
     for (let i = 0; i < 8; i++) noise(v, v.t + i * 0.06, "pink", 0.05, 0.25 * (1 - i / 10), "bandpass", 700 + i * 60, 900 + i * 60, 1.4, 0.004);
     tone(v, v.t, "triangle", 420, 640, 0.4, 0.05, 0.05);
   };
@@ -627,6 +627,17 @@ const Sfx = (() => {
       };
       L.vol = 0.16;
     },
+    // wind: a broad hiss that swells in gusts, with a faint whistle on top (o.level: how strong)
+    wind(L) {
+      const src = srcLoop("pink"), bp = biq("bandpass", 450, 0.6), am = ctx.createGain(), gust = ctx.createBufferSource(), gg = ctx.createGain();
+      gust.buffer = BUF.brown; gust.loop = true; gust.playbackRate.value = 0.015; gg.gain.value = 0.9; am.gain.value = 0.6;
+      src.connect(bp); bp.connect(am); gust.connect(gg); gg.connect(am.gain); am.connect(L.g);
+      const wh = srcLoop("white"), wb = biq("bandpass", 1700, 14), wg = ctx.createGain(); wg.gain.value = 0.25; wh.connect(wb); wb.connect(wg); wg.connect(am);
+      gust.start();
+      L.nodes = [src, gust, wh];
+      L.set = (o) => { const r = clamp(o.level === undefined ? 0.5 : o.level, 0, 1.5), now = ctx.currentTime; bp.frequency.setTargetAtTime(320 + 380 * r, now, 0.5); wb.frequency.setTargetAtTime(1300 + 900 * r, now, 0.5); };
+      L.vol = 0.9;
+    },
     // a low steady rumble (lava, a running shockwave)
     rumble(L) {
       const src = srcLoop("brown"), lp = biq("lowpass", 180, 0.8); src.connect(lp); lp.connect(L.g);
@@ -695,6 +706,25 @@ const Sfx = (() => {
     play("rail", { pos: o.pos, vol: o.vol, key: "rail" });
     play("rail", { pos: o.pos, vol: (o.vol || 1) * 0.8, delay: 0.09, key: "rail2" });
   }
+  // the world around: a drop in the mine, a frog in the swamp, a bubble of lava bursting
+  R.drip = (o) => {
+    const v = voice(0.4, o, 0.3 * (o.vol || 1)); if (!v) return;
+    const f = 1400 + Math.random() * 900;
+    tone(v, v.t, "sine", f, f * 0.55, 0.06, 0.4, 0.001); tone(v, v.t + 0.05, "sine", f * 1.4, f * 1.1, 0.04, 0.12, 0.001);
+  };
+  R.croak = (o) => {
+    const v = voice(0.6, o, 0.3 * (o.vol || 1)); if (!v) return;
+    const t = v.t, n = 2 + Math.floor(Math.random() * 2), f = 110 + Math.random() * 50;
+    for (let i = 0; i < n; i++) {
+      const src = ctx.createOscillator(); src.type = "sawtooth"; src.frequency.setValueAtTime(f, t + i * 0.16); src.frequency.linearRampToValueAtTime(f * 0.8, t + i * 0.16 + 0.12);
+      const am = ctx.createGain(); env(am.gain, t + i * 0.16, 0.5, 0.01, 0.12, 3);
+      const b = biq("bandpass", 600, 3); src.connect(b); b.connect(am); am.connect(v.in); src.start(t + i * 0.16); src.stop(t + i * 0.16 + 0.2);
+    }
+  };
+  R.pop = (o) => {
+    const v = voice(0.5, o, 0.4 * (o.vol || 1)); if (!v) return;
+    tone(v, v.t, "sine", 180, 90, 0.12, 0.4, 0.003); crackle(v, v.t + 0.02, 0.3, 0.3, 1600, 1); noise(v, v.t, "white", 0.25, 0.08, "highpass", 3000, 2000, 0.7, 0.02);
+  };
   R.rail = (o) => { const v = voice(0.2, o, 0.4 * (o.vol || 1)); if (!v) return; click(v, v.t, 2300, 0.4, 0.01); ring(v, v.t, 820, [1, 2.4], 0.12, 0.08); thump(v, v.t, 140, 90, 0.07, 0.3); };
   R.pebble = (o) => { const v = voice(0.15, o, 0.5 * (o.vol || 1)); if (!v) return; click(v, v.t, 1800 + Math.random() * 2500, 0.9, 0.012 + Math.random() * 0.02); };
   // silence every held loop (menu, victory, a planet change)

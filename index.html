@@ -1323,6 +1323,24 @@ Characters.onStep((c, pos, up, fwd, side, size) => {
   if (c.drive || size >= 1.8) Footprints.step(pos, up, fwd, side, gs.surface, size);
   if (size >= 1.8 && !c.drive && pos.distanceTo(P.pos) < 10) camShake = Math.max(camShake, 0.04 * size / 2);
 });
+// the world around the hero, quiet under the music (issue #34): wind over the meadow of star 1, a hum
+// and drops of water in the mine, frogs and bubbles in the swamp, the lava rumbling and bursting on
+// star 4. One held loop for the bed, and now and then a placed one-shot a few units away.
+let ambT = 2;
+function updateAmbience(dt) {
+  const theme = active && active.def.theme, gs = groundSound(P.pos), inside = (gs.wet || 0) > 0.25;
+  const near = (r) => P.pos.clone().addScaledVector(_earR, (Math.random() * 2 - 1) * r).addScaledVector(P.up, 1 + Math.random() * 3);
+  if (theme === "wind") Sfx.hold("amb", "wind", { level: 0.4 + 0.5 * (GameShared.wind.strength || 0), vol: 0.22 });
+  else if (theme === "mines") Sfx.hold(inside ? "amb-cave" : "amb", inside ? "rumble" : "wind", { level: inside ? 0.15 : 0.3, vol: inside ? 0.2 : 0.12 });
+  else if (theme === "swamp") Sfx.hold("amb", "rumble", { level: 0.6, vol: 0.12 });
+  else if (theme === "furnace") Sfx.hold("amb", "rumble", { level: 0.4, vol: 0.28 });
+  ambT -= dt;
+  if (ambT > 0) return;
+  ambT = 1.2 + Math.random() * 3;
+  if (theme === "mines" && inside) Sfx.play("drip", { pos: near(9) });
+  else if (theme === "swamp" && Math.random() < 0.6) Sfx.play("croak", { pos: near(14) });
+  else if (theme === "furnace") Sfx.play("pop", { pos: near(12), size: 1.5 });
+}
 // how big the body the player moves is, for the loudness of its steps (the hero is 1; on star 3 the
 // brother on foot, then the dinosaur with him on its back)
 function heroSize() {
@@ -1357,6 +1375,7 @@ function updateChargeGlow(dt) {
 function updatePlaying(dt) {
   Sfx.tick(dt);                  // game time for the sounds; loops nobody held last frame fade out
   Sfx.listen(P.pos, _earR.setFromMatrixColumn(camera.matrixWorld, 0));   // the ears at the hero, turned like the camera
+  updateAmbience(dt);
   Footprints.update(dt);
   // camera yaw from input
   camYawIdle += dt;

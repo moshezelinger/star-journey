@@ -24,6 +24,10 @@ Moshe asked (30.11.2026) for a world that sounds and reacts like a modern game: 
 | Star 3 | the bridge breaking into the river, the fist stuck in a trunk, the squid's spit, the snapping plant, a wrong hut |
 | Star 4 | Bowser's steps (heavy, with a scorched print), his snort before a charge, the roar, the breath in before the fire, the fire breath where it burns, the slam and the shockwave coming closer, the cages cracking and breaking, the ring of fire, and the two new attacks |
 
+## The world around (improvement, `updateAmbience` in `index.html`)
+
+Quiet under the music: one held bed per star and now and then a placed one-shot a few units from the hero. Star 1: wind over the meadow that swells with the shared wind strength. Star 2: wind in the jungle; inside the mountain a low hum and drops of water (`drip`) in the cave's echo. Star 3: a soft bubbling, and frogs (`croak`). Star 4: the lava rumbling, and bubbles of lava bursting (`pop`).
+
 ## Bowser's two new attacks (`js/furnace-moon.js`)
 
 His order is now charge, fire breath, charge, **fire rain**, charge, slam, charge, **fissure stomp**: a charge still comes between every two other attacks, because only his charge cracks a cage. The last round is unchanged (only slams).
@@ -51,7 +55,7 @@ The lava jets are one instanced mesh. The small differences in the first rows co
 
 ## Tests and tools
 
-- `node tools/sound-check.js` (31 checks): every recipe rendered without a speaker (not silent, never clipping), bigger steps louder and lower, harder landings louder, the seven grounds apart in six octave bands; in the game the right ground on each star, jump and landing, a wall bump, the hit and the red edge, footprints that fade, the stones' rumble and grit, the cart's rails, the switch, the friends' sizes, Bowser's steps, and each new attack against a hero who stays and one who dodges.
+- `node tools/sound-check.js` (34 checks): every recipe rendered without a speaker (not silent, never clipping), bigger steps louder and lower, harder landings louder, the seven grounds apart in six octave bands; in the game the right ground on each star, jump and landing, a wall bump, the hit and the red edge, footprints that fade, the stones' rumble and grit, the cart's rails, the switch, the friends' sizes, Bowser's steps, the wind, the cave's hum and drops, frogs and lava, and each new attack against a hero who stays and one who dodges.
 - `node tools/fx-frames.js` draws `docs/frames/sound-and-attacks.jpg`. `node tools/walk-perf.js` counts draw calls on each star after a walk.
 - **`tools/soundboard.html`**: every sound on a button, with size, ground, room and fall speed. Open it from the repository's address (for example `.../tools/soundboard.html` next to the game).
 
