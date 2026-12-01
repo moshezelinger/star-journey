@@ -17,7 +17,10 @@ async function main() {
       if (name === "desktop") {
         await h.page.locator("#playBtn").focus();
         await h.page.keyboard.press("Space");
-        c.ok("Play works from the keyboard", await h.page.evaluate(() => __dbg.state === "PLAYING"));
+        // Play runs the opening scene first (js/story.js, issue #31); skip it to reach play
+        c.ok("Play works from the keyboard", await h.page.evaluate(() => __dbg.state === "STORY" && __dbg.story.kind === "intro"));
+        await h.page.evaluate(() => __dbg.skipStory());
+        c.ok("after the opening, play starts", await h.page.evaluate(() => __dbg.state === "PLAYING"));
         const flights = await h.page.evaluate(() => {
           const lengths = [];
           __dbg.pause = true;

@@ -4,7 +4,7 @@ const H = require("./harness");
 
 async function openPaused(query) {
   const h = await H.open({ query, viewport: { width: 800, height: 450 }, play: false });
-  await h.page.evaluate(() => { startGame(); window.__dbg.pause = true; });
+  await h.page.evaluate(() => { startGame(false); window.__dbg.pause = true; });   // without the opening scene (issue #31)
   return h;
 }
 
