@@ -1,81 +1,85 @@
 <!doctype html>
-<html lang="en">
+<html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sound Board</title>
-<!-- Every sound of the game, built in code (js/sfx.js, issue #34). Open this page from the
-     repository (a local server, or the game's own address with /tools/soundboard.html) and press
-     the buttons. Size and ground change the steps, landings and impacts. -->
+<title>Star Journey | בדיקת צלילים</title>
 <style>
-  :root { --bg: #14161c; --card: #1f232c; --text: #eef0f4; --muted: #9aa3b2; --accent: #ffb347; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, sans-serif; }
-  main { max-width: 980px; margin: 0 auto; padding: 20px 16px 40px; }
-  h1 { font-size: 22px; margin: 0 0 4px; }
-  p { color: var(--muted); margin: 0 0 16px; }
-  .bar { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; background: var(--card); padding: 12px; border-radius: 10px; margin-bottom: 16px; }
-  label { color: var(--muted); font-size: 13px; }
-  select, input { margin-left: 6px; }
-  h2 { font-size: 15px; color: var(--accent); margin: 18px 0 8px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
-  button { background: var(--card); color: var(--text); border: 1px solid #2d3340; border-radius: 8px; padding: 10px 8px; font-size: 14px; cursor: pointer; text-align: left; }
-  button:hover { border-color: var(--accent); }
-  button small { display: block; color: var(--muted); font-size: 12px; }
+* { box-sizing: border-box; }
+body { background: #11121c; color: #f1edf4; font: 1rem/1.5 system-ui, sans-serif; margin: 0; }
+main { max-width: 54rem; margin: auto; padding: 1.6rem; }
+h1 { font-size: clamp(1.5rem, 4vw, 2.4rem); margin: 0; }
+h2 { font-size: 1.15rem; margin-block: 1.5rem .45rem; color: #ffc369; }
+p { color: #cbc4d2; margin: .4rem 0; }
+section div { display: flex; flex-wrap: wrap; gap: .5rem; }
+button { border: 1px solid #595367; border-radius: .6rem; background: #262337; color: inherit; font: inherit; min-height: 44px; padding: .5rem .85rem; cursor: pointer; }
+button:hover, button:focus-visible { border-color: #ffc369; background: #38314b; }
+output { display: block; min-height: 1.5rem; color: #ffc369; margin-block: 1rem; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Sound Board</h1>
-  <p>Every sound effect of Star Journey, synthesised in the browser. No sound files.</p>
-  <div class="bar">
-    <label>Size <input id="size" type="range" min="0.6" max="4" step="0.1" value="1"> <span id="sizeV">1.0</span></label>
-    <label>Ground <select id="surface"><option>grass</option><option selected>dirt</option><option>rock</option><option>mud</option><option>wood</option><option>ash</option><option>water</option></select></label>
-    <label>Place <select id="space"><option value="open">open meadow</option><option value="cave">mine (cave)</option><option value="forest">swamp</option><option value="crater">crater</option></select></label>
-    <label>Fall speed <input id="speed" type="range" min="3" max="22" step="1" value="10"> <span id="speedV">10</span></label>
-  </div>
-  <div id="groups"></div>
+  <h1>הצלילים של <bdi>Star Journey</bdi></h1>
+  <p>לחצו כדי לשמוע כל אפקט. כולם מסונתזים בזמן אמת.</p>
+  <div id="sounds"></div>
+  <output id="status" aria-live="polite"></output>
 </main>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="../js/sfx.js"></script>
 <script>
-  const GROUPS = {
-    "The hero": [["step", "a footstep"], ["jump", "jump"], ["jump", "second jump", { second: true }], ["land", "landing"], ["hurt", "hit"], ["hurt", "heavy hit", { power: 1 }],
-      ["bump", "into a wall"], ["punch", "punch"], ["powerPunch", "power punch"], ["dash", "dash"], ["flutter", "flutter"], ["tongue", "tongue"], ["coin", "coin"], ["spring", "spring"]],
-    "Things in the world": [["rockBreak", "rock breaks"], ["rockClink", "rock too hard"], ["woodBreak", "crate breaks"], ["lever", "mine switch"], ["lever", "wooden lever", { surface: "wood" }],
-      ["brake", "windmill brake"], ["creak", "creak"], ["swoosh", "blade swoosh"], ["clang", "metal clang"], ["rail", "rail joint"], ["pebble", "pebble"], ["splash", "splash"], ["splash", "into lava", { surface: "lava" }]],
-    "Creatures": [["alert", "alert"], ["chirp", "monkey"], ["chomp", "snapping jaws"], ["spit", "ink spit"], ["windup", "wind-up"], ["hit", "punch lands"]],
-    "Bowser": [["roar", "roar", { size: 3.5 }], ["snort", "snort before a charge", { size: 3.5 }], ["inhale", "breath in"], ["fire", "fire burst"], ["whistle", "falling fireball", { dur: 0.9 }],
-      ["geyser", "lava jet"], ["crack", "ground cracks"], ["boom", "slam / crash"], ["bossHit", "big hit"]],
-    "Around": [["drip", "a drop in the mine"], ["croak", "a frog"], ["pop", "lava bursting"]],
-    "Menus and goals": [["click", "click"], ["gate", "gate opens"], ["chime", "victory"], ["launch", "launch"]]
-  };
-  const $ = (id) => document.getElementById(id);
-  let ac = null;
-  function ensure() {
-    if (ac) return;
-    ac = new (window.AudioContext || window.webkitAudioContext)();
-    const master = ac.createGain(); master.gain.value = 0.9; master.connect(ac.destination);
-    Sfx.init(ac, master);
-    Sfx.setSpace($("space").value, true);
+"use strict";
+const groups = {
+  "צעדים לפי משטח": Object.entries({ "דשא": "grass", "עפר": "dirt", "סלע": "rock", "בוץ": "mud", "עץ": "wood", "אפר": "ash" })
+    .map(([label, surface]) => [label, "step", { surface, force: 0.9 }]),
+  "משקל ותנועה": [
+    ["נחיתה קלה", "land", { surface: "dirt", force: 0.44 }],
+    ["נחיתה כבדה", "land", { surface: "dirt", force: 1.3 }],
+    ["קפיצה", "jump"], ["צעד של דמות גדולה", "step", { surface: "ash", mass: 3.1, force: 1.08 }],
+    ["פגיעה בגיבור", "hurt"], ["התנגשות", "wall"]
+  ],
+  "המכרה והטחנה": [
+    ["סלעים מתגלגלים", "rockRoll"], ["סלע נשבר", "shatter"], ["עגלה נוסעת", "cartRoll"],
+    ["התרסקות העגלה", "metalCrash"], ["משיכת ידית", "lever"], ["חריקת הטחנה", "mill"]
+  ],
+  "קרב בירח הכבשן": [
+    ["שאיפה לפני נשיפה", "fireWindup"], ["נשיפת אש", "fire", { duration: 1.4 }],
+    ["שאגה", "roar"], ["רקיעה", "stomp"], ["התפרצות סדק", "stoneCrack"]
+  ]
+};
+let ctx, sfx, timer;
+const status = document.getElementById("status");
+for (const [name, entries] of Object.entries(groups)) {
+  const section = document.createElement("section"), title = document.createElement("h2"), choices = document.createElement("div");
+  title.textContent = name;
+  for (const [label, sound, options] of entries) {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = label;
+    b.addEventListener("click", async () => {
+      try {
+        if (!ctx) {
+          const Context = window.AudioContext || window.webkitAudioContext;
+          ctx = new Context();
+          sfx = GameSfx.create(ctx, GameSfx.output(ctx));
+        }
+        await ctx.resume();
+        clearTimeout(timer);
+        sfx.stopLoops();
+        status.textContent = label;
+        sfx.setListener(null, null, name === "המכרה והטחנה" && sound !== "mill" ? 1 : 0);
+        if (["rockRoll", "cartRoll", "mill"].includes(sound)) {
+          const until = ctx.currentTime + 1.7;
+          const roll = () => {
+            if (ctx.currentTime >= until) { sfx.stopLoops(); return; }
+            sfx.moveLoop(sound, 0.95);
+            timer = setTimeout(roll, 75);
+          };
+          roll();
+        } else sfx.play(sound, options);
+      } catch (error) { status.textContent = "הדפדפן לא הצליח להפעיל שמע."; }
+    });
+    choices.append(b);
   }
-  function play(name, extra) {
-    ensure(); if (ac.state === "suspended") ac.resume();
-    Sfx.play(name, Object.assign({ size: +$("size").value, surface: $("surface").value, speed: +$("speed").value }, extra || {}));
-  }
-  const root = $("groups");
-  for (const g in GROUPS) {
-    const h = document.createElement("h2"); h.textContent = g; root.appendChild(h);
-    const grid = document.createElement("div"); grid.className = "grid"; root.appendChild(grid);
-    for (const [name, label, extra] of GROUPS[g]) {
-      const b = document.createElement("button");
-      b.innerHTML = label + "<small>" + name + "</small>";
-      b.onclick = () => play(name, extra);
-      grid.appendChild(b);
-    }
-  }
-  $("size").oninput = () => { $("sizeV").textContent = (+$("size").value).toFixed(1); };
-  $("speed").oninput = () => { $("speedV").textContent = $("speed").value; };
-  $("space").onchange = () => { ensure(); Sfx.setSpace($("space").value, true); };
+  section.append(title, choices);
+  document.getElementById("sounds").append(section);
+}
 </script>
 </body>
 </html>

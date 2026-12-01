@@ -133,24 +133,29 @@
   body:not(.desktop) #controlsHint { display:none; }
   #fade { position:fixed; inset:0; background:#05060f; opacity:0; pointer-events:none; z-index:15; transition:opacity .35s ease; }
   #fade.on { opacity:1; }
-  /* a hit on the hero: the edges of the screen flash red for a moment (issue #34) */
-  #hitFlash { position:fixed; inset:0; pointer-events:none; z-index:14; opacity:0; transition:opacity .45s ease-out;
-    background:radial-gradient(ellipse at center, rgba(255,40,30,0) 45%, rgba(255,40,30,.55) 100%); }
-  #hitFlash.on { opacity:1; transition:none; }
 
   #rotate {
     position:fixed; inset:0; z-index:40; display:none;
     align-items:center; justify-content:center; background:#05060f;
     font-size:18px; color:#cfd8ff; text-align:center; padding:30px;
   }
-  #legend { font-size:13px; color:#8e9ac4; line-height:1.8; }
-  #starPick { margin-top:10px; align-items:center; gap:8px; }
-  #starPick .pickLabel { font-size:13px; color:#8e9ac4; }
-  #starPick button { min-width:44px; padding:8px 12px; }
   .medal { font-size:52px; filter:drop-shadow(0 0 20px rgba(255,200,90,.6)); }
-  #credits { font-size:11px; color:#6f7aa3; max-width:520px; line-height:1.5; }
-  #credits a { color:#8e9ac4; }
+#storyCue, #storyCueFlash { position: fixed; inset: 0; z-index: 9; pointer-events: none; }
+#storyCueFlash { opacity: 0; background: radial-gradient(ellipse at center, transparent 16%, var(--cue-color, #92eaff) 165%); }
+#storyCue { --cue-band: clamp(24px, 7vh, 60px); visibility: hidden; }
+#storyCue.active { visibility: visible; }
+body.story-playing #hint, body.story-playing #toast, body.story-playing #controlsHint,
+body.story-playing #jumpBtn, body.story-playing #punchBtn, body.story-playing #camReset { visibility: hidden; }
+body.story-playing #hearts, body.story-playing #shards, body.story-playing #planetName { opacity: .38; }
+#storyCue::before, #storyCue::after { content: ""; position: absolute; left: 0; right: 0; height: var(--cue-band); background: #090b16; }
+#storyCue::before { top: 0; }
+#storyCue::after { bottom: 0; }
+#storyCueCard { position: absolute; left: 0; right: 0; bottom: calc(var(--cue-band) - 3px); padding: 14px 70px 10px; text-align: center; color: #fff; background: linear-gradient(0deg,#090b16 5%, transparent 100%); text-shadow: 0 2px 5px #090b16; }
+#storyCueLabel { display: block; color: var(--cue-color); font-size: clamp(9px,1.5vw,13px); font-weight: 700; letter-spacing: .15em; text-transform: uppercase; }
+#storyCueTitle { display: block; font-size: clamp(16px,4vw,34px); line-height: 1.16; font-weight: 750; }
+#storyCueSkip { position: absolute; z-index: 1; right: max(10px, env(safe-area-inset-right)); bottom: max(4px, env(safe-area-inset-bottom)); color: #eef0ff; background: #242839; border: 1px solid #494f64; border-radius: 14px; padding: 3px 11px; font: inherit; font-size: 12px; pointer-events: auto; }
 </style>
+<link rel="stylesheet" href="js/journey-menu.css">
 </head>
 <body>
 
@@ -158,18 +163,27 @@
 
 <!-- Menu -->
 <div class="screen" id="menu">
-  <h1>Little Star Journey</h1>
-  <p class="tagline">Collect the lost starlight.</p>
-  <button class="pill" id="playBtn">Play</button>
-  <div class="row">
+  <div class="journey-hero">
+    <div class="lantern-signal" aria-hidden="true"><i></i><i></i><i></i></div>
+    <h1>Little Star <span>Journey</span></h1>
+    <p class="tagline">Collect the lost starlight.</p>
+    <button class="pill" id="playBtn"><span class="play-arrow" aria-hidden="true"></span>Play</button>
+  </div>
+  <nav class="journey-route" aria-label="Choose a world">
+    <h2>Journey map</h2>
+    <div id="starPick"></div>
+  </nav>
+  <div class="journey-links">
     <button class="ghost" id="soundBtn">Sound: On</button>
+    <details name="menu-info">
+      <summary>Controls</summary>
+      <p id="legend">Touch: left stick to move, Jump to jump, Punch to strike.<br>Keyboard: WASD or arrows to move, Space to jump twice, J or F to punch, drag to look.</p>
+    </details>
+    <details name="menu-info">
+      <summary>Credits</summary>
+      <p id="credits">Music: "The Lantern Signal", "The Three-Knock Trail", "Glowing Mushroom", "The Volcanic Path" and "The Volcano's Call" by mosheze86, made with Suno.<br>Bowser model: "<a href="https://sketchfab.com/3d-models/bowser-super-mario-bros1-d02c1fa828364677b890ea8b2d408b97" target="_blank" rel="noopener">Bowser Super Mario Bros.1</a>" by <a href="https://sketchfab.com/Vandacvi" target="_blank" rel="noopener">Vandacvi</a>, CC-BY-4.0.<br>Mario model: "<a href="https://sketchfab.com/3d-models/mario-movie-super-mario-movie-13d05e3c76a148568decf1e8f25888f8" target="_blank" rel="noopener">Mario Movie (Super Mario Movie)</a>" by <a href="https://sketchfab.com/guinavarro.al" target="_blank" rel="noopener">Guilherme Navarro</a>, CC-BY-4.0.<br>Unofficial fan project. Mario, Luigi, Bowser and related characters belong to Nintendo.</p>
+    </details>
   </div>
-  <div class="row" id="starPick">
-    <span class="pickLabel">Jump to star:</span>
-    <button class="ghost" data-star="0">1</button><button class="ghost" data-star="1">2</button><button class="ghost" data-star="2">3</button><button class="ghost" data-star="3">4</button>
-  </div>
-  <p id="legend">Move with the left stick, jump with the button.<br>On a keyboard: WASD or arrows, Space to jump, drag to look.</p>
-  <p id="credits">Music: "The Lantern Signal", "The Three-Knock Trail", "Glowing Mushroom", "The Volcanic Path" and "The Volcano's Call" by mosheze86, made with Suno.<br>Bowser model: "<a href="https://sketchfab.com/3d-models/bowser-super-mario-bros1-d02c1fa828364677b890ea8b2d408b97" target="_blank" rel="noopener">Bowser Super Mario Bros.1</a>" by <a href="https://sketchfab.com/Vandacvi" target="_blank" rel="noopener">Vandacvi</a>, CC-BY-4.0.<br>Mario model: "<a href="https://sketchfab.com/3d-models/mario-movie-super-mario-movie-13d05e3c76a148568decf1e8f25888f8" target="_blank" rel="noopener">Mario Movie (Super Mario Movie)</a>" by <a href="https://sketchfab.com/guinavarro.al" target="_blank" rel="noopener">Guilherme Navarro</a>, CC-BY-4.0.<br>Unofficial fan project. Mario, Luigi, Bowser and related characters belong to Nintendo.</p>
 </div>
 
 <!-- Victory -->
@@ -186,12 +200,17 @@
 
 <!-- HUD -->
 <div id="hud">
-  <div id="planetName">Meadow Planet</div>
+  <div id="planetName"><span id="planetTitle">Wind Gardens</span><span id="planetRegion"></span></div>
   <div id="shards">⭐ 0 / 5</div>
   <div id="hearts"></div>
   <button id="hudSound">🔊</button>
   <div id="hint"></div>
   <div id="toast"></div>
+  <div class="flight-status">
+    <strong id="flightRoute"></strong>
+    <span id="flightSector"></span>
+    <progress id="flightProgress" max="1" value="0" aria-label="Flight progress"></progress>
+  </div>
   <div id="stickBase"></div>
   <div id="stickKnob"></div>
   <div id="jumpBtn">Jump</div>
@@ -200,16 +219,23 @@
   <div id="controlsHint">WASD move &middot; Space jump (twice in air)<br>J / F punch &middot; drag look &middot; wheel zoom &middot; R reset camera</div>
 </div>
 <div id="fade"></div>
-<div id="hitFlash"></div>
+<div id="storyCueFlash" aria-hidden="true"></div>
+<div id="storyCue">
+  <div id="storyCueCard" aria-live="polite">
+    <span id="storyCueLabel"></span><span id="storyCueTitle"></span>
+  </div>
+  <button type="button" id="storyCueSkip" title="Skip scene (Escape)">Skip</button>
+</div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="js/shared.js"></script>
 <script src="js/tuning.js"></script>
+<script src="js/day-cycle.js"></script>
+<script src="js/cosmos.js"></script>
+<script src="js/models.js"></script>
 <script src="js/sfx.js"></script>
 <script src="js/footprints.js"></script>
-<script src="js/day-cycle.js"></script>
-<script src="js/models.js"></script>
 <script src="js/characters.js"></script>
 <script src="js/wind-gardens.js"></script>
 <script src="js/basalt-mines.js"></script>
@@ -217,6 +243,7 @@
 <script src="js/furnace-moon.js"></script>
 <script src="js/tune-panel.js"></script>
 <script src="js/music.js"></script>
+<script src="js/drama.js"></script>
 <script>
 "use strict";
 const { surfaceUp, nearestPlanet, projectTangent } = GameShared;
@@ -245,7 +272,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // ---------- audio ----------
 const Audio = {
-  ctx: null, master: null, musicGain: null, on: true,
+  ctx: null, master: null, musicGain: null, effects: null, on: true,
   nextNote: 0, step: 0, root: 220, synthQuiet: true,
   init() {
     if (this.ctx) return;
@@ -254,19 +281,20 @@ const Audio = {
     this.ctx = new AC();
     this.master = this.ctx.createGain();
     this.master.gain.value = this.on ? 0.9 : 0;
-    this.master.connect(this.ctx.destination);
+    this.master.connect(GameSfx.output(this.ctx));
+    this.effects = GameSfx.create(this.ctx, this.master);
     this.musicGain = this.ctx.createGain();
     this.musicGain.gain.value = this.synthQuiet ? 0 : 0.16;
     this.musicGain.connect(this.master);
     this.nextNote = this.ctx.currentTime + 0.2;
-    Sfx.init(this.ctx, this.master);           // the sound effects built in code (js/sfx.js)
   },
   resume() { if (this.ctx && this.ctx.state === "suspended") this.ctx.resume(); },
   setOn(v) {
     this.on = v;
-    Sfx.mute(!v);
     if (this.master) this.master.gain.setTargetAtTime(v ? 0.9 : 0, this.ctx.currentTime, 0.05);
+    if (!v) this.effects?.stopLoops();
     Music.setOn(v);
+    if (!v) Drama.stopScore();
   },
   // a recorded song is playing (js/music.js): the arpeggio waits
   setSynthQuiet(v) {
@@ -287,23 +315,27 @@ const Audio = {
     o.connect(g); g.connect(this.master);
     o.start(t); o.stop(t + dur + 0.05);
   },
-  // a short low-passed noise burst (old levels still call it); the buffer is the engine's, made once
-  noise(dur, vol) { Sfx.play("thud", { vol: (vol || 0.18) / 0.18, dur }); },
-  // the named sounds are recipes in js/sfx.js; o (optional): { pos, size, vol, surface }
-  jump(o) { Sfx.play("jump", o); },
-  land(o) { Sfx.play("land", o); },
-  collect(o) { Sfx.play("coin", o); },
-  spring(o) { Sfx.play("spring", o); },
-  launch() { Sfx.play("launch"); },
-  click() { Sfx.play("click"); },
-  gate(o) { Sfx.play("gate", o); },
-  hurt(o) { Sfx.play("hurt", o); },
-  roar(o) { Sfx.play("roar", Object.assign({ size: 3.5 }, o)); },
-  fire(o) { Sfx.play("fire", o); },
-  boom(o) { Sfx.play("boom", Object.assign({ size: 2 }, o)); },
-  bossHit(o) { Sfx.play("bossHit", o); },
+  noise(dur, vol) {
+    if (!this.ctx || !this.on) return;
+    this.effect("swish", { force: Math.min(1, (vol || 0.18) * 4), duration: dur });
+  },
+  effect(name, options) { if (this.on) this.effects?.play(name, options); },
+  moveLoop(name, speed, pos) { if (this.on) this.effects?.moveLoop(name, speed, pos); },
+  jump() { this.effect("jump"); },
+  land(options) { this.effect("land", options); },
+  collect() { this.tone(880, 0.14, "triangle", 0.16); setTimeout(() => this.tone(1320, 0.22, "triangle", 0.13), 70); },
+  spring() { this.tone(260, 0.3, "sine", 0.2, 1000); },
+  launch() { this.tone(200, 0.7, "sawtooth", 0.12, 900); },
+  click() { this.tone(600, 0.07, "square", 0.09); },
+  gate() { this.tone(520, 0.5, "triangle", 0.14, 780); },
+  hurt() { this.effect("hurt"); },
+  roar(options) { this.effect("roar", options); },
+  fire(options) { this.effect("fire", options); },
+  boom(options) { this.effect("stomp", options); },
+  bossHit() { this.effect("wall", { mass: 1.2, force: 1, surface: "wood" }); },
   victory() {
-    Sfx.play("chime");
+    const notes = [523, 659, 784, 1047, 1319];
+    notes.forEach((n, i) => setTimeout(() => this.tone(n, 0.6, "triangle", 0.2), i * 130));
     Characters.cheer();          // every rescue and win plays this: the friends on screen cheer with it
   },
   setKey(root) { this.root = root; },
@@ -347,8 +379,8 @@ let scene, camera, renderer;
 const clock = new THREE.Clock();
 
 scene = new THREE.Scene();
+Footprints.init(scene);
 scene.background = new THREE.Color(0x05060f);
-Footprints.init(scene);          // the hero's prints on soft ground (js/footprints.js)
 
 // Planets (and the distances between them) are scaled by this factor; Mario,
 // props and collectibles keep their original size.
@@ -373,8 +405,8 @@ rim.position.set(-70, -30, -60);
 scene.add(rim);
 
 // starfield - a sky shell that follows the camera, far outside every planet
-let starfield = null;
-(function makeStars() {
+const cosmos = FX.cosmos ? Cosmos.create(scene, rng, randomDir) : null;
+const starfield = cosmos ? cosmos.stars : (function makeStars() {
   const g = new THREE.BufferGeometry();
   const n = 1400, pos = new Float32Array(n * 3);
   const rand = rng(7);
@@ -387,7 +419,7 @@ let starfield = null;
   const stars = new THREE.Points(g, m);
   stars.frustumCulled = false;
   scene.add(stars);
-  starfield = stars;
+  return stars;
 })();
 // the sun itself, a disc that follows the camera far away along the sun direction
 const sunDisc = new THREE.Mesh(new THREE.SphereGeometry(70, 20, 12),
@@ -664,10 +696,11 @@ function buildPlanet(def, index) {
     const core = new THREE.Mesh(new THREE.SphereGeometry(0.9, 14, 12),
       new THREE.MeshBasicMaterial({ color: 0x8ef0ff, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false }));
     core.position.y = 1.7;
-    holder.add(ring); holder.add(core); holder.add(makeBeam(0x6fe6ff, 90));
+    const beam = makeBeam(0x6fe6ff, 90);
+    holder.add(ring, core, beam);
     place(holder, exitDir, 0);
     holder.visible = false;
-    p.gate = { holder: holder, ring: ring, dir: exitDir.clone() };
+    p.gate = { holder, ring, beam, dir: exitDir.clone() };
   }
 
   // Level of detail (docs/performance-rules.md): everything but the ground sphere and its glow goes
@@ -683,11 +716,17 @@ function buildPlanet(def, index) {
 }
 PLANET_DEFS.forEach(buildPlanet);
 
-// Full detail for the planet the hero is on, any planet he is close to, and both ends of a launch.
+// Full detail on the ground and near the endpoints of a space flight.
 function updatePlanetDetail() {
   for (const p of planets) {
-    const near = p === active || P.pos.distanceTo(p.center) - p.radius < p.radius * 1.5 ||
+    let near = p === active || P.pos.distanceTo(p.center) - p.radius < p.radius * 1.5 ||
       (state === S.TRANSITION && transition && planets[transition.next] === p);
+    if (cosmos && state === S.MENU) near = p === planets[0];
+    if (state === S.TRANSITION && transition && transition.route) {
+      const otherEnd = p === active || p === planets[transition.next];
+      near = otherEnd && P.pos.distanceTo(p.center) - p.radius < 95;
+    }
+    if (p.clouds && cosmos) p.clouds.visible = state !== S.MENU;
     if (p.detail.visible !== near) p.detail.visible = near;
   }
 }
@@ -881,6 +920,7 @@ let active = planets[0];
 let startTime = 0, finishTime = 0;
 let transition = null;
 let menuAngle = 0;
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 // camera shake (hits, slams, explosions); decays in updateCameraFollow
 let camShake = 0;
@@ -892,7 +932,11 @@ const ui = {
   hud: document.getElementById("hud"),
   shards: document.getElementById("shards"),
   hearts: document.getElementById("hearts"),
-  planetName: document.getElementById("planetName"),
+  planetTitle: document.getElementById("planetTitle"),
+  planetRegion: document.getElementById("planetRegion"),
+  flightRoute: document.getElementById("flightRoute"),
+  flightSector: document.getElementById("flightSector"),
+  flightProgress: document.getElementById("flightProgress"),
   hint: document.getElementById("hint"),
   toast: document.getElementById("toast"),
   soundBtn: document.getElementById("soundBtn"),
@@ -930,7 +974,8 @@ function updateHud() {
   } else {
     ui.shards.textContent = "⭐ " + active.collected + " / " + active.total;
   }
-  ui.planetName.textContent = active.name;
+  ui.planetTitle.textContent = active.name;
+  ui.planetRegion.textContent = cosmos ? Cosmos.sectors[activeIndex].name : "";
 }
 function updateSoundLabels() {
   ui.soundBtn.textContent = "Sound: " + (Audio.on ? "On" : "Off");
@@ -940,12 +985,17 @@ function updateSoundLabels() {
 // ---------- input ----------
 const keys = {};
 window.addEventListener("keydown", e => {
-  if (TunePanel.owns(e.target)) return;           // typing in the tuning panel does not move Mario
+  if (TunePanel.owns(e.target) || state === S.MENU) return;
+  if (e.shiftKey && /^Digit[1-4]$/.test(e.code) && !e.repeat) { goToStar(+e.code.slice(5) - 1); return; }
+  if (Drama.locked) {
+    if (e.code === "Escape" && !e.repeat) Drama.dismiss();
+    if (e.code === "Space" && e.target !== document.getElementById("storyCueSkip")) e.preventDefault();
+    return;
+  }
   keys[e.code] = true;
   if (e.code === "Space") { e.preventDefault(); if (!e.repeat) { jumpQueued = true; jumpHeld = true; } }
   if ((e.code === "KeyJ" || e.code === "KeyF" || e.code === "KeyK") && !e.repeat) { punchQueued = true; punchHeld = true; }
   if (e.code === "KeyR" && !e.repeat) resetCamera();
-  if (e.shiftKey && /^Digit[1-4]$/.test(e.code) && !e.repeat && state !== S.MENU) goToStar(+e.code.slice(5) - 1);
 });
 window.addEventListener("keyup", e => {
   keys[e.code] = false;
@@ -983,7 +1033,7 @@ function stickEnd() {
 }
 
 document.addEventListener("touchstart", e => {
-  if (TunePanel.owns(e.target)) return;           // let the tuning panel's sliders scroll and slide
+  if (TunePanel.owns(e.target) || Drama.locked) return;
   if (state !== S.PLAYING && state !== S.TRANSITION) return;
   for (const t of e.changedTouches) {
     if (t.target === ui.hudSound || t.target === ui.camReset) return;
@@ -998,7 +1048,7 @@ document.addEventListener("touchstart", e => {
 }, { passive: false });
 
 document.addEventListener("touchmove", e => {
-  if (TunePanel.owns(e.target)) return;
+  if (TunePanel.owns(e.target) || Drama.locked) return;
   for (const t of e.changedTouches) {
     if (stick.active && t.identifier === stick.id) stickMove(t.clientX, t.clientY);
     else if (t.identifier === look.id) {
@@ -1031,15 +1081,15 @@ document.addEventListener("touchcancel", touchClear);
 // mouse look for desktop
 let mouseDown = false, mouseLastX = 0;
 let mouseLastY = 0;
-renderer.domElement.addEventListener("mousedown", e => { mouseDown = true; mouseLastX = e.clientX; mouseLastY = e.clientY; });
+renderer.domElement.addEventListener("mousedown", e => { if (Drama.locked) return; mouseDown = true; mouseLastX = e.clientX; mouseLastY = e.clientY; });
 window.addEventListener("mouseup", () => { mouseDown = false; });
 window.addEventListener("mousemove", e => {
-  if (!mouseDown) return;
+  if (!mouseDown || Drama.locked) return;
   yawInput += (e.clientX - mouseLastX) * 0.006;
   pitchInput += (e.clientY - mouseLastY) * 0.004;
   mouseLastX = e.clientX; mouseLastY = e.clientY;
 });
-window.addEventListener("wheel", e => { if (state === S.PLAYING) { zoomInput += Math.sign(e.deltaY) * 0.9; e.preventDefault(); } }, { passive: false });
+window.addEventListener("wheel", e => { if (state === S.PLAYING && !Drama.locked) { zoomInput += Math.sign(e.deltaY) * 0.9; e.preventDefault(); } }, { passive: false });
 function resetCamera() {
   camZoom = CAM_DEFAULT.zoom; camPitch = CAM_DEFAULT.pitch;
   if (P.face.lengthSq()) camDir.copy(projectTangent(P.face, P.up));   // behind Mario again
@@ -1057,25 +1107,30 @@ function orientPlayer(up, forward, t) {
 
 // ---------- Wind Gardens hooks ----------
 let lastObjective = "";
-function hurtWind(away, power) {
-  if (P.invuln > 0 || state !== S.PLAYING) return;
+function hurtWind(away) {
+  if (P.invuln > 0 || state !== S.PLAYING || Drama.locked) return;
   P.health--;
   P.invuln = 1.6;
-  Sfx.play("hurt", { power: power || 0 });
-  hitFlash(power);
+  Audio.hurt();
   camShake = 0.3;
   const up = surfaceUp(P.pos, active);
   P.vel.copy(projectTangent(away, up)).multiplyScalar(7).addScaledVector(up, 7);
   P.grounded = false;
   Particles.spawn(P.pos.clone().addScaledVector(up, 0.8), 0xff6a4a, 12, 3);
   if (P.health <= 0) {
-    toast("Oops! Try again.", 1600);
-    levelOf(active).respawn(P, wgEnv, true);
-    P.invuln = 1.2;
+    const respawn = () => {
+      toast("Back to the last flag.", 1600);
+      levelOf(active).respawn(P, wgEnv, true);
+      P.invuln = 1.2;
+    };
+    const frame = k => heroFrame(4.5, 2 + k * 3.5, 1.8 - k * 2);
+    if (!playScene("fall", { heading: "Try again", text: "Back to the last flag", color: "warm",
+      duration: 1.35, flash: true, frame, finish: respawn, pauseWorld: true })) respawn();
   }
   updateHud();
 }
 function teleportPlayer(pos, forward) {
+  wallContact = false;
   const up = surfaceUp(pos, active);
   P.pos.copy(pos); P.vel.set(0, 0, 0); P.up.copy(up); P.grounded = true; P.airJumps = 1; P.punchT = 0;
   camDir.copy(projectTangent(forward, up)); P.face.copy(camDir); camUp.copy(up);
@@ -1083,25 +1138,108 @@ function teleportPlayer(pos, forward) {
   camera.position.copy(pos).addScaledVector(camDir, -camZoom * Math.cos(camPitch)).addScaledVector(up, camZoom * Math.sin(camPitch));
   camFollow.copy(camera.position); camLift = 0;
 }
-// a hit: the screen edges flash red (stronger for a heavy blow) and fade out
-let hitTimer = null;
-function hitFlash(power) {
-  const el = document.getElementById("hitFlash");
-  if (!el) return;
-  el.style.background = power ? "radial-gradient(ellipse at center, rgba(255,60,20,0) 35%, rgba(255,60,20,.7) 100%)" : "";
-  el.classList.add("on");
-  clearTimeout(hitTimer);
-  hitTimer = setTimeout(() => el.classList.remove("on"), 90);
-}
 let fadeTimer = null;
 function fadeFlash() {
   ui.fade.classList.add("on");
   clearTimeout(fadeTimer);
   fadeTimer = setTimeout(() => ui.fade.classList.remove("on"), 380);
 }
+function clearSceneInput() {
+  stickEnd();
+  look.id = look.id2 = null;
+  mouseDown = false;
+  yawInput = pitchInput = zoomInput = 0;
+  jumpQueued = jumpHeld = punchQueued = punchHeld = punchReleased = false;
+  P.charge = 0;
+  ui.jumpBtn.classList.remove("pressed");
+  ui.punchBtn.classList.remove("pressed");
+}
+
+function playScene(id, options) {
+  return Drama.play(id, Audio, {
+    ...options,
+    start() {
+      clearSceneInput();
+      player.visible = true;
+      if (options.start) options.start();
+    }
+  });
+}
+
+function heroFrame(back, height, side) {
+  const look = P.pos.clone().addScaledVector(P.up, 1);
+  const right = new THREE.Vector3().crossVectors(camDir, P.up).normalize();
+  const pos = look.clone().addScaledVector(camDir, -back).addScaledVector(P.up, height).addScaledVector(right, side);
+  return { pos, look };
+}
+
+// A close shot relative to the subject, aimed from the player's side of the action.
+function subjectFrame(look, back = 6, height = 2.8, side = 2) {
+  const up = surfaceUp(look, active);
+  let towardHero = projectTangent(P.pos.clone().sub(look), up);
+  if (towardHero.lengthSq() < .5 || P.pos.distanceTo(look) < 2.3) {
+    towardHero = projectTangent(camDir.clone().negate(), up);
+  }
+  const across = new THREE.Vector3().crossVectors(up, towardHero);
+  const pos = look.clone().addScaledVector(towardHero, back).addScaledVector(up, height).addScaledVector(across, side);
+  return { pos, look };
+}
+
+function revealGate(legacySound = true) {
+  const gate = active.gate;
+  if (!gate || gate.holder.visible) return;
+  gate.holder.visible = true;
+  const look = gate.holder.getWorldPosition(new THREE.Vector3()).addScaledVector(gate.dir, 1.8);
+  const towardHero = projectTangent(P.pos.clone().sub(look), gate.dir);
+  const across = new THREE.Vector3().crossVectors(gate.dir, towardHero);
+  const frame = k => ({
+    pos: look.clone().addScaledVector(towardHero, 5.5 - k).addScaledVector(across, 3.8 - 2 * k).addScaledVector(gate.dir, 2.5),
+    look: look.clone()
+  });
+  const shapeGate = k => {
+    gate.ring.scale.setScalar(k >= 1 ? 1 : .58 + .42 * k + .17 * Math.sin(Math.PI * k));
+    gate.beam.scale.y = Math.min(1, .08 + k * 2.1);
+    gate.beam.position.y = gate.beam.geometry.parameters.height * gate.beam.scale.y / 2;
+  };
+  if (!playScene("gate", {
+    heading: "Route unlocked", text: "The gate to " + planets[activeIndex + 1].name,
+    color: "blue", flash: true, duration: 1.6, frame,
+    start() {
+      camShotKind = null;
+      camShotW = 1;
+      shapeGate(0);
+      Particles.spawn(look, 0x9fe8ff, 28, 4);
+    },
+    progress: shapeGate,
+    finish() {
+      shapeGate(1);
+      const towardGate = projectTangent(look.clone().sub(P.pos), P.up);
+      if (towardGate.lengthSq() > .5 && look.distanceTo(P.pos) > 2.6) {
+        camDir.copy(towardGate);
+        camYawIdle = 0;
+      }
+      camShotKind = null;
+      camShotW = 0;
+      camFollow.copy(heroFrame(camZoom * Math.cos(camPitch), camZoom * Math.sin(camPitch) - 1, 0).pos);
+      updateCameraFollow(1 / 60, 0);
+    }
+  }) && legacySound) Audio.gate();
+}
+
+function clearStory() {
+  Drama.clear();
+  clearSceneInput();
+  for (const p of planets) if (p.gate) {
+    p.gate.ring.scale.setScalar(1);
+    p.gate.beam.scale.y = 1;
+    p.gate.beam.position.y = p.gate.beam.geometry.parameters.height / 2;
+  }
+}
+
 const wgEnv = {
   P: P, t: 0, grounded: false, isTouch: isTouch,
   Audio: Audio, Particles: Particles, toast: toast, hint: hint,
+  cue(id) { return Drama.sound(id, Audio); }, scene: playScene, subjectFrame, revealGate,
   hurt: hurtWind, teleport: teleportPlayer, restoreHealth() { P.health = 3; updateHud(); }, fade: fadeFlash,
   shake(v) { camShake = Math.max(camShake, v); }, refreshHud() { updateHud(); },
   heightOf(pl) { return pl.pos.distanceTo(active.center) - active.radius; },
@@ -1110,7 +1248,8 @@ const wgEnv = {
 // the end of the whole journey (star 4 calls it once everyone is together)
 function finishJourney() {
   if (state !== S.PLAYING) return;
-  Audio.victory();
+  if (!Drama.sound("home", Audio)) Audio.victory();
+  else Characters.cheer();
   Particles.spawn(P.pos.clone().addScaledVector(P.up, 2), 0xffe08a, 60, 7);
   finishTime = performance.now() - startTime;
   state = S.VICTORY;
@@ -1132,15 +1271,9 @@ function wgFrame() {
 for (const k in LEVELS) LEVELS[k].attach(wgEnv);
 
 // ---------- game flow ----------
-// how each star sounds (js/sfx.js): the reverb of the place
-const SOUND_SPACE = { wind: "open", mines: "cave", swamp: "forest", furnace: "crater" };
-function soundSpace() { Sfx.setSpace(SOUND_SPACE[active.def.theme] || "open"); }
-// what the ground under a spot is made of (the level's acoustics hook), for steps and landings
-function groundSound(pos) {
-  const L = levelOf(active), a = L && L.acoustics ? L.acoustics(pos) : null;
-  return a || { surface: "dirt" };
-}
 function landOnPlanet(index, dirOverride) {
+  Footprints.clear();
+  Audio.effects?.stopLoops();
   activeIndex = index;
   active = planets[index];
   const dir = (dirOverride || active.def.spawnDir).clone().normalize();
@@ -1155,18 +1288,18 @@ function landOnPlanet(index, dirOverride) {
   player.position.copy(P.pos);
   orientPlayer(P.up, camDir, 1);
   Audio.setKey(active.def.key);
-  soundSpace(); Footprints.clear();
   configureDay(active);
   applySky();
   player.visible = true;
   updateHud();
 }
 
-// Wind Gardens runs the day and night cycle (js/day-cycle.js); every other planet and the menu keep the night sky
+// Each world has a day-night cycle; the opening screen shows it from space.
 function applySky() {
   DayCycle.setEnabled(!!levelOf(active) && state !== S.MENU);
 }
 function resetGame() {
+  clearStory();
   Particles.clear();
   planets.forEach(p => {
     p.collected = 0;
@@ -1193,6 +1326,7 @@ function startGame() {
   state = S.PLAYING;
   applySky();
   ui.menu.classList.add("hidden");
+  ui.menu.querySelectorAll("details[open]").forEach(info => { info.open = false; });
   ui.victory.classList.add("hidden");
   ui.hud.classList.add("on");
   hint(isTouch
@@ -1205,9 +1339,13 @@ function startGame() {
 function goToStar(i) {
   i = clamp(i | 0, 0, planets.length - 1);
   if (state !== S.PLAYING && state !== S.TRANSITION) startGame();
+  clearStory();
   transition = null;
-  const L = levelOf(planets[i]);
+  villain.g.visible = false; villainPaint.visible = false;
+  const planet = planets[i];
+  const L = levelOf(planet);
   if (L) L.reset();
+  if (planet.gate) planet.gate.holder.visible = false;
   P.health = 3; P.invuln = 0; P.charge = 0;
   P.hasPower = i >= 2;
   P.painted = i === 2;
@@ -1219,7 +1357,17 @@ function goToStar(i) {
   toast("Star " + (i + 1) + ": " + planets[i].name, 1800);
 }
 window.goToStar = goToStar;
-document.querySelectorAll("#starPick button").forEach(b => b.addEventListener("click", () => { Audio.init(); Audio.click(); goToStar(+b.dataset.star); }));
+const starPick = document.getElementById("starPick");
+planets.forEach((planet, i) => {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.dataset.star = i;
+  button.innerHTML = '<span class="world-orb" aria-hidden="true"></span><span class="world-label"><strong></strong><small></small></span>';
+  button.querySelector("strong").textContent = planet.name;
+  button.querySelector("small").textContent = Cosmos.sectors[i].name;
+  button.addEventListener("click", () => { Audio.init(); Audio.click(); goToStar(i); });
+  starPick.appendChild(button);
+});
 
 // Recorded music (js/music.js): "The Lantern Signal" on the menu and on star 1 (softer in the game),
 // one Suno song on each other star; star 4 asks its level (the volcanic path, then the Bowser fight).
@@ -1239,10 +1387,14 @@ function syncMusic() {
     const m = STAR_MUSIC[planets[transition.next].def.theme] || ["volcanic"];
     Music.preload(m[0]);
   }
-  if (Audio.synthQuiet !== Music.synthQuiet) Audio.setSynthQuiet(Music.synthQuiet);
+  const quiet = Music.synthQuiet || Drama.ducking;
+  if (Audio.synthQuiet !== quiet) Audio.setSynthQuiet(quiet);
 }
 
 function goToMenu() {
+  clearStory();
+  transition = null;
+  villain.g.visible = false; villainPaint.visible = false;
   state = S.MENU;
   applySky();
   ui.menu.classList.remove("hidden");
@@ -1254,15 +1406,19 @@ function goToMenu() {
 function startTransition(nextIndex) {
   state = S.TRANSITION;
   stickEnd();
-  Audio.launch();
+  if (!Drama.sound("launch", Audio)) Audio.launch();
+  Drama.pulse("blue");
   Particles.spawn(P.pos, 0x9fe8ff, 30, 5);
   const target = planets[nextIndex];
   const endDir = target.def.spawnDir.clone().normalize();
   const endPos = target.center.clone().addScaledVector(endDir, target.radius);
+  const startDir = P.pos.clone().sub(active.center).normalize();
+  const route = cosmos && Cosmos.flight(activeIndex, P.pos.clone(), startDir, endPos, endDir);
   const mid = P.pos.clone().add(endPos).multiplyScalar(0.5);
   const away = mid.clone().sub(active.center).normalize().multiplyScalar(26 * WORLD_SCALE);
   transition = {
-    t: 0, dur: clamp(P.pos.distanceTo(endPos) / 260, 3.2, 6),
+    t: 0, dur: route ? route.seconds : clamp(P.pos.distanceTo(endPos) / 260, 3.2, 6),
+    route,
     a: P.pos.clone(),
     b: mid.add(away),
     c: endPos,
@@ -1270,7 +1426,11 @@ function startTransition(nextIndex) {
     endDir: endDir,
     ambush: active.def.theme === "mines" && !P.painted ? { stage: 0 } : null   // the young villain strikes on the way
   };
-  hint("Launching to " + target.name, 2600);
+  if (route) {
+    ui.flightRoute.textContent = active.name + " → " + target.name;
+    ui.flightSector.textContent = route.name;
+    ui.flightProgress.value = 0;
+  } else hint("Launching to " + target.name, 2600);
 }
 
 function collectShard(s) {
@@ -1285,8 +1445,7 @@ function collectShard(s) {
   updateHud();
   if (active.collected >= active.total) {
     if (active.gate) {
-      active.gate.holder.visible = true;
-      Audio.gate();
+      revealGate();
       toast("A gate of light opened!");
       hint("Find the glowing ring and step inside.", 5000);
     } else if (active.grand) {
@@ -1303,51 +1462,6 @@ player.add(chargeGlow);
 let chargeSpark = 0;
 // The player's look: the hero's own model, or what the level gives (star 3: Luigi, then Luigi on the dinosaur)
 let currentAvatar = null;
-// the ears are at the hero, turned like the camera; the place sets the echo (js/sfx.js)
-const _earR = new THREE.Vector3();
-let earsOn = false;
-function updateEars() {
-  if (state === S.PLAYING) {
-    Sfx.listen(P.pos, _earR.setFromMatrixColumn(camera.matrixWorld, 0));
-    Sfx.setWet(groundSound(P.pos).wet);
-    earsOn = true;
-  } else if (earsOn) { Sfx.hush(); earsOn = false; }     // menu, flight, victory: no loops left running
-}
-// every character built in code (and the rigged models) steps: a sound by its size and the ground,
-// a print on soft ground for the one the player drives and for the big ones, and a small shake
-// when a big one walks close by
-Characters.onStep((c, pos, up, fwd, side, size) => {
-  if (state !== S.PLAYING) return;
-  const gs = groundSound(pos);
-  Sfx.play("step", { pos: c.drive ? undefined : pos, size, surface: gs.surface, vol: clamp(c.speed / 5, 0.45, 1) });
-  if (c.drive || size >= 1.8) Footprints.step(pos, up, fwd, side, gs.surface, size);
-  if (size >= 1.8 && !c.drive && pos.distanceTo(P.pos) < 10) camShake = Math.max(camShake, 0.04 * size / 2);
-});
-// the world around the hero, quiet under the music (issue #34): wind over the meadow of star 1, a hum
-// and drops of water in the mine, frogs and bubbles in the swamp, the lava rumbling and bursting on
-// star 4. One held loop for the bed, and now and then a placed one-shot a few units away.
-let ambT = 2;
-function updateAmbience(dt) {
-  const theme = active && active.def.theme, gs = groundSound(P.pos), inside = (gs.wet || 0) > 0.25;
-  const near = (r) => P.pos.clone().addScaledVector(_earR, (Math.random() * 2 - 1) * r).addScaledVector(P.up, 1 + Math.random() * 3);
-  if (theme === "wind") Sfx.hold("amb", "wind", { level: 0.4 + 0.5 * (GameShared.wind.strength || 0), vol: 0.22 });
-  else if (theme === "mines") Sfx.hold(inside ? "amb-cave" : "amb", inside ? "rumble" : "wind", { level: inside ? 0.15 : 0.3, vol: inside ? 0.2 : 0.12 });
-  else if (theme === "swamp") Sfx.hold("amb", "rumble", { level: 0.6, vol: 0.12 });
-  else if (theme === "furnace") Sfx.hold("amb", "rumble", { level: 0.4, vol: 0.28 });
-  ambT -= dt;
-  if (ambT > 0) return;
-  ambT = 1.2 + Math.random() * 3;
-  if (theme === "mines" && inside) Sfx.play("drip", { pos: near(9) });
-  else if (theme === "swamp" && Math.random() < 0.6) Sfx.play("croak", { pos: near(14) });
-  else if (theme === "furnace") Sfx.play("pop", { pos: near(12), size: 1.5 });
-}
-// how big the body the player moves is, for the loudness of its steps (the hero is 1; on star 3 the
-// brother on foot, then the dinosaur with him on its back)
-function heroSize() {
-  if (!currentAvatar) return 1;
-  const L = levelOf(active), ab = L && L.abilities ? L.abilities() : null;
-  return ab && ab.tongue ? 1.6 : 1.1;
-}
 function updateAvatar() {
   const L = levelOf(active);
   const av = (L && L.avatar && state !== S.MENU) ? L.avatar() : null;
@@ -1362,7 +1476,6 @@ function updateChargeGlow(dt) {
   const k = P.hasPower ? clamp(P.charge / TUNE.power.charge, 0, 1) : 0;
   const ready = k >= 1;
   chargeGlow.visible = k > 0.02;
-  if (k > 0.02 && state === S.PLAYING) Sfx.hold("charge", "charge", { level: k });
   chargeGlow.material.opacity = 0.25 + 0.55 * k;
   chargeGlow.scale.setScalar(0.6 + 1.1 * k + (ready ? 0.25 * Math.sin(clock.elapsedTime * 18) : 0));
   if (ready) {
@@ -1372,11 +1485,15 @@ function updateChargeGlow(dt) {
 }
 
 // ---------- main loop ----------
+let wallContact = false;
+const listenerRight = new THREE.Vector3();
 function updatePlaying(dt) {
-  Sfx.tick(dt);                  // game time for the sounds; loops nobody held last frame fade out
-  Sfx.listen(P.pos, _earR.setFromMatrixColumn(camera.matrixWorld, 0));   // the ears at the hero, turned like the camera
-  updateAmbience(dt);
-  Footprints.update(dt);
+  if (Drama.locked) {
+    jumpQueued = punchQueued = punchReleased = false;
+    const level = levelOf(active);
+    if (level && !Drama.pauseWorld) level.update(dt, wgFrame());
+    return;
+  }
   // camera yaw from input
   camYawIdle += dt;
   if (Math.abs(yawInput) > 0) {
@@ -1387,16 +1504,19 @@ function updatePlaying(dt) {
 
   const planet = nearestPlanet(P.pos, planets);
   if (planet !== active && state === S.PLAYING) {
+    Footprints.clear();
+    Audio.effects?.stopLoops();
     active = planet;
     activeIndex = planets.indexOf(planet);
     Audio.setKey(active.def.key);
-    soundSpace(); Footprints.clear();
     configureDay(active);
     applySky();
     updateHud();
   }
 
   const wg = levelOf(active);
+  listenerRight.setFromMatrixColumn(camera.matrixWorld, 0);
+  Audio.effects?.setListener(P.pos, listenerRight, wg === BasaltMines ? wg.acoustics(P.pos) : 0);
   const ab = (wg && wg.abilities) ? wg.abilities() : null;    // star 3: Luigi on the dinosaur (flutter, tongue)
   if (wg) DayCycle.update(dt);         // only while playing, so pausing pauses the day
   if (wg && !wg.isLocked()) {          // on the balcony, swing the camera to the side of the blades
@@ -1445,8 +1565,8 @@ function updatePlaying(dt) {
     P.punchDir.copy(projectTangent(moving ? moveDir : (P.face.lengthSq() ? P.face : camDir), up));
     if (wg) P.punchDir.copy(wg.aim(P, P.punchDir, up));
     P.face.copy(P.punchDir);
-    if (ab && ab.tongue) Sfx.play("tongue");                              // the tongue: no lunge
-    else { vTan.addScaledVector(P.punchDir, 3.5); Sfx.play("punch"); }
+    if (ab && ab.tongue) Audio.tone(700, 0.12, "sine", 0.12, 1200);       // the tongue: no lunge
+    else { vTan.addScaledVector(P.punchDir, 3.5); Audio.noise(0.1, 0.14); }
   }
   punchQueued = false;
   // power punch: once the glove is found (star 2), holding Punch charges and letting go smashes
@@ -1459,7 +1579,7 @@ function updatePlaying(dt) {
       if (wg) P.punchDir.copy(wg.aim(P, P.punchDir, up));
       P.face.copy(P.punchDir);
       vTan.addScaledVector(P.punchDir, 6);
-      Sfx.play("powerPunch");
+      Audio.tone(140, 0.3, "sawtooth", 0.16, 60); Audio.noise(0.2, 0.2);
       Particles.spawn(P.pos.clone().addScaledVector(up, 1).addScaledVector(P.punchDir, 0.8), 0xffa040, 16, 4);
     }
     P.charge = 0; punchReleased = false;
@@ -1473,16 +1593,16 @@ function updatePlaying(dt) {
     if (P.grounded || P.coyote > 0) {
       vRad.copy(up).multiplyScalar(P.jump * jumpScale);
       P.grounded = false; P.coyote = 0; P.airJumps = 1;
-      Sfx.play("jump", { surface: groundSound(P.pos).surface, size: heroSize() });
+      Audio.jump();
     } else if (P.airJumps > 0 && ab && ab.flutter) {
       // the dinosaur's flutter: a small hop, then hovering while the button is held (TUNE.flutter)
       vRad.copy(up).multiplyScalar(Math.max(vRad.dot(up), P.jump * 0.35 * jumpScale));
       P.airJumps--; P.flutterT = TUNE.flutter.time;
-      Sfx.play("flutter");
+      Audio.tone(520, 0.5, "triangle", 0.1, 760);
     } else if (P.airJumps > 0) {
       vRad.copy(up).multiplyScalar(P.jump * 0.92 * jumpScale);
       P.airJumps--;
-      Sfx.play("jump", { second: true });
+      Audio.jump();
       Particles.spawn(P.pos.clone().addScaledVector(up, 0.3), 0xcfe8ff, 10, 2);
     } else if (ab && ab.dash && !P.dashed) {
       // star 4: a third press in the air dashes forward (TUNE.dash), once per jump
@@ -1490,7 +1610,7 @@ function updatePlaying(dt) {
       vTan.copy(dir).multiplyScalar(TUNE.dash.speed);
       vRad.copy(up).multiplyScalar(Math.max(vRad.dot(up), TUNE.dash.lift));
       P.dashed = true; P.dashT = TUNE.dash.time; P.face.copy(dir);
-      Sfx.play("dash");
+      Audio.tone(300, 0.3, "sawtooth", 0.12, 900);
       Particles.spawn(P.pos.clone().addScaledVector(up, 0.8), 0xffc060, 14, 3);
     }
   }
@@ -1511,24 +1631,24 @@ function updatePlaying(dt) {
   P.pos.addScaledVector(P.vel, dt);
 
   // ground clamp (Wind Gardens answers with its own terrain: trench, canyon, bridge, solids)
-  let groundR = active.radius;
+  let groundR = active.radius, blocked = false;
   if (wg) {
     let q = wg.query(P.pos, prevH);
     // already inside something before this step (a respawn or a moving solid put him there): let him walk out
     if (q.blocked && wg.query(prevPos, prevH).blocked) q.blocked = false;
     if (q.blocked) {                      // a wall: keep the height gained, undo the sideways step
-      const into = vTan.length();
-      if (!P.blocked && into > 4) Sfx.play("bump", { vol: into / P.speed, size: heroSize(), gap: 0.3 });
-      P.blocked = true;
+      blocked = true;
+      if (!wallContact && vTan.lengthSq() > 7) Audio.effect("wall", { force: vTan.length() / 12 });
+
       const keep = P.pos.distanceTo(active.center);
       P.pos.copy(active.center).addScaledVector(surfaceUp(prevPos, active), keep);
       const vUp = P.vel.dot(up);           // read before overwriting P.vel (it used to read up.up = 1)
       P.vel.copy(up).multiplyScalar(vUp);
       q = wg.query(P.pos, prevH);
     }
-    else P.blocked = false;
     groundR = q.radius;
   }
+  wallContact = blocked;
   const distToCenter = P.pos.distanceTo(active.center);
   if (distToCenter <= groundR) {
     const newUp = surfaceUp(P.pos, active);
@@ -1536,10 +1656,13 @@ function updatePlaying(dt) {
     const inward = P.vel.dot(newUp);
     if (inward < 0) P.vel.addScaledVector(newUp, -inward);
     if (!P.grounded) {
-      const gs = groundSound(P.pos);
-      Sfx.play("land", { speed: -inward, surface: gs.surface, size: heroSize() });
-      Footprints.land(P.pos, newUp, P.face, gs.surface, heroSize(), -inward);
-      Particles.spawn(P.pos.clone().addScaledVector(newUp, 0.2), 0xffffff, 8, 1.6);
+      const impact = Math.max(0, -inward);
+      if (impact > 2.2) {
+        const surface = wg?.surfaceAt(P.pos) || "rock";
+        Audio.land({ surface, mass: ab?.flutter ? 1.5 : 1, force: impact / 16 });
+        const dust = { grass: 0xb5a475, dirt: 0xc6a071, rock: 0xa39998, mud: 0x76605d, wood: 0xb89973, ash: 0x8f7270 };
+        Particles.spawn(P.pos.clone().addScaledVector(newUp, 0.12), dust[surface], Math.min(16, Math.round(impact)), 0.8 + Math.min(2.6, impact / 8));
+      }
     }
     P.grounded = true;
     P.airJumps = 1; P.dashed = false; P.dashT = 0;
@@ -1551,7 +1674,7 @@ function updatePlaying(dt) {
       if (P.pos.distanceTo(padPos) < 1.1) {
         P.vel.addScaledVector(newUp, P.jump * 1.9);
         P.grounded = false;
-        Sfx.play("spring");
+        Audio.spring();
         Particles.spawn(padPos.clone().addScaledVector(newUp, 0.4), 0xd7a6ff, 14, 3);
         break;
       }
@@ -1586,13 +1709,13 @@ function updatePlaying(dt) {
   const moveFactor = clamp(speedNow / P.speed, 0, 1);
   // cadence is derived from a fixed stride length, so steps/sec stays realistic at any speed
   const STRIDE_LENGTH = 2.6;
-  const stepWas = Math.floor(P.walkPhase / Math.PI);
+  const previousStep = Math.floor((P.walkPhase + Math.PI / 2) / Math.PI);
   P.walkPhase += dt * (Math.PI * 2 * speedNow / STRIDE_LENGTH);
-  // a footstep each time a foot comes down; on star 3 the character the hero plays steps by itself (js/characters.js)
-  if (Math.floor(P.walkPhase / Math.PI) !== stepWas && P.grounded && !P.climbing && speedNow > 1.2 && !currentAvatar) {
-    const gs = groundSound(P.pos), side = Math.floor(P.walkPhase / Math.PI) % 2 ? 1 : -1;
-    Sfx.play("step", { surface: gs.surface, vol: 0.55 + 0.45 * moveFactor, size: 1 });
-    Footprints.step(P.pos, up, P.face, side, gs.surface, 1);
+  const step = Math.floor((P.walkPhase + Math.PI / 2) / Math.PI);
+  if (P.grounded && speedNow > 1.2 && step !== previousStep) {
+    const surface = wg?.surfaceAt(P.pos) || "rock", mass = ab?.flutter ? 1.5 : 1;
+    Audio.effect("step", { surface, mass, force: 0.48 + moveFactor * 0.48 });
+    if (wg) Footprints.stamp(active, wg, P.pos, P.face, step % 2 ? 1 : -1, surface, mass);
   }
   if (player.userData.ready) {
     const b = player.userData.bones;
@@ -1722,7 +1845,7 @@ function updatePlaying(dt) {
   }
 
   // gate
-  if (active.gate && active.gate.holder.visible) {
+  if (!Drama.locked && active.gate && active.gate.holder.visible) {
     const wp = active.center.clone().addScaledVector(active.gate.dir, active.radius + 1.7);
     if (P.pos.distanceTo(wp) < 1.9) startTransition(activeIndex + 1);
   }
@@ -1832,8 +1955,12 @@ function updateCameraFollow(dt, extra) {
   camPullIn(target, camFollow, 0.3);
 
   // fixed shots for the mill climb and the rescue, with a smooth hand-back to the player
-  const shot = (levelOf(active) && state === S.PLAYING) ? levelOf(active).cameraShot(P) : null;
-  if (shot) { camShotPos.copy(shot.pos); camShotLook.copy(shot.look); camShotKind = shot.kind; }
+  const shot = Drama.shot || ((levelOf(active) && state === S.PLAYING) ? levelOf(active).cameraShot(P) : null);
+  if (shot) {
+    const rate = camShotKind && shot.kind.startsWith("story-") ? Math.min(1, dt * 8) : 1;
+    camShotPos.lerp(shot.pos, rate); camShotLook.lerp(shot.look, rate);
+    camShotKind = shot.kind;
+  }
   else if (camShotKind) {
     // hand back from where the camera is now, so the follow camera does not swing around
     const back = projectTangent(P.pos.clone().sub(camera.position), up);
@@ -1869,7 +1996,7 @@ function updateTransition(dt) {
   const k = clamp(tr.t / tr.dur, 0, 1);
   const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
   const one = 1 - e;
-  const pos = new THREE.Vector3()
+  const pos = tr.route ? tr.route.curve.getPointAt(e) : new THREE.Vector3()
     .addScaledVector(tr.a, one * one)
     .addScaledVector(tr.b, 2 * one * e)
     .addScaledVector(tr.c, e * e);
@@ -1877,7 +2004,7 @@ function updateTransition(dt) {
   P.pos.copy(pos);
   player.position.copy(pos);
 
-  const dir = pos.clone().sub(prev);
+  const dir = tr.route ? tr.route.curve.getTangentAt(e) : pos.clone().sub(prev);
   if (dir.lengthSq() > 1e-6) {
     dir.normalize();
     const targetUp = new THREE.Vector3().lerpVectors(P.up, tr.endDir, e).normalize();
@@ -1885,12 +2012,33 @@ function updateTransition(dt) {
     P.up.copy(targetUp);
     camUp.lerp(targetUp, Math.min(1, dt * 3)).normalize();
     const camWant = pos.clone().addScaledVector(dir, -11).addScaledVector(camUp, 3.5);
-    const close = tr.ambush && tr.ambush.stage >= 1 && tr.ambush.stage < 4;     // keep up with the hero while the villain strikes
-    camera.position.lerp(camWant, Math.min(1, dt * (close ? 12 : 4)));
+    const close = tr.ambush && tr.ambush.stage >= 1 && tr.ambush.stage < 4;
+    const look = pos.clone();
+    if (tr.route) {
+      const origin = Cosmos.sectors[activeIndex].landmark;
+      const destination = Cosmos.sectors[tr.next].landmark;
+      const toward = origin.clone().sub(pos).normalize().lerp(destination.clone().sub(pos).normalize(),
+        THREE.MathUtils.smoothstep(k, 0.38, 0.65)).normalize();
+      const framing = (reduceMotion.matches ? 0.34 : 0.74) * Math.sin(Math.PI * k);
+      const shotDir = dir.clone().lerp(toward, framing).normalize();
+      camWant.copy(pos).addScaledVector(shotDir, -15).addScaledVector(camUp, 3);
+      look.addScaledVector(toward, 3 * framing);
+      // Move with the hero. Ease only the change in angle, so the hero stays readable at speed.
+      camera.position.add(pos.clone().sub(prev));
+      ui.flightProgress.value = k;
+    }
+    if (FX.drama && close && !reduceMotion.matches) {
+      camWant.addScaledVector(new THREE.Vector3().crossVectors(dir, camUp).normalize(), -2.5);
+    }
+    camera.position.lerp(camWant, Math.min(1, dt * (close ? 12 : tr.route ? 7 : 4)));
     camera.up.copy(camUp);
-    camera.lookAt(pos);
+    camera.lookAt(look);
   }
 
+  if (tr.route && !tr.arrivalSky && k >= 0.61) {
+    configureDay(planets[tr.next]);
+    tr.arrivalSky = true;
+  }
   if (tr.ambush) updateAmbush(tr, k, pos, dt);
 
   if (k >= 1) {
@@ -1898,7 +2046,10 @@ function updateTransition(dt) {
     villain.g.visible = false; villainPaint.visible = false;
     landOnPlanet(tr.next, tr.endDir);
     state = S.PLAYING;
-    toast("Welcome to " + active.name);
+    if (!playScene("arrival", {
+      score: active.def.theme, heading: "Star " + (tr.next + 1), text: active.name, color: "blue",
+      duration: 1.45, pauseWorld: true, frame: k => heroFrame(7, 4 - 2.4 * k, 3 - 2.5 * k)
+    })) toast("Welcome to " + active.name);
     if (active.springs.length) hint("The purple pads bounce you high.\nFollow the beams of light to the shards.", 6000);
     Particles.spawn(P.pos, 0xffffff, 24, 4);
   }
@@ -1918,7 +2069,8 @@ function updateAmbush(tr, k, pos, dt) {
   const spot = pos.clone().addScaledVector(side, 5.5).addScaledVector(P.up, 2.2).addScaledVector(fwd, 3);
   if (a.stage === 0 && k > 0.25) {
     a.stage = 1; villain.g.visible = true; villain.g.position.copy(spot).addScaledVector(P.up, 14);
-    Audio.roar(); toast("The young villain!", 2000);
+    if (!Drama.sound("danger", Audio)) Audio.roar();
+    toast("The young villain!", 2000);
   }
   if (a.stage >= 1 && a.stage < 4) {
     villain.g.position.lerp(spot, Math.min(1, dt * 4));
@@ -1933,10 +2085,17 @@ function updateAmbush(tr, k, pos, dt) {
     if (a.t >= 0.45) {
       a.stage = 3; villainPaint.visible = false; P.painted = true;
       Particles.spawn(pos.clone().addScaledVector(P.up, 0.9), 0xb050ff, 40, 5);
-      Audio.boom(); camShake = 0.5; Audio.hurt();
+      Audio.boom(); camShake = 0.5;
+      if (!Drama.sound("curse", Audio)) Audio.hurt();
+      Drama.pulse("violet", .8);
       toast("Splat! His paint hit Mario!", 2600);
       hint("The young villain's paint... Mario feels strange.\n(To be continued in star 3: the Ink Swamp.)", 7000);
     }
+  }
+  if (FX.drama && a.stage > 0 && a.stage < 4) {
+    const hero = pos.clone().addScaledVector(P.up, .9);
+    const blend = a.stage === 3 ? .12 : .39;
+    camera.lookAt(hero.lerp(villain.g.position, blend));
   }
   if (a.stage === 3 && k > 0.62) a.stage = 4;
   if (a.stage === 4) {
@@ -1946,6 +2105,18 @@ function updateAmbush(tr, k, pos, dt) {
 }
 
 function updateMenuCamera(dt) {
+  if (cosmos) {
+    if (!reduceMotion.matches) menuAngle += dt * 0.19;
+    const portrait = camera.aspect < 0.9;
+    const drift = Math.sin(menuAngle) * 0.035;
+    camera.position.set(510 + 660 * drift, portrait ? 485 : 360, 495 - 620 * drift);
+    const right = new THREE.Vector3(0.70, 0, -0.71);
+    const aim = right.multiplyScalar(portrait ? -4 : -160 * Math.min(camera.aspect, 2.15));
+    if (portrait) aim.y = 16;
+    camera.up.set(0, 1, 0);
+    camera.lookAt(aim);
+    return;
+  }
   menuAngle += dt * 0.16;
   const p = planets[0];
   const r = p.radius * 2.3;
@@ -1956,6 +2127,22 @@ function updateMenuCamera(dt) {
   );
   camera.up.set(0, 1, 0);
   camera.lookAt(p.center);
+}
+
+function updatePlayFrame(dt) {
+  Footprints.update(dt);
+  updatePlaying(dt);
+  if (state === S.PLAYING) updateCameraFollow(dt, P.grounded ? 0 : 1.2);
+  Drama.tick(dt);
+}
+
+function playCharacterStep(pos, mass, speed) {
+  const level = levelOf(active);
+  if (!level || pos.distanceToSquared(P.pos) > 36 ** 2) return;
+  const floor = level.cameraFloor(pos);
+  if (!Number.isFinite(floor.floor) || Math.abs(floor.h - floor.floor) > 0.9) return;
+  Audio.effect("step", { pos, surface: level.surfaceAt(pos), mass, force: 0.55 + Math.min(0.45, speed / 20) });
+  if (mass >= 2.5 && pos.distanceToSquared(P.pos) < 65) camShake = Math.max(camShake, 0.075);
 }
 
 function animate() {
@@ -1987,23 +2174,34 @@ function animate() {
   }
 
   if (state === S.MENU) updateMenuCamera(dt);
-  else if (state === S.PLAYING) { if (!dbgPause) { updatePlaying(dt); updateCameraFollow(dt, P.grounded ? 0 : 1.2); } }
-  else if (state === S.TRANSITION) updateTransition(dt);
+  else if (state === S.PLAYING) { if (!dbgPause) updatePlayFrame(dt); }
+  else if (state === S.TRANSITION) { updateTransition(dt); Drama.tick(dt); }
   else if (state === S.VICTORY) updateCameraFollow(dt, 9);
 
   Particles.update(dt);
   Models.update(dt);
   updateAvatar();
   // the characters notice the hero: they turn their heads to him when he is near
-  Characters.look(state === S.PLAYING ? lookPoint.copy(P.pos).addScaledVector(P.up, 1.3) : null);
-  Characters.update(dt);
-  updateEars();
+  const storyAttention = state === S.PLAYING && Drama.locked ? camShotLook : null;
+  Characters.look(storyAttention || (state === S.PLAYING ? lookPoint.copy(P.pos).addScaledVector(P.up, 1.3) : null), !!storyAttention);
+  const worldIsRunning = state === S.PLAYING && !dbgPause && !Drama.pauseWorld;
+  Characters.update(dt, worldIsRunning ? playCharacterStep : null);
+  if (!worldIsRunning) Audio.effects?.stopLoops();
   Audio.update();
   syncMusic();
+  Music.duck(Drama.ducking && Audio.on);
   Music.update();
-  starfield.position.copy(camera.position);
+  if (!cosmos) starfield.position.copy(camera.position);
   updatePlanetDetail();
-  DayCycle.apply(camera, P.pos, active && active.center);
+  const flying = !!(cosmos && state === S.TRANSITION && transition && transition.route);
+  const flightProgress = flying ? transition.t / transition.dur : 0;
+  const space = flying ? THREE.MathUtils.smoothstep(flightProgress, 0.08, 0.32) *
+    (1 - THREE.MathUtils.smoothstep(flightProgress, 0.73, 0.98)) : 0;
+  ui.hud.classList.toggle("in-flight", flying);
+  const skyPlanet = flying && transition.arrivalSky ? planets[transition.next] : active;
+  const spaceSun = cosmos && (flying || state === S.MENU) ? Cosmos.sun : null;
+  DayCycle.apply(camera, P.pos, skyPlanet.center, space, spaceSun);
+  if (cosmos) cosmos.update(camera, t, renderer.getPixelRatio(), space, sunDisc.visible);
   updateHeroShadow();
   heroNightGlow();
   TunePanel.update();
@@ -2102,7 +2300,7 @@ window.__dbg = { P, camera, get camDir() { return camDir; }, WindGardens, Basalt
     P.grounded = false;
   },
   // land on a planet by index (QA: start a test on star 2 without the launch)
-  goTo(i) { transition = null; landOnPlanet(i); state = S.PLAYING; },
+  goTo(i) { clearStory(); transition = null; state = S.PLAYING; landOnPlanet(i); },
   powerPunch() { P.charge = TUNE.power.charge + 0.01; punchReleased = true; },
   setJumpHeld(v) { jumpHeld = !!v; },
   get painted() { return P.painted; }, get transition() { return transition && { k: transition.t / transition.dur, ambush: transition.ambush && transition.ambush.stage }; },
@@ -2111,7 +2309,7 @@ window.__dbg = { P, camera, get camDir() { return camDir; }, WindGardens, Basalt
   setCam(pitch, zoom) { if (pitch !== undefined) camPitch = pitch; if (zoom !== undefined) camZoom = zoom; },
   DayCycle,
   get camFloor() { return camFloorAt(camera.position); },
-  get cam() { return { pitch: camPitch, zoom: camZoom, dist: camera.position.distanceTo(P.pos), h: camera.position.distanceTo(active.center) - active.radius }; }, step(n, dt) { for (let i = 0; i < n; i++) { if (state === S.PLAYING) { updatePlaying(dt || 1 / 60); updateCameraFollow(dt || 1 / 60, P.grounded ? 0 : 1.2); } Particles.update(dt || 1 / 60); } },  get state() { return state; }, get active() { return active; }, planets, jump() { jumpQueued = true; }, punch() { punchQueued = true; }, keys };
+  get cam() { return { pitch: camPitch, zoom: camZoom, dist: camera.position.distanceTo(P.pos), h: camera.position.distanceTo(active.center) - active.radius }; }, step(n, dt) { for (let i = 0; i < n; i++) { if (state === S.PLAYING) updatePlayFrame(dt || 1 / 60); Particles.update(dt || 1 / 60); } },  get state() { return state; }, get active() { return active; }, planets, jump() { jumpQueued = true; }, punch() { punchQueued = true; }, keys };
 animate();
 </script>
 </body>

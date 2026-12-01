@@ -990,13 +990,15 @@ const WindGardens = (() => {
 
     if (FX.merge) S.mergeInfo = mergeStatic([crateMesh, bladeRoot, lever.g, luigi.g, cart, goomba.g, koopa.g, koopa.shadow, tower, roof, balG, pedMesh, beam]);
 
-    // a few soft clouds well away from the path
+    // A few soft clouds well away from the path, hidden in the orbital menu view.
+    p.clouds = new THREE.Group();
+    group.add(p.clouds);
     const cloudM = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, transparent: true, opacity: 0.8, flatShading: true });
     for (let i = 0; i < 26; i++) {
       const c = new THREE.Group();
       for (let k = 0; k < 4; k++) add(c, new THREE.Mesh(new THREE.IcosahedronGeometry(2.4 + rand() * 2, 0), cloudM), (k - 1.5) * 3, rand(), rand() * 2);
       const s = -40 + rand() * 260, l = (rand() < 0.5 ? -1 : 1) * (35 + rand() * 60);
-      group.add(put(c, s, l, 45 + rand() * 35));
+      p.clouds.add(put(c, s, l, 45 + rand() * 35));
     }
   }
 
@@ -1071,7 +1073,7 @@ const WindGardens = (() => {
       if (e.pos.distanceTo(e.anchor) > 3) e.pos.lerp(e.anchor, 0.05);
       snap(e.pos, 0);
       body.position.y = 0;
-      if (dist < TUNE.goomba.sightRange && Math.abs(ctx.heightOf(P) - 0) < 3) { e.state = "alert"; e.t = 0; Sfx.play("alert", { pos: e.pos.clone().add(center), f: 420, size: 0.8 }); }
+      if (dist < TUNE.goomba.sightRange && Math.abs(ctx.heightOf(P) - 0) < 3) { e.state = "alert"; e.t = 0; env.Audio.tone(900, 0.2, "square", 0.1); }
     } else if (e.state === "alert") {
       e.fwd.copy(toM); bang.visible = true; bang.position.y = 2.1 + Math.sin(e.t * 20) * 0.1;
       body.position.y = Math.abs(Math.sin(e.t * 10)) * 0.4;
@@ -1131,7 +1133,7 @@ const WindGardens = (() => {
     } else if (e.state === "lock") {      // shadow stops and flashes: the warning
       sh.material.opacity = 0.45 + 0.25 * Math.sin(e.t * 30);
       flap = 14;
-      if (e.t > TUNE.koopa.telegraphTime) { e.state = "dive"; e.t = 0; Sfx.play("whistle", { pos: e.pos.clone().add(center), dur: TUNE.koopa.diveTime + 0.1, vol: 1.4 }); }
+      if (e.t > TUNE.koopa.telegraphTime) { e.state = "dive"; e.t = 0; }
     } else if (e.state === "dive") {
       e.h = Math.max(0.2, 6.5 * (1 - e.t / TUNE.koopa.diveTime));
       flap = 2;
@@ -1139,7 +1141,7 @@ const WindGardens = (() => {
         e.state = "grounded"; e.t = 0; e.h = 0.2;
         env.Particles.spawn(e.pos.clone().add(center).addScaledVector(up, 0.3), 0xffffff, 10, 2.5);
         if (dist < 1.9 && ctx.heightOf(P) < 1.6) ctx.hurt(mp.clone().sub(e.pos));
-        Sfx.play("land", { pos: e.pos.clone().add(center), speed: 16, size: 1.2, surface: "grass" });
+        env.Audio.land();
       }
     } else if (e.state === "grounded") {  // dazed on the ground: the safe moment to punch it
       sh.material.opacity *= 0.9; flap = 0;
@@ -1196,19 +1198,19 @@ const WindGardens = (() => {
       const cw = crateMesh.getWorldPosition(new V3());
       if (cw.distanceTo(origin) < 2.4) {
         crateSolid.gone = true; crateMesh.visible = false; hit++;
-        env.Particles.spawn(cw, 0xd9a35c, 22, 4); Sfx.play("woodBreak", { pos: cw });
+        env.Particles.spawn(cw, 0xd9a35c, 22, 4); env.Audio.bossHit();
         env.toast("Smash!", 900);
       }
     }
     // enemies
     if (S.goomba && !S.goomba.dead && goomba) {
       const gw = goomba.g.getWorldPosition(new V3());
-      if (gw.distanceTo(origin) < 2.8) { defeat(S.goomba, goomba, P, gw.clone().sub(center).normalize()); hit++; Sfx.play("hit", { pos: gw, size: 0.8 }); }
+      if (gw.distanceTo(origin) < 2.8) { defeat(S.goomba, goomba, P, gw.clone().sub(center).normalize()); hit++; env.Audio.bossHit(); }
     }
     if (S.koopa && !S.koopa.dead && koopa && S.koopa.h < 2.2) {
       const kw = koopa.g.getWorldPosition(new V3());
       if (kw.distanceTo(origin) < 2.8) {
-        const e = S.koopa; e.dead = true; e.t = 0; hit++; Sfx.play("hit", { pos: kw, size: 1.1 });
+        const e = S.koopa; e.dead = true; e.t = 0; hit++; env.Audio.bossHit();
         env.Particles.spawn(kw, 0x7fe08a, 18, 4);
       }
     }
@@ -1217,7 +1219,7 @@ const WindGardens = (() => {
       const kw = lever.knob.getWorldPosition(new V3());
       if (kw.distanceTo(origin) < 2.6 && S.blades.state === "spin") {
         S.blades.state = "braking"; brake.engaged = true; hit++;
-        Sfx.play("brake", { pos: kw });
+        env.Audio.effect("lever", { pos: kw });
         env.Particles.spawn(kw, 0xff6a4a, 12, 3);
       }
     }
@@ -1238,27 +1240,23 @@ const WindGardens = (() => {
           S.climbReady = true;
           ladderGlow.forEach(r => { r.material.emissiveIntensity = 1.4; });
           ctx.hint("The ladder blade stopped. Walk up to its glowing end.", 6000);
-          ctx.Audio.gate();
+          const look = worldPos(mill.hubS, 0, Math.max(2, mill.hubH - 4.5));
+          if (!ctx.scene("ladder", {
+            score: "solve", heading: "Windmill", text: "The ladder is lined up",
+            duration: 1.25, frame: () => ({ pos: worldPos(mill.hubS - 13, -6, 7), look })
+          })) ctx.Audio.gate();
         } else {
+          ctx.cue("wrong");
           ctx.toast("Wrong blade!", 1600);
           ctx.hint("Only the blade with the glowing ladder reaches Luigi.\nThe brake will slip. Try again at the lever.", 5000);
         }
       }
     } else if (b.state === "stopped" && !S.climbReady) {
       b.heldT += dt;
-      if (b.heldT > TUNE.mill.brakeSlip) {
-        b.state = "spin"; brake.engaged = false; b.w = 0.1;
-        const lw = lever.g.getWorldPosition(new V3());
-        Sfx.play("lever", { pos: lw, surface: "wood" }); Sfx.play("creak", { pos: lw, vol: 1.5 });
-      }
+      if (b.heldT > TUNE.mill.brakeSlip) { b.state = "spin"; brake.engaged = false; b.w = 0.1; ctx.Audio.tone(300, 0.3, "sawtooth", 0.08, 160); }
     }
-    const quarter = Math.floor(b.angle / (Math.PI / 2));
     b.angle += b.w * dt;
-    if (Math.floor(b.angle / (Math.PI / 2)) !== quarter && b.w > 0.15) {
-      const hub = worldPos(LAYOUT.mill.hubS, 0, 4);
-      Sfx.play("swoosh", { pos: hub, size: 3, vol: b.w / TUNE.mill.bladeSpeed });
-      if (Math.random() < 0.35) Sfx.play("creak", { pos: worldPos(LAYOUT.mill.hubS, 0, LAYOUT.mill.hubH), size: 2.5, vol: 0.8 });
-    }
+    ctx.Audio.moveLoop("mill", Math.abs(b.w) / Math.max(0.1, TUNE.mill.bladeSpeed), worldPos(mill.hubS - 3, 0, 6));
     for (const bl of blades) bl.g.rotation.z = -(b.angle + bl.index * Math.PI / 2);
     // lever pose follows the shared brake state
     const target = brake.engaged ? 0.75 : -0.5;
@@ -1317,7 +1315,11 @@ const WindGardens = (() => {
     split("rescue");
     hooks.toast("Luigi!", 2400);
     hooks.hint("You found Luigi! Something with the letters DK rolled in below.", 7000);
-    env.Audio.victory();
+    if (!hooks.scene("brother-found", {
+      score: "reunion", heading: "Above the windmill", text: "The lantern led you here",
+      duration: 1.55, frame: () => cameraShot(P)
+    })) env.Audio.victory();
+    else Characters.cheer();
     env.Particles.spawn(luigi.g.getWorldPosition(new V3()).add(new V3(0, 2, 0)), 0xffe08a, 40, 5);
   }
 
@@ -1355,8 +1357,7 @@ const WindGardens = (() => {
       put(cart, LAYOUT.cart.s + 25 * (1 - k), LAYOUT.cart.l, 0);
     }
     if (t > 5.4 && planet.gate && !planet.gate.holder.visible) {
-      planet.gate.holder.visible = true;
-      env.Audio.gate();
+      ctx.revealGate();
       ctx.toast("Luigi joins the journey!", 2600);
       ctx.hint("Follow the DK cart's light to the gate.", 6000);
     }
@@ -1579,23 +1580,20 @@ const WindGardens = (() => {
     cameraShot: (P) => cameraShot(P)
   };
 
-  // what the ground under a spot is made of, for footsteps and landings (js/sfx.js, issue #34)
-  const _ua = new V3();
-  function acoustics(pos) {
-    const c = coordsOf(_ua.copy(pos).sub(center).normalize()), h = pos.distanceTo(center) - R;
-    const onBridge = Math.abs(c.l) < bridgeHalf + 0.3 && h > -0.6 && ((c.s > LAYOUT.bridgeA[0] && c.s < LAYOUT.bridgeA[1]) || (c.s > LAYOUT.bridgeB[0] && c.s < LAYOUT.bridgeB[1]));
-    if (onBridge || (c.s > bal.s0 && c.s < bal.s1 && c.l > bal.l0 && c.l < bal.l1 && h > bal.top - 1.2)) return { surface: "wood" };
-    if (Math.abs(c.s - LAYOUT.crate.s) < 1 && Math.abs(c.l) < 1 && h > 1.2) return { surface: "wood" };
-    if (c.s > ped.s0 && c.s < ped.s1 && Math.abs(c.l) < ped.half && h > ped.top - 0.5) return { surface: "rock" };
-    if (terrainH(c.s, c.l) < -4) return { surface: "rock", wet: 0.2 };              // the canyon floor echoes
-    return { surface: Math.abs(c.l - 0.25 * Math.sin(c.s * 0.21 + 0.5)) < 2.6 && c.s > -16 && c.s < 162 ? "dirt" : "grass" };
+  function surfaceAt(pos) {
+    const h = pos.distanceTo(center) - R;
+    const { s, l } = coordsOf(_u.copy(pos).sub(center).normalize());
+    if (h > 0.2 && Math.abs(l) <= bridgeHalf &&
+        [LAYOUT.bridgeA, LAYOUT.bridgeB].some(([a, b]) => s >= a && s <= b)) return "wood";
+    if (h > 2 && s > bal.s0 && s < bal.s1) return "wood";
+    if (h < -0.7 || h > 2) return "rock";
+    return Math.abs(l) < 3.2 && s > -14 && s < 160 ? "dirt" : "grass";
   }
 
   function attach(e) { env = e; reset(); }
 
   return {
-    acoustics,
-    configure, shapeGround, smoothGround, wantsSmooth, dayAxis, hudText, exitDir, build, attach, reset, update, query, drift, constrain,
+    configure, shapeGround, smoothGround, wantsSmooth, dayAxis, hudText, exitDir, build, attach, reset, update, query, surfaceAt, drift, constrain,
     punchHit, aim, scripted, objective, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus,
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),
     isLocked: () => S.locked,

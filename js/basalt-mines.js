@@ -760,7 +760,7 @@ const BasaltMines = (() => {
       const a = S.t * 0.5;
       e.fs = Math.cos(a); e.fl = Math.sin(a); speed = 1.2;
       if (Math.hypot(e.s - L.s, e.l - L.l) > 3) { e.fs = L.s - e.s; e.fl = L.l - e.l; const n = Math.hypot(e.fs, e.fl); e.fs /= n; e.fl /= n; }
-      if (sees) { e.state = "alert"; e.t = 0; Sfx.play("alert", { pos: worldPos(e.s, e.l, 0.6), f: 240, size: 1.2 }); }
+      if (sees) { e.state = "alert"; e.t = 0; ctx.Audio.tone(220, 0.25, "square", 0.1, 160); }
     } else if (e.state === "alert") {
       e.fs = ds / (dist || 1); e.fl = dl / (dist || 1);
       if (e.t > TUNE.beetle.warnTime) { e.state = "charge"; e.t = 0; e.lockS = e.fs; e.lockL = e.fl; }
@@ -771,7 +771,7 @@ const BasaltMines = (() => {
       if (dist < 1.4 && hh < 1.5) { ctx.hurt(GameShared.projectTangent(localPos(hs, hl, 0).sub(localPos(e.s, e.l, 0)), dirAt(hs, hl))); e.state = "recover"; e.t = 0; speed = 0; }
       else if (wall || e.t > TUNE.beetle.chargeTime) {        // missed: horns stuck in the rock, cracked back exposed
         e.state = "stuck"; e.t = 0; speed = 0;
-        Sfx.play("rockBreak", { pos: worldPos(e.s + e.fs * 1.2, e.l + e.fl * 1.2, 0.4), size: 1.4 }); ctx.shake(0.12);
+        ctx.Audio.boom(); ctx.shake(0.12);
         ctx.Particles.spawn(worldPos(e.s + e.fs * 1.2, e.l + e.fl * 1.2, 0.4), 0x8a8070, 14, 3);
         once("beetleStuck", ctx, P.hasPower ? "It's stuck! Hit its glowing back with a Power Punch." : "It's stuck! Its back is cracked.");
       }
@@ -785,8 +785,6 @@ const BasaltMines = (() => {
       e.s -= e.fs * k; e.l -= e.fl * k;
     }
     e.s = clamp(e.s + e.fs * speed * dt, L.s0, L.s1); e.l = clamp(e.l + e.fl * speed * dt, L.l0, L.l1);
-    e.walked = (e.walked || 0) + speed * dt;
-    if (e.walked > 0.9) { e.walked = 0; Sfx.play("step", { pos: worldPos(e.s, e.l, 0), size: 1.1, surface: "rock", vol: speed > 3 ? 0.9 : 0.4 }); }
     placeAt(beetle.g, e.s, e.l, terrainH(e.s, e.l), e.s + e.fs, e.l + e.fl);
     const stuck = e.state === "stuck";
     beetle.body.rotation.x = stuck ? 0.45 : 0;
@@ -809,7 +807,7 @@ const BasaltMines = (() => {
       placeAt(mk.g, m.s, 2.0, f + 7.6, m.s - 4, hl);
       mk.body.position.y = Math.abs(Math.sin(S.t * 3 + i)) * 0.12;
       if (hs > m.s - 3.5 && hs < m.s + 6 && hh > f - 1) {              // the hero reached the beam: it runs off
-        st.fled = true; st.fleeT = 0; Sfx.play("chirp", { pos: worldPos(m.s, 2, f + 7.6), f: 1300, size: 0.6 });
+        st.fled = true; st.fleeT = 0; ctx.Audio.tone(1200, 0.2, "square", 0.08, 1800);
         return;
       }
       const active = hs > m.from && hs < m.to;
@@ -819,32 +817,34 @@ const BasaltMines = (() => {
       if (st.t <= 0) {
         st.t = TUNE.rocks.interval;
         for (const lane of [-2.6, 0, 2.6]) S.stones.push({ s: m.s - 1.5, l: lane, r: 1.5, rot: 0 });   // a full wave: only the alcoves are safe
-        Sfx.play("chirp", { pos: worldPos(m.s, 2, f + 7.6), f: 820, size: 0.6 });
-        Sfx.play("bump", { pos: worldPos(m.s - 1.5, 0, f), size: 2.2, vol: 1.2 });            // the stones drop onto the track
+        ctx.Audio.tone(160, 0.3, "triangle", 0.1, 90);
       }
     });
     // stones roll down the track (toward -s)
     const keep = [];
+    let nearest = null, closest = Infinity;
     for (const st of S.stones) {
       st.s -= TUNE.rocks.speed * dt; st.rot += TUNE.rocks.speed * dt / st.r;
       if (st.s < LAYOUT.mineS + 0.5 || st.gone) {
-        if (!st.gone) { ctx.Particles.spawn(worldPos(st.s, st.l, floorH(st.s) + 1), 0x8a8070, 8, 2.5); Sfx.play("rockBreak", { pos: worldPos(st.s, st.l, floorH(st.s) + 1), size: 1.2, vol: 0.7 }); }
+        if (!st.gone) {
+          const pos = worldPos(st.s, st.l, floorH(st.s) + 1);
+          ctx.Particles.spawn(pos, 0x8a8070, 8, 2.5);
+          ctx.Audio.effect("shatter", { pos, mass: 1.4, force: 0.66 });
+        }
         continue;
       }
-      const f = floorH(st.s);
+      const f = floorH(st.s), d = Math.hypot(hs - st.s, hl - st.l, hh - f);
+      if (d < closest) { closest = d; nearest = st; }
       if (Math.hypot(hs - st.s, hl - st.l) < st.r + 0.55 && hh - f < 2 * st.r + 0.1 && P.invuln <= 0) {
+        ctx.Audio.effect("wall", { pos: P.pos, mass: 1.6, force: 1.1 });
         ctx.hurt(GameShared.projectTangent(localPos(hs - 3, hl, 0).sub(localPos(hs, hl, 0)), dirAt(hs, hl)));
         once("stoneHit", ctx, "Duck into the alcoves with the lanterns when the stones come!");
       }
       keep.push(st);
     }
     S.stones = keep.slice(0, S.stoneMeshes.length);
-    // the two stones nearest the hero rumble where they are (js/sfx.js holds the loops)
-    const near = S.stones.map(st => ({ st, d: Math.hypot(hs - st.s, hl - st.l) })).sort((a, b) => a.d - b.d);
-    for (let k = 0; k < Math.min(2, near.length); k++) {
-      const st = near[k].st;
-      Sfx.hold("stone" + k, "roll", { pos: worldPos(st.s, st.l, floorH(st.s) + 0.3), level: TUNE.rocks.speed / 9, size: 1.5, vol: 1 });
-    }
+    if (nearest) ctx.Audio.moveLoop("rockRoll", TUNE.rocks.speed / 9, worldPos(nearest.s, nearest.l, floorH(nearest.s) + nearest.r));
+    else ctx.Audio.moveLoop("rockRoll", 0);
     S.stoneMeshes.forEach((m, i) => {
       const st = S.stones[i];
       m.visible = !!st;
@@ -870,19 +870,18 @@ const BasaltMines = (() => {
         if (c.u >= 1) {                                   // the dead end: crash, then try again
           c.u = 1; c.state = "crashed"; c.t = 0;
           const p = cartPos(c);
-          const wp = worldPos(p.s, p.l, floorH(p.s) + 1);
-          Sfx.play("clang", { pos: wp, f: 240, vol: 1.3 }); Sfx.play("boom", { pos: wp, size: 1.6, vol: 0.8 }); ctx.shake(0.25);
+          ctx.Audio.effect("metalCrash", { pos: worldPos(p.s, p.l, floorH(p.s) + 1) }); ctx.shake(0.25);
           ctx.Particles.spawn(worldPos(p.s, p.l, floorH(p.s) + 1.5), 0xc8955a, 26, 5);
+          ctx.cue("wrong");
           ctx.toast("Crash! Wrong tunnel.", 1800);
           ctx.hint("The thuds come from the straight tunnel.\nWalk up to Luigi to switch the track, then free the cart again.", 7000);
         }
       } else {
         c.s += c.v * dt;
-        if (c.s >= LAYOUT.cartStop) { c.s = LAYOUT.cartStop; c.state = "arrived"; c.t = 0; Sfx.play("clang", { pos: worldPos(c.s, 0, floorH(c.s) + 1), f: 300, vol: 0.8 }); startRescue(ctx); }
+        if (c.s >= LAYOUT.cartStop) { c.s = LAYOUT.cartStop; c.state = "arrived"; c.t = 0; startRescue(ctx); }
       }
       // a rolling cart knocks the hero aside
       const p = cartPos(c);
-      Sfx.hold("cart", "cart", { pos: worldPos(p.s, p.l, floorH(p.s) + 0.8), level: c.v / 6.5, speed: c.v, vol: 1 });
       if (Math.hypot(hs - p.s, hl - p.l) < 1.9 && hh - floorH(p.s) < 2.4) ctx.hurt(GameShared.projectTangent(localPos(hs, hl, 0).sub(localPos(p.s, p.l, 0)), dirAt(hs, hl)));
     } else if (c.state === "crashed" && c.t > 2.6) {
       ctx.fade();
@@ -891,6 +890,7 @@ const BasaltMines = (() => {
     }
     const p = cartPos(c);
     const f = floorH(p.s);
+    ctx.Audio.moveLoop("cartRoll", c.state === "rolling" ? c.v / 6.5 : 0, worldPos(p.s, p.l, f + 0.5));
     let aheadS = p.s + 1, aheadL = p.l;
     if (c.u > 0) { const q = branchPoint(Math.min(1, c.u + 0.05)); aheadS = q.s; aheadL = q.l; }
     placeAt(cart, p.s, p.l, f + 0.05, aheadS, aheadL);
@@ -906,7 +906,8 @@ const BasaltMines = (() => {
     const d = Math.hypot(hs - L.s, hl - L.l);
     if (d < 2.3 && Math.abs(hh - LAYOUT.floorTop) < 2 && !S.luigiLatch && S.cart.state !== "rolling") {
       S.luigiLatch = true; S.switchStraight = !S.switchStraight; S.switchCount++; S.pullT = 0;
-      Sfx.play("lever", { pos: worldPos(L.s, L.l, LAYOUT.floorTop + 1) });
+      const lever = LAYOUT.lever;
+      ctx.Audio.effect("lever", { pos: worldPos(lever.s, lever.l, LAYOUT.floorTop + 0.7) });
       ctx.toast(S.switchStraight ? "Luigi: Straight ahead, to the thuds!" : "Luigi: Track to the right.", 1800);
     }
     if (d > 3.6) S.luigiLatch = false;
@@ -939,7 +940,7 @@ const BasaltMines = (() => {
   function thud(ctx, hs, hl) {
     const d = Math.hypot(hs - LAYOUT.dk.s, hl - LAYOUT.dk.l);
     const k = clamp(1 - d / 170, 0.15, 1);
-    Sfx.play("bump", { size: 3.2, vol: 1.6 * k, must: true }); ctx.Audio.tone(62, 0.32, "sine", 0.22 * k, 38);
+    ctx.Audio.tone(62, 0.32, "sine", 0.32 * k, 38); ctx.Audio.noise(0.12, 0.12 * k);
     ctx.shake(0.06 + 0.16 * k);
     ctx.Particles.spawn(worldPos(119.5, 0, floorH(119.5) + 6.5), 0xa89a88, 10, 2.2);       // dust from DK's tunnel mouth
     if (d > 60) ctx.Particles.spawn(worldPos(110, 0, 30), 0xb8ac9a, 14, 5);                  // and from the mountain top, seen from afar
@@ -965,7 +966,10 @@ const BasaltMines = (() => {
     S.rescued = true; S.rescueT = 0; S.rescueCount++;
     split("rescue");
     ctx.toast("The beams reached DK!", 2400);
-    ctx.Audio.gate();
+    if (!ctx.scene("mine-cart", {
+      score: "solve", heading: "Basalt Mines", text: "The cart brought a spare beam",
+      duration: 2.05, frame: () => cameraShot(ctx.P)
+    })) ctx.Audio.gate();
   }
   function updateRescue(dt, P, ctx, hs, hl) {
     if (!S.rescued) return;
@@ -985,11 +989,15 @@ const BasaltMines = (() => {
       dkSolid.cs = S.dk.s;
       if (t > 4.6 && !rubbleSolid.gone) {
         rubbleSolid.gone = true; S.rubbleMesh.visible = false;
-        Sfx.play("rockBreak", { pos: worldPos(137.4, 0, floorH(137.4) + 2), size: 3 }); ctx.Audio.boom(); ctx.shake(0.4);
+        ctx.Audio.boom(); ctx.shake(0.4);
         ctx.Particles.spawn(worldPos(137.4, 0, floorH(137.4) + 2), 0x8a8070, 40, 6);
       }
     } else if (S.dk.state === "holding") {
       S.dk.state = "walk";
+      ctx.scene("mine-rescue", {
+        score: "reunion", heading: "The roof holds", text: "The way out is clear",
+        duration: 1.5, frame: () => ctx.subjectFrame(dk.g.getWorldPosition(new V3()).addScaledVector(dirAt(S.dk.s, 0), 1.45), 8, 1.7, -1.6)
+      });
       ctx.toast("DK joins the journey!", 2600);
       ctx.hint("Follow DK out of the mine, back to the daylight.", 6000);
     }
@@ -1008,7 +1016,10 @@ const BasaltMines = (() => {
       if (S.rescued && S.dk.state !== "holding" && hs > 152) {
         j.state = "aim"; j.t = 0; jr.g.visible = true;
         ctx.toast("The young villain!", 2400);
-        ctx.Audio.roar();
+        if (!ctx.scene("mine-villain", {
+          score: "danger", heading: "At the launch pad", text: "Watch the brush",
+          color: "violet", duration: 1.7, frame: () => cameraShot(P)
+        })) ctx.Audio.roar();
         split("villain");
       }
       return;
@@ -1027,8 +1038,7 @@ const BasaltMines = (() => {
       if (j.t > 1.6) { jr.g.visible = false; j.state = "gone"; }
       if (j.t > 0.8 && !S.gateOpen) {
         S.gateOpen = true;
-        if (planet && planet.gate) planet.gate.holder.visible = true;
-        ctx.Audio.gate();
+        ctx.revealGate();
         ctx.toast("He flew off! The gate is open.", 2600);
         ctx.hint("Step into the gate with Luigi and DK.\nWatch out for him on the way!", 6000);
       }
@@ -1065,13 +1075,13 @@ const BasaltMines = (() => {
       const wp = localPos(b.s, b.l, b.h).add(center);
       if (power) {
         b.solid.gone = true; b.mesh.visible = false;
-        Sfx.play("rockBreak", { pos: wp, size: b.kind === "wall" || b.kind === "grotto" ? 2.6 : 1.8 }); ctx.shake(0.25);
+        ctx.Audio.effect("shatter", { pos: wp, force: 1, mass: 1.3 }); ctx.shake(0.25);
         ctx.Particles.spawn(wp, 0x5a5566, 30, 5); ctx.Particles.spawn(wp, 0xff8a30, 14, 4);
         if (b.gold) { for (const c of S.veinCoins) { c.holder.visible = true; c.revealed = true; } ctx.toast("A gold vein! Coins!", 1600); ctx.Audio.collect(); }
         if (b.kind === "grotto") ctx.toast("A hidden grotto!", 1600);
         if (b.kind === "block") { S.cart.state = "rolling"; S.cart.v = 0.5; S.cart.t = 0; ctx.toast("The cart is rolling!", 1400); }
       } else {
-        Sfx.play("rockClink", { pos: wp });
+        ctx.Audio.effect("wall", { pos: wp, force: 0.95 });
         ctx.Particles.spawn(wp, 0xffd8a0, 6, 2);
         P.vel.addScaledVector(fwd, -6);
         once("tooHard", ctx, P.hasPower ? "Too hard for a quick punch.\nHold Punch until your fist glows, then let go!" : "Clang! This rock is too hard. Maybe the glowing glove can help.", 6500);
@@ -1085,11 +1095,11 @@ const BasaltMines = (() => {
         hit++;
         if (e.state === "stuck" && power) {
           e.dead = true; e.t = 0;
-          Sfx.play("hit", { pos: bp.clone().add(center), size: 1.2 }); Sfx.play("rockBreak", { pos: bp.clone().add(center), size: 1 }); ctx.shake(0.2);
+          ctx.Audio.bossHit(); ctx.shake(0.2);
           ctx.Particles.spawn(bp.clone().add(center), 0xff8a30, 22, 4.5);
           S.beetleCoins.forEach((c, k) => { c.s = e.s + Math.cos(k * 2.1) * 1.4; c.l = e.l + Math.sin(k * 2.1) * 1.4; put(c.holder, c.s, c.l, terrainH(c.s, c.l)); c.holder.visible = true; c.revealed = true; });
         } else {
-          Sfx.play("clang", { pos: bp.clone().add(center), f: 900, vol: 0.6 });
+          ctx.Audio.tone(1000, 0.08, "square", 0.12);
           ctx.Particles.spawn(bp.clone().add(center), 0xffffff, 6, 2);
           if (e.state !== "stuck") { e.knock = power ? 3 : 1.5; }
           once("beetleArmour", ctx, e.state === "stuck" ? "Hold Punch to charge, then hit its cracked back!" : "Its front is armoured. Step aside so it misses and gets stuck.", 6500);
@@ -1098,14 +1108,14 @@ const BasaltMines = (() => {
     }
     // rolling stones shatter under a power punch
     if (power) for (const st of S.stones) {
-      if (localPos(st.s, st.l, floorH(st.s) + st.r).distanceTo(origin) < st.r + 1.4) { st.gone = true; hit++; ctx.Particles.spawn(localPos(st.s, st.l, floorH(st.s) + 1).add(center), 0x6a6470, 16, 4); Sfx.play("rockBreak", { pos: localPos(st.s, st.l, floorH(st.s) + 1).add(center), size: 1.6 }); }
+      if (localPos(st.s, st.l, floorH(st.s) + st.r).distanceTo(origin) < st.r + 1.4) { st.gone = true; hit++; ctx.Particles.spawn(localPos(st.s, st.l, floorH(st.s) + 1).add(center), 0x6a6470, 16, 4); ctx.Audio.boom(); }
     }
     // DK's beam: never break it
     if (!S.rescued) {
       const dp = localPos(LAYOUT.dk.s, LAYOUT.dk.l, floorH(LAYOUT.dk.s) + 1.6);
       if (dp.distanceTo(origin) < 3.0) {
         hit++; S.beamWarns++; S.beamWarnT = 1.2;
-        Sfx.play("creak", { vol: 2 }); ctx.Audio.boom(); ctx.shake(0.45);
+        ctx.Audio.boom(); ctx.shake(0.45);
         ctx.Particles.spawn(localPos(LAYOUT.dk.s, 0, LAYOUT.slab.bottom - 0.2).add(center), 0x9a9080, 26, 3);
         ctx.toast("Careful! The roof is shaking.", 1800);
         ctx.hint("Don't break DK's beam, it holds up the roof!\nFind another beam for him.", 7000);
@@ -1309,19 +1319,22 @@ const BasaltMines = (() => {
   // the young villain for the flight to the next star (index.html, the ambush in updateTransition)
   function makeVillain(parent) { const v = makeJr(); v.model = withModel("bowserjr", v.g, [v.brush]); parent.add(v.g); return v; }
 
-  // what the ground is made of, and how much the place echoes (inside the mountain: a cave)
+  function surfaceAt(pos) {
+    const { s, l } = coordsAt(pos);
+    const h = heightAt(pos), cart = cartPos(S.cart);
+    if (Math.hypot(s - cart.s, l - cart.l) < 1.8 && Math.abs(h - floorH(cart.s) - 2.1) < 0.25) return "wood";
+    return s < 17 ? "dirt" : "rock";
+  }
   function acoustics(pos) {
-    const c = coordsAt(pos);
-    if (c.s > LAYOUT.mineS - 1 && c.s < 162) return { surface: "rock", wet: 0.32 };
-    if (c.s > 14 && c.s < LAYOUT.mineS - 1) return { surface: "rock", wet: 0.12 };
-    return { surface: "grass", wet: 0.07 };
+    const { s, l } = coordsAt(pos);
+    return smooth(LAYOUT.mineS - 3, LAYOUT.mineS + 5, s) *
+      (1 - smooth(132, 140, s)) * (1 - smooth(6, 12, Math.abs(l)));
   }
 
   function attach(e) { env = e; reset(); }
 
   return {
-    acoustics,
-    configure, shapeGround, smoothGround, wantsSmooth, exitDir, build, attach, reset, update, query, drift, constrain,
+    configure, shapeGround, smoothGround, wantsSmooth, exitDir, build, attach, reset, update, query, surfaceAt, acoustics, drift, constrain,
     punchHit, aim, scripted() {}, objective, hudText, makeVillain, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, dayAxis,
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),
     isLocked: () => false,

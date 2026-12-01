@@ -19,7 +19,7 @@ Checkpoints: `landing` 0, `shore` 44, `arena` 59, `crater` 86. Falling into lava
 
 ## Fight 2
 
-- **His attacks, in turn:** a charge (he paws the ground for 1 s, locks onto where the hero stands, then runs straight), fire breath (his mouth glows for 1 s, then a sweep of fire along the ground; jump over it or stay away), and a ground slam (he crouches, jumps, and a shockwave runs out along the ground; jump over it). Since issue #34 also a **fire rain** (glowing circles on the ground, then fireballs; leave the circles) and a **fissure stomp** (three stamps, each sends a crack with lava jets at where the hero stood; step aside). The order is charge, fire, charge, rain, charge, slam, charge, stomp: a charge between every two others, because only his charge cracks a cage. Details and sounds: `docs/sound.md`.
+- **His attacks, in turn:** a charge (he paws the ground for 1 s, locks onto where the hero stands, then runs straight), fire breath (his mouth glows for 1 s, then a sweep of fire along the ground; jump over it or stay away), and a ground slam (he crouches, jumps, and a shockwave runs out along the ground; jump over it).
 - **Opening a cage:** stand in front of a cage and jump aside when he charges. He runs into it and cracks it himself (orange glow). A power punch next to a cracked cage opens it. A normal punch does nothing. After each friend he gets faster (`rage` 1 to 4), but the friend now helps.
 - **What each friend does (any order):**
   - The brother walks to the bank of the lava channel and lights the shaded crater with his lantern. The three mushrooms there become visible.

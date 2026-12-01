@@ -514,7 +514,7 @@ const InkSwamp = (() => {
   // ============================================================
   function reset() {
     S.t = 0; S.splits = []; S.cp = 0; S.hints = {}; S.coins = 0;
-    S.mounted = false; S.holding = false; S.marioScene = "intro"; S.sceneT = 0;
+    S.mounted = false; S.holding = false; S.marioScene = "intro"; S.sceneT = 0; S.introCue = false;
     S.squid = { state: "idle", t: 0, target: -1, dead: false, h: 1.0 };
     S.inked = LAYOUT.stones.map(() => 0);
     S.piranha = LAYOUT.piranhas.map(() => ({ state: "idle", t: 0, dead: false, bs: 0, bl: 0 }));
@@ -562,7 +562,17 @@ const InkSwamp = (() => {
     S.sceneT += dt;
     const t = S.sceneT;
     if (S.marioScene === "intro") {
-      if (t < 1.8) placeAt(mario, 3, 2.5, terrainH(3, 2.5), hs, hl);
+      if (t < 1.8) {
+        placeAt(mario, 3, 2.5, terrainH(3, 2.5), hs, hl);
+        if (!S.introCue) {
+          S.introCue = true;
+          ctx.scene("swamp-curse", {
+            score: "curse", heading: "Ink Swamp", text: "The paint has changed him",
+            color: "violet", flash: true, duration: 1.65,
+            frame: k => ctx.subjectFrame(worldPos(3, 2.5, terrainH(3, 2.5) + 1), 5.4 - k, 1.4, 1.5)
+          });
+        }
+      }
       else if (t < 4.2) {                      // he dashes off along the trail and out of sight
         const k = smooth(1.8, 4.2, t), s = 3 + 32 * k, l = 2.5 + 16 * k * k;
         placeAt(mario, s, l, terrainH(s, l) + Math.abs(Math.sin(t * 12)) * 0.2, s + 2, l + 1);
@@ -575,14 +585,24 @@ const InkSwamp = (() => {
       S.marioFist.material.opacity = t > 0.6 && t < 1.6 ? 0.8 : 0;
       if (t > 1.6 && !S.bridgeBroken) {
         S.bridgeBroken = true; bridgeSolid.gone = true; S.bridgeMesh.visible = false;
-        Sfx.play("woodBreak", { pos: worldPos(LAYOUT.bridge.s, 26, 0.5), size: 2, vol: 1.3 }); Sfx.play("splash", { pos: worldPos(LAYOUT.bridge.s, 26, 0), size: 1.5 }); ctx.shake(0.25);
+        ctx.Audio.boom(); ctx.shake(0.25);
         ctx.Particles.spawn(worldPos(LAYOUT.bridge.s, 26, 0.5), 0x8a6a40, 30, 5);
         ctx.toast("Mario smashed the bridge!", 2200);
         ctx.hint("That's his power punch... He doesn't know you.\nKeep following, Luigi.", 6000);
+        ctx.scene("bridge-break", {
+          score: "danger", heading: "The bridge is down", text: "Find another way across",
+          color: "violet", duration: 1.3,
+          frame: () => ({ pos: worldPos(bk.s - 6, bk.l - 5, 4), look: worldPos(bk.s, bk.l - 2, 1) })
+        });
       }
       if (t > 3.6) { mario.visible = false; S.marioScene = "waiting"; }
     } else if (S.marioScene === "waiting") {
       if (S.ferry.state === "arrived" && hs > 149) { S.marioScene = "fight"; S.fight.state = "prowl"; S.fight.t = 0; mario.visible = true; split("fight"); ctx.toast("Mario!", 1800);
+        ctx.scene("swamp-standoff", {
+          score: "danger", heading: "Under the spell", text: "Draw him toward a tree",
+          color: "violet", duration: 1.3, pauseWorld: true,
+          frame: () => ctx.subjectFrame(worldPos(S.fight.s, S.fight.l, terrainH(S.fight.s, S.fight.l) + 1.1))
+        });
         ctx.hint("Stand in front of a tree trunk. When Mario charges, jump aside!\nThen give him a glowing mushroom (tongue the mushroom bed first).", 9000); }
     }
     tintMario(S.rescued ? 0 : 3 - S.fight.cured);
@@ -598,7 +618,7 @@ const InkSwamp = (() => {
       const a = S.t * 0.6, ts = A.s + Math.cos(a) * 5, tl = A.l + Math.sin(a) * 6;
       f.s += (ts - f.s) * Math.min(1, dt * 1.5); f.l += (tl - f.l) * Math.min(1, dt * 1.5);
       placeAt(mario, f.s, f.l, terrainH(f.s, f.l), hs, hl);
-      if (f.t > 2.2) { f.state = "windup"; f.t = 0; Sfx.play("windup", { pos: worldPos(f.s, f.l, 1) }); }
+      if (f.t > 2.2) { f.state = "windup"; f.t = 0; ctx.Audio.tone(140, 0.6, "sawtooth", 0.12, 260); }
     } else if (f.state === "windup") {                 // his fist glows; he locks onto where Luigi stands
       placeAt(mario, f.s, f.l, terrainH(f.s, f.l), hs, hl);
       S.marioFist.material.opacity = 0.3 + 0.6 * (f.t / 1.1);
@@ -616,7 +636,7 @@ const InkSwamp = (() => {
         S.marioFist.material.opacity = 0;
         if (trunk) {                                   // the fist goes into the trunk and stays there
           f.state = "stuck"; f.t = 0; f.trunk = trunk;
-          Sfx.play("woodBreak", { pos: worldPos(trunk.s, trunk.l, 1.2), size: 1.6 }); Sfx.play("bump", { pos: worldPos(trunk.s, trunk.l, 1.2), size: 2 }); ctx.shake(0.3);
+          ctx.Audio.effect("wall", { pos: worldPos(trunk.s, trunk.l, 1.2), force: 1.3, surface: "wood" }); ctx.shake(0.3);
           ctx.Particles.spawn(worldPos(trunk.s, trunk.l, 1.2), 0x8a6a40, 24, 4);
           once("stuck", ctx, S.holding ? "His fist is stuck! Bring him the mushroom, quick!" : "His fist is stuck! Get a glowing mushroom from the bed with the tongue.");
         } else { f.state = "stumble"; f.t = 0; once("noTrunk", ctx, "He missed, but nothing stopped him.\nStand right in front of a trunk, then jump aside."); }
@@ -640,16 +660,27 @@ const InkSwamp = (() => {
     ctx.Audio.collect(); ctx.Particles.spawn(worldPos(f.s, f.l, 1.4), 0x60ffd0, 30, 4);
     if (f.cured >= 3) { startRescue(ctx); return; }
     f.state = "cured";
+    ctx.cue("heal");
     ctx.toast(f.cured === 1 ? "The paint is coming off!" : "Almost! His red cap shows again!", 2000);
   }
   function startRescue(ctx) {
     S.rescued = true; S.rescueT = 0; S.rescueCount++; S.fight.state = "done"; S.marioScene = "rescued";
     env.P.painted = false;
     split("rescue");
-    ctx.Audio.victory();
+    if (!ctx.scene("spell-lifted", {
+      score: "reunion", heading: "The spell lifts", text: "He recognizes his brother",
+      color: "green", flash: true, duration: 2.1,
+      frame: k => {
+        const f = S.fight;
+        const hero = worldPos(f.s, f.l, terrainH(f.s, f.l) + 1.15);
+        const both = hero.clone().lerp(ctx.P.pos.clone().addScaledVector(ctx.P.up, 1), .38);
+        return { pos: worldPos(f.s - 5 - k, f.l - 4, terrainH(f.s, f.l) + 2.7), look: hero.lerp(both, k) };
+      }
+    })) ctx.Audio.victory();
+    else Characters.cheer();
     ctx.toast("Mario: \"Luigi?! It's you!\"", 3000);
     ctx.hint("Mario remembers his brother and takes his hand.\nThe gate is open!", 7000);
-    if (planet && planet.gate) planet.gate.holder.visible = true;
+    ctx.revealGate(false);
   }
 
   // ---- the ink squid: it puffs up, then spits ink on the stone ahead of the dinosaur ----
@@ -675,7 +706,7 @@ const InkSwamp = (() => {
     } else if (q.state === "puff") {                     // the warning: it swells and the stone darkens
       squid.body.scale.setScalar(1 + 0.35 * Math.sin(q.t / 0.8 * Math.PI / 2));
       S.stoneMeshes[q.target].ink.material.opacity = 0.25 * Math.abs(Math.sin(q.t * 12));
-      if (q.t > 0.8) { q.state = "spit"; q.t = 0; S.inkBlob.visible = true; Sfx.play("spit", { pos: worldPos(LAYOUT.squid.s, LAYOUT.squid.l, 1.4) }); }
+      if (q.t > 0.8) { q.state = "spit"; q.t = 0; S.inkBlob.visible = true; ctx.Audio.tone(240, 0.2, "sine", 0.12, 120); }
     } else if (q.state === "spit") {
       const st = LAYOUT.stones[q.target], k = Math.min(1, q.t / 0.5);
       S.inkBlob.position.copy(localPos(LAYOUT.squid.s, LAYOUT.squid.l, bob + 1.2)).lerp(localPos(st.s, st.l, 0.4), k).addScaledVector(localPos(st.s, st.l, 0).normalize(), Math.sin(k * Math.PI) * 2.5);
@@ -702,7 +733,7 @@ const InkSwamp = (() => {
         if (d < 4.6 && hh - base < 2.5) { st.state = "bend"; st.t = 0; once("piranha", ctx, "Its stem bends back... it's about to bite! Step away."); }
       } else if (st.state === "bend") {                    // the telegraph
         pl.stem.rotation.x = -0.75 * smooth(0, 0.7, st.t);
-        if (st.t > 0.7) { st.state = "bite"; st.t = 0; st.bs = hs; st.bl = hl; Sfx.play("chomp", { pos: worldPos(pp.s, pp.l, 1) }); }
+        if (st.t > 0.7) { st.state = "bite"; st.t = 0; st.bs = hs; st.bl = hl; ctx.Audio.tone(500, 0.12, "square", 0.12); }
       } else if (st.state === "bite") {
         pl.stem.rotation.x = -0.75 + 2.1 * smooth(0, 0.18, st.t);
         if (st.t > 0.18 && !st.hit) {
@@ -759,7 +790,7 @@ const InkSwamp = (() => {
       const st = S.piranha[i]; if (st.dead) return;
       cands.push({ d: reach(localPos(pp.s, pp.l, 0.6), 1.8), go: () => {
         if (st.state === "stuck") { st.dead = true; st.t = 0; ctx.Audio.collect(); ctx.Particles.spawn(worldPos(pp.s, pp.l, 0.6), 0x3a9a3a, 16, 3); }
-        else { Sfx.play("bump", { pos: worldPos(pp.s, pp.l, 0.6), size: 0.6, vol: 0.6 }); once("piranhaTongue", ctx, "Not now! Wait until it bites and misses."); }
+        else { ctx.Audio.tone(900, 0.08, "square", 0.1); once("piranhaTongue", ctx, "Not now! Wait until it bites and misses."); }
       } });
     });
     const f = S.fight;
@@ -779,13 +810,19 @@ const InkSwamp = (() => {
   function pullLever(i, ctx) {
     const h = S.huts[i];
     h.stick.rotation.z = 0.9;
+    ctx.Audio.effect("lever", { pos: worldPos(LAYOUT.leverS, LAYOUT.huts[i].l, 1) });
     if (h.real) {
       S.hutState[i] = "open"; S.toadFree = true; S.toadT = 0;
-      ctx.Audio.gate(); ctx.toast("The door opens!", 1800);
+      if (!ctx.scene("true-hut", {
+        score: "solve", heading: "The reflection was real", text: "The hut opens",
+        color: "green", duration: 1.25,
+        frame: () => ctx.subjectFrame(worldPos(LAYOUT.hutS + 1, LAYOUT.huts[i].l, 1.5), 5.4, 1.5, -1.8)
+      })) ctx.Audio.gate();
+      ctx.toast("The door opens!", 1800);
       split("toad");
     } else {                                    // a painted fake: the paint runs off and the trunk is bare
       S.hutState[i] = "fake"; S.wrongHuts++;
-      Sfx.play("splash", { pos: worldPos(LAYOUT.hutS + 1.2, LAYOUT.huts[i].l, 2.5), vol: 0.7 });
+      if (!ctx.cue("wrong")) ctx.Audio.tone(300, 0.3, "sawtooth", 0.1, 120);
       ctx.Particles.spawn(worldPos(LAYOUT.hutS + 1.2, LAYOUT.huts[i].l, 2.5), 0x9a40ff, 26, 4);
       h.g.children.forEach(c => { if (c.position.z > 2) c.visible = false; });
       ctx.toast("Only paint! A fake hut.", 1800);
@@ -914,7 +951,7 @@ const InkSwamp = (() => {
     if (S.rescued) { S.rescueT += dt; if (S.rescueT < 6) placeAt(mario, S.fight.s, S.fight.l, terrainH(S.fight.s, S.fight.l), c.s, c.l); }
     updateHints(P, ctx, c.s, c.l);
     checkpointUpdate(P, ctx, c.s, c.l, hh);
-    if (hh < LAYOUT.fallRespawn) { Sfx.play("splash", { surface: "paint", size: 1.4, must: true }); ctx.toast("Splash! Back to the last flag.", 1400); respawn(P, ctx, false); }
+    if (hh < LAYOUT.fallRespawn) { ctx.toast("Splash! Back to the last flag.", 1400); respawn(P, ctx, false); }
   }
 
   function constrain(P, curH) {
@@ -984,20 +1021,21 @@ const InkSwamp = (() => {
     models: () => ({ yoshi: rider, toad, mario, squid, piranha: piranhas[0] && piranhas[0].g, yoshiNpc, luigiFoot })
   };
 
-  // what the ground is made of: mud, the stepping stones, the wooden bridge and the ferry raft
-  function acoustics(pos) {
-    const c = coordsAt(pos), h = heightAt(pos);
-    for (const o of stoneSolids) if (inFoot(o, c.s, c.l) && h > -0.4) return { surface: "rock" };
-    if ((!bridgeSolid.gone && inFoot(bridgeSolid, c.s, c.l)) || (inFoot(raftSolid, c.s, c.l) && h > -0.4)) return { surface: "wood" };
-    if (poolAt(c.s) && terrainH(c.s, c.l) < -0.25) return { surface: "water" };
-    return { surface: "mud" };
+  function surfaceAt(pos) {
+    const { s, l } = coordsAt(pos);
+    if (distOnBridge(s, l) || (Math.abs(l) < LAYOUT.ferry.half && s >= LAYOUT.ferry.s0 && s <= LAYOUT.ferry.s1)) return "wood";
+    if (LAYOUT.stones.some(p => Math.hypot(s - p.s, l - p.l) < 1.3)) return "rock";
+    return "mud";
+  }
+  function distOnBridge(s, l) {
+    const b = LAYOUT.bridge;
+    return Math.abs(s - b.s) < 2.5 && l >= b.l0 && l <= b.l1;
   }
 
   function attach(e) { env = e; reset(); }
 
   return {
-    acoustics,
-    configure, shapeGround, smoothGround, wantsSmooth, exitDir, build, attach, reset, update, query, drift, constrain,
+    configure, shapeGround, smoothGround, wantsSmooth, exitDir, build, attach, reset, update, query, surfaceAt, drift, constrain,
     punchHit, aim, scripted() {}, objective, hudText, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, dayAxis,
     avatar, abilities,
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),

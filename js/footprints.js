@@ -1,127 +1,81 @@
 "use strict";
-
-/* ============================================================
-   Footprints (issue #34). The hero leaves prints on soft ground (grass, dirt, mud,
-   ash) that fade after a few seconds; a landing leaves both feet at once, deeper
-   the harder it was. Bowser's steps leave big scorched prints on star 4.
-
-   Cost (docs/performance-rules.md): one InstancedMesh for every print, one draw
-   call, 64 quads. The fade is an instance attribute, so a frame only rewrites 64
-   floats. Off with index.html?fx=-prints.
-   ============================================================ */
 const Footprints = (() => {
-  const V3 = THREE.Vector3;
-  const N = 64;
-  // per surface: colour, how dark, how long it stays (s), how big; hard ground keeps no print
-  const LOOK = {
-    grass:  { color: 0x2f4a22, alpha: 0.4, life: 6, k: 1 },
-    dirt:   { color: 0x5a3c1e, alpha: 0.55, life: 7, k: 1 },
-    mud:    { color: 0x1e1a14, alpha: 0.6,  life: 10, k: 1.1 },
-    ash:    { color: 0x141012, alpha: 0.55, life: 9, k: 1 },
-    scorch: { color: 0x2a0c06, alpha: 0.7,  life: 9, k: 1 }
-  };
-  let mesh = null, fade = null, col = null, scene = null, clock = 0, head = 0;
-  const prints = [];                     // { born, life, alpha }
-  const _m = new THREE.Matrix4(), _r = new V3(), _b = new V3(), _p = new V3(), _s = new V3(), _q = new THREE.Quaternion(), _c = new THREE.Color();
-
-  function soleTexture() {
-    const cv = document.createElement("canvas"); cv.width = 32; cv.height = 64;
-    const c = cv.getContext("2d");
-    c.fillStyle = "#fff"; c.shadowColor = "#fff"; c.shadowBlur = 3;
-    c.beginPath(); c.ellipse(16, 21, 10.5, 15, 0, 0, Math.PI * 2); c.fill();     // the front of the sole, toes up
-    c.beginPath(); c.ellipse(16, 50, 7.5, 9, 0, 0, Math.PI * 2); c.fill();       // the heel
-    const t = new THREE.CanvasTexture(cv); t.minFilter = THREE.LinearFilter;
-    return t;
-  }
-  function init(sc) {
-    if (mesh) return;
-    scene = sc;
-    const geo = new THREE.PlaneGeometry(0.27, 0.46);
-    geo.rotateX(-Math.PI / 2);                                // flat; the toes (top of the texture) toward -z
-    fade = new THREE.InstancedBufferAttribute(new Float32Array(N), 1); fade.setUsage(THREE.DynamicDrawUsage);
-    col = new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3);
-    geo.setAttribute("aFade", fade); geo.setAttribute("aCol", col);
-    const mat = new THREE.ShaderMaterial({
-      uniforms: { map: { value: soleTexture() } },
-      vertexShader: [
-        "attribute float aFade; attribute vec3 aCol;",
-        "varying vec2 vUv; varying float vFade; varying vec3 vCol;",
-        "void main() {",
-        "  vUv = uv; vFade = aFade; vCol = aCol;",
-        "  vec4 p = vec4(position, 1.0);",
-        "  #ifdef USE_INSTANCING",
-        "  p = instanceMatrix * p;",
-        "  #endif",
-        "  gl_Position = projectionMatrix * modelViewMatrix * p;",
-        "}"].join("\n"),
-      fragmentShader: [
-        "uniform sampler2D map;",
-        "varying vec2 vUv; varying float vFade; varying vec3 vCol;",
-        "void main() {",
-        "  float a = texture2D(map, vUv).a * vFade;",
-        "  if (a < 0.01) discard;",
-        "  gl_FragColor = vec4(vCol, a);",
-        "}"].join("\n"),
-      transparent: true, depthWrite: false, side: THREE.DoubleSide,
-      polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3
-    });
-    mesh = new THREE.InstancedMesh(geo, mat, N);
+  const TTL = 5, colors = { dirt: 0x513922, grass: 0x3c5632, mud: 0x35243a, ash: 0x291e22 };
+  const capacity = 36;
+  let mesh, stamps, serial = 0, time = 0, last = -TTL;
+  const elapsed = { value: 0 };
+  function init(scene) {
+    if (!FX.footprints || mesh) return;
+    const sole = new THREE.Shape();
+    sole.moveTo(-0.095, -0.2);
+    sole.bezierCurveTo(-0.15, -0.09, -0.16, 0.03, -0.14, 0.14);
+    sole.bezierCurveTo(-0.12, 0.26, 0.13, 0.28, 0.14, 0.12);
+    sole.bezierCurveTo(0.13, 0.01, 0.07, -0.06, 0.095, -0.18);
+    sole.bezierCurveTo(0.11, -0.28, -0.1, -0.28, -0.095, -0.2);
+    const geometry = new THREE.ShapeGeometry(sole, 4);
+    geometry.rotateX(Math.PI / 2);
+    stamps = new THREE.InstancedBufferAttribute(new Float32Array(capacity).fill(-TTL), 1);
+    stamps.setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute("birth", stamps);
+    const material = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.54, depthWrite: false,
+      side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    material.onBeforeCompile = shader => {
+      shader.uniforms.markTime = elapsed;
+      shader.vertexShader = "attribute float birth; varying float born;\n" + shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nborn = birth;");
+      shader.fragmentShader = "uniform float markTime; varying float born;\n" + shader.fragmentShader.replace("#include <alphatest_fragment>",
+        "diffuseColor.a *= 1.0 - smoothstep(1.75, 5.0, markTime - born); if (diffuseColor.a < 0.008) discard;\n#include <alphatest_fragment>");
+    };
+    mesh = new THREE.InstancedMesh(geometry, material, capacity);
+    mesh.name = "Player footprints";
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    mesh.frustumCulled = false; mesh.renderOrder = 1; mesh.userData.noCast = true; mesh.visible = false;
-    for (let i = 0; i < N; i++) { _m.makeScale(0, 0, 0); mesh.setMatrixAt(i, _m); prints.push({ born: -99, life: 1, alpha: 0 }); }
+    mesh.frustumCulled = false;
+    mesh.count = 0;
+    mesh.visible = false;
     scene.add(mesh);
   }
-  const on = () => !(typeof FX !== "undefined" && FX.prints === false);
-
-  // one print: pos on the ground, up, fwd (where the toes point), side -1 left / +1 right
-  function place(pos, up, fwd, side, surface, size, depth) {
-    const L = LOOK[surface];
-    if (!mesh || !L || !on()) return false;
-    const k = Math.pow(Math.max(0.5, size || 1), 0.85) * L.k;
-    _b.copy(fwd).addScaledVector(up, -fwd.dot(up));
-    if (_b.lengthSq() < 1e-6) return false;
-    _b.normalize().negate();                                 // local +z points back
-    _r.crossVectors(up, _b).normalize();
-    _p.copy(pos).addScaledVector(up, 0.035).addScaledVector(_r, side * 0.12 * k);
-    _m.makeBasis(_r, up, _b);
-    _q.setFromRotationMatrix(_m);
-    _s.set(side < 0 ? -k : k, 1, k);                         // the left foot is the mirror of the right
-    _m.compose(_p, _q, _s);
-    const i = head; head = (head + 1) % N;
-    mesh.setMatrixAt(i, _m); mesh.instanceMatrix.needsUpdate = true;
-    _c.setHex(L.color); col.setXYZ(i, _c.r, _c.g, _c.b); col.needsUpdate = true;
-    const pr = prints[i]; pr.born = clock; pr.life = L.life; pr.alpha = Math.min(0.85, L.alpha * (depth || 1));
+  const normal = new THREE.Vector3(), across = new THREE.Vector3(), at = new THREE.Vector3(),
+    side = new THREE.Vector3(), ahead = new THREE.Vector3(), forward = new THREE.Vector3(),
+    slope = new THREE.Vector3(), matrix = new THREE.Matrix4(), color = new THREE.Color();
+  function stamp(planet, level, pos, face, foot, surface, mass) {
+    if (!mesh || !colors[surface]) return;
+    const center = planet.center, h = pos.distanceTo(center) - planet.radius;
+    normal.copy(pos).sub(center).normalize();
+    across.crossVectors(normal, face).normalize();
+    at.copy(pos).addScaledVector(across, foot * 0.23 * mass);
+    function ground(p) {
+      const hit = level.query(p, h + 0.4);
+      if (hit.blocked || !Number.isFinite(hit.radius) || Math.abs(hit.radius - planet.radius - h) > 0.45) return false;
+      p.sub(center).normalize().multiplyScalar(hit.radius).add(center);
+      return true;
+    }
+    if (!ground(at)) return;
+    side.copy(at).addScaledVector(across, 0.24);
+    ahead.copy(at).addScaledVector(face, 0.24);
+    if (!ground(side) || !ground(ahead)) return;
+    forward.copy(ahead).sub(at).normalize();
+    slope.crossVectors(forward, side.sub(at)).normalize();
+    across.crossVectors(slope, forward).normalize();
+    matrix.makeBasis(across, slope, forward).scale(new THREE.Vector3(mass, 1, mass));
+    matrix.setPosition(at.addScaledVector(slope, 0.041));
+    const i = serial++ % capacity;
+    mesh.setMatrixAt(i, matrix);
+    mesh.setColorAt(i, color.setHex(colors[surface]));
+    stamps.setX(i, time);
+    mesh.count = Math.min(serial, capacity);
+    mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = stamps.needsUpdate = true;
+    last = time;
     mesh.visible = true;
-    return true;
-  }
-  function step(pos, up, fwd, side, surface, size) { return place(pos, up, fwd, side, surface, size, 1); }
-  // a landing: both feet side by side, darker the harder it was
-  function land(pos, up, fwd, surface, size, speed) {
-    if ((speed || 0) < 4) return false;
-    const d = 1 + Math.min(0.6, ((speed || 0) - 4) / 20);
-    place(pos, up, fwd, -1, surface, size, d);
-    return place(pos, up, fwd, 1, surface, size, d);
   }
   function update(dt) {
-    clock += dt;
-    if (!mesh || !mesh.visible) return;
-    let any = false;
-    for (let i = 0; i < N; i++) {
-      const p = prints[i], age = clock - p.born;
-      const a = age > p.life ? 0 : p.alpha * Math.min(1, (p.life - age) / 2.5) * Math.min(1, age / 0.08 + 0.4);
-      fade.array[i] = a;
-      if (a > 0) any = true;
-    }
-    fade.needsUpdate = true;
-    if (!any) mesh.visible = false;
+    if (!mesh) return;
+    elapsed.value = time += dt;
+    mesh.visible = time - last < TTL;
   }
   function clear() {
     if (!mesh) return;
-    for (const p of prints) p.born = -99;
-    fade.array.fill(0); fade.needsUpdate = true;
+    serial = mesh.count = 0;
+    last = -TTL;
     mesh.visible = false;
   }
-  function count() { let n = 0; for (const p of prints) if (clock - p.born < p.life) n++; return n; }
-
-  return { init, step, land, update, clear, count, get mesh() { return mesh; }, LOOK };
+  return { init, stamp, update, clear, get count() { return mesh?.count || 0; }, get visible() { return !!mesh?.visible; } };
 })();

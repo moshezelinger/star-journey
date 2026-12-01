@@ -1,0 +1,79 @@
+"use strict";
+const H = require("./harness");
+const { SIZES, frame } = require("./sky-frames");
+
+async function main() {
+  const c = H.checker("cosmos and journey map");
+  for (const [name, viewport] of SIZES) {
+    const h = await H.open({ play: false, viewport, context: { reducedMotion: "reduce", hasTouch: name !== "desktop" } });
+    try {
+      const draws = await frame(h.page);
+      const fits = await h.page.evaluate(() => [...document.querySelectorAll("#menu h1,#playBtn,#starPick button,.journey-links")].every(el => {
+        const { top, left, bottom, right } = el.getBoundingClientRect();
+        return top >= 0 && left >= 0 && bottom <= innerHeight && right <= innerWidth;
+      }));
+      c.ok("title, Play and map fit on " + name, fits);
+      c.ok("menu draws within budget on " + name, draws.calls <= 350, draws.calls);
+      if (name === "desktop") {
+        await h.page.locator("#playBtn").focus();
+        await h.page.keyboard.press("Space");
+        c.ok("Play works from the keyboard", await h.page.evaluate(() => __dbg.state === "PLAYING"));
+        const flights = await h.page.evaluate(() => {
+          const lengths = [];
+          __dbg.pause = true;
+          let painted = false;
+          for (let i = 0; i < 3; i++) {
+            __dbg.goTo(i);
+            P.painted = false;
+            const exit = active.exitDir || active.def.spawnDir.clone().normalize();
+            P.pos.copy(active.center).addScaledVector(exit, active.radius + 1);
+            DayCycle.setMoment("noon");
+            startTransition(i + 1);
+            const tr = transition;
+            const samples = Array.from({ length: 151 }, (_, j) => tr.route.curve.getPointAt(j / 150));
+            const nearby = [Cosmos.sectors[i].landmark, Cosmos.sectors[i + 1].landmark];
+            const pass = Math.min(...samples.flatMap(p => nearby.map(q => p.distanceTo(q))));
+            const clears = samples.every(p => planets.every(planet => p.distanceTo(planet.center) >= planet.radius - 0.05));
+            updateTransition(tr.dur / 2);
+            DayCycle.apply(camera, P.pos, active.center, 1, Cosmos.sun);
+            const space = starfield.visible && scene.background.getHex() === 0x05060f;
+            for (let j = 0; j < 500 && transition; j++) updateTransition(1 / 60);
+            DayCycle.apply(camera, P.pos, active.center);
+            const landed = active === planets[i + 1] && __dbg.state === "PLAYING" &&
+              !starfield.visible && P.pos.distanceTo(tr.c) < 0.01;
+            if (i === 1) painted = P.painted;
+            lengths.push({ length: Math.round(tr.route.length), seconds: tr.dur, pass: Math.round(pass), clears, space, landed });
+          }
+          return { lengths, painted };
+        });
+        for (const [i, route] of flights.lengths.entries()) {
+          c.ok("flight " + (i + 1) + " passes a landmark and stays outside terrain", route.pass < 250 && route.clears, route);
+          c.ok("flight " + (i + 1) + " reaches space and returns to the landing sky", route.space && route.landed);
+        }
+        c.ok("flights have distinct distances and durations",
+          new Set(flights.lengths.map(route => route.length)).size === 3 &&
+          new Set(flights.lengths.map(route => route.seconds)).size === 3);
+        c.ok("the ambush still paints the hero", flights.painted);
+      } else {
+        await h.page.locator('#starPick button[data-star="2"]').tap();
+        c.ok("the map opens Ink Swamp on " + name, await h.page.evaluate(() => __dbg.state === "PLAYING" && __dbg.active === __dbg.planets[2]));
+      }
+      c.ok("no page errors on " + name, !h.errors.length, h.errors);
+    } finally {
+      await h.close();
+    }
+  }
+  const h = await H.open({ query: "?fx=-cosmos" });
+  try {
+    c.ok("legacy switch keeps the original stars and flight", await h.page.evaluate(() => {
+      startTransition(1);
+      return cosmos === null && starfield.geometry.attributes.position.count === 1400 && !transition.route;
+    }));
+    c.ok("no page errors in legacy mode", !h.errors.length, h.errors);
+  } finally {
+    await h.close();
+  }
+  process.exitCode = c.report() ? 1 : 0;
+}
+
+main().catch(error => { console.error(error); process.exitCode = 1; });

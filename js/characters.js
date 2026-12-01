@@ -260,7 +260,7 @@ const Characters = (() => {
     return false;
   }
   const _w = new V3(), _d = new V3(), _up = new V3(), _fw = new V3(), _x = new V3(), _wq = new THREE.Quaternion();
-  function update(dt) {
+  function update(dt, onStep) {
     dt = Math.min(dt || 0, 0.1);
     if (!dt) return;
     time += dt;
@@ -303,48 +303,23 @@ const Characters = (() => {
       if (c.head && c.lk) { c.head.rotation.y -= c.lk.y; c.head.rotation.x -= c.lk.x; }   // take back last frame's look
       if (c.cheerT > 0) c.cheerT = Math.max(0, c.cheerT - dt);
       c.cheerE = c.cheerT > 0 && !c.drive ? clamp(c.cheerT / 0.3, 0, 1) * clamp((CHEER - c.cheerT) / 0.3, 0, 1) : 0;
-      if (c.walk) walk(c, dt);
+      if (c.walk) walk(c, dt, onStep && speed > 0.8 && Math.abs(vUp) < 2.6 ? onStep : null);
       if (c.tick) c.tick(time, dt, c);
       if (c.head) lookAtHero(c, dt);
-      // a footstep each time a foot comes down (half a stride): index.html plays it and leaves a print
-      const sn = Math.floor(c.phase / Math.PI);
-      if (stepHook && c.stepN !== undefined && sn !== c.stepN && c.speed > 0.8 && Math.abs(c.vUp) < 3 && !(c.drive && c.drive.air) && !seated(c))
-        stepHook(c, _w, _up, _fw, sn % 2 ? 1 : -1, sizeOf(c));
-      c.stepN = sn;
     }
     for (const M of mounts) ride(M);
   }
-  // ---------- footsteps ----------
-  // stepHook(c, pos, up, fwd, side, size): set by index.html (sounds in js/sfx.js, prints in
-  // js/footprints.js). size is the character's height against the hero's (1.6 units): the
-  // mushroom friend about 0.7, the brother 1.1, the big ape about 2.
-  let stepHook = null;
-  function onStep(fn) { stepHook = fn; }
-  function seated(c) { for (const M of mounts) if (under(c.root, M.seat)) return true; return false; }
-  const _inv = new THREE.Matrix4(), _bm = new THREE.Matrix4(), _box = new THREE.Box3(), _bb = new THREE.Box3(), _ws = new V3();
-  function sizeOf(c) {
-    if (c.size) return c.size;
-    // the height in the character's own frame (the planets are round, so world boxes lean)
-    c.root.updateMatrixWorld(true);
-    _inv.copy(c.root.matrixWorld).invert(); _box.makeEmpty();
-    c.root.traverse(o => {
-      if (!o.isMesh || !o.geometry) return;
-      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
-      _bb.copy(o.geometry.boundingBox).applyMatrix4(_bm.multiplyMatrices(_inv, o.matrixWorld)); _box.union(_bb);
-    });
-    c.root.getWorldScale(_ws);
-    const h = _box.isEmpty() ? 1.6 : (_box.max.y - _box.min.y) * _ws.y;
-    return (c.size = clamp(h / 1.6, 0.4, 4));
-  }
-
   // ---------- behaviour: noticing the hero ----------
   // index.html gives the hero's head every frame (look); a character with a head turns it toward
   // him when he comes within 8 units (fully within 5), up to 0.9 rad to the side and 0.35 up or
   // down, and turns it back slowly when he leaves. The turn is added after the character's own
   // head motion and taken back before it next frame, so the two never fight. The character the
   // player is driving (c.drive) does not look at itself.
-  let target = null;
-  function look(p) { if (p) (target || (target = new V3())).copy(p); else target = null; }
+  let target = null, storyRange = 1;
+  function look(p, story) {
+    if (p) (target || (target = new V3())).copy(p); else target = null;
+    storyRange = story ? 1.8 : 1;
+  }
   const _hp = new V3(), _hl = new V3();
   function lookAtHero(c, dt) {
     const L = c.lk || (c.lk = { x: 0, y: 0 });
@@ -352,7 +327,7 @@ const Characters = (() => {
     c.near = false;
     if (target && !c.drive && c.head.parent) {
       c.head.getWorldPosition(_hp);
-      const far = c.lookFar || 1;                                     // a big character notices from farther
+      const far = (c.lookFar || 1) * storyRange;                                     // a big character notices from farther
       const dist = _hp.distanceTo(target), w = clamp((8 * far - dist) / (3 * far), 0, 1);
       c.near = w > 0;
       if (w > 0) {
@@ -410,10 +385,14 @@ const Characters = (() => {
   }
   // legs swing with the distance covered (the stride), arms against them; in the air the
   // legs tuck and the arms rise; a punch throws the right arm forward
-  function walk(c, dt) {
+  function walk(c, dt, onStep) {
     const W = c.walk, k = clamp(c.speed / W.full, 0, 1);
+    const previousStep = Math.floor(c.phase / Math.PI);
     c.phase += dt * c.speed / W.stride * Math.PI;
     const air = c.drive ? !!c.drive.air : Math.abs(c.vUp) > 3;
+    if (onStep && !air && !c.drive && Math.floor(c.phase / Math.PI) !== previousStep) {
+      onStep(_w, W.mass || clamp(0.55 + (W.stride - 0.45) * 1.08, 0.55, 2.5), c.speed);
+    }
     // landing: a short dip (knees bend, hips sink) right after the feet touch down
     if (W.wasAir && !air) c.land = 1;
     W.wasAir = air;
@@ -1318,7 +1297,7 @@ const Characters = (() => {
   }
 
   return {
-    update, drive, part, eyes, attach, mount, look, cheer, onStep, sizeOf,
+    update, drive, part, eyes, attach, mount, look, cheer,
     brother, mushroomWalker, wingedTurtle, basaltBeetle, mineMonkey, youngVillain, inkSquid, bigApe, dinosaur, mushroomFriend, swampSnapper,
     get count() { return live.length; },
     rigs: () => live            // QA: the animation state of every character
