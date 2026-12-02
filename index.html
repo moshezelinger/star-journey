@@ -762,6 +762,8 @@ function updatePlanetDetail() {
     if (state === S.TRANSITION && transition && transition.route) {
       const otherEnd = p === active || p === planets[transition.next];
       near = otherEnd && P.pos.distanceTo(p.center) - p.radius < 95;
+      // the next star shows its trees and buildings while it stands whole ahead (issue #51)
+      if (p === planets[transition.next] && P.pos.distanceTo(p.center) < p.radius * 3.2) near = true;
     }
     if (story) near = false;
     if (p.clouds && cosmos) p.clouds.visible = state !== S.MENU;
