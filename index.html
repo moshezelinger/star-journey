@@ -1189,8 +1189,16 @@ function teleportPlayer(pos, forward) {
   P.pos.copy(pos); P.vel.set(0, 0, 0); P.up.copy(up); P.grounded = true; P.airJumps = 1; P.punchT = 0;
   camDir.copy(projectTangent(forward, up)); P.face.copy(camDir); camUp.copy(up);
   player.position.copy(pos); orientPlayer(up, camDir, 1);
-  camera.position.copy(pos).addScaledVector(camDir, -camZoom * Math.cos(camPitch)).addScaledVector(up, camZoom * Math.sin(camPitch));
-  camFollow.copy(camera.position); camLift = 0;
+  // A checkpoint can be far from the last shot. Cut to the new position under
+  // the respawn flash instead of blending back from a shot at the old position.
+  camShotW = 0; camShotKind = null; camFocusW = 0;
+  camLift = 0; camLookAhead = 0; camShake = 0;
+  const target = pos.clone().addScaledVector(up, 1);
+  camFollow.copy(pos).addScaledVector(camDir, -camZoom * Math.cos(camPitch)).addScaledVector(up, camZoom * Math.sin(camPitch));
+  camPullIn(target, camFollow, 0.45);
+  camera.position.copy(camFollow);
+  camera.up.copy(up);
+  camera.lookAt(target);
 }
 let fadeTimer = null;
 function fadeFlash() {
