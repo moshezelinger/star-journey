@@ -16,16 +16,18 @@ const H = require("./harness");
   const shot = async (name) => { await frame(); if (shots) await h.shot("story-" + name); };
   // step the scene to time t (seconds), render, and read the frame's cost
   const at = async (t) => {
-    await ev(t => { const d = window.__dbg; for (let i = 0; i < 60 * 80 && d.story.t < t && d.state === "STORY"; i++) d.step(1); }, t);
+    await ev(t => { const d = window.__dbg; for (let i = 0; i < 60 * 80 && d.story.t < t && d.state === "STORY"; i++) { if (d.Story.waiting) d.Story.next(); d.step(1); } }, t);
     await frame();
     return ev(() => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }));
   };
   // the same in real seconds of the scene (the lines and the narrator run on real time; the scene
   // code runs on script time through the pace map, js/story.js PACE)
   const atReal = async (t) => {
-    await ev(t => { const d = window.__dbg; for (let i = 0; i < 60 * 80 && d.Story.debug.real < t && d.state === "STORY"; i++) d.step(1); }, t);
+    await ev(t => { const d = window.__dbg; for (let i = 0; i < 60 * 80 && d.Story.debug.real < t && d.state === "STORY"; i++) { if (d.Story.waiting) d.Story.next(); d.step(1); } }, t);
     await frame();
   };
+  // n frames, pressing Next whenever the scene waits for it (a reader who reads at once)
+  const stepAuto = n => ev(n => { const d = window.__dbg; for (let i = 0; i < n; i++) { if (d.state === "STORY" && d.Story.waiting) d.Story.next(); d.step(1); } }, n);
   const costs = {};
   // the speech bubble (js/dialogue.js): who speaks, how much is typed, and where it is on screen
   const bubble = () => ev(() => { const D = window.__dbg.Dialogue.debug, r = D.rect();
@@ -47,13 +49,8 @@ const H = require("./harness");
   });
 
   await page.waitForFunction(() => window.__dbg && window.__dbg.state === "MENU");
-  await ev(() => {
-    const fake = { said: [], cancels: 0, speaking: false, pending: false, getVoices: () => [], addEventListener() {},
-      speak(u) { if (u.text.trim()) this.said.push({ text: u.text, at: window.__dbg.state === "STORY" ? +window.__dbg.Story.debug.real.toFixed(2) : -1 }); },
-      cancel() { this.cancels++; } };
-    Object.defineProperty(window, "speechSynthesis", { configurable: true, value: fake });
-    if (!window.SpeechSynthesisUtterance) window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
-  });
+  // first a browser without speech: the typing beeps are the voices (js/dialogue.js)
+  await ev(() => { Object.defineProperty(window, "speechSynthesis", { configurable: true, value: null }); });
   await page.click("#playBtn");
   await page.waitForFunction(() => window.__dbg.state === "STORY");
   await ev(() => { window.__dbg.pause = true; });
@@ -74,7 +71,7 @@ const H = require("./harness");
   const b2 = await bubble();
   c.ok("a speech bubble with the brother's name types his line letter by letter", b1.line && b1.line.name === "Luigi" && b2.line && b2.line.who === "brother" &&
     b1.line.shown.length > 0 && b2.line.shown.length > b1.line.shown.length && b2.line.text.startsWith(b2.line.shown), { first: b1.line, then: b2.line });
-  c.ok("each typed letter plays a sound in his voice", b2.blips > b1.blips, { before: b1.blips, after: b2.blips });
+  c.ok("without speech in the browser, each typed letter beeps in his voice", b2.blips > b1.blips, { before: b1.blips, after: b2.blips });
   let hd = await headAt("brother");
   c.ok("the bubble is on screen, just over his head", inside(b2) && b2.rect.y + b2.rect.h < hd.y && b2.rect.y + b2.rect.h > hd.y - 80 && hd.x > b2.rect.x && hd.x < b2.rect.x + b2.rect.w, { rect: b2.rect, head: hd });
   await shot("2a-speech");
@@ -121,16 +118,17 @@ const H = require("./harness");
 
   // skip with a key in the middle
   await ev(() => { startGame(); });
-  r = await ev(() => { const d = window.__dbg; d.step(60 * 5); return d.story; });
+  await stepAuto(60 * 5);
+  r = await ev(() => window.__dbg.story);
   c.ok("Play Again plays the opening again", r.kind === "intro" && r.playing, r);
-  await ev(() => window.__dbg.step(45));          // the brother's line starts at 5.5 s
+  await stepAuto(45);                              // the brother's line starts at 5.5 s
   r = await bubble();
   c.ok("Play Again starts the lines from the beginning", r.line && r.line.who === "brother", r.line);
-  await page.keyboard.press("KeyX");
+  await page.keyboard.press("Escape");
   r = await bubble();
   c.ok("skipping the opening removes the bubble", !r.line, r.line);
   r = await ev(() => { const d = window.__dbg; const p0 = d.planets[0]; return { state: d.state, star: d.active.name, h: +(d.P.pos.distanceTo(p0.center) - p0.radius).toFixed(2) }; });
-  c.ok("a key skips the opening: play starts on Wind Gardens", r.state === "PLAYING" && r.star === "Wind Gardens" && Math.abs(r.h) < 0.5, r);
+  c.ok("Escape skips the opening: play starts on Wind Gardens", r.state === "PLAYING" && r.star === "Wind Gardens" && Math.abs(r.h) < 0.5, r);
   // a star from the menu does not play it
   await ev(() => { goToMenu(); });
   await page.click('#starPick button[data-star="1"]');
@@ -175,55 +173,94 @@ const H = require("./harness");
     return out; });
   c.ok("every character's voice is heard and does not clip", Object.values(r).every(v => v.rms > 0.004 && v.peak < 0.9), r);
 
-  // ---- time to read, and the narrator (issue #31, Moshe 1.12: "too fast, no time to read; no narration") ----
-  // Runs a whole scene frame by frame and logs, in real seconds: each line (when it starts, when it
-  // is fully typed, when it leaves the screen), each story card, and what the narrator is asked to say.
-  const watch = () => ev(() => {
-    const d = window.__dbg, D = d.Dialogue.debug, S = d.Story.debug;
+  // ---- Next, and a voice for each speaker (issue #31, Moshe 2.12: "a button to go on to the next
+  // text, so we do not miss parts while reading"; "a sound of each character") ----
+  // A fake speech engine records what is said and in which voice; it ends each line at once unless
+  // told to wait (auto = false).
+  await ev(() => {
+    const fake = { said: [], cancels: 0, auto: true, speaking: false, pending: false, getVoices: () => [], addEventListener() {},
+      speak(u) { if (u.text.trim()) this.said.push({ text: u.text, pitch: u.pitch, rate: u.rate }); if (this.auto && u.onend) u.onend(); },
+      cancel() { this.cancels++; } };
+    Object.defineProperty(window, "speechSynthesis", { configurable: true, value: fake });
+  });
+  // Runs a whole scene; at every text, waits 8 s more without pressing Next and checks that nothing
+  // new came, then presses Next. Logs the story cards and what was said.
+  const gates = () => ev(() => {
+    const d = window.__dbg, D = d.Dialogue.debug, S = d.Story.debug, sy = window.speechSynthesis;
     const cue = document.getElementById("storyCue"), lab = document.getElementById("storyCueLabel"), tit = document.getElementById("storyCueTitle");
-    const lines = [], cards = [];
-    let cur = null, card = "", last = 0;
-    window.speechSynthesis.said.length = 0;
-    for (let i = 0; i < 60 * 90 && d.state === "STORY"; i++) {
+    const btn = document.getElementById("storyNext");
+    const seen = [], cards = [], blips0 = D.blips;
+    let card = "";
+    sy.said.length = 0;
+    const look = () => { const shown = cue.classList.contains("active") ? lab.textContent + "|" + tit.textContent : ""; if (shown !== card) { card = shown; if (shown) cards.push({ heading: lab.textContent, text: tit.textContent }); } };
+    for (let i = 0; i < 60 * 200 && d.state === "STORY"; i++) {
       d.step(1);
       if (d.state !== "STORY") break;
-      const t = S.real, L = D.line, key = L ? L.who + "|" + L.text : null;
-      last = t;
-      if (cur && cur.key !== key) { cur.gone = t; cur = null; }
-      if (key && !cur) { cur = { key, who: L.who, text: L.text, from: +t.toFixed(2), typed: null, gone: null }; lines.push(cur); }
-      if (cur && L.done && cur.typed === null) cur.typed = t;
-      const shown = cue.classList.contains("active") ? lab.textContent + "|" + tit.textContent : "";
-      if (shown !== card) { card = shown; if (shown) cards.push({ at: +t.toFixed(2), heading: lab.textContent, text: tit.textContent }); }
+      look();
+      const g = S.gate;
+      if (g && g.ready && !g.acked) {
+        for (let k = 0; k < 60 * 8 && d.state === "STORY"; k++) { d.step(1); look(); }
+        const g2 = S.gate;
+        seen.push({ who: g.who, text: g.text, held: !!g2 && g2.text === g.text && !g2.acked && d.Story.waiting, button: btn.classList.contains("on") });
+        d.Story.next();
+        if (btn.classList.contains("on")) seen[seen.length - 1].buttonStays = true;
+      }
     }
-    if (cur) cur.gone = last;
-    return { lines: lines.map(l => ({ who: l.who, text: l.text, from: l.from, read: +(l.gone - l.typed).toFixed(2), need: +(1.2 + 0.06 * l.text.length).toFixed(2) })),
-      cards, said: window.speechSynthesis.said.slice(), end: +last.toFixed(1) };
+    return { seen, cards, said: sy.said.slice(), state: d.state, blips: D.blips - blips0 };
   });
-  const plan = kind => ev(kind => { const S = window.__dbg.Story.debug; return { lines: S.LINES[kind], narration: S.NARRATION[kind].map(n => [n[0], n[1], n[2], S.speakTime(n[2])]) }; }, kind);
-  const judge = (kind, w, p, endAbout) => {
-    c.ok(kind + ": every line is said, in order", w.lines.map(l => l.text).join("|") === p.lines.map(l => l[2]).join("|"), w.lines.map(l => l.text));
-    const short = w.lines.filter(l => !(l.read >= l.need - 0.02));
-    c.ok(kind + ": every line stays up, fully typed, for 1.2 s + 0.06 s a letter", short.length === 0, short.length ? short : w.lines.map(l => l.who + " " + l.read + "/" + l.need).join(", "));
-    const clash = w.lines.filter(l => p.narration.some(([t, , , dur]) => l.from >= t && l.from < t + dur));
-    c.ok(kind + ": no line starts while the narrator speaks", clash.length === 0, clash);
-    const cardsOk = p.narration.every(([t, heading, text]) => w.cards.some(k => k.heading === heading && k.text === text && Math.abs(k.at - t) < 0.1));
-    c.ok(kind + ": each narrator line shows in the story card at its moment", cardsOk, w.cards);
-    const saidOk = w.said.map(x => x.text).join("|") === p.narration.map(n => n[2]).join("|") && w.said.every((x, i) => Math.abs(x.at - p.narration[i][0]) < 0.1);
-    c.ok(kind + ": the narrator reads each one aloud", saidOk, w.said);
-    c.ok(kind + ": the scene lasts about " + endAbout + " s", Math.abs(w.end - endAbout) < 1, w.end);
+  const plan = kind => ev(kind => { const S = window.__dbg.Story.debug;
+    const beats = S.LINES[kind].map(l => ({ at: l[0], who: l[1], text: l[2] })).concat(S.NARRATION[kind].map(n => ({ at: n[0], who: "narrator", heading: n[1], text: n[2] }))).sort((x, y) => x.at - y.at);
+    return { beats, VOICE: S.VOICE }; }, kind);
+  const judge = (kind, w, p) => {
+    c.ok(kind + ": every text comes, in order (" + p.beats.length + ")", w.seen.map(x => x.text).join("|") === p.beats.map(b => b.text).join("|"), w.seen.map(x => x.text));
+    const loose = w.seen.filter(x => !x.held || !x.button || x.buttonStays);
+    c.ok(kind + ": at each text the scene waits for Next, with the Next button showing", loose.length === 0, loose);
+    const wrong = p.beats.filter((b, i) => { const x = w.said[i], v = p.VOICE[b.who]; return !x || x.text !== b.text || Math.abs(x.pitch - v.pitch) > 1e-3 || Math.abs(x.rate - v.rate) > 1e-3; });   // the browser keeps them as 32-bit numbers
+    c.ok(kind + ": each text is said aloud in its speaker's voice", wrong.length === 0 && w.said.length === p.beats.length, { wrong, said: w.said.length });
+    const narr = p.beats.filter(b => b.who === "narrator");
+    c.ok(kind + ": each narrator sentence shows in the story card", narr.every(b => w.cards.some(k => k.heading === b.heading && k.text === b.text)), w.cards);
+    c.ok(kind + ": with a speaking voice the typing beeps stay quiet", w.blips === 0, w.blips);
+    c.ok(kind + ": after the last Next the scene ends", w.state !== "STORY", w.state);
   };
-  await ev(() => { startGame(); });
-  judge("opening", await watch(), await plan("intro"), 47);
+  await ev(() => { goToMenu(); startGame(); });
+  judge("opening", await gates(), await plan("intro"));
   await ev(() => { window.goToStar(3); window.__dbg.step(30); finishJourney(); const d = window.__dbg; for (let i = 0; i < 60 * 4 && d.state === "VICTORY"; i++) d.step(1); });
-  judge("homecoming", await watch(), await plan("ending"), 38.6);
-  // Sound off: no voice. A skip: the voice stops.
-  r = await ev(() => { const d = window.__dbg, sy = window.speechSynthesis; goToMenu(); Audio.setOn(false); sy.said.length = 0; startGame(); d.step(60 * 3);
-    const said = sy.said.length; Audio.setOn(true); return { said, narrating: d.Story.narrating }; });
-  c.ok("with Sound off the narrator is silent", r.said === 0 && !r.narrating, r);
-  r = await ev(() => { const d = window.__dbg, sy = window.speechSynthesis; goToMenu(); startGame(); d.step(60 * 2); return { speaking: d.Story.narrating, cancels: sy.cancels }; });
-  await page.keyboard.press("KeyX");
-  const after = await ev(() => ({ speaking: window.__dbg.Story.narrating, cancels: window.speechSynthesis.cancels, state: window.__dbg.state }));
-  c.ok("a skip stops the narrator", r.speaking && !after.speaking && after.cancels > r.cancels && after.state === "PLAYING", { before: r, after });
+  judge("homecoming", await gates(), await plan("ending"));
+  r = await ev(() => { const V = window.__dbg.Story.debug.VOICE; const k = Object.values(V).map(v => v.pitch + "/" + v.rate); return { n: k.length, distinct: new Set(k).size, V }; });
+  c.ok("each speaker has his own voice (pitch and speed)", r.n === r.distinct && r.n === 7, r);
+
+  // Next while a line is still typing shows it in full; a tap is Next, not a skip; the Next button
+  r = await ev(() => { const d = window.__dbg; goToMenu(); startGame(); for (let i = 0; i < 60 * 12 && !(d.Story.debug.gate && d.Story.debug.gate.who === "brother"); i++) { if (d.Story.waiting) d.Story.next(); d.step(1); }
+    d.step(10); const typing = !d.Dialogue.done; d.Story.next(); return { typing, done: d.Dialogue.done, gate: d.Story.debug.gate }; });
+  c.ok("Next while a line is typed shows the whole line (and waits for another Next)", r.typing && r.done && r.gate && !r.gate.acked, r);
+  await ev(() => window.__dbg.step(2));
+  await frame();
+  r = await ev(() => ({ button: document.getElementById("storyNext").classList.contains("on"), rect: document.getElementById("storyNext").getBoundingClientRect().toJSON(), W: innerWidth, H: innerHeight }));
+  c.ok("the Next button shows, inside the screen and big enough to tap", r.button && r.rect.width >= 100 && r.rect.height >= 48 && r.rect.right <= r.W && r.rect.bottom <= r.H, r);
+  await page.mouse.click(200, 300);
+  r = await ev(() => ({ state: window.__dbg.state, gate: window.__dbg.Story.debug.gate, button: document.getElementById("storyNext").classList.contains("on") }));
+  c.ok("a tap on the screen is Next, not a skip", r.state === "STORY" && r.gate && r.gate.acked && !r.button, r);
+  await stepAuto(60 * 3);
+  await page.click("#skip");
+  r = await ev(() => window.__dbg.state);
+  c.ok("the Skip button skips the scene", r === "PLAYING", r);
+
+  // a voice that never says it has finished (a phone that blocks speech): Next still comes, after an estimate
+  r = await ev(() => { const d = window.__dbg, sy = window.speechSynthesis; sy.auto = false; goToMenu(); startGame();
+    let readyAt = -1; for (let i = 0; i < 60 * 30; i++) { d.step(1); const g = d.Story.debug.gate; if (g && g.ready) { readyAt = +d.Story.debug.real.toFixed(1); break; } }
+    const button = document.getElementById("storyNext").classList.contains("on"); sy.auto = true;
+    return { readyAt, button, waiting: d.Story.waiting, gate: d.Story.debug.gate }; });
+  c.ok("a voice that never reports its end does not freeze the scene: Next still shows", r.readyAt > 0 && r.button, r);
+
+  // Sound off: no voice. A skip stops the voice.
+  r = await ev(() => { const d = window.__dbg, sy = window.speechSynthesis; goToMenu(); Audio.setOn(false); sy.said.length = 0; startGame();
+    for (let i = 0; i < 60 * 12; i++) { if (d.Story.waiting) d.Story.next(); d.step(1); }
+    const said = sy.said.length; Audio.setOn(true); return { said, speaking: d.Story.speaking }; });
+  c.ok("with Sound off no voice speaks", r.said === 0 && !r.speaking, r);
+  r = await ev(() => { const d = window.__dbg, sy = window.speechSynthesis; sy.auto = false; goToMenu(); startGame(); d.step(60 * 2); return { speaking: d.Story.speaking, cancels: sy.cancels }; });
+  await page.keyboard.press("Escape");
+  const after = await ev(() => { const sy = window.speechSynthesis; sy.auto = true; return { speaking: window.__dbg.Story.speaking, cancels: sy.cancels, state: window.__dbg.state }; });
+  c.ok("a skip stops the voice", r.speaking && !after.speaking && after.cancels > r.cancels && after.state === "PLAYING", { before: r, after });
 
   // ---- cost ----
   const worst = Object.values(costs).reduce((a, b) => ({ calls: Math.max(a.calls, b.calls), tris: Math.max(a.tris, b.tris) }), { calls: 0, tris: 0 });

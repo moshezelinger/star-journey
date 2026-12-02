@@ -110,7 +110,7 @@ const Story = (() => {
     ]
   };
   // the narrator: [real seconds, heading, text, colour]; the text shows in the story card
-  // (js/drama.js) and is read aloud by the browser's own voice (Narrator below)
+  // (js/drama.js) and is read aloud by the browser's own voice (Voices below)
   const NARRATION = {
     intro: [
       [0.4,  "The Home Star", "Once, all the friends lived together on one little star.", "gold"],
@@ -122,13 +122,25 @@ const Story = (() => {
       [31.9, "The end", "And all the friends lived together again, on their little Home Star.", "gold"]
     ]
   };
-  // how long the narrator takes to read a sentence (at rate 0.85, about 2.2 words a second)
-  const speakTime = text => 0.4 + text.split(/\s+/).length / 2.2;
-  // The browser's built-in speech (no files): an English voice, a little slow. It is silent when the
-  // game's Sound is off, stops on a skip, and does nothing where the browser has no speech.
-  const Narrator = (() => {
+  // how long a voice takes to say a sentence (at rate 0.85, about 2.2 words a second); also the
+  // fallback when the browser never says it has finished
+  const speakTime = (text, rate) => 0.4 + text.split(/\s+/).length / (2.2 * (rate || 0.85) / 0.85);
+  // The voices (Moshe 2.12: "I did not hear the speech, really a sound of each character"): every
+  // line is said aloud by the browser's built-in speech (speechSynthesis, no files), each speaker at
+  // his own pitch and speed. Silent with the game's Sound off; stopped by Next or a skip. Where the
+  // browser cannot speak, the bubbles keep their typing beeps in each voice (js/dialogue.js).
+  const VOICE = {
+    narrator: { pitch: 1.0,  rate: 0.85 },
+    hero:     { pitch: 1.15, rate: 1.0 },
+    brother:  { pitch: 0.85, rate: 0.92 },
+    toad:     { pitch: 1.85, rate: 1.15 },
+    dino:     { pitch: 2.0,  rate: 1.25 },
+    ape:      { pitch: 0.3,  rate: 0.8 },
+    jr:       { pitch: 1.45, rate: 1.1 }
+  };
+  const Voices = (() => {
     const synth = () => (typeof window !== "undefined" && window.speechSynthesis) || null;   // looked up each time (the checks put in a fake)
-    let voice = null, utter = null, listening = false;
+    let voice = null, utter = null, listening = false, endsBy = 0;
     function pick(sy) {
       if (!listening && sy.addEventListener) { listening = true; sy.addEventListener("voiceschanged", () => { voice = null; }); }
       if (voice) return voice;
@@ -137,41 +149,75 @@ const Story = (() => {
       return voice;
     }
     return {
-      say(text) {
+      get available() { return !!synth() && typeof SpeechSynthesisUtterance !== "undefined"; },
+      // say text in who's voice; now (seconds since the scene began) bounds how long we wait for its end
+      say(who, text, now) {
         const sy = synth();
         if (!sy || typeof SpeechSynthesisUtterance === "undefined") return false;
+        const o = VOICE[who] || VOICE.narrator;
         sy.cancel();
         const u = new SpeechSynthesisUtterance(text);
-        u.lang = "en-US"; u.rate = 0.85; u.pitch = 1;
+        u.lang = "en-US"; u.rate = o.rate; u.pitch = o.pitch;
         const v = pick(sy); if (v) u.voice = v;
         u.onend = u.onerror = () => { if (utter === u) utter = null; };
         utter = u;
+        endsBy = now + speakTime(text, o.rate) * 1.6 + 1;
         sy.speak(u);
         return true;
       },
+      // still speaking (a voice that never reports its end counts as done after a generous estimate)
+      speaking(now) { if (utter && now > endsBy) utter = null; return !!utter; },
       stop() { const sy = synth(); if (sy && (utter || sy.speaking || sy.pending)) sy.cancel(); utter = null; },
       // phones speak only after a tap: Play calls this from its click, with a silent word
       unlock() { const sy = synth(); if (!sy || typeof SpeechSynthesisUtterance === "undefined") return; const u = new SpeechSynthesisUtterance(" "); u.volume = 0; sy.speak(u); },
-      get speaking() { return !!utter; }
+      get busy() { return !!utter; }
     };
   })();
-  function narrate() {
-    const list = NARRATION[run.kind];
-    while (run.nar < list.length && run.real >= list[run.nar][0]) {
-      const [, heading, text, color] = list[run.nar++];
-      env.card({ heading, text, color, duration: speakTime(text) + 1.2 });
-      if (env.Audio.on) Narrator.say(text);
-    }
-    if (!env.Audio.on && Narrator.speaking) Narrator.stop();     // Sound switched off mid-sentence
+  // The texts of a scene in order (Moshe 2.12: "a button to go on to the next text, so we do not
+  // miss parts while reading"): each line or narrator sentence is a beat. When a beat is typed and
+  // said, the Next button shows; until it is pressed the scene clock stops at the next beat's time
+  // (or at the end), so nothing new comes before the reader is ready. The world keeps breathing.
+  function beatsOf(kind) {
+    return LINES[kind].map(([at, who, text]) => ({ at, who, text }))
+      .concat(NARRATION[kind].map(([at, heading, text, color]) => ({ at, who: "narrator", text, heading, color })))
+      .sort((x, y) => x.at - y.at);
   }
-  function speak() {
-    const list = LINES[run.kind];
-    while (run.line < list.length && run.real >= list[run.line][0]) {
-      const [, who, text] = list[run.line++];
-      Dialogue.say(who, text, who === "hero" ? hero() : cast[who]);
-    }
+  function startBeat(b) {
+    const sound = env.Audio.on && Voices.available;
+    if (b.who === "narrator") env.card({ heading: b.heading, text: b.text, color: b.color, duration: 1e6 });
+    else Dialogue.say(b.who, b.text, b.who === "hero" ? hero() : cast[b.who], { keep: true, quiet: sound });
+    if (sound) Voices.say(b.who, b.text, run.clock);
+    run.gate = { b, acked: false, ready: false };
+  }
+  // ready for Next: the line is typed in full and its voice has finished
+  function beatReady(g) {
+    if (g.b.who !== "narrator" && !Dialogue.done) return false;
+    if (!env.Audio.on && Voices.busy) Voices.stop();                 // Sound switched off mid-sentence
+    return !Voices.speaking(run.clock);        // the clock keeps running while the scene waits, so a voice that never ends still times out
+  }
+  function beats() {
+    const g = run.gate;
+    if (g && !g.acked && !g.ready && beatReady(g)) { g.ready = true; env.showNext(true); }
+    while (run.beat < run.beats.length && run.real >= run.beats[run.beat].at && (!run.gate || run.gate.acked)) startBeat(run.beats[run.beat++]);
     Dialogue.update(run.dt);
   }
+  // Next: finishes the typing of a line still being typed; otherwise lets the scene go on
+  function next() {
+    const g = run && !run.done && run.gate;
+    if (!g || g.acked) return false;
+    if (g.b.who !== "narrator" && !Dialogue.done) { Dialogue.finish(); return true; }
+    g.acked = true;
+    Voices.stop();
+    env.showNext(false);
+    if (g.b.who === "narrator") env.cardOff(); else Dialogue.release();
+    return true;
+  }
+  // how far the clock may run: up to the next beat, or the end of the scene, while a beat waits for Next
+  function limit() {
+    if (!run.gate || run.gate.acked) return Infinity;
+    return run.beat < run.beats.length ? run.beats[run.beat].at : PACE[run.kind][PACE[run.kind].length - 1][1] - 0.01;
+  }
+
 
   // ============================================================
   // building: the Home Star (one merged mesh for the ground, one for the scenery) and the cast
@@ -385,7 +431,7 @@ const Story = (() => {
     build();
     G.visible = true;
     placeAll();
-    run = { kind, t: 0, real: 0, done: false, said: {}, fly: {}, fireworks: 0, line: 0, nar: 0, dt: 0 };
+    run = { kind, t: 0, real: 0, clock: 0, done: false, said: {}, fly: {}, fireworks: 0, beats: beatsOf(kind), beat: 0, gate: null, waiting: false, dt: 0 };
     Dialogue.clear();
     if (kind === "ending") {
       for (const k of ["brother", "ape", "dino", "toad"]) cast[k].visible = false;
@@ -395,7 +441,8 @@ const Story = (() => {
     env.camera.up.copy(UP);
   }
   function stop() {
-    Narrator.stop();
+    Voices.stop();
+    if (env.showNext) env.showNext(false);
     run = null;
     Dialogue.clear();
     if (G) G.visible = false;
@@ -622,25 +669,29 @@ const Story = (() => {
     if (glow) glow.visible = env.camera.position.distanceTo(C) > R * 1.15;
     if (run.done) { if (run.kind === "ending") updateHold(dt); return; }
     // the scene clock: real seconds through the pace map (script seconds, which the scene code uses)
-    run.real += dt;
+    run.clock += dt;                          // seconds since the scene began, waits included
+    const cap = limit();
+    run.real = Math.min(run.real + dt, cap);
+    run.waiting = run.real >= cap;
     const was = run.t;
     run.t = scriptAt(run.kind, run.real);
     const sdt = run.t - was;
     if (run.kind === "intro") updateIntro(sdt); else updateEnding(sdt);
-    if (run && !run.done) { run.dt = dt; narrate(); speak(); }
+    if (run && !run.done) { run.dt = dt; beats(); }
   }
   // a tap or a key: straight to the end of the scene (not in its first moment, so the tap on Play does not skip it)
-  function skip(force) { if (run && !run.done && (force || run.real > 0.3)) { Narrator.stop(); finish(); } }
+  function skip(force) { if (run && !run.done && (force || run.real > 0.3)) { Voices.stop(); env.showNext(false); finish(); } }
 
   return {
     attach(e) { env = e; },
     start, update, skip, stop,
     get playing() { return !!run && !run.done; },
-    get narrating() { return Narrator.speaking; },          // index.html lowers the music under the narrator
-    unlockSpeech() { Narrator.unlock(); },
+    get speaking() { return Voices.busy; },                 // index.html lowers the music under a voice
+    get waiting() { return !!run && !run.done && run.waiting; },
+    next, unlockSpeech() { Voices.unlock(); },
     // the friends look at the hero's head while he stands with them (index.html passes it to Characters.look)
     lookPoint(out) { return out.copy(env.P.pos).addScaledVector(UP, 1.3); },
     get kind() { return run ? run.kind : null; },
-    debug: { get t() { return run ? run.t : -1; }, get real() { return run ? run.real : -1; }, LINES, NARRATION, PACE, speakTime, scriptAt, get done() { return !!run && run.done; }, cast, C, R, UP, surf, INTRO_END, ENDING_END }
+    debug: { get t() { return run ? run.t : -1; }, get real() { return run ? run.real : -1; }, get gate() { return run && run.gate ? { who: run.gate.b.who, text: run.gate.b.text, ready: run.gate.ready, acked: run.gate.acked } : null; }, LINES, NARRATION, PACE, VOICE, speakTime, scriptAt, get done() { return !!run && run.done; }, cast, C, R, UP, surf, INTRO_END, ENDING_END }
   };
 })();

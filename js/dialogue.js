@@ -120,7 +120,10 @@ const Dialogue = (() => {
     root = el("div", null, document.body);
     root.id = "speech";
   }
-  function say(who, text, obj) {
+  // o.keep: the bubble stays when typed until release() (the story's Next button); o.quiet: no
+  // typing beeps (the line is said aloud instead, js/story.js)
+  function say(who, text, obj, o) {
+    o = o || {};
     const v = VOICES[who];
     if (!v) return;
     ensureRoot();
@@ -130,7 +133,7 @@ const Dialogue = (() => {
     const tag = el("div", "who", box); tag.textContent = v.name;
     const typed = el("span", "typed", box), rest = el("span", "rest", box);
     rest.textContent = text;                      // the whole line takes its place from the start, so the bubble does not grow while typing
-    cur = { who, v, text, obj, box, typed, rest, i: 0, shown: 0, wait: 0.12, hold: 0, done: false, n: 0,
+    cur = { who, v, text, obj, box, typed, rest, i: 0, shown: 0, wait: 0.12, hold: 0, done: false, n: 0, keep: !!o.keep, quiet: !!o.quiet,
       mood: /\?\W*$/.test(text) ? "?" : /!\W*$/.test(text) ? "!" : ".", w: 0, h: 0, x: null, y: null };
     requestAnimationFrame(() => box.classList.add("on"));
   }
@@ -140,6 +143,15 @@ const Dialogue = (() => {
     setTimeout(() => c.box.remove(), 250);
   }
   function clear() { if (cur) { drop(cur); cur = null; } }
+  // the whole line at once (Next pressed while it was still being typed)
+  function finish() {
+    const c = cur;
+    if (!c || c.done) return;
+    c.i = c.text.length; c.typed.textContent = c.text; c.rest.textContent = "";
+    c.done = true; c.hold = c.keep ? Infinity : holdFor(c.text);
+  }
+  // a kept bubble may go now: it stays a moment, or until the next line takes its place
+  function release() { if (cur && cur.keep) { cur.keep = false; cur.hold = 1.2; } }
 
   function type(c, dt) {
     if (c.done) { c.hold -= dt; if (c.hold <= 0) { drop(c); cur = null; } return; }
@@ -149,12 +161,12 @@ const Dialogue = (() => {
     while (c.i < c.text.length && c.i < Math.floor(c.shown)) {
       const ch = c.text[c.i];
       c.i++; changed = true;
-      if (/[a-z]/i.test(ch)) blip(c.v, ch, c.n++, c.i / c.text.length, c.mood);
+      if (/[a-z]/i.test(ch) && !c.quiet) blip(c.v, ch, c.n++, c.i / c.text.length, c.mood);
       const stop = STOP[ch];
       if (stop && c.i < c.text.length) { c.wait = stop; c.shown = c.i; break; }
     }
     if (changed) { c.typed.textContent = c.text.slice(0, c.i); c.rest.textContent = c.text.slice(c.i); }
-    if (c.i >= c.text.length) { c.done = true; c.hold = holdFor(c.text); }
+    if (c.i >= c.text.length) { c.done = true; c.hold = c.keep ? Infinity : holdFor(c.text); }
   }
 
   const _p = new V3();
@@ -204,7 +216,8 @@ const Dialogue = (() => {
 
   return {
     attach(e) { audio = e.Audio; camera = e.camera; },
-    say, update, clear, VOICES, typeTime, holdFor, TYPE_PACE,
+    say, update, clear, finish, release, VOICES, typeTime, holdFor, TYPE_PACE,
+    get done() { return !!cur && cur.done; },
     debug: {
       get blips() { return blips; },
       get line() { return cur ? { who: cur.who, name: cur.v.name, text: cur.text, shown: cur.text.slice(0, cur.i), done: cur.done } : null; },

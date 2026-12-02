@@ -10,7 +10,7 @@ A small planet (radius 40) at (-579, -117, 375), built only for the scenes and h
 
 The scenes have their own copies of the brother, the big ape, the dinosaur, the mushroom friend and the young villain (`js/characters.js`, with the installed models where there are some, like the levels). The hero is the player's own model, moved by the scene and posed by `poseHero` in `index.html`.
 
-## The opening (about 47 seconds)
+## The opening (about 47 seconds, plus the reader's pauses)
 
 | Time | What happens |
 |---|---|
@@ -22,7 +22,7 @@ The scenes have their own copies of the brother, the big ape, the dinosaur, the 
 
 **Play** and **Play Again** run it; a star picked from the menu (or Shift+1..4) starts there without it.
 
-## The homecoming (about 39 seconds)
+## The homecoming (about 39 seconds, plus the reader's pauses)
 
 After the young villain paints the road home on the Furnace Moon, the road shows for 2.5 seconds (`VICTORY_WAIT`), then:
 
@@ -51,6 +51,27 @@ Then the victory screen ("Everyone is home!"), with the last shot turning slowly
 | | 31.9 | The end | And all the friends lived together again, on their little Home Star. |
 
 The narrator's voice changes from one device to another (the voices the browser has); this was not heard on a real phone.
+
+## Next, and a voice for each speaker (Moshe, 2.12.2026)
+
+"A button to go on to the next text, so we do not miss parts while reading"; "I did not hear the speech, really a sound of each character".
+
+- **Next.** The lines and the narrator's sentences are one list of beats (`beatsOf` in `js/story.js`). When a beat is typed in full and its voice has finished, the **Next ▶** button shows (bottom right, over the story card; the card's text keeps room for it). Until it is pressed the scene clock stops at the time of the next beat, or at the end of the scene: nothing new comes before the reader is ready, and the characters keep breathing and blinking. Next while a line is still typed shows the whole line at once. A bubble stays up until Next (`keep` and `release` in `js/dialogue.js`).
+- **Keys and taps.** In a scene a tap anywhere, Space, Enter or the right arrow is Next. Escape or the **Skip scene** button (top right) skips the whole scene. Before, any key or tap skipped it, so a child could lose the scene by mistake.
+- **The voices.** Every line is said aloud by the browser's own speech (`speechSynthesis`, no files), each speaker at his own pitch and speed (`VOICE` in `js/story.js`):
+
+| Speaker | Pitch | Speed |
+|---|---|---|
+| Narrator | 1.0 | 0.85 |
+| The hero | 1.15 | 1.0 |
+| The brother | 0.85 | 0.92 |
+| The mushroom friend | 1.85 | 1.15 |
+| The dinosaur | 2.0 | 1.25 |
+| The big ape | 0.3 | 0.8 |
+| The young villain | 1.45 | 1.1 |
+
+  With a speaking voice the typing beeps stay quiet; where the browser cannot speak, the beeps of `js/dialogue.js` are the voices, as before. The voices are silent with Sound off, stop on Next and on a skip, and the music goes softer under them. A voice that never reports its end (a phone that blocks speech) counts as finished after an estimate of its length, on a clock that keeps running while the scene waits, so Next always comes.
+- **Why the beeps were not heard** (not checked): they are Web Audio. On an iPhone with the silent switch on, Web Audio is muted while the music (an audio element) still plays. They are also short and soft under the music.
 
 ## Who says what (issue #32)
 
@@ -86,13 +107,13 @@ The bubble is HTML over the canvas (`#speech`, under the fade), so it adds no dr
 
 ## Controls and state
 
-- `index.html` adds the state `S.STORY`. Any key, tap or click skips to the end of the scene (not in its first 0.3 s, so the tap on Play does not skip it). A small label says so.
+- `index.html` adds the state `S.STORY`. A tap, Space, Enter or the right arrow is Next; Escape or the Skip scene button skips to the end of the scene.
 - The Lantern Signal plays through both scenes. The day cycle is off (the night sky), and no star shows its detail during the scenes; Wind Gardens' detail comes back under the fade as play starts.
 - `window.__dbg`: `story` (kind, playing, t), `skipStory()`, and `step(n)` drives the scenes too. `tools/harness.js` skips the opening after Play (`skipIntro`), so the other checks start on star 1 as before.
 
 ## Checks and cost
 
-`node tools/story-check.js` (45 checks; `--shots` writes `tools/out/story-*.png`): the opening starts on Play with the skip label and no HUD, the song, the friends at their places, the young villain over the village, the friends flung one by one, the camera on the hero's way, the landing on the usual spot, the Home Star hidden again, Play Again, a key to skip, a star from the menu without the opening, the homecoming after the win, everyone landed by the house (the young villain too), the victory screen, Main Menu, the budget, and no page errors; and the speech: the brother's line typed letter by letter with sounds, the bubble just over his head, the young villain's over his, the hero's last line in full in flight, the bubble gone when play starts and when the scene is skipped, the lines starting again on Play Again, the mushroom friend speaking at home, and every voice heard without clipping; and the pace and the narrator, for each scene run frame by frame: every line said in order, each staying up fully typed for 1.2 s + 0.06 s a letter, no line while the narrator speaks, each narrator line in the story card at its moment and read aloud (through a fake `speechSynthesis`), the length of the scene, the narrator silent with Sound off and stopped by a skip.
+`node tools/story-check.js` (51 checks; `--shots` writes `tools/out/story-*.png`): the opening starts on Play with the skip label and no HUD, the song, the friends at their places, the young villain over the village, the friends flung one by one, the camera on the hero's way, the landing on the usual spot, the Home Star hidden again, Play Again, Escape to skip, a star from the menu without the opening, the homecoming after the win, everyone landed by the house (the young villain too), the victory screen, Main Menu, the budget, and no page errors; and the speech: the brother's line typed letter by letter with sounds, the bubble just over his head, the young villain's over his, the hero's last line in full in flight, the bubble gone when play starts and when the scene is skipped, the lines starting again on Play Again, the mushroom friend speaking at home, and every voice heard without clipping; and Next and the voices, for each scene run frame by frame with a fake `speechSynthesis`: every text in order, the scene waiting at each one for Next with the button showing (8 s without pressing, nothing new comes), each text said in its speaker's pitch and speed, each narrator sentence in the story card, no typing beeps under a voice, the scene ending after the last Next; each speaker's voice different, Next during the typing showing the whole line, the Next button inside the screen and big enough to tap, a tap being Next and not a skip, the Skip button, a voice that never reports its end not freezing the scene, no voice with Sound off, and a skip stopping the voice. The typing beeps are checked in a first run without speech.
 
 Measured (headless Chromium, 1280x720), draw calls / triangles: space 30/144k, village 33/220k, the young villain 52/226k, the whirl 53/226k, the scatter 58/227k, the flight 15/188k, the landing 13/185k, the rainbow 31/150k, home 48/249k, the pull back 40/66k. The worst frame is 58 draw calls and 249k triangles, within the budget (350, 350k). Play frames are unchanged: the Home Star is hidden there.
 
