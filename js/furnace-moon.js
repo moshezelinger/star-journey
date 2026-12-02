@@ -199,11 +199,16 @@ const FurnaceMoon = (() => {
   const colliders = [];
   let group = null, planet = null, H = null, env = null;
   const kitGeo = new Map(), kitMat = new Map(), mergeMats = new Set();
+  const kitSurface = {
+    0x3a2a2a: "stone", 0x2e282c: "stone", 0x4a4246: "stone",
+    0x2a2228: "masonry", 0x241e22: "masonry", 0x8a1a14: "masonry",
+    0x3a3236: "masonry", 0x2a2428: "masonry", 0x4a4248: "masonry"
+  };
   function kitGeometry(key, make) { let g = kitGeo.get(key); if (!g) { g = make(); kitGeo.set(key, g); } return g; }
   function kitMaterial(color, opts) {
     if (color && color.isMaterial) return color;
     const key = color + (opts ? JSON.stringify(opts) : "");
-    let m = kitMat.get(key); if (!m) { m = H.mat(color, opts); kitMat.set(key, m); mergeMats.add(m); } return m;
+    let m = kitMat.get(key); if (!m) { m = Grain.surface(H.mat(color, opts), kitSurface[color]); kitMat.set(key, m); mergeMats.add(m); } return m;
   }
   function box(w, h, d, color, opts) { return new THREE.Mesh(kitGeometry("b" + w + "," + h + "," + d, () => new THREE.BoxGeometry(w, h, d)), kitMaterial(color, opts)); }
   function cyl(rt, rb, h, seg, color, opts) { seg = seg || 10; return new THREE.Mesh(kitGeometry("c" + rt + "," + rb + "," + h + "," + seg, () => new THREE.CylinderGeometry(rt, rb, h, seg)), kitMaterial(color, opts)); }
@@ -245,6 +250,7 @@ const FurnaceMoon = (() => {
       geo.setIndex(idx); geo.computeVertexNormals();
     }
     const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+    Grain.apply(m.material);
     m.userData.noCast = true;
     group.add(m);
   }
@@ -324,7 +330,7 @@ const FurnaceMoon = (() => {
       vents.push({ s, l, h: terrainH(s, l) + 0.02, k: 0.6 + rand() * 0.8, rot: rand() * 6.28 });
     }
     const rockG = new THREE.DodecahedronGeometry(0.8, 0); rockG.translate(0, 0.4, 0);
-    placeInstanced(rockG, H.mat(0x2e2a2e), rocks);
+    placeInstanced(rockG, Grain.surface(H.mat(0x2e2a2e), "stone"), rocks);
     const ventG = new THREE.CircleGeometry(0.5, 7); ventG.rotateX(-Math.PI / 2);
     const vi = placeInstanced(ventG, new THREE.MeshBasicMaterial({ color: 0xff6a20 }), vents); vi.userData.noCast = true;
   }
