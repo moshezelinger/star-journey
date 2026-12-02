@@ -814,11 +814,32 @@ const WindGardens = (() => {
     makeFlag(106, bridgeHalf + 0.6, plankTop, 4.4); makeFlag(106, -bridgeHalf - 0.6, plankTop, 4.4);
 
     // ---------- bridge ----------
+    // Paint matching landing lanes on both sides of the gap. Bake the stripes
+    // into one mesh so the guides cost one draw call and cast no shadow.
+    const stripePositions = [], stripeColors = [], stripeIndices = [];
+    const stripeOutline = new THREE.Color(0x513325), stripePaint = new THREE.Color(0xffe6a8);
+    function stripe(plank, x, w, length, height, color) {
+      const start = stripePositions.length / 3;
+      for (const [dx, dz] of [[-w, -length], [-w, length], [w, length], [w, -length]]) {
+        const p = new V3(x + dx, height, dz).applyMatrix4(plank.matrix);
+        stripePositions.push(p.x, p.y, p.z);
+        stripeColors.push(color.r, color.g, color.b);
+      }
+      stripeIndices.push(start, start + 1, start + 2, start, start + 2, start + 3);
+    }
     const woodC = [0xc8935a, 0xb8854d, 0xd4a068];
-    for (const [a, b] of [LAYOUT.bridgeA, LAYOUT.bridgeB]) {
+    for (const [a, b, edge] of [[...LAYOUT.bridgeA, LAYOUT.bridgeA[1]], [...LAYOUT.bridgeB, LAYOUT.bridgeB[0]]]) {
       for (let s = a; s < b - 0.05; s += 1.1) {
         const plank = box(bridgeHalf * 2, 0.22, 1.0, woodC[Math.floor(rand() * 3)]);
         group.add(put(plank, s + 0.5, 0, plankTop - 0.11));
+        const edgeDistance = Math.abs(s + 0.5 - edge);
+        if (FX.markers && edgeDistance >= 0.45 && edgeDistance < 3.7) {
+          plank.updateMatrix();
+          for (const x of [-1.15, 1.15]) {
+            stripe(plank, x, 0.28, 0.46, 0.116, stripeOutline);
+            stripe(plank, x, 0.17, 0.39, 0.122, stripePaint);
+          }
+        }
       }
       for (const side of [-1, 1]) {
         for (let s = a; s <= b + 0.01; s += 4) {
@@ -828,6 +849,16 @@ const WindGardens = (() => {
         const rail = box(0.08, 0.08, b - a, 0xf1e3b8);
         group.add(put(rail, (a + b) / 2, side * (bridgeHalf + 0.05), plankTop + 1.35));
       }
+    }
+    if (stripeIndices.length) {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.Float32BufferAttribute(stripePositions, 3));
+      geometry.setAttribute("color", new THREE.Float32BufferAttribute(stripeColors, 3));
+      geometry.setIndex(stripeIndices);
+      const guide = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true }));
+      guide.name = "Bridge landing stripes";
+      guide.userData.noCast = true;
+      group.add(guide);
     }
 
     if (FX.canyon) buildCanyon();
@@ -1107,7 +1138,7 @@ const WindGardens = (() => {
   }
   function defeat(e, mesh, P, up) {
     e.dead = true; e.t = 0; e.state = "dead";
-    env.Audio.collect();
+    if (!env.cue("pop")) env.Audio.collect();
     env.Particles.spawn(e.pos.clone().add(center).addScaledVector(up, 0.8), 0xffd76a, 18, 3.5);
     if (mesh.bang) mesh.bang.visible = false;
   }
@@ -1206,7 +1237,9 @@ const WindGardens = (() => {
       const cw = crateMesh.getWorldPosition(new V3());
       if (cw.distanceTo(origin) < 2.4) {
         crateSolid.gone = true; crateMesh.visible = false; hit++;
-        env.Particles.spawn(cw, 0xd9a35c, 22, 4); env.Audio.bossHit();
+        env.Particles.spawn(cw, 0xd9a35c, 22, 4);
+        if (!env.cue("pop")) env.Audio.bossHit();
+        GameFx.debris(cw, 0xc08a4c, 14, 5.5, 1.1);                                     // splinters and boards fall and bounce
         env.toast("Smash!", 900);
       }
     }
@@ -1218,7 +1251,7 @@ const WindGardens = (() => {
     if (S.koopa && !S.koopa.dead && koopa && S.koopa.h < 2.2) {
       const kw = koopa.g.getWorldPosition(new V3());
       if (kw.distanceTo(origin) < 2.8) {
-        const e = S.koopa; e.dead = true; e.t = 0; hit++; env.Audio.bossHit();
+        const e = S.koopa; e.dead = true; e.t = 0; hit++; if (!env.cue("pop")) env.Audio.bossHit();
         env.Particles.spawn(kw, 0x7fe08a, 18, 4);
       }
     }
@@ -1411,7 +1444,10 @@ const WindGardens = (() => {
     once("koopa", s > 44 && s < 56 && !S.koopa.dead, "A koopa is watching. Its shadow shows where it will dive.");
     once("trench", s > 52 && s < 64, "Don't worry about the gap. The net will catch you.");
     once("wind", s > 62 && s < 76, "The flags show the wind. It pushes you sideways when you jump.");
-    once("bridge", s > 88 && s < 100, "The bridge is broken. Jump, then jump again in the air.");
+    const nearGap = s > LAYOUT.bridgeA[1] - 7 && s < LAYOUT.bridgeB[0] + 7 && Math.abs(l) < bridgeHalf + 1;
+    once("bridge", nearGap, FX.markers
+      ? "Aim between the stripes. Jump at the edge, then jump again in the air."
+      : "Jump at the edge, then jump again in the air.");
     once("lever", s > 120 && s < 130, "Punch the red lever to stop the windmill. Stop the blade with the glowing ladder.", 8000);
   }
 

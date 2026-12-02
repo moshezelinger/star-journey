@@ -30,7 +30,7 @@ const H = require("./harness");
   // a hero who ends up inside a solid can walk out of it
   r = await ev(() => {
     const d = window.__dbg, sw = d.InkSwamp.debug, L = sw.layout;
-    d.goTo(2); d.step(5);
+    d.goTo(2); d.step(110); // The landing scene takes input until the opening shot is done.
     d.place(L.hutS + 1.2, 0.6, 0.2); d.step(5);
     d.keys.KeyS = true; d.step(90); d.keys.KeyS = false;
     const c = sw.coordsOf(d.P.pos);
@@ -51,7 +51,10 @@ const H = require("./harness");
 
   r = await ev(() => {
     const d = window.__dbg, sw = d.InkSwamp.debug;
-    sw.skipIntro(); d.place(5.5, -3, 0.2); d.keys.KeyW = true; d.step(40); d.keys.KeyW = false;
+    sw.skipIntro();
+    for (let i = 0; i < 120 && Drama.locked; i++) d.step(1);
+    d.place(5.5, -3, 0.2); d.keys.KeyW = true; d.step(40); d.keys.KeyW = false;
+    for (let i = 0; i < 110 && Drama.locked; i++) d.step(1);
     return sw.mounted;
   });
   c.ok("walking up to Yoshi mounts him", r === true);
@@ -202,12 +205,29 @@ const H = require("./harness");
       if (sw.rescued) break;
       d.step(80);
     }
-    return { log, rescued: sw.rescued, painted: d.painted, gate: sw.gateOpen, count: sw.rescueCount, health: d.health };
+    const frame = [];
+    const f = sw.fight;
+    const heads = [sw.worldPos(f.s, f.l, sw.terrainH(f.s, f.l) + 1.15), d.P.pos.clone().addScaledVector(d.P.up, 1.9)];
+    for (let i = 0; i < 115 && Drama.id === "spell-lifted"; i++) {
+      d.step(1);
+      if (i === 45 || i === 75 || i === 105) {
+        camera.updateMatrixWorld();
+        frame.push(heads.every(head => {
+          const p = head.clone().project(camera);
+          return Math.abs(p.x) < 0.9 && Math.abs(p.y) < 0.9 && p.z < 1;
+        }));
+      }
+    }
+    return { log, rescued: sw.rescued, painted: d.painted, gate: sw.gateOpen, count: sw.rescueCount, health: d.health, frame };
   });
   c.ok("Mario's fist gets stuck in a trunk after a dodge (3 times)", r.log.length === 3 && r.log.every(x => x.stuck), r.log);
   c.ok("three mushrooms clean the paint: Mario recognises Luigi", r.rescued && r.count === 1 && r.painted === false, r);
   c.ok("the gate opens after the rescue", r.gate === true, r);
+  c.ok("the reunion keeps both heads in frame", r.frame.length === 3 && r.frame.every(Boolean), r.frame);
   await shot("rescue");
+  await ev(() => {
+    for (let i = 0; i < 240 && Drama.locked; i++) window.__dbg.step(1);
+  });
 
   // camera above the ground at a few spots
   const camFails = [];

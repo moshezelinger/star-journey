@@ -36,6 +36,7 @@ const H = require("./harness");
   r = await ev(() => {
     const d = window.__dbg;
     d.place(8, 0, 0.05); d.keys.KeyW = true; d.step(40); d.keys.KeyW = false;
+    for (let i = 0; i < 110 && Drama.locked; i++) d.step(1);
     return d.P.hasPower;
   });
   c.ok("walking over the shrine gives the power punch", r === true);
@@ -203,6 +204,9 @@ const H = require("./harness");
   c.ok("the young villain appears at the pad, aims and flies off", r.jr.includes("aim") && r.jr.includes("leave"), r);
   c.ok("the gate opens after the villain leaves", r.gate === true && r.count === 1, r);
   await shot("gate");
+  await ev(() => {
+    for (let i = 0; i < 240 && Drama.locked; i++) window.__dbg.step(1);
+  });
 
   // ---------- camera in the mine ----------
   const spots = [[66, 0], [75, -6.5], [90, 0], [104, 0], [112, -4], [129, 0], [53, -14], [45, 0]];
@@ -210,6 +214,8 @@ const H = require("./harness");
   for (const [s, l] of spots) for (const [pitch, zoom] of [[0.1, 16], [0.1, 4.5], [1.15, 16], [0.38, 9.15]]) {
     const q = await ev(([s, l, pitch, zoom]) => {
       const d = window.__dbg, bm = d.BasaltMines.debug;
+      // Keep the test at the chosen camera spot even inside the beetle's arena.
+      d.setInvuln(2);
       d.place(s, l, bm.terrainH(s, l) + 0.05); d.setCam(pitch, zoom);
       d.step(90);
       const cam = d.cam, f = d.camFloor;

@@ -56,6 +56,23 @@ const H = require("./harness");
   r = await ev(() => { const D = window.__dbg.DayCycle; D.setMoment("night"); resetGame(); D.apply(camera); return { t: D.time, name: D.state.name }; });
   c.ok("restart resets to the morning", r.t === 0 && r.name === "morning", r);
 
+  r = await ev(() => {
+    const d = window.__dbg, D = d.DayCycle;
+    const light = d.planets.map((planet, i) => {
+      d.goTo(i);
+      D.setMoment("night");
+      D.apply(camera, d.P.pos, planet.center);
+      const night = GameShared.sky?.night;
+      D.setMoment("noon");
+      D.apply(camera, d.P.pos, planet.center);
+      return [night, GameShared.sky?.night];
+    });
+    d.goTo(0);
+    return light;
+  });
+  c.ok("all four levels receive the live night and daylight values",
+    r.every(([night, day]) => night >= 0.9 && day === 0), r);
+
   // brake lever framing keeps Mario in frame
   r = await ev(() => {
     const d = window.__dbg; d.setCam(0.38, 9.15); d.place(120.8, -9, 0.3); d.step(180);
