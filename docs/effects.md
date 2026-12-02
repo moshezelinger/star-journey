@@ -18,6 +18,7 @@ Every effect is one mesh with a fixed pool, so it costs one draw call at most an
 | Wind streaks | star 1, the windy stretch | 40 thin lines facing the camera, flying with the wind, as many as the wind is strong. None where the wind does not blow | `streaks` |
 | Fireflies | star 3 at night | 220 little lights along the trail, wandering and blinking, fading in as night falls | `fireflies` |
 | Dash ribbon | star 4 | a ribbon of the last 20 positions of the hero's chest, orange to pale yellow, while he dashes and a moment after | `trail` |
+| Impact | every star | the hero's blows (issue #62, `docs/punch.md`): 16 flat shapes facing the camera. An arc ahead of the fist on every swing, a spiky flash and a shock ring where a punch lands, speed lines for the power punch. Real-time clock, so they play through the hit-stop | `impact` (the hit-stop: `hitstop`) |
 
 The heat veil over the lava was tried and dropped: from the bridge it looked like a flat stripe across the lava, not like heat. It stays an open box in the issue.
 

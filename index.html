@@ -959,7 +959,32 @@ const P = {
   painted: false     // hit by the young villain's paint on the way from star 2 (the opening of star 3)
 };
 const PUNCH_TIME = 0.38;
-const PUNCH_ARM = { x: 1.5, y: 1.0 };   // shoulder offsets for the punch pose (checked visually)
+// The punch as a fighting-game blow (issue #62): a short wind-up, a fast strike that reaches full
+// reach just before the hit is checked (k = 0.3 of PUNCH_TIME, unchanged), a hold, then the way back.
+// Returns how far the blow has gone: -1 fully wound up, 0 neutral, 1 full reach.
+function punchCurve(k) {
+  const ss = (x) => x * x * (3 - 2 * x);
+  if (k < 0.1) return -ss(k / 0.1);
+  if (k < 0.27) { const x = (k - 0.1) / 0.17; return -1 + 2 * (1 - (1 - x) ** 3); }
+  if (k < 0.5) return 1;
+  return 1 - ss((k - 0.5) / 0.5);
+}
+// The key poses, solved on the rig so the fist lands where it should (tools/punch-frames.js draws
+// them). Arms: offsets from the rest pose [shoulder x, y, z, upper arm x, y, z, elbow z]:
+//   chamber  right fist at the side of the chest      wind    pulled back by the shoulder
+//   strike   arm straight out at shoulder height        guard0, guard  the left fist by the chin
+// Body: chest turn (+ = left, the right shoulder forward), pelvis turn, lean (+ = forward) for the
+// wind-up and the strike. The power punch (P.punchPower) winds up further and turns harder.
+const PUNCH_POSE = {
+  chamber: [-0.31, 0.14, -0.06, 0.09, 0.06, 0.15, 1.9],
+  normal: { wind: [-0.47, 0.09, 0.09, -1.08, -0.01, 0.07, 1.83], strike: [1.16, 1.16, -0.34, 0, 0.01, 0, 0],
+            guard: [-0.32, -0.01, -0.23, 0.17, -0.01, -1.08, -1.83], body: { wind: [-0.3, -0.12, -0.1], strike: [0.5, 0.2, 0.28] } },
+  power:  { wind: [-0.43, 0.07, 0.16, -1.15, 0, 0.08, 1.26], strike: [0.87, 1.25, -0.33, 0, 0.02, 0, 0],
+            guard: [-0.63, -0.03, -0.29, 0.15, -0.02, -0.99, -1.9], body: { wind: [-0.45, -0.18, -0.15], strike: [0.7, 0.28, 0.38] } },
+  guard0: [-0.08, -0.04, 0.02, -0.24, -0.01, -0.82, -1.85],
+  head: 0.8,                                  // of the chest and pelvis turn, undone at the neck: the eyes stay on the target
+  step: 0.42, back: 0.32, knee: 0.45, drop: 0.07   // legs: the lead leg steps, the back leg pushes, a little lower
+};
 
 // camera state
 let camDir = new THREE.Vector3(0, 0, 1);   // direction the camera looks, tangent to surface
@@ -981,6 +1006,11 @@ const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 // camera shake (hits, slams, explosions); decays in updateCameraFollow
 let camShake = 0;
+// a blow that lands (issue #62): the game holds still for a moment (hitStop, seconds of wall clock,
+// applied in animate, never in __dbg.step), and the aim is pushed along the blow (camKick), then settles
+let hitStop = 0, camKick = 0;
+const camKickDir = new THREE.Vector3();
+const HIT = { stop: 0.07, stopPower: 0.13, kick: 0.16, kickPower: 0.34, shake: 0.08, shakePower: 0.22 };
 
 // ---------- UI ----------
 const ui = {
@@ -1218,7 +1248,7 @@ function teleportPlayer(pos, forward) {
   // A checkpoint can be far from the last shot. Cut to the new position under
   // the respawn flash instead of blending back from a shot at the old position.
   camShotW = 0; camShotKind = null; camFocusW = 0;
-  camLift = 0; camLookAhead = 0; camShake = 0;
+  camLift = 0; camLookAhead = 0; camShake = 0; camKick = 0; hitStop = 0;
   const target = pos.clone().addScaledVector(up, 1);
   camFollow.copy(pos).addScaledVector(camDir, -camZoom * Math.cos(camPitch)).addScaledVector(up, camZoom * Math.sin(camPitch));
   camPullIn(target, camFollow, 0.45);
@@ -1686,6 +1716,57 @@ function updateChargeGlow(dt) {
   }
 }
 
+// The moment a punch reaches out (issue #62): an arc ahead of the fist on every swing; when it lands,
+// a flash and a ring at the fist, the hit-stop and the camera pushed along the blow.
+function landBlow(fist, dir, landed, power) {
+  GameFx.impact(fist, dir, "swing", power);
+  if (!landed) return;
+  GameFx.impact(fist, dir, "hit", power);
+  if (FX.hitstop) hitStop = Math.max(hitStop, power ? HIT.stopPower : HIT.stop);
+  camKick = power ? HIT.kickPower : HIT.kick; camKickDir.copy(dir);
+  camShake = Math.max(camShake, power ? HIT.shakePower : HIT.shake);
+}
+
+// The punch on the hero's bones (issue #62), k from 0 to 1 over PUNCH_TIME. It blends from whatever
+// the walk or air pose left on each bone toward the punch pose, fully from k = 0.06 to 0.7, so it
+// never jumps in or out. The right fist winds back, then the chest and pelvis turn into the blow,
+// the lead leg steps and the body leans in; the left fist guards the chin.
+function poseHeroPunch(b, rest, k) {
+  const ss = (x) => x * x * (3 - 2 * x), Q = PUNCH_POSE, K = P.punchPower ? Q.power : Q.normal;
+  const c = punchCurve(k), reach = Math.max(0, c), wind = Math.max(0, -c);
+  const W = (k < 0.06 ? ss(k / 0.06) : 1) * (k > 0.7 ? 1 - ss((k - 0.7) / 0.3) : 1);
+  const legW = W * (P.grounded ? 1 : 0.35);
+  const to = (bone, r0, dx, dy, dz, w) => {
+    if (!bone) return;
+    const R = bone.rotation; w = w === undefined ? W : w;
+    R.set(R.x + (r0.x + dx - R.x) * w, R.y + (r0.y + dy - R.y) * w, R.z + (r0.z + dz - R.z) * w);
+  };
+  const mix = (A, B, t, i) => A[i] + (B[i] - A[i]) * t;
+  const arm = (S, A, E, pose) => {
+    to(b[S], rest[S], pose[0], pose[1], pose[2]);
+    to(b[A], rest[A], pose[3], pose[4], pose[5]);
+    to(b[E], rest[E], 0, 0, pose[6]);
+  };
+  // right arm: chambered at c = 0, wound back at c = -1, straight out at c = 1
+  const from = c < 0 ? K.wind : K.strike, t = c < 0 ? wind : reach;
+  arm("ShoulderR_025", "ArmR_026", "ElbowR_027", Q.chamber.map((_, i) => mix(Q.chamber, from, t, i)));
+  // left fist by the chin, tighter as the body turns
+  arm("ShoulderL_017", "ArmL_018", "ElbowL_019", Q.guard0.map((_, i) => mix(Q.guard0, K.guard, reach, i)));
+  // the body coils away in the wind-up and turns into the blow; the head stays on the target
+  const B = (i) => K.body.wind[i] * wind + K.body.strike[i] * reach;
+  to(b.Spine2_010, rest.Spine2_010, B(0), 0, 0);
+  to(b.Skl_Root_01, rest.Skl_Root_01, 0, 0, B(1));
+  to(b.Head_011, rest.Head_011, -Q.head * (B(0) + B(1)), 0, 0);
+  to(b.Spine1_09, rest.Spine1_09, B(2), 0, 0);
+  // legs: the left steps forward and bends, the right pushes back
+  const pw = P.punchPower ? 1.3 : 1;
+  to(b.LegL_03, rest.LegL_03, 0, 0, -Q.step * reach * pw, legW);
+  to(b.KneeL_04, rest.KneeL_04, 0, 0, Q.knee * reach * pw, legW);
+  to(b.LegR_06, rest.LegR_06, 0, 0, -Q.back * reach * pw, legW);
+  to(b.KneeR_07, rest.KneeR_07, 0, 0, -0.15 * reach, legW);
+  playerRig.position.y += (-Q.drop * reach * pw - playerRig.position.y) * legW;
+}
+
 // The hero's pose (the Mario model's bones): walk cycle, air, punch and climb. Called every frame
 // in play, and by the story scenes (js/story.js), which set P.vel and P.grounded first.
 function poseHero(dt, up) {
@@ -1797,17 +1878,8 @@ function poseHero(dt, up) {
       playerRig.position.y = 0.04;
     }
 
-    // punch pose: right arm out in front, then back
-    if (P.punchT > 0) {
-      const k = clamp(1 - P.punchT / PUNCH_TIME, 0, 1);
-      const e = Math.sin(k * Math.PI);
-      // from wherever the arm is (swinging, flapping) to the punch pose and back, so it never jumps
-      const R = b.ShoulderR_025, r0 = rest.ShoulderR_025;
-      if (R) { R.rotation.x += (r0.x + PUNCH_ARM.x - R.rotation.x) * e; R.rotation.y += (r0.y + PUNCH_ARM.y - R.rotation.y) * e; R.rotation.z += (r0.z - R.rotation.z) * e; }
-      const A = b.ArmR_026, a0 = rest.ArmR_026;      // the upper arm straight at the peak (the old punch pose)
-      if (A) { A.rotation.x += (a0.x - A.rotation.x) * e; A.rotation.y += (a0.y - A.rotation.y) * e; A.rotation.z += (a0.z - A.rotation.z) * e; }
-      if (b.ElbowR_027) b.ElbowR_027.rotation.z += (rest.ElbowR_027.z - b.ElbowR_027.rotation.z) * e;
-    }
+    // punch pose (issue #62): the whole body throws the right fist. Wind-up, strike, hold, back.
+    if (P.punchT > 0) poseHeroPunch(b, rest, clamp(1 - P.punchT / PUNCH_TIME, 0, 1));
     // ladder climb: both arms reach up
     if (P.climbing) {
       const sw = Math.sin(clock.elapsedTime * 9) * 0.5;
@@ -1924,6 +1996,7 @@ function updatePlaying(dt) {
       vTan.addScaledVector(P.punchDir, 6);
       Audio.tone(140, 0.3, "sawtooth", 0.16, 60); Audio.noise(0.2, 0.2);
       Particles.spawn(P.pos.clone().addScaledVector(up, 1).addScaledVector(P.punchDir, 0.8), 0xffa040, 16, 4);
+      GameFx.impact(P.pos.clone().addScaledVector(up, 0.75).addScaledVector(P.punchDir, 0.3), P.punchDir, "release", true);
     }
     P.charge = 0; punchReleased = false;
   }
@@ -2057,7 +2130,8 @@ function updatePlaying(dt) {
     P.punchT -= dt;
     if (!P.punchHit && P.punchT < PUNCH_TIME * 0.7) {
       P.punchHit = true;
-      if (wg) wg.punchHit(P, P.punchDir, up);
+      const hits = wg ? wg.punchHit(P, P.punchDir, up) : 0;
+      if (!(ab && ab.tongue)) landBlow(P.pos.clone().addScaledVector(up, 0.75).addScaledVector(P.punchDir, 0.62), P.punchDir, hits > 0, P.punchPower);
     }
   }
 
@@ -2217,6 +2291,7 @@ function updateCameraFollow(dt, extra) {
     look.z += (Math.random() - 0.5) * k;
     camShake = Math.max(0, camShake - dt * 1.6);
   }
+  if (camKick > 0.002) { look.addScaledVector(camKickDir, camKick); camKick *= Math.exp(-dt * 12); } else camKick = 0;
   camera.up.copy(camUp);
   camera.lookAt(look);
 }
@@ -2376,7 +2451,11 @@ function animate() {
   requestAnimationFrame(animate);
   const rawDt = clock.getDelta();
   const dt = Math.min(rawDt, 0.05);
-  const gameDt = dt * (state === S.PLAYING ? Drama.timeScale() : 1);
+  // the hit-stop (issue #62): the world nearly holds still, the camera and the sparks keep the wall clock
+  const held = hitStop > 0 && state === S.PLAYING;
+  hitStop = Math.max(0, hitStop - dt);
+  const gameDt = dt * (state === S.PLAYING ? Drama.timeScale() : 1) * (held ? 0.03 : 1);
+  if (window.__frameLog) window.__frameLog.push({ dt, gameDt, held, punchT: P.punchT });   // tools/punch-check.js
   AutoRes.update(rawDt);
   const t = clock.elapsedTime;
 
@@ -2408,7 +2487,7 @@ function animate() {
   else if (state === S.STORY) { if (!dbgPause) { Story.update(dt); Drama.tick(dt); } }
 
   Particles.update(gameDt);
-  if (!dbgPause || state !== S.PLAYING) GameFx.update(gameDt);
+  if (!dbgPause || state !== S.PLAYING) GameFx.update(gameDt, dt);
   if (!dbgPause || state !== S.PLAYING) Dust.update(gameDt);   // the checks pause play and step it themselves
   Models.update(gameDt);
   updateAvatar();
@@ -2532,6 +2611,9 @@ window.__dbg = { P, camera, get camDir() { return camDir; }, WindGardens, Basalt
   // land on a planet by index (QA: start a test on star 2 without the launch)
   goTo(i) { clearStory(); transition = null; state = S.PLAYING; landOnPlanet(i); },
   powerPunch() { P.charge = TUNE.power.charge + 0.01; punchReleased = true; },
+  // the punch pose at k (0..1 of PUNCH_TIME) on a standing hero, for tools/punch-frames.js (issue #62)
+  get hitStop() { return hitStop; }, get camKick() { return camKick; },
+  punchPose: PUNCH_POSE, posePunch(k, power) { P.vel.set(0, 0, 0); P.grounded = true; P.punchPower = !!power; P.punchT = k === null ? 0 : (1 - k) * PUNCH_TIME; poseHero(0, P.up); },
   setJumpHeld(v) { jumpHeld = !!v; },
   get painted() { return P.painted; }, get transition() { return transition && { k: transition.t / transition.dur, ambush: transition.ambush && transition.ambush.stage }; },
   get health() { return P.health; }, set health(v) { P.health = v; },
@@ -2539,7 +2621,7 @@ window.__dbg = { P, camera, get camDir() { return camDir; }, WindGardens, Basalt
   setCam(pitch, zoom) { if (pitch !== undefined) camPitch = pitch; if (zoom !== undefined) camZoom = zoom; },
   DayCycle,
   get camFloor() { return camFloorAt(camera.position); },
-  get cam() { return { pitch: camPitch, zoom: camZoom, dist: camera.position.distanceTo(P.pos), h: camera.position.distanceTo(active.center) - active.radius }; }, step(n, dt) { for (let i = 0; i < n; i++) { if (state === S.PLAYING) updatePlayFrame(dt || 1 / 60); else if (state === S.VICTORY) updateVictory(dt || 1 / 60); else if (state === S.STORY) { Story.update(dt || 1 / 60); Drama.tick(dt || 1 / 60); } Particles.update(dt || 1 / 60); Dust.update(dt || 1 / 60); GameFx.update(dt || 1 / 60); } },
+  get cam() { return { pitch: camPitch, zoom: camZoom, dist: camera.position.distanceTo(P.pos), h: camera.position.distanceTo(active.center) - active.radius }; }, step(n, dt) { for (let i = 0; i < n; i++) { hitStop = Math.max(0, hitStop - (dt || 1 / 60)); if (state === S.PLAYING) updatePlayFrame(dt || 1 / 60); else if (state === S.VICTORY) updateVictory(dt || 1 / 60); else if (state === S.STORY) { Story.update(dt || 1 / 60); Drama.tick(dt || 1 / 60); } Particles.update(dt || 1 / 60); Dust.update(dt || 1 / 60); GameFx.update(dt || 1 / 60); } },
   Story, Dialogue, skipStory() { Story.skip(true); }, get story() { return { kind: Story.kind, playing: Story.playing, t: Story.debug.t }; },  get state() { return state; }, get active() { return active; }, planets, jump() { jumpQueued = true; }, punch() { punchQueued = true; }, keys };
 animate();
 </script>

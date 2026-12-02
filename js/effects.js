@@ -12,6 +12,8 @@
      streaks    lines of wind over star 1, as strong as the wind
      fireflies  little lights over the swamp of star 3 at night
      trail      a ribbon behind the hero while he dashes (star 4)
+     impact     the hero's blows (issue #62): a star flash and a shock ring where a punch lands,
+                an arc ahead of the fist on every swing, speed lines when a power punch lets go
 
    Each one has an FX switch: index.html?fx=-streaks,-embers ... (js/tuning.js).
    ============================================================ */
@@ -21,7 +23,7 @@ const GameFx = (() => {
   const on = (k) => !(typeof FX !== "undefined" && FX[k] === false);
   const uTime = { value: 0 }, uPx = { value: 400 }, uLight = { value: 1 }, uNight = { value: 0 };
   const rnd = (a, b) => a + Math.random() * (b - a);
-  const spawned = { ripples: 0, debris: 0, streaks: 0 };   // for tools/fx-check.js
+  const spawned = { ripples: 0, debris: 0, streaks: 0, flash: 0, ring: 0, swoosh: 0, lines: 0 };   // for tools/fx-check.js
 
   // world units to pixels for points: half the drawing height over tan(fov / 2)
   const _size = new THREE.Vector2();
@@ -333,10 +335,103 @@ const GameFx = (() => {
     trl.mesh.visible = true;
   }
 
+  // ---------- impact: the hero's blows (issue #62) ----------
+  // Fighting-game hit sparks: flat shapes that face the camera, drawn over everything for the moment
+  // they live, so a blow always reads. Kinds: 0 a spiky flash, white in the middle; 1 a shock ring;
+  // 2 an arc ahead of the fist, bulging along the blow (only seen from the side, it fades when the
+  // blow runs into the screen); 3 speed lines rushing out. They run on their own clock, in real
+  // time, so they keep playing while the game holds still for the hit-stop (index.html).
+  const IMP_VS = `
+    attribute vec4 aI;                  // birth, life, kind, size
+    attribute vec4 aD;                  // the blow's direction in the world, seed
+    attribute vec3 aC;                  // colour
+    uniform float uHit;
+    varying vec2 vP; varying float vK, vKind, vSeed, vSide; varying vec3 vC;
+    void main() {
+      float k = (uHit - aI.x) / aI.y;
+      vK = k; vKind = aI.z; vSeed = aD.w; vC = aC; vP = position.xy;
+      if (k < 0.0 || k > 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+      vec4 mv = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+      vec3 vd = (viewMatrix * vec4(aD.xyz, 0.0)).xyz;
+      vSide = length(vd.xy) / max(1e-4, length(vd));
+      float ang = vSide > 0.05 ? atan(vd.y, vd.x) : aD.w * 6.2832;
+      if (aI.z < 0.5 || aI.z > 2.5) ang = aD.w * 6.2832;
+      float grow = aI.z < 0.5 ? mix(0.45, 1.0, sqrt(min(k * 5.0, 1.0))) : 1.0;     // the flash pops open
+      vec2 q = position.xy * aI.w * grow;
+      mv.xy += vec2(q.x * cos(ang) - q.y * sin(ang), q.x * sin(ang) + q.y * cos(ang));
+      gl_Position = projectionMatrix * mv;
+    }`;
+  const IMP_FS = `
+    varying vec2 vP; varying float vK, vKind, vSeed, vSide; varying vec3 vC;
+    void main() {
+      float r = length(vP), a = atan(vP.y, vP.x), k = vK, al = 0.0;
+      vec3 col = vC;
+      if (vKind < 0.5) {
+        float sp = 0.62 * pow(abs(cos(a * 4.0 + vSeed * 6.0)), 6.0) + 0.38 * pow(abs(cos(a * 3.0 + vSeed * 9.0)), 12.0);
+        float edge = 0.26 + 0.74 * sp;
+        al = smoothstep(edge, edge - 0.1, r) * (1.0 - smoothstep(0.3, 1.0, k));
+        col = mix(vC, vec3(1.0), smoothstep(0.5, 0.15, r / edge));
+      } else if (vKind < 1.5) {
+        float rad = mix(0.15, 0.95, 1.0 - pow(1.0 - k, 3.0)), w = mix(0.14, 0.025, k);
+        al = smoothstep(w, 0.0, abs(r - rad)) * (1.0 - k);
+        col = mix(vec3(1.0), vC, k);
+      } else if (vKind < 2.5) {
+        float body = smoothstep(0.98, 0.9, r) * smoothstep(0.62, 0.74, length(vP - vec2(-0.42, 0.0)));
+        al = body * sqrt(max(0.0, 1.0 - abs(vP.y))) * smoothstep(0.15, 0.55, vSide) * (1.0 - k) * 0.85;
+        col = mix(vC, vec3(1.0), 0.55);
+      } else {
+        float n = a / 6.2832 * 26.0 + vSeed * 13.0, f = fract(n);
+        float h = fract(sin(floor(n) * 91.7 + vSeed * 7.0) * 43758.5);
+        float rin = mix(0.22, 0.8, k) + h * 0.12;
+        al = step(0.4, h) * smoothstep(0.32, 0.08, abs(f - 0.5)) * smoothstep(rin, rin + 0.1, r) * smoothstep(1.0, 0.8, r) * (1.0 - k);
+        col = mix(vec3(1.0), vC, 0.4);
+      }
+      if (al < 0.01) discard;
+      gl_FragColor = vec4(col, al);
+    }`;
+  const imp = { n: 16, head: 0, mesh: null, clock: 0, last: -9, uHit: { value: 0 } };
+  function buildImpact() {
+    const geo = new THREE.PlaneGeometry(2, 2);
+    const attr = (k) => new THREE.InstancedBufferAttribute(new Float32Array(imp.n * k).fill(-99), k).setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute("aI", attr(4)); geo.setAttribute("aD", attr(4)); geo.setAttribute("aC", attr(3));
+    const m = new THREE.ShaderMaterial({ vertexShader: IMP_VS, fragmentShader: IMP_FS, uniforms: { uHit: imp.uHit },
+      transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide });
+    imp.mesh = new THREE.InstancedMesh(geo, m, imp.n); imp.mesh.frustumCulled = false; imp.mesh.name = "fx impact"; imp.mesh.visible = false;
+    imp.mesh.renderOrder = 10;
+    imp.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    scene.add(imp.mesh);
+  }
+  const KIND = { flash: 0, ring: 1, swoosh: 2, lines: 3 };
+  function burst(kind, pos, dir, size, life, color, delay) {
+    const j = imp.head; imp.head = (imp.head + 1) % imp.n;
+    _m.makeTranslation(pos.x, pos.y, pos.z); imp.mesh.setMatrixAt(j, _m);
+    const g = imp.mesh.geometry.attributes;
+    g.aI.setXYZW(j, imp.clock + (delay || 0), life, KIND[kind], size);
+    g.aD.setXYZW(j, dir.x, dir.y, dir.z, Math.random());
+    _c.set(color); g.aC.setXYZ(j, _c.r, _c.g, _c.b);
+    g.aI.needsUpdate = g.aD.needsUpdate = g.aC.needsUpdate = imp.mesh.instanceMatrix.needsUpdate = true;
+    imp.last = Math.max(imp.last, imp.clock + (delay || 0) + life);
+    imp.mesh.visible = true; spawned[kind]++;
+  }
+  // a blow at pos (the fist), along dir. what: "swing" (every punch: the arc), "hit" (it landed:
+  // flash and ring), "release" (a power punch lets go: speed lines). power: the bigger, orange set.
+  function impact(pos, dir, what, power) {
+    if (!imp.mesh || !on("impact")) return 0;
+    const col = power ? 0xff8a20 : 0xffd040;
+    if (what === "swing") burst("swoosh", _t.copy(pos).addScaledVector(dir, -0.3), dir, power ? 0.62 : 0.48, power ? 0.2 : 0.15, power ? 0xffc070 : 0xffffff);
+    else if (what === "release") burst("lines", pos, dir, power ? 1.5 : 1.1, 0.32, col);
+    else {
+      burst("flash", pos, dir, power ? 0.95 : 0.75, power ? 0.24 : 0.17, col);
+      burst("ring", pos, dir, power ? 1.5 : 1.05, power ? 0.42 : 0.3, col, 0.02);
+      if (power) burst("lines", pos, dir, 1.7, 0.36, col);
+    }
+    return 1;
+  }
+
   // ---------- setup and the frame ----------
   function init(sc, cam, rend) {
     scene = sc; camera = cam; renderer = rend;
-    buildRipples(); buildDebris(); buildStreaks(); buildTrail();
+    buildRipples(); buildDebris(); buildStreaks(); buildTrail(); buildImpact();
   }
   // the star the hero is on: build its own effects once, show only those
   let theme = null;
@@ -360,9 +455,13 @@ const GameFx = (() => {
       str.mesh.visible = false; str.acc = 0;
     }
     if (trl.mesh) { trl.active = 0; trl.mesh.visible = false; }
+    if (imp.mesh) { imp.mesh.geometry.attributes.aI.array.fill(-99); imp.mesh.geometry.attributes.aI.needsUpdate = true; imp.mesh.visible = false; }
   }
-  function update(dt) {
+  // realDt: the wall clock, for the blows' sparks (they play through the hit-stop); the checks pass one dt
+  function update(dt, realDt) {
     time += dt; uTime.value = time;
+    imp.clock += realDt === undefined ? dt : realDt; imp.uHit.value = imp.clock;
+    if (imp.mesh && imp.mesh.visible && imp.clock > imp.last) imp.mesh.visible = false;
     uPx.value = pixelScale();
     const sky = DayCycle.state;
     const night = sky && sky.night || 0;
@@ -380,9 +479,9 @@ const GameFx = (() => {
       ripples: live(rip.mesh, rip.last, 1.4), streaks: live(str.mesh, str.last, 1.3),
       debris: deb.list.filter(d => d.alive).length, debrisLow: deb.list.filter(d => d.alive).reduce((m, d) => Math.min(m, deb.planet ? d.p.distanceTo(deb.planet.center) - deb.planet.radius : 0), Infinity),
       embers: shown(lava.embers), fireflies: shown(fly.pts), night: +uNight.value.toFixed(2),
-      trail: !!(trl.mesh && trl.mesh.visible), spawned: Object.assign({}, spawned),
-      meshes: [rip.mesh, str.mesh, trl.mesh, deb.mesh, lava.embers, fly.pts].filter(o => shown(o)).map(o => o.name)
+      trail: !!(trl.mesh && trl.mesh.visible), impact: !!(imp.mesh && imp.mesh.visible), impactClock: imp.clock, spawned: Object.assign({}, spawned),
+      meshes: [rip.mesh, str.mesh, trl.mesh, deb.mesh, lava.embers, fly.pts, imp.mesh].filter(o => shown(o)).map(o => o.name)
     };
   }
-  return { init, setStar, update, ripple, debris, wind, trail, stats };
+  return { init, setStar, update, ripple, debris, wind, trail, impact, stats };
 })();
