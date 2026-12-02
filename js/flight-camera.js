@@ -11,9 +11,36 @@ const FlightCamera = (() => {
     return t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t);
   }
 
-  function prepare(curve, duration, launchUp, landingUp, reducedMotion) {
+  // The pace of a flight (issue #51, Moshe 2.12.2026: "toward the landing, show the planet you land
+  // on whole; slow down near it so it shows we are getting closer"). Cruise as before, then slow
+  // down from 7 to 4.6 radii of the destination, drift in at three quarters of a radius a second while the whole
+  // planet fills the middle of the screen, and settle softly onto the landing spot.
+  // Returns the length of the flight and progress(k): the share of the route flown at share k of the time.
+  function timing(curve, seconds, center, radius) {
+    const N = 600, length = curve.getLength(), ds = length / N;
+    const cruise = 1.6 * length / seconds;
+    const speed = s => {
+      const d = curve.getPointAt(Math.min(1, s / length)).distanceTo(center) / radius;
+      const launch = 0.12 + 0.88 * MathUtils.smoothstep(s, 0, 0.12 * length);
+      const near = radius * (0.35 + 0.4 * MathUtils.smoothstep(d, 1, 2.2));
+      return Math.min(cruise * launch, MathUtils.lerp(near, cruise, MathUtils.smoothstep(d, 4.6, 7)));
+    };
+    const times = [0];
+    for (let i = 1; i <= N; i++) times.push(times[i - 1] + ds / speed((i - 0.5) * ds));
+    const duration = times[N];
+    function progress(k) {
+      const t = MathUtils.clamp(k, 0, 1) * duration;
+      let lo = 0, hi = N;
+      while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (times[mid] <= t) lo = mid; else hi = mid; }
+      return (lo + (t - times[lo]) / Math.max(1e-6, times[hi] - times[lo])) / N;
+    }
+    return { duration, progress, cruise };
+  }
+
+  function prepare(curve, duration, launchUp, landingUp, reducedMotion, pace, destination) {
     const steps = Math.ceil(duration * STEPS_PER_SECOND);
-    const point = (t) => curve.getPointAt(flightProgress(MathUtils.clamp(t, 0, 1)));
+    const progress = pace || flightProgress;
+    const point = (t) => curve.getPointAt(progress(MathUtils.clamp(t, 0, 1)));
     const bearing = curve.getPointAt(1).sub(curve.getPointAt(0)).normalize();
     const from = bearing.clone().projectOnPlane(launchUp).normalize();
     const to = bearing.clone().projectOnPlane(landingUp).normalize();
@@ -25,9 +52,19 @@ const FlightCamera = (() => {
 
     for (let i = 0; i <= steps; i++) {
       const t = i / steps;
+      const here = point(t);
       const target = point(t + 0.14).sub(point(t - 0.14)).normalize();
-      target.lerp(from, 1 - MathUtils.smoothstep(t, 0, 0.24));
-      target.lerp(to, MathUtils.smoothstep(t, 0.70, 1)).normalize();
+      if (destination) {
+        // the take-off by the clock (the first 1.3 s), then the planet ahead by its distance:
+        // look at its middle from 6 radii in, and turn toward the landing below 2.3 radii
+        const d = here.distanceTo(destination.center) / destination.radius;
+        target.lerp(from, 1 - MathUtils.smoothstep(t * duration, 0, 1.3));
+        target.lerp(destination.center.clone().sub(here).normalize(), 1 - MathUtils.smoothstep(d, 4.6, 6));
+        target.lerp(to, 1 - MathUtils.smoothstep(d, 1.3, 2.3)).normalize();
+      } else {
+        target.lerp(from, 1 - MathUtils.smoothstep(t, 0, 0.24));
+        target.lerp(to, MathUtils.smoothstep(t, 0.70, 1)).normalize();
+      }
       const next = new Vector3().lerpVectors(
         forward, target, 1 - Math.exp(-5 * duration / steps)
       ).normalize();
@@ -75,5 +112,5 @@ const FlightCamera = (() => {
     };
   }
 
-  return { prepare, flightProgress };
+  return { prepare, flightProgress, timing };
 })();

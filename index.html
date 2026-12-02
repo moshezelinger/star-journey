@@ -1577,11 +1577,14 @@ function startTransition(nextIndex) {
   const endPos = target.center.clone().addScaledVector(endDir, target.radius);
   const startDir = P.pos.clone().sub(active.center).normalize();
   const route = cosmos && Cosmos.flight(activeIndex, P.pos.clone(), startDir, endPos, endDir);
+  // the flight slows down near the next star, so it is seen whole as the hero comes in (issue #51)
+  const pace = route && FlightCamera.timing(route.curve, route.seconds, target.center, target.radius);
   const mid = P.pos.clone().add(endPos).multiplyScalar(0.5);
   const away = mid.clone().sub(active.center).normalize().multiplyScalar(26 * WORLD_SCALE);
   transition = {
-    t: 0, dur: route ? route.seconds : clamp(P.pos.distanceTo(endPos) / 260, 3.2, 6),
-    route, flightCamera: route && FlightCamera.prepare(route.curve, route.seconds, startDir, endDir, reduceMotion.matches),
+    t: 0, dur: pace ? pace.duration : clamp(P.pos.distanceTo(endPos) / 260, 3.2, 6),
+    route, pace, flightCamera: route && FlightCamera.prepare(route.curve, pace.duration, startDir, endDir, reduceMotion.matches,
+      pace.progress, { center: target.center, radius: target.radius }),
     a: P.pos.clone(),
     b: mid.add(away),
     c: endPos,
@@ -2186,7 +2189,7 @@ function updateTransition(dt) {
   const tr = transition;
   tr.t += dt;
   const k = clamp(tr.t / tr.dur, 0, 1);
-  const e = FlightCamera.flightProgress(k);
+  const e = tr.pace ? tr.pace.progress(k) : FlightCamera.flightProgress(k);
   const one = 1 - e;
   const pos = tr.route ? tr.route.curve.getPointAt(e) : new THREE.Vector3()
     .addScaledVector(tr.a, one * one)
@@ -2219,7 +2222,10 @@ function updateTransition(dt) {
     orientPlayer(P.up, dir, 1 - Math.pow(0.85, dt * 60));
   }
 
-  if (tr.route && !tr.arrivalSky && k >= 0.61) {
+  // the next star's own sky comes back as the hero enters its air, by the distance (2 radii), not the clock
+  const next = planets[tr.next];
+  tr.air = 1 - THREE.MathUtils.smoothstep(pos.distanceTo(next.center) / next.radius, 1.2, 1.9);
+  if (tr.route && !tr.arrivalSky && pos.distanceTo(next.center) < next.radius * 2) {
     configureDay(planets[tr.next]);
     tr.arrivalSky = true;
   }
@@ -2383,9 +2389,8 @@ function animate() {
   if (!cosmos) starfield.position.copy(camera.position);
   updatePlanetDetail();
   const flying = !!(cosmos && state === S.TRANSITION && transition && transition.route);
-  const flightProgress = flying ? transition.t / transition.dur : 0;
-  const space = flying ? THREE.MathUtils.smoothstep(flightProgress, 0.08, 0.32) *
-    (1 - THREE.MathUtils.smoothstep(flightProgress, 0.73, 0.98)) : 0;
+  // space after the first 0.5 to 2 s; the next star's sky as the hero enters its air (issue #51)
+  const space = flying ? THREE.MathUtils.smoothstep(transition.t, 0.5, 2) * (1 - (transition.air || 0)) : 0;
   ui.hud.classList.toggle("in-flight", flying);
   const skyPlanet = flying && transition.arrivalSky ? planets[transition.next] : active;
   const spaceSun = cosmos && (flying || state === S.MENU) ? Cosmos.sun : null;
