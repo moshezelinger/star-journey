@@ -25,7 +25,7 @@ const TunePanel = (() => {
     rocks: { _title: "Rolling stones", interval: [1.2, 6, 0.1, "seconds between stones"], speed: [3, 14, 0.5, "roll speed"] },
     camera: { _title: "Camera", zoom: [4.5, 16, 0.05, "default zoom"], pitch: [0.1, 1.15, 0.01, "default pitch"], lookAhead: [0, 6, 0.1, "air look-ahead"],
       zoomMin: [2, 8, 0.1, "zoom min"], zoomMax: [10, 24, 0.5, "zoom max"], pitchMin: [0.02, 0.4, 0.01, "pitch min"], pitchMax: [0.8, 1.4, 0.01, "pitch max"] },
-    grain: { _title: "Grain (ground and nature)", strength: [0, 2, 0.05, "colour grain"], relief: [0, 3, 0.05, "relief: light and shade"] },
+    grain: { _title: "Grain (ground and nature)", strength: [0, 2, 0.05, "colour grain"], relief: [0, 3, 0.05, "relief: light and shade"], reach: [0.5, 3, 0.05, "reach: how far it lasts"] },
     day: { _title: "Day and night", length: [30, 900, 10, "full cycle s"], startPhase: [0, 1, 0.01, "start offset (restart)"], morningHold: [0, 0.9, 0.05, "linger in daylight"],
       nightDarkness: [0, 1, 0.05, "night darkness"], minAmbient: [0.1, 0.8, 0.02, "min ambient"] }
   };

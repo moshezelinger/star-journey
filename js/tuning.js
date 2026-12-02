@@ -67,7 +67,8 @@ const TUNE_DEFAULTS = {
   },
   grain: {
     strength: 1,       // 0..2: how strong the grain's colour is on ground and natural objects (0 = smooth colours)
-    relief: 1          // 0..3: how strongly the grain catches light and shade (0 = flat)
+    relief: 1,         // 0..3: how strongly the grain catches light and shade (0 = flat)
+    reach: 1           // 0.5..3: how far from the camera the grain lasts, times the quality tier's grainReach
   },
   day: {
     length: 300,       // seconds for a full day and night (5 minutes)
@@ -91,9 +92,11 @@ const TUNE = (() => {
 
 /* Visual effects that can be switched off one by one, to measure what each costs:
    index.html?fx=-canyon,-islands   (a leading minus turns that effect off).
-   Names: footprints, day, cosmos, canyon, windmill, markers, islands, stones, path, shadows, sky, merge, grain, sceneryGrain, relief (the grain catches light and shade, js/grain.js), jungle (star 2 trees and ferns, star 3 trees, star 4 rocks), islands (star 1 islands, star 4 volcanoes and citadel). */
+   Names also include ripples, embers, debris, streaks, fireflies and trail.
+   Existing flags: footprints, dust (soft dust under the feet, js/dust.js), day, cosmos, canyon, windmill, markers, islands, stones, path, shadows, sky, merge, grain, sceneryGrain, relief (the grain catches light and shade, js/grain.js), jungle (star 2 trees and ferns, star 3 trees, star 4 rocks), islands (star 1 islands, star 4 volcanoes and citadel). */
 const FX = (() => {
-  const fx = { footprints: true, day: true, cosmos: true, canyon: true, windmill: true, markers: true, islands: true, stones: true, path: true, shadows: true, sky: true, merge: true, grain: true, sceneryGrain: true, relief: true, jungle: true, drama: true };
+  const fx = { footprints: true, dust: true, day: true, cosmos: true, canyon: true, windmill: true, markers: true, islands: true, stones: true, path: true, shadows: true, sky: true, merge: true, grain: true, sceneryGrain: true, relief: true, jungle: true, drama: true,
+    ripples: true, embers: true, debris: true, streaks: true, fireflies: true, trail: true };
   try {
     const m = /[?&]fx=([^&]*)/.exec(location.search);
     if (m) decodeURIComponent(m[1]).split(",").forEach(k => { k = k.trim(); if (k[0] === "-" && k.slice(1) in fx) fx[k.slice(1)] = false; });
@@ -107,9 +110,9 @@ const FX = (() => {
    render resolution by itself if frames run slow (never in automated tests: navigator.webdriver). */
 const QUALITY = (() => {
   const TIERS = {
-    high:   { name: "high",   shadowMap: 2048, grass: 1.0,  pixelRatioCap: 2,   minPixelRatio: 0.75 },
-    medium: { name: "medium", shadowMap: 1024, grass: 0.6,  pixelRatioCap: 1.5, minPixelRatio: 0.6 },
-    low:    { name: "low",    shadowMap: 0,    grass: 0.35, pixelRatioCap: 1,   minPixelRatio: 0.5 }
+    high:   { name: "high",   shadowMap: 2048, grass: 1.0,  pixelRatioCap: 2,   minPixelRatio: 0.75, grainReach: 2.5 },
+    medium: { name: "medium", shadowMap: 1024, grass: 0.6,  pixelRatioCap: 1.5, minPixelRatio: 0.6,  grainReach: 1 },
+    low:    { name: "low",    shadowMap: 0,    grass: 0.35, pixelRatioCap: 1,   minPixelRatio: 0.5,  grainReach: 1 }
   };
   let pick = null;
   try { const m = /[?&]q=(low|medium|high)\b/.exec(location.search); if (m) pick = m[1]; } catch (e) {}

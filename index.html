@@ -250,7 +250,7 @@ body.story-playing #hearts, body.story-playing #shards, body.story-playing #plan
   <div id="storyCueCard" aria-live="polite">
     <span id="storyCueLabel"></span><span id="storyCueTitle"></span>
   </div>
-  <button type="button" id="storyCueSkip" title="Skip scene (Escape)">Skip</button>
+  <button type="button" id="storyCueSkip" title="Skip scene (Escape)" hidden>Tap to skip</button>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -260,9 +260,12 @@ body.story-playing #hearts, body.story-playing #shards, body.story-playing #plan
 <script src="js/grain.js"></script>
 <script src="js/day-cycle.js"></script>
 <script src="js/cosmos.js"></script>
+<script src="js/flight-camera.js"></script>
 <script src="js/models.js"></script>
 <script src="js/sfx.js"></script>
 <script src="js/footprints.js"></script>
+<script src="js/dust.js"></script>
+<script src="js/effects.js"></script>
 <script src="js/characters.js"></script>
 <script src="js/wind-gardens.js"></script>
 <script src="js/basalt-mines.js"></script>
@@ -421,6 +424,7 @@ renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-per
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, QUALITY.pixelRatioCap));
 renderer.setSize(window.innerWidth, window.innerHeight);
 document.body.appendChild(renderer.domElement);
+GameFx.init(scene, camera, renderer);          // ripples, debris, wind streaks, the dash ribbon (js/effects.js)
 
 const hemi = new THREE.HemisphereLight(0xbcd8ff, 0x231b3a, 0.85);
 scene.add(hemi);
@@ -430,6 +434,7 @@ const sun = new THREE.DirectionalLight(0xfff1d0, 1.05);
 sun.position.set(60, 90, 40);
 scene.add(sun);
 const rim = new THREE.DirectionalLight(0x8f7dff, 0.5);
+Dust.init(scene, sun, hemi);
 rim.position.set(-70, -30, -60);
 scene.add(rim);
 
@@ -757,6 +762,8 @@ function updatePlanetDetail() {
     if (state === S.TRANSITION && transition && transition.route) {
       const otherEnd = p === active || p === planets[transition.next];
       near = otherEnd && P.pos.distanceTo(p.center) - p.radius < 95;
+      // the next star shows its trees and buildings while it stands whole ahead (issue #51)
+      if (p === planets[transition.next] && P.pos.distanceTo(p.center) < p.radius * 3.2) near = true;
     }
     if (story) near = false;
     if (p.clouds && cosmos) p.clouds.visible = state !== S.MENU;
@@ -952,6 +959,7 @@ let activeIndex = 0;
 let active = planets[0];
 let startTime = 0, finishTime = 0;
 let transition = null;
+const seenFall = new Set();
 let menuAngle = 0;
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -1023,8 +1031,9 @@ window.addEventListener("keydown", e => {
   if (state === S.STORY) { if (!e.repeat) Story.skip(); if (e.code === "Space") e.preventDefault(); return; }
   if (e.shiftKey && /^Digit[1-4]$/.test(e.code) && !e.repeat) { goToStar(+e.code.slice(5) - 1); return; }
   if (Drama.locked) {
-    if (e.code === "Escape" && !e.repeat) Drama.dismiss();
-    if (e.code === "Space" && e.target !== document.getElementById("storyCueSkip")) e.preventDefault();
+    if (e.code === "Space" && e.target === document.getElementById("storyCueSkip")) return;
+    if (e.code === "Space") e.preventDefault();
+    if (!e.repeat && ["Space", "KeyJ", "KeyF", "KeyK", "Escape"].includes(e.code)) Drama.dismiss();
     return;
   }
   keys[e.code] = true;
@@ -1070,7 +1079,10 @@ function stickEnd() {
 document.addEventListener("touchstart", e => {
   if (TunePanel.owns(e.target)) return;           // let the tuning panel's sliders scroll and slide
   if (state === S.STORY) { Story.skip(); e.preventDefault(); return; }
-  if (Drama.locked) return;
+  if (Drama.locked) {
+    if (e.target === ui.hudSound) return;
+    Drama.dismiss(); e.preventDefault(); return;
+  }
   if (state !== S.PLAYING && state !== S.TRANSITION) return;
   for (const t of e.changedTouches) {
     if (t.target === ui.hudSound || t.target === ui.camReset) return;
@@ -1118,7 +1130,11 @@ document.addEventListener("touchcancel", touchClear);
 // mouse look for desktop
 let mouseDown = false, mouseLastX = 0;
 let mouseLastY = 0;
-renderer.domElement.addEventListener("mousedown", e => { if (state === S.STORY) { Story.skip(); return; } if (Drama.locked) return; mouseDown = true; mouseLastX = e.clientX; mouseLastY = e.clientY; });
+renderer.domElement.addEventListener("mousedown", e => {
+  if (state === S.STORY) { Story.skip(); return; }
+  if (Drama.locked) { if (e.button === 0) Drama.dismiss(); return; }
+  mouseDown = true; mouseLastX = e.clientX; mouseLastY = e.clientY;
+});
 window.addEventListener("mouseup", () => { mouseDown = false; });
 window.addEventListener("mousemove", e => {
   if (!mouseDown || Drama.locked) return;
@@ -1160,9 +1176,12 @@ function hurtWind(away) {
       levelOf(active).respawn(P, wgEnv, true);
       P.invuln = 1.2;
     };
-    const frame = k => heroFrame(4.5, 2 + k * 3.5, 1.8 - k * 2);
+    const repeat = seenFall.has(activeIndex);
+    seenFall.add(activeIndex);
+    const frame = k => heroFrame(4.5, 2 + k * (repeat ? 4.5 : 3.5), 1.8 - k * 2);
     if (!playScene("fall", { heading: "Try again", text: "Back to the last flag", color: "warm",
-      duration: 1.35, flash: true, frame, finish: respawn, pauseWorld: true })) respawn();
+      score: repeat ? "fallShort" : "fall", slow: [repeat ? 0.33 : 0.6, 0.4],
+      duration: repeat ? 1.3 : 2.4, flash: true, frame, finish: respawn, pauseWorld: true })) respawn();
   }
   updateHud();
 }
@@ -1172,8 +1191,16 @@ function teleportPlayer(pos, forward) {
   P.pos.copy(pos); P.vel.set(0, 0, 0); P.up.copy(up); P.grounded = true; P.airJumps = 1; P.punchT = 0;
   camDir.copy(projectTangent(forward, up)); P.face.copy(camDir); camUp.copy(up);
   player.position.copy(pos); orientPlayer(up, camDir, 1);
-  camera.position.copy(pos).addScaledVector(camDir, -camZoom * Math.cos(camPitch)).addScaledVector(up, camZoom * Math.sin(camPitch));
-  camFollow.copy(camera.position); camLift = 0;
+  // A checkpoint can be far from the last shot. Cut to the new position under
+  // the respawn flash instead of blending back from a shot at the old position.
+  camShotW = 0; camShotKind = null; camFocusW = 0;
+  camLift = 0; camLookAhead = 0; camShake = 0;
+  const target = pos.clone().addScaledVector(up, 1);
+  camFollow.copy(pos).addScaledVector(camDir, -camZoom * Math.cos(camPitch)).addScaledVector(up, camZoom * Math.sin(camPitch));
+  camPullIn(target, camFollow, 0.45);
+  camera.position.copy(camFollow);
+  camera.up.copy(up);
+  camera.lookAt(target);
 }
 let fadeTimer = null;
 function fadeFlash() {
@@ -1210,6 +1237,24 @@ function heroFrame(back, height, side) {
   return { pos, look };
 }
 
+function celebrateAbility(name, color, sparkColor) {
+  let approach;
+  return playScene("power", {
+    heading: "New ability", text: name, color, duration: 1.8, pauseWorld: true,
+    start() {
+      approach = projectTangent(camera.position.clone().sub(P.pos), P.up);
+      if (approach.lengthSq() < .5) approach.copy(camDir).negate();
+      Particles.spawn(P.pos.clone().addScaledVector(P.up, 1), sparkColor, 30, 4);
+    },
+    frame(k) {
+      const look = P.pos.clone().addScaledVector(P.up, 1.2);
+      const around = approach.clone().applyAxisAngle(P.up, k * 1.45);
+      const pos = look.clone().addScaledVector(around, 5).addScaledVector(P.up, 2);
+      return { pos, look };
+    }
+  });
+}
+
 // A close shot relative to the subject, aimed from the player's side of the action.
 function subjectFrame(look, back = 6, height = 2.8, side = 2) {
   const up = surfaceUp(look, active);
@@ -1222,8 +1267,28 @@ function subjectFrame(look, back = 6, height = 2.8, side = 2) {
   return { pos, look };
 }
 
+let gateTrail = null;
+function updateGateTrail(dt) {
+  if (!gateTrail || Drama.locked) return;
+  const { gate, planet } = gateTrail;
+  const distance = P.pos.distanceTo(gate.holder.getWorldPosition(new THREE.Vector3()));
+  if (active !== planet || !gate.holder.visible || distance < 6 || gateTrail.elapsed >= 6) {
+    gateTrail = null;
+    return;
+  }
+  gateTrail.elapsed += dt;
+  if (gateTrail.elapsed < gateTrail.next) return;
+  gateTrail.next += 0.16;
+  const k = Math.min(1, gateTrail.elapsed / 6);
+  const direction = gateTrail.from.clone().lerp(gate.dir, k).normalize();
+  const point = planet.center.clone().addScaledVector(direction, planet.radius);
+  const { floor } = levelOf(planet).cameraFloor(point);
+  point.addScaledVector(direction, (Number.isFinite(floor) ? floor : 0) + 0.5);
+  Particles.spawn(point, 0x9fe8ff, 4, 0.65);
+}
+
 function revealGate(legacySound = true) {
-  const gate = active.gate;
+  const planet = active, gate = planet.gate;
   if (!gate || gate.holder.visible) return;
   gate.holder.visible = true;
   const look = gate.holder.getWorldPosition(new THREE.Vector3()).addScaledVector(gate.dir, 1.8);
@@ -1250,6 +1315,9 @@ function revealGate(legacySound = true) {
     progress: shapeGate,
     finish() {
       shapeGate(1);
+      if (state === S.PLAYING && active === planet && !reduceMotion.matches && levelOf(planet)) {
+        gateTrail = { planet, gate, from: surfaceUp(P.pos, planet), elapsed: 0, next: 0.001 };
+      }
       const towardGate = projectTangent(look.clone().sub(P.pos), P.up);
       if (towardGate.lengthSq() > .5 && look.distanceTo(P.pos) > 2.6) {
         camDir.copy(towardGate);
@@ -1264,6 +1332,7 @@ function revealGate(legacySound = true) {
 }
 
 function clearStory() {
+  gateTrail = null;
   Drama.clear();
   clearSceneInput();
   for (const p of planets) if (p.gate) {
@@ -1276,9 +1345,10 @@ function clearStory() {
 const wgEnv = {
   P: P, t: 0, grounded: false, isTouch: isTouch,
   Audio: Audio, Particles: Particles, toast: toast, hint: hint,
-  cue(id) { return Drama.sound(id, Audio); }, scene: playScene, subjectFrame, revealGate,
+  cue(id) { return Drama.sound(id, Audio); }, scene: playScene, celebrateAbility, subjectFrame, revealGate,
   hurt: hurtWind, teleport: teleportPlayer, restoreHealth() { P.health = 3; updateHud(); }, fade: fadeFlash,
   shake(v) { camShake = Math.max(camShake, v); }, refreshHud() { updateHud(); },
+  viewAspect() { return camera.aspect; },
   heightOf(pl) { return pl.pos.distanceTo(active.center) - active.radius; },
   win() { finishJourney(); }
 };
@@ -1351,10 +1421,14 @@ for (const k in LEVELS) LEVELS[k].attach(wgEnv);
 
 // ---------- game flow ----------
 function landOnPlanet(index, dirOverride) {
+  gateTrail = null;
   Footprints.clear();
+  Dust.clear();
+  P.stopArmed = false;
   Audio.effects?.stopLoops();
   activeIndex = index;
   active = planets[index];
+  GameFx.setStar(active, levelOf(active));
   const dir = (dirOverride || active.def.spawnDir).clone().normalize();
   P.pos.copy(active.center).addScaledVector(dir, active.radius);
   P.vel.set(0, 0, 0);
@@ -1379,6 +1453,7 @@ function applySky() {
 }
 function resetGame() {
   clearStory();
+  seenFall.clear();
   Particles.clear();
   planets.forEach(p => {
     p.collected = 0;
@@ -1392,7 +1467,7 @@ function resetGame() {
   ui.skip.classList.remove("on");
   P.hasPower = false; P.charge = 0; P.coins = 0; P.painted = false;
   villain.g.visible = false; villainPaint.visible = false;
-  for (const k in LEVELS) LEVELS[k].reset();
+  for (const k in LEVELS) LEVELS[k].reset({ newJourney: true });
   DayCycle.reset();                       // restart begins in the morning again
   camZoom = CAM_DEFAULT.zoom; camPitch = CAM_DEFAULT.pitch;
   P.health = 3;
@@ -1461,6 +1536,7 @@ planets.forEach((planet, i) => {
 const STAR_MUSIC = { wind: ["lantern", 0.6], mines: ["knock", 1], swamp: ["mushroom", 1] };
 function musicWanted() {
   if (state === S.MENU || state === S.STORY || (state === S.VICTORY && Story.kind)) return ["lantern", 1];
+  if (state === S.TRANSITION) return ["lantern", 0.8];
   if (state !== S.PLAYING || !active) return [null, 1];
   const L = levelOf(active);
   if (L && L.music) return [L.music(), 1];
@@ -1503,11 +1579,14 @@ function startTransition(nextIndex) {
   const endPos = target.center.clone().addScaledVector(endDir, target.radius);
   const startDir = P.pos.clone().sub(active.center).normalize();
   const route = cosmos && Cosmos.flight(activeIndex, P.pos.clone(), startDir, endPos, endDir);
+  // the flight slows down near the next star, so it is seen whole as the hero comes in (issue #51)
+  const pace = route && FlightCamera.timing(route.curve, route.seconds, target.center, target.radius);
   const mid = P.pos.clone().add(endPos).multiplyScalar(0.5);
   const away = mid.clone().sub(active.center).normalize().multiplyScalar(26 * WORLD_SCALE);
   transition = {
-    t: 0, dur: route ? route.seconds : clamp(P.pos.distanceTo(endPos) / 260, 3.2, 6),
-    route,
+    t: 0, dur: pace ? pace.duration : clamp(P.pos.distanceTo(endPos) / 260, 3.2, 6),
+    route, pace, flightCamera: route && FlightCamera.prepare(route.curve, pace.duration, startDir, endDir, reduceMotion.matches,
+      pace.progress, { center: target.center, radius: target.radius }),
     a: P.pos.clone(),
     b: mid.add(away),
     c: endPos,
@@ -1709,6 +1788,7 @@ function poseHero(dt, up) {
 // ---------- main loop ----------
 let wallContact = false;
 const listenerRight = new THREE.Vector3();
+const _chest = new THREE.Vector3();
 function updatePlaying(dt) {
   if (Drama.locked) {
     jumpQueued = punchQueued = punchReleased = false;
@@ -1727,9 +1807,11 @@ function updatePlaying(dt) {
   const planet = nearestPlanet(P.pos, planets);
   if (planet !== active && state === S.PLAYING) {
     Footprints.clear();
+    Dust.clear();
     Audio.effects?.stopLoops();
     active = planet;
     activeIndex = planets.indexOf(planet);
+    GameFx.setStar(active, levelOf(active));
     Audio.setKey(active.def.key);
     configureDay(active);
     applySky();
@@ -1777,9 +1859,14 @@ function updatePlaying(dt) {
   const vRad = up.clone().multiplyScalar(P.vel.dot(up));
   const vTan = P.vel.clone().sub(vRad);
   const desired = moveDir.clone().multiplyScalar(moving ? P.speed * Math.min(1, inLen || 1) : 0);
-  if (wg) desired.add(wg.drift(P.pos, P.grounded, up));
+  if (wg) {
+    const drift = wg.drift(P.pos, P.grounded, up);
+    desired.add(drift);
+    GameFx.wind(P.pos, up, drift, dt);                 // star 1: lines of wind fly past while it blows
+  }
   if (P.dashT > 0) { P.dashT -= dt; if (Math.random() < 0.5) Particles.spawn(P.pos.clone().addScaledVector(up, 0.8), 0xffa040, 2, 1); }
   else vTan.lerp(desired, P.grounded ? 0.28 : 0.06);
+  GameFx.trail(_chest.copy(P.pos).addScaledVector(up, 0.9), P.dashT > 0, dt);   // star 4: a ribbon behind the dash
 
   // punch: a short lunge, the hit lands partway through the swing
   if (punchQueued && P.punchT <= 0) {
@@ -1882,8 +1969,8 @@ function updatePlaying(dt) {
       if (impact > 2.2) {
         const surface = wg?.surfaceAt(P.pos) || "rock";
         Audio.land({ surface, mass: ab?.flutter ? 1.5 : 1, force: impact / 16 });
-        const dust = { grass: 0xb5a475, dirt: 0xc6a071, rock: 0xa39998, mud: 0x76605d, wood: 0xb89973, ash: 0x8f7270 };
-        Particles.spawn(P.pos.clone().addScaledVector(newUp, 0.12), dust[surface], Math.min(16, Math.round(impact)), 0.8 + Math.min(2.6, impact / 8));
+        Dust.land(P.pos, newUp, surface, impact, ab?.flutter ? 1.5 : 1);
+        if (surface === "mud") GameFx.ripple(P.pos, newUp, 1.1 + Math.min(1.6, impact / 9), 3);   // a landing in the mud: three rings
       }
     }
     P.grounded = true;
@@ -1919,7 +2006,14 @@ function updatePlaying(dt) {
     const surface = wg?.surfaceAt(P.pos) || "rock", mass = ab?.flutter ? 1.5 : 1;
     Audio.effect("step", { surface, mass, force: 0.48 + clamp(stepSpeed / P.speed, 0, 1) * 0.48 });
     if (wg) Footprints.stamp(active, wg, P.pos, P.face, step % 2 ? 1 : -1, surface, mass);
+    Dust.step(P.pos, up, P.face, step % 2 ? 1 : -1, surface, clamp(stepSpeed / P.speed, 0, 1), mass);
+    if (surface === "mud") GameFx.ripple(P.pos, P.up, 0.75 * mass, 1);
   }
+  if (P.grounded && moving && stepSpeed > P.speed * 0.8) P.stopArmed = true;
+  if (P.stopArmed && P.grounded && !moving && stepSpeed > 2.5) {
+    Dust.stop(P.pos, P.up, P.face, wg?.surfaceAt(P.pos) || "rock");
+  }
+  if (!P.grounded || !moving) P.stopArmed = false;
 
   // a character built in code as the player's look (star 3): tell it about jumps and punches
   if (currentAvatar) Characters.drive(currentAvatar, { air: !P.grounded, flutter: P.flutterT > 0, punch: P.punchT > 0 ? Math.sin(clamp(1 - P.punchT / PUNCH_TIME, 0, 1) * Math.PI) : 0 });
@@ -2009,6 +2103,7 @@ const camFollow = new THREE.Vector3();    // smoothed follow position (before sh
 let camLift = 0;                           // extra pitch added while the ground blocks the view
 let camShotW = 0, camShotKind = null;      // blend weight toward a fixed shot (mill climb, rescue)
 const camShotPos = new THREE.Vector3(), camShotLook = new THREE.Vector3();
+const camShotClearance = new THREE.Vector3();
 let camYawIdle = 99;                       // seconds since the player last turned the camera
 let camFocusW = 0;                         // blend weight of the brake-lever framing
 const camFocusPt = new THREE.Vector3();
@@ -2056,7 +2151,9 @@ function updateCameraFollow(dt, extra) {
   const shot = Drama.shot || ((levelOf(active) && state === S.PLAYING) ? levelOf(active).cameraShot(P) : null);
   if (shot) {
     const rate = camShotKind && shot.kind.startsWith("story-") ? Math.min(1, dt * 8) : 1;
-    camShotPos.lerp(shot.pos, rate); camShotLook.lerp(shot.look, rate);
+    const lookRate = camShotKind && shot.lookRate ? Math.min(1, dt * shot.lookRate) : rate;
+    camShotPos.lerp(shot.pos, rate); camShotLook.lerp(shot.look, lookRate);
+    camShotClearance.lerp(shot.clearanceLook || shot.look, rate);
     camShotKind = shot.kind;
   }
   else if (camShotKind) {
@@ -2071,8 +2168,10 @@ function updateCameraFollow(dt, extra) {
   if (fe > 0.001) look.lerp(camFocusPt, 0.4 * fe);
   if (e > 0) {
     camera.position.lerpVectors(camFollow, camShotPos, e);
+    // A shot can aim into a drop while testing camera clearance from its rim.
+    const clearance = look.clone().lerp(camShotClearance, e);
     look.lerp(camShotLook, e);
-    camPullIn(look, camera.position, 0.3);
+    camPullIn(clearance, camera.position, 0.3);
   } else camera.position.copy(camFollow);
 
   // shake the aim, not the camera: moving the camera itself could push it into the ground or a wall
@@ -2092,7 +2191,7 @@ function updateTransition(dt) {
   const tr = transition;
   tr.t += dt;
   const k = clamp(tr.t / tr.dur, 0, 1);
-  const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+  const e = tr.pace ? tr.pace.progress(k) : FlightCamera.flightProgress(k);
   const one = 1 - e;
   const pos = tr.route ? tr.route.curve.getPointAt(e) : new THREE.Vector3()
     .addScaledVector(tr.a, one * one)
@@ -2103,37 +2202,32 @@ function updateTransition(dt) {
   player.position.copy(pos);
 
   const dir = tr.route ? tr.route.curve.getTangentAt(e) : pos.clone().sub(prev);
+  if (tr.flightCamera) {
+    tr.flightCamera(camera, pos, k, tr.ambush && FX.drama);
+    P.up.copy(camera.up);
+    ui.flightProgress.value = k;
+  }
   if (dir.lengthSq() > 1e-6) {
     dir.normalize();
-    const targetUp = new THREE.Vector3().lerpVectors(P.up, tr.endDir, e).normalize();
-    orientPlayer(targetUp, dir, 0.15);
-    P.up.copy(targetUp);
-    camUp.lerp(targetUp, Math.min(1, dt * 3)).normalize();
-    const camWant = pos.clone().addScaledVector(dir, -11).addScaledVector(camUp, 3.5);
-    const close = tr.ambush && tr.ambush.stage >= 1 && tr.ambush.stage < 4;
-    const look = pos.clone();
-    if (tr.route) {
-      const origin = Cosmos.sectors[activeIndex].landmark;
-      const destination = Cosmos.sectors[tr.next].landmark;
-      const toward = origin.clone().sub(pos).normalize().lerp(destination.clone().sub(pos).normalize(),
-        THREE.MathUtils.smoothstep(k, 0.38, 0.65)).normalize();
-      const framing = (reduceMotion.matches ? 0.34 : 0.74) * Math.sin(Math.PI * k);
-      const shotDir = dir.clone().lerp(toward, framing).normalize();
-      camWant.copy(pos).addScaledVector(shotDir, -15).addScaledVector(camUp, 3);
-      look.addScaledVector(toward, 3 * framing);
-      // Move with the hero. Ease only the change in angle, so the hero stays readable at speed.
-      camera.position.add(pos.clone().sub(prev));
-      ui.flightProgress.value = k;
+    if (!tr.flightCamera) {
+      P.up.lerp(tr.endDir, e).normalize();
+      camUp.lerp(P.up, Math.min(1, dt * 3)).normalize();
+      const camWant = pos.clone().addScaledVector(dir, -11).addScaledVector(camUp, 3.5);
+      const close = tr.ambush && tr.ambush.stage >= 1 && tr.ambush.stage < 4;
+      if (FX.drama && close && !reduceMotion.matches) {
+        camWant.addScaledVector(new THREE.Vector3().crossVectors(dir, camUp).normalize(), -2.5);
+      }
+      camera.position.lerp(camWant, Math.min(1, dt * (close ? 12 : 4)));
+      camera.up.copy(camUp);
+      camera.lookAt(pos);
     }
-    if (FX.drama && close && !reduceMotion.matches) {
-      camWant.addScaledVector(new THREE.Vector3().crossVectors(dir, camUp).normalize(), -2.5);
-    }
-    camera.position.lerp(camWant, Math.min(1, dt * (close ? 12 : tr.route ? 7 : 4)));
-    camera.up.copy(camUp);
-    camera.lookAt(look);
+    orientPlayer(P.up, dir, 1 - Math.pow(0.85, dt * 60));
   }
 
-  if (tr.route && !tr.arrivalSky && k >= 0.61) {
+  // the next star's own sky comes back as the hero enters its air, by the distance (2 radii), not the clock
+  const next = planets[tr.next];
+  tr.air = 1 - THREE.MathUtils.smoothstep(pos.distanceTo(next.center) / next.radius, 1.2, 1.9);
+  if (tr.route && !tr.arrivalSky && pos.distanceTo(next.center) < next.radius * 2) {
     configureDay(planets[tr.next]);
     tr.arrivalSky = true;
   }
@@ -2190,7 +2284,7 @@ function updateAmbush(tr, k, pos, dt) {
       hint("The young villain's paint... Mario feels strange.\n(To be continued in star 3: the Ink Swamp.)", 7000);
     }
   }
-  if (FX.drama && a.stage > 0 && a.stage < 4) {
+  if (!tr.flightCamera && FX.drama && a.stage > 0 && a.stage < 4) {
     const hero = pos.clone().addScaledVector(P.up, .9);
     const blend = a.stage === 3 ? .12 : .39;
     camera.lookAt(hero.lerp(villain.g.position, blend));
@@ -2227,11 +2321,12 @@ function updateMenuCamera(dt) {
   camera.lookAt(p.center);
 }
 
-function updatePlayFrame(dt) {
-  Footprints.update(dt);
-  updatePlaying(dt);
+function updatePlayFrame(dt, gameDt = dt) {
+  Footprints.update(gameDt);
+  updatePlaying(gameDt);
   if (state === S.PLAYING) updateCameraFollow(dt, P.grounded ? 0 : 1.2);
   Drama.tick(dt);
+  if (state === S.PLAYING) updateGateTrail(dt);
 }
 
 function playCharacterStep(pos, mass, speed) {
@@ -2247,6 +2342,7 @@ function animate() {
   requestAnimationFrame(animate);
   const rawDt = clock.getDelta();
   const dt = Math.min(rawDt, 0.05);
+  const gameDt = dt * (state === S.PLAYING ? Drama.timeScale() : 1);
   AutoRes.update(rawDt);
   const t = clock.elapsedTime;
 
@@ -2272,19 +2368,21 @@ function animate() {
   }
 
   if (state === S.MENU) updateMenuCamera(dt);
-  else if (state === S.PLAYING) { if (!dbgPause) updatePlayFrame(dt); }
+  else if (state === S.PLAYING) { if (!dbgPause) updatePlayFrame(dt, gameDt); }
   else if (state === S.TRANSITION) { updateTransition(dt); Drama.tick(dt); }
   else if (state === S.VICTORY) { if (!dbgPause) updateVictory(dt); }
   else if (state === S.STORY) { if (!dbgPause) Story.update(dt); }
 
-  Particles.update(dt);
-  Models.update(dt);
+  Particles.update(gameDt);
+  if (!dbgPause || state !== S.PLAYING) GameFx.update(gameDt);
+  if (!dbgPause || state !== S.PLAYING) Dust.update(gameDt);   // the checks pause play and step it themselves
+  Models.update(gameDt);
   updateAvatar();
   // the characters notice the hero: they turn their heads to him when he is near
   const storyAttention = state === S.PLAYING && Drama.locked ? camShotLook : null;
   Characters.look(storyAttention || (state === S.PLAYING ? lookPoint.copy(P.pos).addScaledVector(P.up, 1.3) : state === S.STORY ? Story.lookPoint(lookPoint) : null), !!storyAttention);
   const worldIsRunning = state === S.PLAYING && !dbgPause && !Drama.pauseWorld;
-  Characters.update(dt, worldIsRunning ? playCharacterStep : null);
+  Characters.update(gameDt, worldIsRunning ? playCharacterStep : null);
   if (!worldIsRunning) Audio.effects?.stopLoops();
   Audio.update();
   syncMusic();
@@ -2293,9 +2391,8 @@ function animate() {
   if (!cosmos) starfield.position.copy(camera.position);
   updatePlanetDetail();
   const flying = !!(cosmos && state === S.TRANSITION && transition && transition.route);
-  const flightProgress = flying ? transition.t / transition.dur : 0;
-  const space = flying ? THREE.MathUtils.smoothstep(flightProgress, 0.08, 0.32) *
-    (1 - THREE.MathUtils.smoothstep(flightProgress, 0.73, 0.98)) : 0;
+  // space after the first 0.5 to 2 s; the next star's sky as the hero enters its air (issue #51)
+  const space = flying ? THREE.MathUtils.smoothstep(transition.t, 0.5, 2) * (1 - (transition.air || 0)) : 0;
   ui.hud.classList.toggle("in-flight", flying);
   const skyPlanet = flying && transition.arrivalSky ? planets[transition.next] : active;
   const spaceSun = cosmos && (flying || state === S.MENU) ? Cosmos.sun : null;
@@ -2408,7 +2505,7 @@ window.__dbg = { P, camera, get camDir() { return camDir; }, WindGardens, Basalt
   setCam(pitch, zoom) { if (pitch !== undefined) camPitch = pitch; if (zoom !== undefined) camZoom = zoom; },
   DayCycle,
   get camFloor() { return camFloorAt(camera.position); },
-  get cam() { return { pitch: camPitch, zoom: camZoom, dist: camera.position.distanceTo(P.pos), h: camera.position.distanceTo(active.center) - active.radius }; }, step(n, dt) { for (let i = 0; i < n; i++) { if (state === S.PLAYING) updatePlayFrame(dt || 1 / 60); else if (state === S.VICTORY) updateVictory(dt || 1 / 60); else if (state === S.STORY) Story.update(dt || 1 / 60); Particles.update(dt || 1 / 60); } },
+  get cam() { return { pitch: camPitch, zoom: camZoom, dist: camera.position.distanceTo(P.pos), h: camera.position.distanceTo(active.center) - active.radius }; }, step(n, dt) { for (let i = 0; i < n; i++) { if (state === S.PLAYING) updatePlayFrame(dt || 1 / 60); else if (state === S.VICTORY) updateVictory(dt || 1 / 60); else if (state === S.STORY) Story.update(dt || 1 / 60); Particles.update(dt || 1 / 60); Dust.update(dt || 1 / 60); GameFx.update(dt || 1 / 60); } },
   Story, Dialogue, skipStory() { Story.skip(true); }, get story() { return { kind: Story.kind, playing: Story.playing, t: Story.debug.t }; },  get state() { return state; }, get active() { return active; }, planets, jump() { jumpQueued = true; }, punch() { punchQueued = true; }, keys };
 animate();
 </script>

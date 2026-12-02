@@ -61,7 +61,12 @@ async function capture(mode) {
           return image();
         };
         const near = fixedFrame(3, 4);
+        // The far fade by distance is checked at a phone's reach (grainReach 1). A computer's
+        // reach lasts further (tools/reach-frames.js); the pixel-size fade guards it from flicker.
+        const keepReach = TUNE.grain.reach;
+        TUNE.grain.reach = 1 / QUALITY.grainReach;
         const far = fixedFrame(120, 90);
+        TUNE.grain.reach = keepReach;
         camera.position.copy(oldPosition);
         camera.quaternion.copy(oldRotation);
         camera.up.copy(oldUp);
@@ -106,7 +111,7 @@ async function pixelDiff(a, b) {
     const nearDiff = await pixelDiff(off[i].near.filename, on[i].near.filename);
     check.ok(`${view.name}: visible close up`, nearDiff > 0.1, (nearDiff * 100).toFixed(1) + "% of channels changed");
     const farDiff = await pixelDiff(off[i].far.filename, on[i].far.filename);
-    check.ok(`${view.name}: fades out at a distance`, farDiff === 0, (farDiff * 100).toFixed(1) + "% of channels changed");
+    check.ok(`${view.name}: fades out at a distance (phone reach)`, farDiff === 0, (farDiff * 100).toFixed(1) + "% of channels changed");
     const baseline = process.argv[2];
     if (baseline) {
       for (const kind of ["near", "far"]) {
