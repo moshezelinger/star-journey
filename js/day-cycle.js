@@ -91,7 +91,12 @@ const DayCycle = (() => {
   }
 
   // refs: { scene, renderer, sun, hemi, rim, stars, sunDisc }
-  function attach(r) { refs = r; if (FX.sky) makeDome(); if (FX.shadows) setupShadows(); }
+  function attach(r) {
+    refs = r;
+    GameShared.sky = state;
+    if (FX.sky) makeDome();
+    if (FX.shadows) setupShadows();
+  }
   // up: unit direction of the middle of the route; forward: the route's +s direction there
   function configure(up, forward) { C.copy(up).normalize(); F.copy(forward).projectOnPlane(C).normalize(); }
   function reset() { t = 0; }
@@ -144,7 +149,6 @@ const DayCycle = (() => {
       stars.visible = true; stars.material.opacity = 0.9;
       sunDisc.visible = false;
       state.elev = 90; state.daylight = 1; state.night = 0; state.name = "space";
-      if (window.GameShared) GameShared.sky = state;
       return;
     }
     const beta = sunAngle();
@@ -202,7 +206,6 @@ const DayCycle = (() => {
     state.night = nightK;
     state.phase = (t / Math.max(10, TUNE.day.length) + TUNE.day.startPhase) % 1;
     state.name = k.name;
-    if (window.GameShared) GameShared.sky = state;
   }
 
   // For QA and the debug panel: jump to a moment by its sun angle from noon (degrees).

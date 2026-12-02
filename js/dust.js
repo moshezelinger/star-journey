@@ -113,7 +113,7 @@ const Dust = (() => {
 
   // a landing: a ring of clouds thrown out along the ground, more and wider for a harder fall
   function land(pos, up, surface, impact, mass) {
-    if (!mesh) return;
+    if (!mesh || !FX.dust) return;
     basis(up);
     const color = COLORS[surface] || COLORS.rock, m = mass || 1;
     const k = Math.min(1, Math.max(0, (impact - 2.2) / 14));
@@ -132,7 +132,7 @@ const Dust = (() => {
 
   // one running step: a small puff kicked back from the foot that came down
   function step(pos, up, face, foot, surface, pace, mass) {
-    if (!mesh) return;
+    if (!mesh || !FX.dust) return;
     const density = STEP[surface] ?? 0.5;
     if (Math.random() > density + 0.15) return;
     basis(up);
@@ -146,6 +146,19 @@ const Dust = (() => {
         .addScaledVector(t1, (Math.random() - 0.5) * 1.2 + foot * 0.25).normalize();
       emit(p, dir, 0.1, (0.7 + 0.9 * pace) * (0.7 + Math.random() * 0.6), 0.25 + Math.random() * 0.3,
         (0.42 + 0.2 * pace) * (0.8 + Math.random() * 0.4) * m * (0.6 + 0.4 * density), 0.7 + Math.random() * 0.35, color);
+    }
+  }
+
+  // A sudden stop throws a wider cloud in the direction of travel.
+  function stop(pos, up, face, surface) {
+    if (!mesh || !FX.dust) return;
+    basis(up);
+    t1.crossVectors(n, face).normalize();
+    const color = COLORS[surface] || COLORS.rock;
+    for (let i = 0; i < 14; i++) {
+      v.copy(face).addScaledVector(t1, (Math.random() - 0.5) * 1.5).normalize();
+      emit(pos, v, 0.14, 1.6 + Math.random() * 2.2, 0.35 + Math.random() * 0.55,
+        0.5 + Math.random() * 0.45, 0.8 + Math.random() * 0.55, color);
     }
   }
 
@@ -166,5 +179,5 @@ const Dust = (() => {
     if (!mesh) return;
     serial = 0; geo.instanceCount = 0; last = -9; mesh.visible = false;
   }
-  return { init, land, step, update, clear, get visible() { return !!mesh?.visible; }, get count() { return geo ? geo.instanceCount : 0; } };
+  return { init, land, step, stop, update, clear, get visible() { return !!mesh?.visible; }, get count() { return geo ? geo.instanceCount : 0; } };
 })();

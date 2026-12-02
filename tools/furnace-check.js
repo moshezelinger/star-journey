@@ -75,6 +75,7 @@ const H = require("./harness");
     const before = f.hasDeflect;
     for (const cc of L.shoreCoins) { d.place(cc[0], cc[1], f.terrainH(cc[0], cc[1]) + 0.1); d.step(6); }
     d.place(L.shrine.s, L.shrine.l - 1.6, 0.3); d.step(20);
+    for (let i = 0; i < 110 && Drama.locked; i++) d.step(1);
     return { before, coins: f.coins, deflect: f.hasDeflect };
   });
   c.ok("the shrine wants 8 coins, and sells the deflect punch for them", !r.before && r.coins === 8 && r.deflect, r);
@@ -181,6 +182,7 @@ const H = require("./harness");
     const d = window.__dbg, f = d.FurnaceMoon.debug, L = f.layout;
     const before = f.hasDash;
     for (const sl of L.slabs) for (const ds of [-0.9, 0, 0.9]) for (const dl of [-0.4, 0.6]) { d.setInvuln(2); d.place(sl.s + ds, sl.l + dl, 0.3); d.step(4); }
+    for (let i = 0; i < 110 && Drama.locked; i++) d.step(1);
     return { before, dash: f.hasDash, slabCoins: f.state.slabCoins };
   });
   c.ok("nine coins from under the slabs unlock the dash", !r.before && r.dash && r.slabCoins === 9, r);
@@ -207,6 +209,10 @@ const H = require("./harness");
   r = await ev(() => {
     const d = window.__dbg, f = d.FurnaceMoon.debug, L = f.layout, A = L.arena;
     d.health = 3; d.setInvuln(0);
+    // Isolate ring damage from any slam left over after the dash exercise.
+    f.setBowser("recover");
+    f.state.wave = null;
+    f.state.hazard = null;
     const rs = A.s - L.fireRing;
     d.place(rs, 0, 0.2); d.step(6);
     const hurtRing = d.health < 3;
@@ -273,6 +279,7 @@ const H = require("./harness");
     const d = window.__dbg, f = d.FurnaceMoon.debug, E = f.layout.edge;
     for (let i = 0; i < 60 * 5 && !f.hanging; i++) d.step(1);
     const hanging = f.hanging;
+    for (let i = 0; i < 120 && Drama.locked; i++) d.step(1);
     d.place(E.s - 2, 0, f.terrainH(E.s - 2, 0) + 0.05); d.step(3);
     d.P.face.copy(f.worldPos(E.s, 0, 0).sub(f.worldPos(E.s - 2, 0, 0))).normalize(); d.camDir.copy(d.P.face);
     d.punch(); d.step(25);

@@ -1025,7 +1025,7 @@ const BasaltMines = (() => {
         ctx.toast("The young villain!", 2400);
         if (!ctx.scene("mine-villain", {
           score: "danger", heading: "At the launch pad", text: "Watch the brush",
-          color: "violet", duration: 1.7, frame: () => cameraShot(P)
+          color: "violet", duration: 1.7, start: Characters.startle, frame: () => cameraShot(P)
         })) ctx.Audio.roar();
         split("villain");
       }
@@ -1084,6 +1084,8 @@ const BasaltMines = (() => {
         b.solid.gone = true; b.mesh.visible = false;
         ctx.Audio.effect("shatter", { pos: wp, force: 1, mass: 1.3 }); ctx.shake(0.25);
         ctx.Particles.spawn(wp, 0x5a5566, 30, 5); ctx.Particles.spawn(wp, 0xff8a30, 14, 4);
+        GameFx.debris(wp, 0x55505e, b.kind === "wall" || b.kind === "grotto" ? 18 : 12, 6, 1.3);          // chunks that fall and bounce
+        if (b.gold) GameFx.debris(wp, 0xffc23a, 5, 5, 0.8);
         if (b.gold) { for (const c of S.veinCoins) { c.holder.visible = true; c.revealed = true; } ctx.toast("A gold vein! Coins!", 1600); ctx.Audio.collect(); }
         if (b.kind === "grotto") ctx.toast("A hidden grotto!", 1600);
         if (b.kind === "block") { S.cart.state = "rolling"; S.cart.v = 0.5; S.cart.t = 0; ctx.toast("The cart is rolling!", 1400); }
@@ -1102,6 +1104,7 @@ const BasaltMines = (() => {
         hit++;
         if (e.state === "stuck" && power) {
           e.dead = true; e.t = 0;
+          env.cue("pop");
           ctx.Audio.bossHit(); ctx.shake(0.2);
           ctx.Particles.spawn(bp.clone().add(center), 0xff8a30, 22, 4.5);
           S.beetleCoins.forEach((c, k) => { c.s = e.s + Math.cos(k * 2.1) * 1.4; c.l = e.l + Math.sin(k * 2.1) * 1.4; put(c.holder, c.s, c.l, terrainH(c.s, c.l)); c.holder.visible = true; c.revealed = true; });
@@ -1115,7 +1118,7 @@ const BasaltMines = (() => {
     }
     // rolling stones shatter under a power punch
     if (power) for (const st of S.stones) {
-      if (localPos(st.s, st.l, floorH(st.s) + st.r).distanceTo(origin) < st.r + 1.4) { st.gone = true; hit++; ctx.Particles.spawn(localPos(st.s, st.l, floorH(st.s) + 1).add(center), 0x6a6470, 16, 4); ctx.Audio.boom(); }
+      if (localPos(st.s, st.l, floorH(st.s) + st.r).distanceTo(origin) < st.r + 1.4) { st.gone = true; hit++; ctx.Particles.spawn(localPos(st.s, st.l, floorH(st.s) + 1).add(center), 0x6a6470, 16, 4); GameFx.debris(localPos(st.s, st.l, floorH(st.s) + 1).add(center), 0x6a6470, 10, 6, 1.1); ctx.Audio.boom(); }
     }
     // DK's beam: never break it
     if (!S.rescued) {
@@ -1145,7 +1148,10 @@ const BasaltMines = (() => {
       if (Math.hypot(hs - LAYOUT.shrine.s, hl - LAYOUT.shrine.l) < 1.7 && hh < 2.5) {
         P.hasPower = true; S.shrine.visible = false;
         shrineSolid.gone = true;
-        ctx.Audio.victory(); ctx.Particles.spawn(worldPos(LAYOUT.shrine.s, 0, 1.5), 0xffa040, 40, 5);
+        if (!ctx.celebrateAbility("Power Punch", "gold", 0xffa040)) {
+          ctx.Audio.victory();
+          ctx.Particles.spawn(worldPos(LAYOUT.shrine.s, 0, 1.5), 0xffa040, 40, 5);
+        }
         ctx.toast("Power Punch!", 2400);
         ctx.hint(ctx.isTouch ? "Hold the Punch button until your fist glows, then let go.\nA Power Punch breaks cracked rock." : "Hold J (or F) until your fist glows, then let go.\nA Power Punch breaks cracked rock.", 9000);
         split("glove");
@@ -1158,7 +1164,7 @@ const BasaltMines = (() => {
         c.taken = true; c.holder.visible = false; S.coins++;
         P.coins = (P.coins || 0) + 1;                  // coins carry over to stars 3 and 4 (abilities)
         ctx.Audio.collect();
-        if (P.coins % 10 === 0 && P.health < 3) { P.health++; ctx.toast("10 coins: a heart back!", 1600); }
+        if (P.coins % 10 === 0 && P.health < 3) { P.health++; ctx.cue("heart"); ctx.toast("10 coins: a heart back!", 1600); }
         else if (P.coins % 10 === 0) ctx.toast(P.coins + " coins!", 1200);
         ctx.Particles.spawn(worldPos(c.s, c.l, terrainH(c.s, c.l) + 1), 0xffd84a, 8, 2.5);
         env.refreshHud && env.refreshHud();

@@ -26,7 +26,7 @@ const CAMS = [["pitch-min-zoom-min", 0.1, 4.5], ["pitch-min-zoom-max", 0.1, 16],
     for (const [cname, pitch, zoom] of CAMS) {
       const r = await h.page.evaluate(([s, l, h0, pitch, zoom]) => {
         const d = window.__dbg;
-        d.setCam(pitch, zoom); d.place(s, l, h0);
+        d.setInvuln(3); d.setCam(pitch, zoom); d.place(s, l, h0);
         let worst = 1e9, maxDist = 0;
         for (let i = 0; i < 150; i++) {
           d.step(1);
@@ -34,6 +34,7 @@ const CAMS = [["pitch-min-zoom-min", 0.1, 4.5], ["pitch-min-zoom-max", 0.1, 16],
           if (i > 20) maxDist = Math.max(maxDist, d.cam.dist);
         }
         // Mario on screen? project his chest into normalized device coordinates
+        d.camera.updateMatrixWorld();
         const v = d.P.pos.clone().addScaledVector(d.P.up, 0.8).project(d.camera);
         return { clearance: worst, maxDist, ndc: [v.x, v.y, v.z], grounded: d.P.grounded, limit: zoom + 1.2 };
       }, [s, l, h0, pitch, zoom]);
@@ -62,6 +63,28 @@ const CAMS = [["pitch-min-zoom-min", 0.1, 4.5], ["pitch-min-zoom-max", 0.1, 16],
   });
   c.ok("walk out of the trench at low pitch stays above ground", climb.worst > 0.2, climb);
   c.ok("walk out of the trench keeps distance", climb.maxDist <= 9.15 + 1.2 + 1e-3, climb.maxDist.toFixed(2));
+  const respawn = await h.page.evaluate(() => {
+    const d = window.__dbg;
+    d.setCam(0.1, 4.5); d.place(90, 0, 0.8); d.step(20);
+    d.health = 1; d.setInvuln(0);
+    hurtWind(d.camDir);
+    const started = Drama.id === "fall";
+    for (let i = 0; i < 180 && Drama.locked; i++) d.step(1);
+    let maxDist = 0, lowestClearance = Infinity, inFrame = true;
+    for (let i = 0; i <= 78; i++) {
+      d.camera.updateMatrixWorld();
+      const chest = d.P.pos.clone().addScaledVector(d.P.up, 0.8).project(d.camera);
+      const floor = d.camFloor;
+      maxDist = Math.max(maxDist, d.cam.dist);
+      lowestClearance = Math.min(lowestClearance, floor.h - floor.floor);
+      inFrame &&= Math.abs(chest.x) < 0.95 && Math.abs(chest.y) < 0.95 && Math.abs(chest.z) < 1;
+      d.step(1);
+    }
+    const s = d.WindGardens.debug.coordsOf(d.P.pos).s;
+    return { started, restored: d.health === 3 && Math.abs(s - 74) < 1, maxDist, lowestClearance, inFrame };
+  });
+  c.ok("the fall scene returns the hero to the bridge checkpoint", respawn.started && respawn.restored, respawn);
+  c.ok("camera cuts to the checkpoint as soon as the hero respawns", respawn.inFrame && respawn.lowestClearance > 0.2 && respawn.maxDist <= 5.701, respawn);
   if (h.errors.length) c.ok("no page errors", false, h.errors.join(" | "));
   const failed = c.report();
   await h.close();
