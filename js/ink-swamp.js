@@ -804,7 +804,7 @@ const InkSwamp = (() => {
         pl.stem.rotation.x = -0.75 + 2.1 * smooth(0, 0.18, st.t);
         if (st.t > 0.18 && !st.hit) {
           st.hit = true;
-          if (d < 2.6 && hh - base < 2) ctx.hurt(GameShared.projectTangent(localPos(hs, hl, 0).sub(localPos(pp.s, pp.l, 0)), dirAt(hs, hl)));
+          if (d < 2.6 && hh - base < 2) ctx.hurt(GameShared.projectTangent(localPos(hs, hl, 0).sub(localPos(pp.s, pp.l, 0)), dirAt(hs, hl)), "sting");
           else once("piranhaMiss", ctx, "It missed and its head is stuck in the ground! Tongue it now.");
         }
         if (st.t > 0.3) { st.state = "stuck"; st.t = 0; st.hit = false; }
@@ -1019,7 +1019,7 @@ const InkSwamp = (() => {
     poseMario(dt);
     updateHints(P, ctx, c.s, c.l);
     checkpointUpdate(P, ctx, c.s, c.l, hh);
-    if (hh < LAYOUT.fallRespawn) { ctx.toast("Splash! Back to the last flag.", 1400); respawn(P, ctx, false); }
+    if ((poolDepth(c.s, c.l) > .05 && hh < -.75) || hh < LAYOUT.fallRespawn) ctx.die("water", -.7);
   }
 
   function constrain(P, curH) {

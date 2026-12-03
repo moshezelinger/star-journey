@@ -656,19 +656,34 @@ const WindGardens = (() => {
 
   // ---------- low-contrast floating islands far behind the route ----------
   function buildIslands(rand) {
-    const rock = Grain.surface(H.mat(0x9d9aae, { roughness: 1 }), "stone");
-    const top = Grain.surface(H.mat(0xa8c8a0, { roughness: 1 }), "foliage");
+    const rock = Grain.surface(H.mat(0x9d9aae, { roughness: 1, vertexColors: true, flatShading: true }), "islandRock");
+    const top = Grain.surface(H.mat(0xa8c8a0, { roughness: 1 }), "islandTurf");
     const leaf = Grain.surface(H.mat(0x8fb898, { roughness: 1 }), "foliage");
     for (let i = 0; i < 12; i++) {
       const g = new THREE.Group();
       const r = 5 + rand() * 9;
-      add(g, new THREE.Mesh(new THREE.ConeGeometry(r, r * 1.6, 7), rock), 0, -r * 0.8, 0).rotation.x = Math.PI;
-      add(g, new THREE.Mesh(new THREE.CylinderGeometry(r * 1.02, r, 1.2, 7), top), 0, 0.6, 0);
+      // Keep the random stream unchanged: all chips and strata are deterministic.
+      // Four rings break up the straight cone silhouette without extra meshes.
+      const geo = new THREE.ConeGeometry(r, r * 1.6, 12, 4).toNonIndexed();
+      const pos = geo.attributes.position, colors = new Float32Array(pos.count * 3);
+      for (let v = 0; v < pos.count; v++) {
+        const x = pos.getX(v), y = pos.getY(v), z = pos.getZ(v);
+        const angle = Math.atan2(z, x);
+        const chip = 1 + 0.09 * Math.sin(angle * 5 + i) + 0.045 * Math.cos(angle * 9 - y * 1.7);
+        pos.setXYZ(v, x * chip, y, z * chip);
+        const strata = 0.84 + 0.13 * Math.sin(y * 2.1 + i) + 0.06 * Math.cos(angle * 7);
+        colors.set([strata * 1.04, strata, strata * 0.96], v * 3);
+      }
+      geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+      geo.computeVertexNormals();
+      add(g, new THREE.Mesh(geo, rock), 0, -r * 0.8, 0).rotation.x = Math.PI;
+      add(g, new THREE.Mesh(new THREE.CylinderGeometry(r * 1.02, r, 1.2, 12), top), 0, 0.6, 0);
       for (let k = 0; k < 3; k++) add(g, new THREE.Mesh(new THREE.IcosahedronGeometry(1.4 + rand() * 1.4, 0), leaf), (rand() - 0.5) * r, 2.2, (rand() - 0.5) * r);
       g.rotation.y = rand() * 6;
       const s = -40 + rand() * 300, l = (rand() < 0.5 ? -1 : 1) * (70 + rand() * 90);
       const holder = new THREE.Group(); holder.add(g);
-      group.add(put(holder, s, l, 55 + rand() * 60));
+      holder.name = "wind-garden-island-" + i;
+      group.add(put(holder, s, l, 40 + rand() * 60));
     }
   }
 

@@ -1059,7 +1059,7 @@ const FurnaceMoon = (() => {
       const inside = rain ? Math.hypot(ds, dl) < RAIN_RADIUS :
         Math.abs(-ds * Math.sin(hazard.a) + dl * Math.cos(hazard.a)) < CRACK_WIDTH &&
         Math.abs(ds * Math.cos(hazard.a) + dl * Math.sin(hazard.a)) < hazard.reach / 9;
-      if (inside) ctx.hurt(away(hs, hl, Bw.s, Bw.l));
+      if (inside) ctx.hurt(away(hs, hl, Bw.s, Bw.l), "fire");
     }
     if (t >= hazard.end || S.final) {
       clearAttackMarks();
@@ -1233,7 +1233,7 @@ const FurnaceMoon = (() => {
         f.material.opacity = 0.85 * fade * (0.6 + 0.4 * front) * (1 - 0.5 * i / 9);   // thinner and cooler toward the tip
       });
       const ha = Math.atan2(hl - Bw.l, hs - Bw.s), dh = Math.abs(Math.atan2(Math.sin(ha - a), Math.cos(ha - a))), d = dist(hs, hl, Bw.s, Bw.l);
-      if (dh < 0.22 && d < 1.4 + Bw.fireReach && hh - floorAt(hs, hl, hh) < 1.5 && S.shieldT <= 0) ctx.hurt(away(hs, hl, Bw.s, Bw.l));
+      if (dh < 0.22 && d < 1.4 + Bw.fireReach && hh - floorAt(hs, hl, hh) < 1.5 && S.shieldT <= 0) ctx.hurt(away(hs, hl, Bw.s, Bw.l), "fire");
       if (k >= 1) { Bw.state = "idle"; Bw.t = 0; Bw.fireReach = 0; S.flames.forEach(f => { f.visible = false; f.material.opacity = 0.85; }); }
       return;
     }
@@ -1543,7 +1543,7 @@ const FurnaceMoon = (() => {
       S.fireRing.scale.setScalar(1); S.fireRing.material.opacity = 0.55 + 0.25 * Math.sin(S.t * 13);
       const d = dist(hs, hl, L.arena.s, L.arena.l);
       if (Math.abs(d - L.fireRing) < 0.9 && S.shieldT <= 0) {
-        ctx.hurt(away(hs, hl, L.arena.s, L.arena.l));
+        ctx.hurt(away(hs, hl, L.arena.s, L.arena.l), "fire");
         once("ring", ctx, "The ring of fire is too hot! Eat the fire mushroom first.", 6000);
       }
     }
@@ -1775,7 +1775,7 @@ const FurnaceMoon = (() => {
     }
     updateHints(ctx, c.s, c.l);
     checkpointUpdate(ctx, c.s, c.l, hh);
-    if (hh < LAYOUT.fallRespawn && !S.won) { ctx.toast("Too hot! Back to the last flag.", 1400); respawn(P, ctx, false); }
+    if (!S.won && ((lavaDepth(c.s, c.l) > .05 && hh < -.75) || hh < LAYOUT.fallRespawn)) ctx.die("fire", -.7);
   }
 
   function constrain(P, curH) {
