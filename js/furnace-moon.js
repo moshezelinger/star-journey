@@ -1237,6 +1237,88 @@ const FurnaceMoon = (() => {
   }
   const FIRE_GLOW = new THREE.Color(0xff6a1a);
 
+  // ---- his body moves. The model has a skeleton but no animation clips, so without this he stood
+  // in a T-pose with his arms straight out. The bones of the file are turned from their rest pose:
+  // the arms hang, the legs step as he walks, the tail sways, and each attack has a pose of its own.
+  // Axes (checked on the file): arm z < 0 lowers it, arm y < 0 brings it forward; leg x < 0 swings it
+  // forward, knee x > 0 bends it; head x > 0 nods down; mouth x > 0 opens the jaw.
+  const BOWSER_BONES = { ra: "R_arm_1_013", la: "L_arm_1_026", rf: "R_arm_2_014", lf: "L_arm_2_027", rl: "R_leg_1_042", ll: "L_leg_1_045",
+    rk: "R_leg_2_043", lk: "L_leg_2_046", head: "c_head_05", mouth: "c_mouth_06", tail: "c_tail_1_039" };
+  const POSE_REST = { arm: -1.1, fwd: 0, elbow: -0.7, elbowUp: 0, head: 0, mouth: 0, legs: 0, knees: 0 };
+  let bowserRig = null;
+  const _pq = new THREE.Quaternion(), _pe = new THREE.Euler();
+  function findBowserRig() {
+    const m = bowser.model;
+    if (!m || !m.ready || !m.model) return null;
+    if (bowserRig && bowserRig.model === m.model) return bowserRig;
+    const all = {}; m.model.traverse(o => { if (o.isBone) all[o.name] = o; });
+    const bones = {}, rest = {};
+    for (const k in BOWSER_BONES) { const b = all[BOWSER_BONES[k]]; if (!b) return null; bones[k] = b; rest[k] = b.quaternion.clone(); }
+    bowserRig = { model: m.model, bones, rest, cur: Object.assign({}, POSE_REST), phase: 0, amp: 0, s: S.bowser.s, l: S.bowser.l };
+    return bowserRig;
+  }
+  function turnBone(r, k, x, y, z) { r.bones[k].quaternion.copy(r.rest[k]).multiply(_pq.setFromEuler(_pe.set(x, y, z))); }
+  function poseBowser(dt) {
+    const r = findBowserRig();
+    if (!r || !bowser.visible) return;
+    const Bw = S.bowser, st = Bw.state, t = Bw.t;
+    const want = Object.assign({}, POSE_REST);
+    want.arm += 0.04 * Math.sin(S.t * 2.2);                 // he breathes
+    let lift = null;                                          // a leg raised for a stomp: [side, amount]
+    if (S.beaten) {
+      Object.assign(want, { arm: 0.5 + 0.4 * Math.sin(S.beatenT * 14), fwd: 0.4 * Math.sin(S.beatenT * 11), elbow: 0, elbowUp: 0.4, head: -0.3, mouth: 0.5 });
+    } else if (st === "land") {
+      Object.assign(want, { arm: 0.7, elbow: -0.2, elbowUp: 0.4, mouth: 0.35, legs: -0.4, knees: 0.8 * Math.sin(smooth(0, 1.2, t) * Math.PI) });
+    } else if (st === "roar") {
+      Object.assign(want, { arm: 0.5, elbow: 0, elbowUp: 0.6, head: -0.3, mouth: 0.5 });
+    } else if (st === "snort") {
+      Object.assign(want, { arm: -0.9, fwd: -0.5, elbow: -0.6, head: 0.2, mouth: 0.15 });
+      lift = ["r", 0.6 * Math.max(0, Math.sin(t * 10))];    // he paws the ground
+    } else if (st === "charge") {
+      Object.assign(want, { arm: -1.0, fwd: 0.6, elbow: -0.3, head: 0.3, mouth: 0.3 });
+    } else if (st === "dazed") {
+      Object.assign(want, { arm: -1.25, elbow: -0.2, head: 0.3 + 0.1 * Math.sin(S.t * 4), mouth: 0.25 });
+    } else if (st === "inhale") {
+      const k = smooth(0, 1, t);
+      Object.assign(want, { arm: -1.1 + 0.5 * k, fwd: 0.5 * k, elbow: -0.5, head: -0.35 * k, mouth: 0.1 });
+    } else if (st === "breath") {
+      Object.assign(want, { arm: -0.8, fwd: 0.2, elbow: -0.6, head: 0.15, mouth: 0.55 });
+    } else if (st === "rain") {
+      const spit = Math.max(0, 1 - Math.abs(t - 0.58) / 0.58);
+      Object.assign(want, { arm: -1.1 + 1.2 * Math.sin(Math.min(1, t / 1.32) * Math.PI), elbowUp: 0.4, head: -0.2 * spit, mouth: 0.5 * spit });
+    } else if (st === "fissure") {
+      Object.assign(want, { arm: -0.4, elbow: -0.2, elbowUp: 0.4, mouth: 0.3 });
+      [0.24, 0.64, 1.03].forEach((at, i) => { const a = Math.max(0, 1 - Math.abs(t - (at - 0.15)) / 0.17); if (a > 0) lift = [i % 2 ? "l" : "r", a]; });
+    } else if (st === "crouch") {
+      const k = smooth(0, 0.9, t);
+      Object.assign(want, { arm: -1.1 + 1.5 * k, elbowUp: 0.5 * k, elbow: -0.7 * (1 - k), head: -0.1 * k, mouth: 0.3 * k });
+    } else if (st === "jump") {
+      Object.assign(want, { arm: 0.9, elbow: 0, elbowUp: 0.3, mouth: 0.4, legs: -0.5, knees: 0.9 });
+    } else if (st === "recover") {
+      const pant = Math.sin(S.t * 9);
+      Object.assign(want, { arm: -1.25, fwd: -0.2, elbow: -0.2, head: 0.35 + 0.08 * pant, mouth: 0.3 + 0.15 * pant });
+    }
+    // ease every value toward its pose, so one attack flows into the next
+    const ease = 1 - Math.exp(-dt * 12), c = r.cur;
+    for (const k in want) c[k] += (want[k] - c[k]) * ease;
+    // walk cycle from the ground he actually covers: one footfall every 1.9 units, as his step sounds
+    const moved = dist(Bw.s, Bw.l, r.s, r.l); r.s = Bw.s; r.l = Bw.l;
+    const walking = dt > 0 && moved / dt > 0.5 && moved < 3 && !S.beaten && st !== "land" && st !== "jump";
+    r.amp += ((walking ? (st === "charge" ? 0.6 : 0.45) : 0) - r.amp) * ease;
+    if (walking) r.phase += moved * Math.PI / 1.9;
+    const sw = Math.sin(r.phase), cw = Math.cos(r.phase), a = r.amp;
+    let rLeg = c.legs - a * sw, lLeg = c.legs + a * sw;
+    let rKnee = c.knees + a * 1.3 * Math.max(0, cw), lKnee = c.knees + a * 1.3 * Math.max(0, -cw);
+    if (lift) { if (lift[0] === "r") { rLeg -= 0.7 * lift[1]; rKnee += 0.9 * lift[1]; } else { lLeg -= 0.7 * lift[1]; lKnee += 0.9 * lift[1]; } }
+    turnBone(r, "rl", rLeg, 0, 0); turnBone(r, "ll", lLeg, 0, 0);
+    turnBone(r, "rk", rKnee, 0, 0); turnBone(r, "lk", lKnee, 0, 0);
+    // the arms swing against the legs
+    turnBone(r, "ra", 0, c.fwd + 0.5 * a * sw, c.arm); turnBone(r, "la", 0, c.fwd - 0.5 * a * sw, c.arm);
+    turnBone(r, "rf", 0, c.elbow, c.elbowUp); turnBone(r, "lf", 0, c.elbow, c.elbowUp);
+    turnBone(r, "head", c.head, 0, 0); turnBone(r, "mouth", c.mouth, 0, 0);
+    turnBone(r, "tail", 0, 0.3 * a * sw + 0.08 * Math.sin(S.t * 1.3), 0);
+  }
+
   // ---- the cages, the friends and what each of them does once free ----
   function freeCage(i, ctx) {
     const c = LAYOUT.cages[i];
@@ -1580,6 +1662,7 @@ const FurnaceMoon = (() => {
     updateShield(dt, P, ctx, c.s, c.l, hh);
     updateFinalHit(P, ctx, c.s, c.l, hh);
     updateBeaten(dt, ctx, c.s, c.l);
+    poseBowser(dt);
     for (const co of coins) if (!co.taken && !co.hidden) {
       co.spin.rotation.y += dt * 3;
       if (Math.hypot(c.s - co.s, c.l - co.l) < 1.2 && Math.abs(hh - co.h - 0.6) < 1.6) takeCoin(co, ctx);
