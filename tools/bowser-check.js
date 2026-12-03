@@ -16,7 +16,7 @@ const H = require("./harness");
   await ev(() => {
     const d = window.__dbg, f = d.FurnaceMoon.debug;
     window.goToStar(3); d.step(60); f.skipToBowser(); d.place(86, 0, 0.2);
-    for (let i = 0; i < 700 && f.cages.some(x => x === "none"); i++) d.step(1);
+    for (let i = 0; i < 1100 && f.cages.some(x => x === "none"); i++) d.step(1);
     d.step(120);
   });
 

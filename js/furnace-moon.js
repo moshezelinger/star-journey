@@ -984,7 +984,7 @@ const FurnaceMoon = (() => {
     const Bw = S.bowser, A = LAYOUT.arena, cp = S.capture;
     Bw.t += dt;
     const gnd = terrainH(Bw.s, Bw.l);
-    bowser.inner.position.y = 0; bowser.inner.rotation.x = 0;
+    bowser.inner.position.y = 0; bowser.inner.rotation.x = 0; bowser.inner.rotation.z = 0; bowser.inner.scale.set(1, 1, 1);
     if (Bw.t < CAPTURE_LEAD) {                          // a roar first, toward the friends
       placeAt(bowser, Bw.s, Bw.l, gnd, 88, 0);
       bowser.inner.rotation.x = -0.2 * Math.sin(Bw.t * 12);
@@ -1036,7 +1036,7 @@ const FurnaceMoon = (() => {
     S.capture = null;
     S.caged = true; split("bowser");
     LAYOUT.cages.forEach((c, i) => { S.cages[i] = "locked"; cageSolids[i].gone = false; S.cageMeshes[i].g.visible = true; S.cageMeshes[i].g.scale.set(1, 1, 1); S.friendAt[c.who] = { s: c.s, l: c.l }; });
-    Bw.state = "roar"; Bw.t = 0; bowser.inner.position.y = 0; bowser.inner.rotation.x = 0;
+    Bw.state = "roar"; Bw.t = 0; bowser.inner.position.y = 0; bowser.inner.rotation.x = 0; bowser.inner.rotation.z = 0; bowser.inner.scale.set(1, 1, 1);
     ctx.Audio.roar();
     ctx.hint("He locked your friends in basalt cages!\nStand in front of a cage, and jump aside when he charges.\nThen a power punch breaks it open.", 11000);
     env.refreshHud && env.refreshHud();
@@ -1425,6 +1425,14 @@ const FurnaceMoon = (() => {
       Object.assign(want, { arm: 0.7, elbow: -0.2, elbowUp: 0.4, mouth: 0.35, legs: -0.4, knees: 0.8 * Math.sin(smooth(0, 1.2, t) * Math.PI) });
     } else if (st === "roar") {
       Object.assign(want, { arm: 0.5, elbow: 0, elbowUp: 0.6, head: -0.3, mouth: 0.5 });
+    } else if (st === "capture") {
+      const p = (t - CAPTURE_LEAD) % CAPTURE_EACH;
+      if (t < CAPTURE_LEAD) Object.assign(want, { arm: 0.5, elbow: 0, elbowUp: 0.6, head: -0.3, mouth: 0.5 });     // the roar
+      else if (p < CAPTURE_STOMP) {                         // arms up and a leg raised for the stomp
+        const k = p / CAPTURE_STOMP;
+        Object.assign(want, { arm: 0.8 * k, elbow: 0, elbowUp: 0.5 * k, mouth: 0.4 * k });
+        lift = ["r", k];
+      } else Object.assign(want, { arm: -0.9, fwd: 0.4, elbow: -0.3, head: 0.15, mouth: 0.3 });   // he points the friend away
     } else if (st === "snort") {
       Object.assign(want, { arm: -0.9, fwd: -0.5, elbow: -0.6, head: 0.2, mouth: 0.15 });
       lift = ["r", 0.6 * Math.max(0, Math.sin(t * 10))];    // he paws the ground
