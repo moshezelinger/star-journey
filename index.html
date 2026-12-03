@@ -310,6 +310,7 @@ body.story-scene #storyCueCard { padding-left: 160px; padding-right: 160px; }   
 <script src="js/tune-panel.js"></script>
 <script src="js/music.js"></script>
 <script src="js/drama.js"></script>
+<script src="js/hero-reaction.js"></script>
 <script>
 "use strict";
 const { surfaceUp, nearestPlanet, projectTangent } = GameShared;
@@ -883,6 +884,7 @@ const Particles = {
 const player = new THREE.Group();
 const playerRig = new THREE.Group(); // holds the loaded Mario model, corrected for facing/scale
 player.add(playerRig);
+HeroReaction.init(player, scene);
 player.userData.ready = false;
 player.userData.bones = {};
 player.userData.restRot = {};
@@ -1220,32 +1222,55 @@ function orientPlayer(up, forward, t) {
 
 // ---------- Wind Gardens hooks ----------
 let lastObjective = "";
-function hurtWind(away) {
+function injuryScene(kind, fatal, finish) {
+  const repeat = seenFall.has(activeIndex);
+  if (fatal) seenFall.add(activeIndex);
+  const duration = kind === "water" ? 3 : kind === "sting" ? 1.8 : kind === "fire" ? 2 : fatal ? (repeat ? 1.3 : 2.4) : .95;
+  const texts = { impact: "Knocked down!", sting: "Ouch — a sting!", water: "Splash!", fire: "Too hot!" };
+  const done = () => {
+    HeroReaction.clear();
+    P.vel.set(0, 0, 0);
+    finish();
+  };
+  const frame = k => heroFrame(4.5, 2 + k * 1.4, 1.8 - k * 2);
+  if (!playScene(fatal ? "fall" : "hurt", { heading: texts[kind],
+    text: fatal ? "Back to the last flag" : "Up you get!", color: kind === "water" ? "blue" : "warm",
+    score: fatal ? (repeat ? "fallShort" : "fall") : "none", duration,
+    pauseWorld: true, frame: fatal ? frame : null,
+    start() { HeroReaction.begin(kind, fatal); }, progress: k => HeroReaction.pose(k), finish: done })) done();
+}
+function hurtWind(away, kind = "impact") {
   if (P.invuln > 0 || state !== S.PLAYING || Drama.locked) return;
   P.health--;
   P.invuln = 1.6;
   Audio.hurt();
   camShake = 0.3;
-  const up = surfaceUp(P.pos, active);
-  P.vel.copy(projectTangent(away, up)).multiplyScalar(7).addScaledVector(up, 7);
-  P.grounded = false;
-  Particles.spawn(P.pos.clone().addScaledVector(up, 0.8), 0xff6a4a, 12, 3);
-  if (P.health <= 0) {
-    const respawn = () => {
+  const fatal = P.health <= 0;
+  injuryScene(kind, fatal, () => {
+    if (fatal) {
       toast("Back to the last flag.", 1600);
       levelOf(active).respawn(P, wgEnv, true);
-      P.invuln = 1.2;
-    };
-    const repeat = seenFall.has(activeIndex);
-    seenFall.add(activeIndex);
-    const frame = k => heroFrame(4.5, 2 + k * (repeat ? 4.5 : 3.5), 1.8 - k * 2);
-    if (!playScene("fall", { heading: "Try again", text: "Back to the last flag", color: "warm",
-      score: repeat ? "fallShort" : "fall", slow: [repeat ? 0.33 : 0.6, 0.4],
-      duration: repeat ? 1.3 : 2.4, flash: true, frame, finish: respawn, pauseWorld: true })) respawn();
-  }
+    }
+    P.invuln = 1.2;
+  });
   updateHud();
 }
+// Environmental falls keep the existing no-health-penalty checkpoint rule.
+function hazardDeath(kind, surfaceHeight) {
+  if (state !== S.PLAYING || Drama.locked) return;
+  if (Number.isFinite(surfaceHeight)) {
+    P.up.copy(surfaceUp(P.pos, active));
+    P.pos.copy(active.center).addScaledVector(P.up, active.radius + surfaceHeight);
+    player.position.copy(P.pos);
+    orientPlayer(P.up, P.face, 1);
+  }
+  injuryScene(kind, true, () => {
+    levelOf(active).respawn(P, wgEnv, false);
+    P.invuln = 1.2;
+  });
+}
 function teleportPlayer(pos, forward) {
+  HeroReaction.clear();
   wallContact = false;
   const up = surfaceUp(pos, active);
   P.pos.copy(pos); P.vel.set(0, 0, 0); P.up.copy(up); P.grounded = true; P.airJumps = 1; P.punchT = 0;
@@ -1392,6 +1417,7 @@ function revealGate(legacySound = true) {
 }
 
 function clearStory() {
+  HeroReaction.clear();
   gateTrail = null;
   Drama.clear();
   clearSceneInput();
@@ -1406,7 +1432,7 @@ const wgEnv = {
   P: P, t: 0, grounded: false, isTouch: isTouch,
   Audio: Audio, Particles: Particles, toast: toast, hint: hint,
   cue(id) { return Drama.sound(id, Audio); }, scene: playScene, celebrateAbility, subjectFrame, revealGate,
-  hurt: hurtWind, teleport: teleportPlayer, restoreHealth() { P.health = 3; updateHud(); }, fade: fadeFlash,
+  hurt: hurtWind, die: hazardDeath, teleport: teleportPlayer, restoreHealth() { P.health = 3; updateHud(); }, fade: fadeFlash,
   shake(v) { camShake = Math.max(camShake, v); }, refreshHud() { updateHud(); },
   viewAspect() { return camera.aspect; },
   heightOf(pl) { return pl.pos.distanceTo(active.center) - active.radius; },

@@ -116,3 +116,9 @@ A day and night cycle: a full day lasts 5 minutes as the planet turns on its axi
   **Not done yet.** Not tested on a real touch device, performance not measured, no child has played it. the brother is still simple primitives and final art is open.
 
 פרטים טכניים מלאים / Full technical details: [`../wind-gardens.md`](../wind-gardens.md)
+
+## תגובה לפגיעה לפי התרחיש / Scenario injuries (#74)
+
+מכה מפילה את הגיבור לשכיבה; קרן החיפושית ונשיכת הצמח גורמות להתנפחות ופיצוץ מצויר; מים גורמים לשקיעה עם בועות; אש ולבה מקיפות את הגוף בלהבות. דילוג וחזרה לדגל מחזירים את הדמות למצב רגיל. [מיפוי התרחישים, הבדיקות והמדידות](../hero-reactions.md).
+
+![תגובות הפגיעה במשחק](../frames/hero-reactions.jpg)

@@ -775,7 +775,7 @@ const BasaltMines = (() => {
       e.fs = e.lockS; e.fl = e.lockL; speed = TUNE.beetle.chargeSpeed;
       const ns = e.s + e.fs * speed * dt, nl = e.l + e.fl * speed * dt;
       const wall = ns < L.s0 || ns > L.s1 || nl < L.l0 || nl > L.l1;
-      if (dist < 1.4 && hh < 1.5) { ctx.hurt(GameShared.projectTangent(localPos(hs, hl, 0).sub(localPos(e.s, e.l, 0)), dirAt(hs, hl))); e.state = "recover"; e.t = 0; speed = 0; }
+      if (dist < 1.4 && hh < 1.5) { ctx.hurt(GameShared.projectTangent(localPos(hs, hl, 0).sub(localPos(e.s, e.l, 0)), dirAt(hs, hl)), "sting"); e.state = "recover"; e.t = 0; speed = 0; }
       else if (wall || e.t > TUNE.beetle.chargeTime) {        // missed: horns stuck in the rock, cracked back exposed
         e.state = "stuck"; e.t = 0; speed = 0;
         ctx.Audio.boom(); ctx.shake(0.12);
