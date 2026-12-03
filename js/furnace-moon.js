@@ -633,7 +633,7 @@ const FurnaceMoon = (() => {
     S.slabsUp = 0; S.dkT = 0;
     S.shieldT = 0; S.final = false; S.beaten = false; S.beatenT = 0;
     S.hanging = false; S.saved = false; S.savedT = 0; S.won = false;
-    S.introT = -1;
+    S.introT = -1; S.capture = null;
     for (const b of bridgeSolids) b.gone = false;
     wallSolid.gone = false;
     for (const c of cageSolids) c.gone = true;
@@ -643,7 +643,7 @@ const FurnaceMoon = (() => {
       S.bridgeMeshes.forEach(m => { m.visible = true; m.scale.setScalar(1); });
       S.reflection.visible = true;
       S.wall.visible = true;
-      S.cageMeshes.forEach(c => { c.g.visible = false; c.cracks.material.opacity = 0; });
+      S.cageMeshes.forEach(c => { c.g.visible = false; c.g.scale.set(1, 1, 1); c.cracks.material.opacity = 0; });
       S.slabMeshes.forEach((m, i) => { m.visible = true; put(m, LAYOUT.slabs[i].s, LAYOUT.slabs[i].l, terrainH(LAYOUT.slabs[i].s, LAYOUT.slabs[i].l)); });
       S.shroomMeshes.forEach(m => { m.visible = false; });
       S.shade.material.opacity = 0.72; S.lightCone.material.opacity = 0;
@@ -930,7 +930,9 @@ const FurnaceMoon = (() => {
     const t = S.introT, Bw = S.bowser, A = LAYOUT.arena;
     // the friends follow the hero across the real bridge to the crater
     const rl = LAYOUT.bridges[LAYOUT.realBridge].l;
+    const taken = S.capture ? S.capture.i : -1;            // friends already thrown toward their cage stay out of the walk
     for (const k in friends) {
+      if (LAYOUT.cages.findIndex(c => c.who === k) <= taken) continue;
       const a = S.friendAt[k];
       if (!a.path) a.path = [[16, rl], [44, rl], [84, 0], [88, (k === "dk" || k === "yoshi") ? 3 : -3]];
       let tgt = a.path[0];
@@ -954,18 +956,86 @@ const FurnaceMoon = (() => {
       Bw.s = C.s + (A.s - C.s) * k; Bw.l = 0;
       placeAt(bowser, Bw.s, Bw.l, terrainH(Bw.s, 0) + Math.sin(k * Math.PI) * 22, hs, hl);
       if (k >= 1) {
-        Bw.state = "roar"; Bw.t = 0;
+        Bw.state = "capture"; Bw.t = 0;
         if (FX.drama) Characters.startle();
         ctx.Audio.boom(); ctx.shake(0.8);
         ctx.Particles.spawn(worldPos(A.s, A.l, 1), 0xff7a30, 50, 8);
         ctx.toast("Bowser breaks the crater rim!", 2600);
-        // the cages burst out of the ground around the friends' new places
-        S.caged = true; split("bowser");
-        LAYOUT.cages.forEach((c, i) => { S.cages[i] = "locked"; cageSolids[i].gone = false; S.cageMeshes[i].g.visible = true; S.friendAt[c.who] = { s: c.s, l: c.l }; });
-        ctx.hint("He locked your friends in basalt cages!\nStand in front of a cage, and jump aside when he charges.\nThen a power punch breaks it open.", 11000);
-        env.refreshHud && env.refreshHud();
+        S.capture = { i: -1, from: null };
+        // the capture scene: queued after the landing shot, it ends when the last cage closes
+        ctx.scene("boss-capture", {
+          score: "danger", heading: "Bowser", text: "He traps your friends!",
+          color: "warm", duration: 30, complete: () => S.caged,
+          finish: () => { if (!S.caged) lockCages(ctx); },
+          frame: () => ({ pos: worldPos(A.s - 21, -13, 13), look: worldPos(A.s - 4, 0, 1.5) })
+        });
       }
     }
+    if (Bw.state === "capture") updateCapture(dt, ctx);
+  }
+  // ---- the capture: he stomps toward each friend in turn, the ground throws the friend
+  // into the place of a cage, and the cage grows out of the ground around them ----
+  const CAPTURE_LEAD = 1.2, CAPTURE_EACH = 1.6, CAPTURE_STOMP = 0.5, CAPTURE_FLY = 0.8, CAPTURE_GROW = 0.35;
+  function updateCapture(dt, ctx) {
+    const Bw = S.bowser, A = LAYOUT.arena, cp = S.capture;
+    Bw.t += dt;
+    const gnd = terrainH(Bw.s, Bw.l);
+    bowser.inner.position.y = 0; bowser.inner.rotation.x = 0;
+    if (Bw.t < CAPTURE_LEAD) {                          // a roar first, toward the friends
+      placeAt(bowser, Bw.s, Bw.l, gnd, 88, 0);
+      bowser.inner.rotation.x = -0.2 * Math.sin(Bw.t * 12);
+      return;
+    }
+    const tt = Bw.t - CAPTURE_LEAD, i = Math.min(3, Math.floor(tt / CAPTURE_EACH)), p = tt - i * CAPTURE_EACH;
+    const cage = LAYOUT.cages[i], who = cage.who, a = S.friendAt[who];
+    if (cp.i !== i) {                                   // the next friend: remember where the flight starts
+      if (cp.i >= 0) closeCage(cp.i, ctx);
+      cp.i = i; cp.from = { s: a.s, l: a.l }; cp.stomped = false;
+    }
+    placeAt(bowser, Bw.s, Bw.l, gnd, cp.from.s, cp.from.l);
+    if (p < CAPTURE_STOMP) {                            // he rears up...
+      const k = p / CAPTURE_STOMP;
+      bowser.inner.position.y = 0.9 * Math.sin(k * Math.PI * 0.5);
+      bowser.inner.rotation.x = -0.3 * k;
+      placeAt(friends[who], a.s, a.l, floorAt(a.s, a.l, 2) + Math.abs(Math.sin(p * 30)) * 0.08, Bw.s, Bw.l);   // the friend shakes
+      return;
+    }
+    if (!cp.stomped) {                                  // ...and stomps: the ground under the friend bursts
+      cp.stomped = true;
+      ctx.Audio.boom(); ctx.shake(0.35);
+      GameFx.debris(worldPos(a.s, a.l, 0.3), 0x3a3436, 14, 6, 1.1);
+      ctx.Particles.spawn(worldPos(a.s, a.l, 0.5), 0xff7a30, 18, 5);
+    }
+    const k = clamp((p - CAPTURE_STOMP) / CAPTURE_FLY, 0, 1), e = smooth(0, 1, k);
+    a.s = cp.from.s + (cage.s - cp.from.s) * e; a.l = cp.from.l + (cage.l - cp.from.l) * e;
+    const h = terrainH(a.s, a.l) + 0.25 + Math.sin(k * Math.PI) * 6;
+    placeAt(friends[who], a.s, a.l, h, cage.s + (cage.s - cp.from.s), cage.l + (cage.l - cp.from.l));
+    const grow = smooth(CAPTURE_STOMP + CAPTURE_FLY - 0.15, CAPTURE_STOMP + CAPTURE_FLY - 0.15 + CAPTURE_GROW, p);
+    const g = S.cageMeshes[i].g;
+    if (grow > 0) { g.visible = true; g.scale.set(1, Math.max(0.01, grow), 1); }
+    if (i === 3 && p >= CAPTURE_EACH) lockCages(ctx);
+  }
+  function closeCage(i, ctx, quiet) {
+    const c = LAYOUT.cages[i];
+    S.cageMeshes[i].g.visible = true; S.cageMeshes[i].g.scale.set(1, 1, 1);
+    S.friendAt[c.who] = { s: c.s, l: c.l };
+    if (quiet) return;
+    ctx.Audio.boom(); ctx.shake(0.25);
+    GameFx.debris(worldPos(c.s, c.l, 3.2), 0x3a3436, 8, 4, 0.8);
+  }
+  // the end of the capture (or a skip): every friend in a closed cage, the fight begins
+  function lockCages(ctx) {
+    if (S.caged) return;
+    const Bw = S.bowser;
+    const from = S.capture ? Math.max(0, S.capture.i) : 0;   // one sound, even when a skip closes several at once
+    for (let i = from; i < LAYOUT.cages.length; i++) closeCage(i, ctx, i > from);
+    S.capture = null;
+    S.caged = true; split("bowser");
+    LAYOUT.cages.forEach((c, i) => { S.cages[i] = "locked"; cageSolids[i].gone = false; S.cageMeshes[i].g.visible = true; S.cageMeshes[i].g.scale.set(1, 1, 1); S.friendAt[c.who] = { s: c.s, l: c.l }; });
+    Bw.state = "roar"; Bw.t = 0; bowser.inner.position.y = 0; bowser.inner.rotation.x = 0;
+    ctx.Audio.roar();
+    ctx.hint("He locked your friends in basalt cages!\nStand in front of a cage, and jump aside when he charges.\nThen a power punch breaks it open.", 11000);
+    env.refreshHud && env.refreshHud();
   }
 
   // ---- the fight with the villain ----
@@ -1635,6 +1705,7 @@ const FurnaceMoon = (() => {
     if (S.hanging) return "Reach out to the young villain";
     if (S.final) return S.shieldT > 0 ? "Dash into Bowser after his slam" : (S.delivered ? "Eat the fire mushroom" : "Get past the ring of fire");
     if (S.caged) return "Free your friends (" + Object.keys(S.freed).length + "/4)";
+    if (S.capture) return "Bowser is trapping your friends!";
     if (S.introT >= 0) return "Something is coming...";
     if (S.jr.phase === "pillar" && S.hasDeflect) return "Send the paint back (" + (3 - S.jr.hp) + "/3)";
     if (S.jr.phase === "pillar" || S.coins >= LAYOUT.shrine.cost) return S.hasDeflect ? "Go up to the young villain" : "Buy the deflect punch at the shrine";

@@ -19,6 +19,7 @@ Checkpoints: `landing` 0, `shore` 44, `arena` 59, `crater` 86. Falling into lava
 
 ## Fight 2
 
+- **The capture** (issue #64): once he lands, a scene (`boss-capture`, about 7.6 s) shows him trap the friends one by one. He roars for 1.2 s, then for each friend in turn (1.6 s each: the brother, the big ape, the mushroom friend, the dinosaur) he rears up and stomps, the ground under the friend bursts, the friend flies in an arc 6 units high to the place of a cage, and the cage grows out of the ground around them. One wide shot sees the friends and the four cage places. A skip locks every cage at once. The fight starts with his usual roar when the last cage closes. Timing: `CAPTURE_*` in `js/furnace-moon.js`. No new meshes: the cages grow by scaling their height.
 - **His attacks, in turn:** a charge (he paws the ground for 1 s, locks onto where the hero stands, then runs straight), fire breath (his mouth glows for 1 s, then a sweep of fire along the ground; jump over it or stay away), and a ground slam (he crouches, jumps, and a shockwave runs out along the ground; jump over it).
 - **Opening a cage:** stand in front of a cage and jump aside when he charges. He runs into it and cracks it himself (orange glow). A power punch next to a cracked cage opens it. A normal punch does nothing. After each friend he gets faster (`rage` 1 to 4), but the friend now helps.
 - **What each friend does (any order):**
@@ -54,7 +55,7 @@ Headless Chromium, software rendering, `node tools/furnace-perf.js`: landing 134
 
 ## Tests
 
-`node tools/furnace-check.js` (32 checks): landing state, the paint balls on the slope, a fake bridge and the real one, the shrine and its price, a ball that is not sent back, three deflect rounds, the paint wall, the cages, four cages cracked by his charge and opened by a power punch (and not by a normal one), his rage, each friend's job, the dash coins and the dash itself, the ring of fire with and without the mushroom, the shockwave on the ground and in a jump, the last blow (walking in fails, a dash works), the ending and the victory screen, the camera at 27 spot and angle combinations, and no page errors. `--shots` writes `tools/out/furnace-*.png`. `node tools/furnace-frames.js` writes frames of the main moments. `__dbg.goTo(3)` or Shift+4 lands on star 4.
+`node tools/furnace-check.js` (34 checks): landing state, the paint balls on the slope, a fake bridge and the real one, the shrine and its price, a ball that is not sent back, three deflect rounds, the paint wall, the capture scene (each friend thrown into the air, the cages closing one after another, a skip in the middle), the cages, four cages cracked by his charge and opened by a power punch (and not by a normal one), his rage, each friend's job, the dash coins and the dash itself, the ring of fire with and without the mushroom, the shockwave on the ground and in a jump, the last blow (walking in fails, a dash works), the ending and the victory screen, the camera at 27 spot and angle combinations, and no page errors. `--shots` writes `tools/out/furnace-*.png`. `node tools/furnace-frames.js` writes frames of the main moments, the capture among them (`capture-throw`, `capture-cage`). `__dbg.goTo(3)` or Shift+4 lands on star 4.
 
 Not tested: real devices, touch, frame rate, a child.
 
