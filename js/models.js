@@ -31,20 +31,26 @@ const Models = (() => {
       title: "Donkey Kong 64", author: "chicosantossaraiva", authorUrl: "https://sketchfab.com/chicosantossaraiva",
       url: "https://sketchfab.com/3d-models/donkey-kong-64-131973a2107e45e8a61822c556f252f2",
       license: "CC-BY-4.0", triangles: 704, height: 3.2, yaw: 0, clip: 0, ready: true,
-      // hunched forward: legs at the back (z -0.9), long arms to the fists in front at the sides
+      // hunched forward: legs at the back (z -0.9), long arms to the fists in front at the sides.
+      // The segments follow the file's real limbs (docs/characters.md): thick arms whose inner side
+      // reaches the armpit, legs from the hip ring (y 1.2) to the feet, a narrow torso, and a thin
+      // segment down the front for the tie, so no limb is glued to the body along its length
       rig: {
         friend: true,                // cheers with the hero (Characters.cheer)
+        islands: 0.85,               // the fists rest by the feet: fists and feet each move whole
+        blend: 0.15,                 // a wide soft joint at the hips and shoulders
         bones: {
           body: { at: [0, 1.15, -0.8] },
           head: { parent: "body", at: [0, 2.25, 0.15] },
           armL: { parent: "body", at: [-0.85, 1.9, -0.05] }, armR: { parent: "body", at: [0.85, 1.9, -0.05] },
-          hipL: { at: [-0.4, 1.1, -0.85] }, hipR: { at: [0.4, 1.1, -0.85] }
+          hipL: { parent: "body", at: [-0.4, 1.15, -0.88] }, hipR: { parent: "body", at: [0.4, 1.15, -0.88] }
         },
         segs: [
-          ["body", [-0.35, 1.1, -0.8], [-0.35, 2.0, -0.15], 0.45], ["body", [0.35, 1.1, -0.8], [0.35, 2.0, -0.15], 0.45],
+          ["body", [-0.25, 1.35, -0.85], [-0.3, 2.05, -0.2], 0.42], ["body", [0.25, 1.35, -0.85], [0.3, 2.05, -0.2], 0.42],
+          ["body", [0, 2.0, -0.05], [0, 1.5, 0], 0.45], ["body", [0, 1.6, 0.2], [0, 0.55, 0.2], 0.12],
           ["head", [0, 2.45, 0.2], [0, 2.75, 0.8], 0.38],
-          ["armL", [-0.95, 1.8, -0.05], [-1.02, 0.25, -0.1], 0.2], ["armR", [0.95, 1.8, -0.05], [1.02, 0.25, -0.1], 0.2],
-          ["hipL", [-0.4, 1.0, -0.85], [-0.4, 0.1, -0.85], 0.25], ["hipR", [0.4, 1.0, -0.85], [0.4, 0.1, -0.85], 0.25]
+          ["armL", [-0.88, 1.95, -0.2], [-0.95, 0.8, -0.18], 0.33], ["armR", [0.88, 1.95, -0.2], [0.95, 0.8, -0.18], 0.33],
+          ["hipL", [-0.4, 1.2, -0.88], [-0.42, 0.2, -0.92], 0.3], ["hipR", [0.4, 1.2, -0.88], [0.42, 0.2, -0.92], 0.3]
         ],
         walk: { legs: [["hipL"], ["hipR"]], arms: ["armL", "armR"], stride: 1.7, full: 5, amp: 0.5, bobAmt: 0.07, sway: 0.05 },
         head: "head", breathe: "body", breatheAmt: 0.012, lookFar: 1.6,
@@ -228,6 +234,44 @@ const Models = (() => {
     _ab.subVectors(b, a); const t = Math.max(0, Math.min(1, _v.subVectors(v, a).dot(_ab) / Math.max(1e-9, _ab.lengthSq())));
     return _a.copy(a).addScaledVector(_ab, t).distanceTo(v);
   }
+  // rig.islands (a share, e.g. 0.75): a piece of the file (triangles joined by shared vertex
+  // indices, often one texture island) whose vertices go mostly (at least that share) to one
+  // bone moves whole with that bone. In a low-poly model, a fist resting by the foot, or the
+  // tip of a tie between the fists, is nearer another bone's segment than its own; without
+  // this its far corner stays behind and the triangle stretches across the body when the limb
+  // moves. A point the file repeats at a seam (same position, another piece) follows the same
+  // bone, so the seam never opens.
+  function wholeIslands(geo, si, sw, share) {
+    const P = geo.attributes.position, n = P.count, I = geo.index;
+    const par = new Int32Array(n); for (let i = 0; i < n; i++) par[i] = i;
+    const find = (a) => { while (par[a] !== a) { par[a] = par[par[a]]; a = par[a]; } return a; };
+    const tri = I ? I.count : n;
+    for (let t = 0; t < tri; t += 3) {
+      const a = I ? I.getX(t) : t, b = I ? I.getX(t + 1) : t + 1, c = I ? I.getX(t + 2) : t + 2;
+      par[find(a)] = find(b); par[find(b)] = find(c);
+    }
+    const isl = new Map();
+    for (let i = 0; i < n; i++) { const r = find(i); if (!isl.has(r)) isl.set(r, []); isl.get(r).push(i); }
+    const key = (i) => P.getX(i).toFixed(4) + "," + P.getY(i).toFixed(4) + "," + P.getZ(i).toFixed(4);
+    const pin = new Map();                     // position -> bone index, from the pieces that move whole
+    for (const vs of isl.values()) {
+      const count = new Map();
+      for (const i of vs) count.set(si[i * 4], (count.get(si[i * 4]) || 0) + 1);
+      let top = -1, most = 0;
+      for (const [b, c] of count) if (c > most) { most = c; top = b; }
+      if (count.size < 2 || most / vs.length < share) continue;
+      for (const i of vs) pin.set(key(i), top);
+    }
+    let moved = 0;
+    for (let i = 0; i < n; i++) {
+      const b = pin.get(key(i));
+      if (b === undefined) continue;
+      if (si[i * 4] !== b) moved++;
+      si[i * 4] = b; sw[i * 4] = 1; si[i * 4 + 1] = 0; sw[i * 4 + 1] = 0;
+    }
+    return moved;
+  }
+
   function skin(fit, model, rig) {
     const names = Object.keys(rig.bones), idx = {}, bones = {};
     const root = new THREE.Bone(); root.name = "root";
@@ -248,7 +292,8 @@ const Models = (() => {
     const meshes = [];
     model.traverse(m => { if (m.isMesh) meshes.push(m); });
     const assigned = {};
-    const skinned = [];                        // QA: vertices per bone
+    const skinned = [];
+    let moved = 0;                             // QA: vertices a whole piece took to its bone
     for (const m of meshes) {
       const geo = m.geometry.clone();
       geo.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld));
@@ -266,6 +311,7 @@ const Models = (() => {
         if (w2 > 0) { si[i * 4 + 1] = idx[second[0]]; sw[i * 4 + 1] = w2; }
         assigned[n1] = (assigned[n1] || 0) + 1;
       }
+      if (rig.islands) moved += wholeIslands(geo, si, sw, rig.islands);
       geo.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(si, 4));
       geo.setAttribute("skinWeight", new THREE.Float32BufferAttribute(sw, 4));
       const mat = Array.isArray(m.material) ? m.material : [m.material];
@@ -280,7 +326,7 @@ const Models = (() => {
     fit.updateMatrixWorld(true);
     const skel = new THREE.Skeleton(list);
     for (const sm of skinned) sm.bind(skel);
-    return { bones, root, assigned };
+    return { bones, root, assigned, moved };
   }
 
   function update(dt) { for (const m of mixers) m.update(dt); }
