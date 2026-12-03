@@ -264,12 +264,13 @@ const Cosmos = (() => {
       transparent: true, depthWrite: false,
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
       uniforms: { map: { value: map }, strength: { value: 1 }, space: { value: 0 }, sun: { value: SUN },
-        sunStrength: { value: 1 } },
+        sunStrength: { value: 1 }, bossView: { value: 0 } },
       vertexShader: `
         attribute vec3 corner, tint;
         attribute vec2 tileUv;
         attribute float mode;
         uniform vec3 sun;
+        uniform float bossView;
         varying vec2 atlasUv;
         varying vec3 ink;
         varying float kind;
@@ -286,7 +287,17 @@ const Cosmos = (() => {
             view.xy += vec2(cos(angle), sin(angle)) * 0.61 * abs(corner.x);
           }
           float s = sin(angle), c = cos(angle);
-          view.xy += mat2(c,s,-s,c) * corner.xy;
+          vec2 offset = mat2(c,s,-s,c) * corner.xy;
+          if (bossView > 0.5) {
+            // Only the existing hole batch uses this view: keep its core in the upper sky
+            // through battle camera turns, but behind real terrain (depth test remains on).
+            float dist = 1800.;
+            vec2 halfView = dist / vec2(projectionMatrix[0][0], projectionMatrix[1][1]);
+            float scale = .72 * min(halfView.x, halfView.y) / 116.;
+            view = vec4(halfView * vec2(.32, .64) + offset * scale, -dist, 1.);
+          } else {
+            view.xy += offset;
+          }
           gl_Position = projectionMatrix * view;
         }`,
       fragmentShader: `
@@ -350,11 +361,12 @@ const Cosmos = (() => {
     const hole = billboards([
       { center: SECTORS[3].landmark, size: [232, 232], tile: 5, roll: -0.29 }
     ], map, { additive: false, order: -13 });
+    hole.name = "cosmos-black-hole";
     const belt = asteroidBelt(rand);
     scene.add(band, far, stars, nearby, hole, belt);
     return {
       stars,
-      update(camera, time, pixels, space, sunDiscVisible) {
+      update(camera, time, pixels, space, sunDiscVisible, bossSky = false) {
         const darkness = stars.material.opacity / 0.9;
         stars.position.copy(camera.position);
         band.position.copy(camera.position);
@@ -367,7 +379,8 @@ const Cosmos = (() => {
         nearby.material.uniforms.strength.value = mix(0.13, 1, darkness);
         nearby.material.uniforms.space.value = space;
         nearby.material.uniforms.sunStrength.value = sunDiscVisible ? space : darkness;
-        hole.material.uniforms.strength.value = mix(0.12, 1, darkness);
+        hole.material.uniforms.bossView.value = bossSky ? 1 : 0;
+        hole.material.uniforms.strength.value = bossSky ? 1 : mix(0.12, 1, darkness);
         hole.material.uniforms.space.value = space;
         belt.material.opacity = mix(0.18, 1, darkness);
         belt.rotation.y = time * 0.027;

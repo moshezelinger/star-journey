@@ -1841,6 +1841,11 @@ const FurnaceMoon = (() => {
     if (S.beaten || S.hanging || S.won) return null;
     return S.bowser.state === "off" ? "volcanic" : "fight";
   }
+  // Stage-local story state; no dependency on the time of day or a particular camera shot.
+  function bossSky() {
+    return !S.beaten && !S.saved && !S.won &&
+      ((S.jr.phase === "pillar" && S.jr.state !== "wait") || S.introT >= 0 || S.bowser.state !== "off");
+  }
   function hudText() { const n = (env && env.P && env.P.coins) || 0; return "🌋 " + objective() + (n ? "   🪙 " + n : ""); }
 
   const debug = {
@@ -1878,7 +1883,7 @@ const FurnaceMoon = (() => {
   return {
     configure, shapeGround, smoothGround, wantsSmooth, exitDir, build, attach, reset, update, query, surfaceAt, drift, constrain,
     punchHit, aim, scripted() {}, objective, hudText, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, dayAxis,
-    avatar, abilities, music, firePunchReady: () => S.shieldT > 0,
+    avatar, abilities, music, bossSky, firePunchReady: () => S.shieldT > 0,
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),
     isLocked: () => false,
     get layout() { return LAYOUT; }

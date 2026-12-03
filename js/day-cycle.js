@@ -127,13 +127,13 @@ const DayCycle = (() => {
   const _up = new V3(), _glow = new THREE.Color(), _spaceDir = new V3(), _lightDir = new V3();
   const spaceSky = col(0x05060f), spaceSun = col(0xffedc9);
   // focus: the point the shadow map centres on (the hero); center: the planet centre
-  function apply(camera, focus, center, space = 0, sunPosition = null) {
+  function apply(camera, focus, center, space = 0, sunPosition = null, bossSky = false) {
     if (!refs) return;
     const { scene, sun, hemi, rim, stars, sunDisc } = refs;
     const shadows = on && space < 0.75;
     if (FX.shadows && sun.castShadow !== shadows) sun.castShadow = shadows;
-    if (dome) dome.visible = on && space < 0.999;
-    if (!on) {
+    if (dome) dome.visible = (on || bossSky) && space < 0.999;
+    if (!on && !bossSky) {
       sun.target.position.set(0, 0, 0);                                       // other planets and the menu: the old night sky
       scene.background.setHex(0x05060f);
       scene.fog.near = 1e6; scene.fog.far = 1e6 + 1;
@@ -170,6 +170,14 @@ const DayCycle = (() => {
     scene.fog.far = THREE.MathUtils.lerp(520 - 260 * dark, 12000, space);
     sun.color.copy(k.sun).lerp(spaceSun, space);
     sun.intensity = THREE.MathUtils.lerp(k.sunI, 1.05, space);
+    // Cinematic sky only: keep a readable, warm key light regardless of the day clock.
+    if (bossSky) {
+      scene.background.setHex(0x39091d);
+      scene.fog.color.setHex(0xb33c30);
+      scene.fog.near = 85; scene.fog.far = 480;
+      sun.color.setHex(0xffc6a0); sun.intensity = 0.9;
+      lightDir.copy(C).addScaledVector(F, -0.4).normalize();
+    }
     if (focus) {               // same direction as before; centred on the hero for the shadow map
       sun.target.position.copy(focus);
       sun.position.copy(focus).addScaledVector(lightDir, 150);
@@ -178,7 +186,11 @@ const DayCycle = (() => {
     hemi.intensity = Math.max(TUNE.day.minAmbient, k.hI - 0.3 * dark);
     hemi.position.copy(C);
     rim.intensity = k.rimI;
-    const starLight = THREE.MathUtils.lerp(k.stars, 1, space);
+    if (bossSky) {
+      hemi.color.setHex(0xffdfd0); hemi.groundColor.setHex(0x372036);
+      hemi.intensity = 0.72; rim.intensity = 0.46;
+    }
+    const starLight = bossSky ? 0.38 : THREE.MathUtils.lerp(k.stars, 1, space);
     stars.material.opacity = 0.9 * starLight;
     stars.visible = starLight > 0.01;
     if (dome) {
@@ -192,9 +204,13 @@ const DayCycle = (() => {
       _glow.copy(k.sun).lerp(new THREE.Color(0xffffff), 0.25);
       u.glow.value.copy(_glow);
       u.glowI.value = (1 - space) * 0.55 * Math.max(0, Math.min(1, (elev + 8) / 10)) * (1 - 0.6 * Math.max(0, Math.min(1, (elev - 15) / 40)));
+      if (bossSky) {
+        u.sunDir.value.copy(lightDir);
+        u.glow.value.setHex(0xff6735); u.glowI.value = 0.12;
+      }
     }
     // a visible sun disc, following the camera like the starfield
-    sunDisc.visible = elev > -6 && space < 0.92;
+    sunDisc.visible = !bossSky && elev > -6 && space < 0.92;
     if (sunDisc.visible) {
       sunDisc.position.copy(camera.position).addScaledVector(sunDir, 2600);
       sunDisc.material.color.copy(k.sun).lerp(new THREE.Color(0xffffff), Math.max(0, Math.min(1, elev / 40)));
@@ -205,7 +221,8 @@ const DayCycle = (() => {
     state.daylight = Math.min(1, Math.max(0, (elev + 6) / 20));
     state.night = nightK;
     state.phase = (t / Math.max(10, TUNE.day.length) + TUNE.day.startPhase) % 1;
-    state.name = k.name;
+    state.name = bossSky ? "boss" : k.name;
+    if (bossSky) { state.daylight = 0.75; state.night = 0.25; }
   }
 
   // For QA and the debug panel: jump to a moment by its sun angle from noon (degrees).

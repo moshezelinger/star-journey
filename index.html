@@ -2719,8 +2719,9 @@ function animate() {
   ui.hud.classList.toggle("in-flight", flying);
   const skyPlanet = flying && transition.arrivalSky ? planets[transition.next] : active;
   const spaceSun = cosmos && (flying || state === S.MENU) ? Cosmos.sun : null;
-  DayCycle.apply(camera, P.pos, skyPlanet.center, space, spaceSun);
-  if (cosmos) cosmos.update(camera, t, renderer.getPixelRatio(), space, sunDisc.visible);
+  const bossSky = FX.bossSky && state === S.PLAYING && levelOf(active) === FurnaceMoon && FurnaceMoon.bossSky();
+  DayCycle.apply(camera, P.pos, skyPlanet.center, space, spaceSun, bossSky);
+  if (cosmos) cosmos.update(camera, t, renderer.getPixelRatio(), space, sunDisc.visible, bossSky);
   updateHeroShadow();
   heroNightGlow();
   TunePanel.update();
