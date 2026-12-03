@@ -1326,9 +1326,14 @@ const FurnaceMoon = (() => {
   // the arms hang, the legs step as he walks, the tail sways, and each attack has a pose of its own.
   // Axes (checked on the file): arm z < 0 lowers it, arm y < 0 brings it forward; leg x < 0 swings it
   // forward, knee x > 0 bends it; head x > 0 nods down; mouth x > 0 opens the jaw.
+  // Spine x > 0 leans him forward, z sways him to the side, y twists him. Finger z < 0 curls it into
+  // the palm (both hands); thumb y (+ right, - left) folds it over. Brow z < 0 frowns, z > 0 raises it.
   const BOWSER_BONES = { ra: "R_arm_1_013", la: "L_arm_1_026", rf: "R_arm_2_014", lf: "L_arm_2_027", rl: "R_leg_1_042", ll: "L_leg_1_045",
-    rk: "R_leg_2_043", lk: "L_leg_2_046", head: "c_head_05", mouth: "c_mouth_06", tail: "c_tail_1_039" };
-  const POSE_REST = { arm: -1.1, fwd: 0, elbow: -0.7, elbowUp: 0, head: 0, mouth: 0, legs: 0, knees: 0 };
+    rk: "R_leg_2_043", lk: "L_leg_2_046", head: "c_head_05", mouth: "c_mouth_06", tail: "c_tail_1_039",
+    spine: "c_spine_03", rb: "R_brow_09", lb: "L_brow_010", rt: "R_finger1_1_023", lt: "L_finger1_1_036",
+    r2a: "R_finger2_1_021", r2b: "R_finger2_2_022", r3a: "R_finger3_1_019", r3b: "R_finger3_2_020", r4a: "R_finger4_1_017", r4b: "R_finger4_2_018",
+    l2a: "L_finger2_1_034", l2b: "L_finger2_2_035", l3a: "L_finger3_1_032", l3b: "L_finger3_2_033", l4a: "L_finger4_1_030", l4b: "L_finger4_2_031" };
+  const POSE_REST = { arm: -1.1, fwd: 0, elbow: -0.7, elbowUp: 0, head: 0, mouth: 0, legs: 0, knees: 0, fist: 0.3, brow: 0, lean: 0 };
   let bowserRig = null;
   const _pq = new THREE.Quaternion(), _pe = new THREE.Euler();
   function findBowserRig() {
@@ -1348,39 +1353,40 @@ const FurnaceMoon = (() => {
     const Bw = S.bowser, st = Bw.state, t = Bw.t;
     const want = Object.assign({}, POSE_REST);
     want.arm += 0.04 * Math.sin(S.t * 2.2);                 // he breathes
+    want.brow = -0.12 - 0.07 * Bw.rage;                       // he frowns harder with every friend set free
     let lift = null;                                          // a leg raised for a stomp: [side, amount]
     if (S.beaten) {
-      Object.assign(want, { arm: 0.5 + 0.4 * Math.sin(S.beatenT * 14), fwd: 0.4 * Math.sin(S.beatenT * 11), elbow: 0, elbowUp: 0.4, head: -0.3, mouth: 0.5 });
+      Object.assign(want, { arm: 0.5 + 0.4 * Math.sin(S.beatenT * 14), fwd: 0.4 * Math.sin(S.beatenT * 11), elbow: 0, elbowUp: 0.4, head: -0.3, mouth: 0.5, fist: -0.2, brow: 0.45, lean: -0.3 });
     } else if (st === "land") {
-      Object.assign(want, { arm: 0.7, elbow: -0.2, elbowUp: 0.4, mouth: 0.35, legs: -0.4, knees: 0.8 * Math.sin(smooth(0, 1.2, t) * Math.PI) });
+      Object.assign(want, { arm: 0.7, elbow: -0.2, elbowUp: 0.4, mouth: 0.35, legs: -0.4, knees: 0.8 * Math.sin(smooth(0, 1.2, t) * Math.PI), fist: 1 });
     } else if (st === "roar") {
-      Object.assign(want, { arm: 0.5, elbow: 0, elbowUp: 0.6, head: -0.3, mouth: 0.5 });
+      Object.assign(want, { arm: 0.5, elbow: 0, elbowUp: 0.6, head: -0.3, mouth: 0.5, fist: -0.25, brow: -0.55, lean: -0.2 });
     } else if (st === "snort") {
-      Object.assign(want, { arm: -0.9, fwd: -0.5, elbow: -0.6, head: 0.2, mouth: 0.15 });
+      Object.assign(want, { arm: -0.9, fwd: -0.5, elbow: -0.6, head: 0.2, mouth: 0.15, fist: 1, brow: -0.5, lean: 0.25 });
       lift = ["r", 0.6 * Math.max(0, Math.sin(t * 10))];    // he paws the ground
     } else if (st === "charge") {
-      Object.assign(want, { arm: -1.0, fwd: 0.6, elbow: -0.3, head: 0.3, mouth: 0.3 });
+      Object.assign(want, { arm: -1.0, fwd: 0.6, elbow: -0.3, head: 0.3, mouth: 0.3, fist: 1, lean: 0.35 });
     } else if (st === "dazed") {
-      Object.assign(want, { arm: -1.25, elbow: -0.2, head: 0.3 + 0.1 * Math.sin(S.t * 4), mouth: 0.25 });
+      Object.assign(want, { arm: -1.25, elbow: -0.2, head: 0.3 + 0.1 * Math.sin(S.t * 4), mouth: 0.25, fist: -0.1, brow: 0.35, lean: 0.1 });
     } else if (st === "inhale") {
       const k = smooth(0, 1, t);
-      Object.assign(want, { arm: -1.1 + 0.5 * k, fwd: 0.5 * k, elbow: -0.5, head: -0.35 * k, mouth: 0.1 });
+      Object.assign(want, { arm: -1.1 + 0.5 * k, fwd: 0.5 * k, elbow: -0.5, head: -0.35 * k, mouth: 0.1, fist: 0.6, lean: -0.25 * k });
     } else if (st === "breath") {
-      Object.assign(want, { arm: -0.8, fwd: 0.2, elbow: -0.6, head: 0.15, mouth: 0.55 });
+      Object.assign(want, { arm: -0.8, fwd: 0.2, elbow: -0.6, head: 0.15, mouth: 0.55, fist: 0.8, brow: -0.45, lean: 0.15 });
     } else if (st === "rain") {
       const spit = Math.max(0, 1 - Math.abs(t - 0.58) / 0.58);
-      Object.assign(want, { arm: -1.1 + 1.2 * Math.sin(Math.min(1, t / 1.32) * Math.PI), elbowUp: 0.4, head: -0.2 * spit, mouth: 0.5 * spit });
+      Object.assign(want, { arm: -1.1 + 1.2 * Math.sin(Math.min(1, t / 1.32) * Math.PI), elbowUp: 0.4, head: -0.2 * spit, mouth: 0.5 * spit, fist: 0.4 - 0.5 * spit, lean: -0.15 * spit });
     } else if (st === "fissure") {
-      Object.assign(want, { arm: -0.4, elbow: -0.2, elbowUp: 0.4, mouth: 0.3 });
+      Object.assign(want, { arm: -0.4, elbow: -0.2, elbowUp: 0.4, mouth: 0.3, fist: 1, brow: -0.45 });
       [0.24, 0.64, 1.03].forEach((at, i) => { const a = Math.max(0, 1 - Math.abs(t - (at - 0.15)) / 0.17); if (a > 0) lift = [i % 2 ? "l" : "r", a]; });
     } else if (st === "crouch") {
       const k = smooth(0, 0.9, t);
-      Object.assign(want, { arm: -1.1 + 1.5 * k, elbowUp: 0.5 * k, elbow: -0.7 * (1 - k), head: -0.1 * k, mouth: 0.3 * k });
+      Object.assign(want, { arm: -1.1 + 1.5 * k, elbowUp: 0.5 * k, elbow: -0.7 * (1 - k), head: -0.1 * k, mouth: 0.3 * k, fist: 1, lean: 0.2 * k });
     } else if (st === "jump") {
-      Object.assign(want, { arm: 0.9, elbow: 0, elbowUp: 0.3, mouth: 0.4, legs: -0.5, knees: 0.9 });
+      Object.assign(want, { arm: 0.9, elbow: 0, elbowUp: 0.3, mouth: 0.4, legs: -0.5, knees: 0.9, fist: 1, lean: -0.1 });
     } else if (st === "recover") {
       const pant = Math.sin(S.t * 9);
-      Object.assign(want, { arm: -1.25, fwd: -0.2, elbow: -0.2, head: 0.35 + 0.08 * pant, mouth: 0.3 + 0.15 * pant });
+      Object.assign(want, { arm: -1.25, fwd: -0.2, elbow: -0.2, head: 0.35 + 0.08 * pant, mouth: 0.3 + 0.15 * pant, fist: 0.15, brow: 0.15, lean: 0.25 + 0.04 * pant });
     }
     // ease every value toward its pose, so one attack flows into the next
     const ease = 1 - Math.exp(-dt * 12), c = r.cur;
@@ -1401,6 +1407,11 @@ const FurnaceMoon = (() => {
     turnBone(r, "rf", 0, c.elbow, c.elbowUp); turnBone(r, "lf", 0, c.elbow, c.elbowUp);
     turnBone(r, "head", c.head, 0, 0); turnBone(r, "mouth", c.mouth, 0, 0);
     turnBone(r, "tail", 0, 0.3 * a * sw + 0.08 * Math.sin(S.t * 1.3), 0);
+    // the back leans into each attack and rolls with his steps; the hands close into fists; the brows frown
+    turnBone(r, "spine", c.lean, 0.1 * a * sw, 0.07 * a * cw);
+    for (const f of ["2", "3", "4"]) for (const side of ["r", "l"]) { turnBone(r, side + f + "a", 0, 0, -1.1 * c.fist); turnBone(r, side + f + "b", 0, 0, -1.3 * c.fist); }
+    turnBone(r, "rt", 0, 0.9 * Math.max(0, c.fist), 0); turnBone(r, "lt", 0, -0.9 * Math.max(0, c.fist), 0);
+    turnBone(r, "rb", 0, 0, c.brow); turnBone(r, "lb", 0, 0, c.brow);
   }
 
   // ---- the cages, the friends and what each of them does once free ----

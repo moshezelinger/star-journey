@@ -151,6 +151,26 @@ const H = require("./harness");
   c.ok("Bowser's legs step while he walks", !r.noModel && r.swing > 0.25, r);
   c.ok("Bowser raises his arms when he roars", !r.noModel && r.roar < 0, r);
 
+  // the smaller joints: fists in the charge, a frown in the roar, raised brows when dazed, a forward lean
+  r = await ev(() => {
+    const d = window.__dbg, f = d.FurnaceMoon.debug, b = f.models().bowser, A = f.layout.arena, Bw = f.state.bowser;
+    const bone = n => { let o = null; b.traverse(x => { if (x.isBone && x.name === n) o = x; }); return o; };
+    const fin = bone("R_finger3_1_019"), brow = bone("R_brow_09"), spine = bone("c_spine_03");
+    if (!fin || !brow || !spine) return { noModel: true };
+    const snap = () => [fin, brow, spine].map(o => o.quaternion.clone());
+    Object.assign(Bw, { s: A.s, l: A.l }); f.setBowser("idle"); d.setInvuln(9); d.step(30);
+    const rest = snap(), turn = (q, i) => +q[i].angleTo(rest[i]).toFixed(2);
+    const go = (st, n) => { f.setBowser(st); for (let i = 0; i < n; i++) { d.setInvuln(9); d.step(1); } return snap(); };
+    Object.assign(Bw, { s: A.s - 14, l: A.l, ds: 1, dl: 0, left: 99 });
+    const charge = go("charge", 12);
+    Object.assign(Bw, { s: A.s, l: A.l }); const roar = go("roar", 20), dazed = go("dazed", 30);
+    f.setBowser("idle"); d.step(20);
+    return { fist: turn(charge, 0), lean: turn(charge, 2), roarBrow: turn(roar, 1), dazedBrow: turn(dazed, 1),
+      frownSign: Math.sign(roar[1].z - rest[1].z) !== Math.sign(dazed[1].z - rest[1].z) };
+  });
+  c.ok("Bowser clenches his fists and leans in when he charges", !r.noModel && r.fist > 0.4 && r.lean > 0.15, r);
+  c.ok("Bowser frowns in the roar and raises his brows when dazed", !r.noModel && r.roarBrow > 0.2 && r.dazedBrow > 0.2 && r.frownSign, r);
+
   // a cage: a normal punch does nothing, his charge cracks it when the hero dodges, a power punch frees the friend
   async function freeCage(i) {
     return ev((i) => {
