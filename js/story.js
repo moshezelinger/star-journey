@@ -264,7 +264,8 @@ const Story = (() => {
   }
 
   function buildScenery() {
-    const parts = [], tmp = new THREE.Object3D();
+    const parts = [], castleParts = [], houseParts = [], tmp = new THREE.Object3D();
+    let out = parts;
     // piece(geometry, colour, x, z, h, fx, fz, local offset, local rotation y, scale)
     const piece = (geo, color, x, z, h, ox, oy, oz, ry, s) => {
       stand(tmp, x, z, 0, x, z + 1);
@@ -272,7 +273,7 @@ const Story = (() => {
       const local = new THREE.Matrix4().compose(new V3(ox || 0, (oy || 0) + (h || 0), oz || 0), new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), ry || 0), new V3(1, 1, 1).multiplyScalar(s || 1));
       tmp.updateMatrix();
       g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(tmp.matrix, local));
-      parts.push(vcolor(g, color));
+      out.push(vcolor(g, color));
     };
     const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
     // the house, its door facing the village
@@ -286,8 +287,49 @@ const Story = (() => {
     // the lantern post by the path (the brother's signal, at home)
     piece(new THREE.CylinderGeometry(0.08, 0.11, 2.3, 8), 0x3a3040, 2.4, -2.4, 0, 0, 1.15, 0);
     piece(box(0.36, 0.42, 0.36), 0x3a3040, 2.4, -2.4, 0, 0, 2.45, 0);
+    // the princess's castle, behind the village on the left, its gate turned to the village: the
+    // installed model (js/models.js), with this one built in code as its stand-in
+    out = castleParts;
+    const CX = -10.5, CZ = -12, cRot = Math.atan2(-CX, -CZ), cc = Math.cos(cRot), cs = Math.sin(cRot);
+    const cp = (geo, color, ox, oy, oz) => piece(geo, color, CX, CZ, 0, ox * cc + oz * cs, oy, oz * cc - ox * cs, cRot);
+    const cyl = (r, h, n) => new THREE.CylinderGeometry(r, r, h, n || 10);
+    const cone = (r, h) => new THREE.ConeGeometry(r, h, 10);
+    const WALL = 0xf4e8d2, ROOF = 0xd8403a, STONE = 0xb9ae9c, GOLD = 0xffd24a;
+    cp(box(8.6, 1.2, 6.6), STONE, 0, -0.3, 0);                          // the plinth, down into the curve of the ground
+    cp(box(7.4, 4.6, 5.2), WALL, 0, 2.3, 0);                            // the hall
+    cp(box(7.6, 0.35, 5.4), STONE, 0, 4.7, 0);
+    for (let i = 0; i < 7; i++) cp(box(0.55, 0.5, 0.3), WALL, -3.3 + i * 1.1, 5.1, 2.55);   // battlements over the gate
+    cp(box(4.4, 3.2, 3.8), WALL, 0, 6.4, -0.3);                         // the upper hall
+    cp(new THREE.ConeGeometry(3.3, 1.8, 4), ROOF, 0, 8.9, -0.3);
+    cp(cyl(1.35, 3.4), WALL, 0, 9.4, -0.3);                             // the keep
+    cp(cone(1.8, 2.8), ROOF, 0, 12.5, -0.3);
+    cp(cyl(0.05, 1.6, 5), 0x6a5a50, 0, 14.6, -0.3);                     // the flag
+    cp(box(0.9, 0.55, 0.05), 0xff7ab8, 0.47, 15.1, -0.3);
+    for (const [tx, tz] of [[-3.9, 2.8], [3.9, 2.8], [-3.9, -2.8], [3.9, -2.8]]) {   // the corner towers
+      cp(cyl(1.0, 6.4), WALL, tx, 3.2, tz);
+      cp(cone(1.35, 2.6), ROOF, tx, 7.7, tz);
+    }
+    cp(cyl(1.25, 0.14, 16).rotateX(Math.PI / 2), GOLD, 0, 6.6, 1.62);   // the round window over the gate
+    cp(cyl(1.0, 0.16, 16).rotateX(Math.PI / 2), 0xff9ccf, 0, 6.6, 1.66);
+    cp(box(1.8, 2.7, 0.14), GOLD, 0, 1.35, 2.62);                       // the gate
+    cp(box(1.4, 2.4, 0.16), 0x7a4a2a, 0, 1.2, 2.65);
+    for (const wx of [-2.4, 2.4]) { cp(box(0.8, 1.2, 0.12), 0x8ec8ff, wx, 2.8, 2.62); cp(box(0.8, 1.0, 0.12), 0x8ec8ff, wx * 0.6, 6.4, 1.62); }
+    for (let i = 0; i < 4; i++) cp(box(2.6 - i * 0.2, 0.18, 0.5), STONE, 0, 0.09 + i * 0.18 - 0.2, 3.1 + 0.5 * (3 - i));   // the steps
+    // the Toad houses around the village (Moshe 3.12: six of them); the stand-in is a big mushroom with a door
+    const HOUSES = [[-8.6, -4.8], [9.2, -8.2], [4.6, -12.6], [-12.8, -1.2], [12.6, -2.4], [-13.4, 6.2]];
+    out = houseParts;
+    for (const [x, z] of HOUSES) {
+      const r = Math.atan2(-x, -z);
+      piece(new THREE.CylinderGeometry(1.0, 1.25, 2.3, 10), 0xf6ecd6, x, z, 0, 0, 1.15, 0);
+      piece(new THREE.SphereGeometry(1.9, 12, 5, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.8, 1), 0xe23a30, x, z, 0, 0, 2.2, 0);
+      piece(new THREE.CircleGeometry(1.9, 12).rotateX(Math.PI / 2), 0xe6d2aa, x, z, 0, 0, 2.2, 0);
+      piece(box(0.6, 1.1, 0.12), 0x7a4a2a, x, z, 0, 1.17 * Math.sin(r), 0.55, 1.17 * Math.cos(r), r);
+    }
+    out = parts;
     // trees: a few close to the village, more around the little planet
+    const trees = [];
     const tree = (x, z, s, tint) => {
+      trees.push([x, z]);
       piece(new THREE.CylinderGeometry(0.22, 0.32, 1.6, 7), 0x7a5232, x, z, 0, 0, 0.8 * s, 0, 0, s);
       piece(new THREE.IcosahedronGeometry(1.35, 0), tint || 0x3f9a45, x, z, 0, 0, 2.3 * s, 0, x, s);
       piece(new THREE.IcosahedronGeometry(0.95, 0), tint || 0x4fae52, x, z, 0, 0.15, 3.25 * s, 0.1, z, s);
@@ -298,6 +340,7 @@ const Story = (() => {
       const a = rand() * Math.PI * 2, r = 14 + rand() * 46;
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
       if (dirAt(x, z).dot(UP) > 0.93) continue;
+      if (Math.hypot(x - CX, z - CZ) < 6.5) continue;
       if (rand() < 0.75) tree(x, z, 0.9 + rand() * 0.7, rand() < 0.5 ? 0x3f9a45 : 0x5aa83e);
       else piece(new THREE.DodecahedronGeometry(0.9 + rand() * 0.8, 0), 0x8a8f9a, x, z, 0, 0, 0.3, 0, rand() * 3);
     }
@@ -311,8 +354,64 @@ const Story = (() => {
       if (z > 4) continue;                                           // and the camera's side
       piece(new THREE.IcosahedronGeometry(0.16, 0), flower[i % flower.length], x, z, 0, 0, 0.18, 0);
     }
-    const m = new THREE.Mesh(mergeGeos(parts), new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85 }));
+    // mushrooms in three heights: half the hero's height, his height, and twice it (Moshe 3.12)
+    const BODY = 1.6, CAPS = [0xe23a30, 0xe23a30, 0xe23a30, 0xf2c230, 0x3a7ae0, 0x40b050];
+    const placed = [];
+    const mushroom = (x, z, H, cap, turn) => {
+      const rc = 0.42 * H, base = 0.58 * H;
+      piece(new THREE.CylinderGeometry(0.1 * H, 0.15 * H, base + 0.05 * H, 7, 1, true), 0xf6ecd6, x, z, 0, 0, base / 2, 0);
+      piece(new THREE.SphereGeometry(rc, 9, 3, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.8, 1), cap, x, z, 0, 0, base, 0, turn);
+      piece(new THREE.CircleGeometry(rc, 9).rotateX(Math.PI / 2), 0xe6d2aa, x, z, 0, 0, base, 0);
+      for (let k = 0; k < 5; k++) {                                  // white spots on the cap
+        const e = k === 4 ? Math.PI / 2 : 0.6, a = turn + k * 1.57;
+        piece(new THREE.OctahedronGeometry(0.085 * H, 0), 0xfffbf2, x, z, 0, rc * Math.cos(e) * Math.cos(a) * 0.97, base + 0.8 * rc * Math.sin(e), rc * Math.cos(e) * Math.sin(a) * 0.97);
+      }
+      placed.push([x, z, H]);
+    };
+    const clear = (x, z, H) => {
+      if (Math.abs(x) < 1.9 && z > -4.6 && z < 12) return false;        // the path
+      if (Math.abs(x) < 3.4 && z < -3 && z > -8.6) return false;         // the house
+      if (Math.abs(x) < 5.8 && z > -2.8 && z < 4.6) return false;        // the friends' places and the lantern
+      if (Math.hypot(x, z - 0.4) < 6.2 && H > 1) return false;         // the paint whirl
+      if (z > 3.5 && Math.abs(x) < 9 + H) return false;                  // the camera's side
+      if (Math.hypot(x + 6.5, z - 3.2) < 2.6) return false;              // where the rainbow comes down
+      if (Math.hypot(x - CX, z - CZ) < 6.8) return false;                // the castle
+      for (const [hx2, hz2] of HOUSES) if (Math.hypot(x - hx2, z - hz2) < 2.4 + 0.3 * H) return false;   // the Toad houses
+      for (const [tx, tz] of trees) if (Math.hypot(x - tx, z - tz) < 1.4 + 0.3 * H) return false;
+      for (const [px, pz, ph] of placed) if (Math.hypot(x - px, z - pz) < 0.42 * (H + ph)) return false;
+      return true;
+    };
+    let mseed = 29; const mrand = () => { mseed = (mseed * 16807) % 2147483647; return mseed / 2147483647; };
+    for (let i = 0; i < 700 && placed.length < 150; i++) {
+      const near = i < 350, a = mrand() * Math.PI * 2, r = near ? 3.5 + mrand() * 12 : 15 + mrand() * 45;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r - (near ? 2 : 0);
+      const H = BODY * [0.5, 1, 2][Math.floor(mrand() * 3)] * (0.9 + mrand() * 0.2);
+      if (!clear(x, z, H)) continue;
+      mushroom(x, z, H, CAPS[Math.floor(mrand() * CAPS.length)], mrand() * 6);
+    }
+    const m =new THREE.Mesh(mergeGeos(parts), new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85 }));
     G.add(m);
+    const mat = m.material;
+    const castleStandIn = new THREE.Mesh(mergeGeos(castleParts), mat), castle = new THREE.Group();
+    stand(castle, CX, CZ, -0.3, 0, 0);
+    G.add(castleStandIn); G.add(castle);
+    Models.load("castle", castle, castleStandIn);
+    // the six houses share one file, drawn as instances: one draw call per part of the model, not six
+    const houseStandIn = new THREE.Mesh(mergeGeos(houseParts), mat), hold = new THREE.Group();
+    hold.visible = false;
+    G.add(houseStandIn); G.add(hold);
+    Models.load("toadhouse", hold, houseStandIn, { onReady: (h) => {
+      const places = HOUSES.map(([x, z]) => { stand(tmp, x, z, -0.1, 0, 0); tmp.updateMatrix(); return tmp.matrix.clone(); });
+      hold.updateMatrixWorld(true);
+      const inv = hold.matrixWorld.clone().invert();
+      h.model.traverse(o => {
+        if (!o.isMesh) return;
+        const rel = inv.clone().multiply(o.matrixWorld), im = new THREE.InstancedMesh(o.geometry, o.material, places.length);
+        places.forEach((p, i) => im.setMatrixAt(i, p.clone().multiply(rel)));
+        im.frustumCulled = false; im.castShadow = true; im.name = "toadhouse";
+        G.add(im);
+      });
+    } });
     // the lamp's warm glow (its own unlit mesh)
     lamp = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffd070 }));
     stand(lamp, 2.4, -2.4, 2.45, 2.4, 0);
