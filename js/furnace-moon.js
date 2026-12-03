@@ -1534,7 +1534,10 @@ const FurnaceMoon = (() => {
     }
     if (S.shieldT > 0) S.shieldT -= dt;
     S.shield.visible = S.shieldT > 0 && (S.shieldT > 3 || Math.floor(S.shieldT * 6) % 2 === 0);
-    if (S.shield.visible) S.shield.position.copy(P.pos).sub(center).addScaledVector(P.up, 0.85);
+    if (S.shield.visible) {
+      S.shield.position.copy(P.pos).sub(center).addScaledVector(P.up, 0.85);
+      S.shield.material.opacity = P.punchStyle === "uppercut" && P.punchT > 0 ? 0.12 : 0.3;
+    }
     // the ring of fire in the last round
     if (S.final && !S.beaten) {
       S.fireRing.scale.setScalar(1); S.fireRing.material.opacity = 0.55 + 0.25 * Math.sin(S.t * 13);

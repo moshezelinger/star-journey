@@ -981,6 +981,7 @@ const UPPERCUT_TIME = 0.74, UPPERCUT_WINDUP = 0.15, FIRE_TAP_WINDOW = 0.24;
 P.punchDuration = PUNCH_TIME;
 P.punchStyle = "normal";
 const PUNCH_ARM = { x: 1.5, y: 1.0 };   // shoulder offsets for the punch pose (checked visually)
+const armFrom = new THREE.Vector3(), armTo = new THREE.Vector3(), armParent = new THREE.Quaternion(), armLift = new THREE.Quaternion();
 
 // camera state
 let camDir = new THREE.Vector3(0, 0, 1);   // direction the camera looks, tangent to surface
@@ -1929,6 +1930,19 @@ function poseHero(dt, up) {
       const A = b.ArmR_026, a0 = rest.ArmR_026;      // the upper arm straight at the peak (the old punch pose)
       if (A) { A.rotation.x += (a0.x - A.rotation.x) * e; A.rotation.y += (a0.y - A.rotation.y) * e; A.rotation.z += (a0.z - A.rotation.z) * e; }
       if (b.ElbowR_027) b.ElbowR_027.rotation.z += (rest.ElbowR_027.z - b.ElbowR_027.rotation.z) * e;
+      if (upper && A && b.ElbowR_027) {
+        // Aim the upper arm upward in world space even while the visual root spins.
+        // The hand's pitch otherwise twists along this model's imported local axes.
+        b.ElbowR_027.getWorldPosition(armFrom);
+        A.getWorldPosition(armTo);
+        armFrom.sub(armTo).normalize();
+        A.parent.getWorldQuaternion(armParent).invert();
+        armFrom.applyQuaternion(armParent);
+        armTo.copy(up).addScaledVector(P.punchDir, 0.18).normalize().applyQuaternion(armParent);
+        armLift.setFromUnitVectors(armFrom, armTo);
+        armLift.slerp(armParent.identity(), 1 - e);
+        A.quaternion.premultiply(armLift);
+      }
     }
     // ladder climb: both arms reach up
     if (P.climbing) {
