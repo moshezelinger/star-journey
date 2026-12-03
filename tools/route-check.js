@@ -15,15 +15,33 @@ const STEP = 1 / 60;
   const ev = (fn, arg) => page.evaluate(fn, arg);
   const frame = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
 
+  // The bridge gust ticks on the real clock (js/wind-gardens.js windAt), not on d.step's simulated
+  // dt, because dbgPause only stops updatePlayFrame -- the rAF loop keeps clock.getDelta() ticking.
+  // So waiting for a calm window means polling real time, with no d.step() (and so no drift) meanwhile.
+  async function waitForCalmGust(maxMs) {
+    const start = Date.now();
+    while (Date.now() - start < (maxMs || 9000)) {
+      const g = await ev(() => window.__dbg.WindGardens.debug.gustAtGap());
+      if (g <= 0.05) return;
+      await page.waitForTimeout(150);
+    }
+  }
+
   // ---------- the gap: single and double jump, both directions ----------
   // Runs toward the gap and jumps from the last plank. Returns where Mario ended up.
   async function gapRun(back, double) {
-    return ev(([back, double]) => {
+    await ev(([back]) => {
       const d = window.__dbg, wg = d.WindGardens.debug, L = wg.layout;
       const edge = back ? L.bridgeB[0] : L.bridgeA[1];
       d.WindGardens.reset();
       // checkpoint near the bridge so a fall comes back somewhere known
       d.place(back ? edge + 7 : edge - 7, 0, 0.8, back); d.step(40);
+    }, [back]);
+    // the gap gusts, then calms (issue: forced wait); cross in a calm window like a careful player would
+    await waitForCalmGust();
+    return ev(([back, double]) => {
+      const d = window.__dbg, wg = d.WindGardens.debug, L = wg.layout;
+      const edge = back ? L.bridgeB[0] : L.bridgeA[1];
       d.keys.KeyW = true;
       let jumped = false, second = false, tJump = 0, fell = false, minH = 99, landed = null;
       for (let i = 0; i < 60 * 5; i++) {

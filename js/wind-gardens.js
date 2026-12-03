@@ -118,17 +118,23 @@ const WindGardens = (() => {
 
   // ---- shared wind and brake (GameShared is the one source of truth) ----
   const wind = GameShared.wind, brake = GameShared.brake;
+  let gustPulse = 0;   // 0 (calm) to 1 (full gust), timed; see gustAt
   function windAt(dir, t) {
     const psi = 1.5 * Math.sin(0.28 * t);
     const d = new V3().addScaledVector(B, Math.sin(psi)).addScaledVector(T, 0.5 * Math.cos(psi));
     wind.direction.copy(GameShared.projectTangent(d, dir));
     wind.strength = Math.max(0.15, 0.95 + 0.6 * Math.sin(0.6 * t) + 0.25 * Math.sin(1.9 * t));
+    const ph = t % TUNE.wind.gustPeriod, ramp = 0.6;
+    gustPulse = smooth(0, ramp, ph) * (1 - smooth(TUNE.wind.gustOn - ramp, TUNE.wind.gustOn, ph));
   }
+  // extra wind strength right over the bridge gap, fading out by the flags that bracket it (s 92.5 / 106);
+  // gustPulse times this so the gap swings between a strong gust and a calm window to jump in (issue: forced wait)
+  function gustAt(s) { return band(s, LAYOUT.bridgeA[1] - 3, LAYOUT.bridgeB[0] + 3, 3) * gustPulse * TUNE.wind.gustBoost; }
   function drift(pos, grounded, up) {
     const c = coordsOf(_u.copy(pos).sub(center).normalize());
     if (c.s < LAYOUT.windS0 || c.s > LAYOUT.windS1) return new V3();
     const d = GameShared.projectTangent(wind.direction, up);
-    return d.multiplyScalar(wind.strength * TUNE.wind.drift * (grounded ? 0.5 : 1));
+    return d.multiplyScalar((wind.strength + gustAt(c.s)) * TUNE.wind.drift * (grounded ? 0.5 : 1));
   }
 
   // The canyon gets its own fine mesh (the planet sphere is ~4 units per triangle, which turned
@@ -248,7 +254,7 @@ const WindGardens = (() => {
     const cloth = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xff5a4a, emissive: 0x551008, side: THREE.DoubleSide, roughness: 0.8 }));
     hub.add(cloth);
     group.add(put(g, s, l, h || 0));
-    flags.push({ g, hub, cloth, base: geo.attributes.position.array.slice() });
+    flags.push({ g, hub, cloth, base: geo.attributes.position.array.slice(), s });
     return g;
   }
 
@@ -1441,12 +1447,13 @@ const WindGardens = (() => {
       const lx = dirW.dot(fr.r), lz = dirW.dot(fr.f.clone().negate());
       const ang = Math.atan2(-lz, lx);
       f.hub.rotation.y = ang;
-      const droop = (1 - clamp(wind.strength / 1.4, 0, 1)) * 1.05;
+      const str = wind.strength + gustAt(f.s);   // flags bracketing the gap show its gust
+      const droop = (1 - clamp(str / 1.4, 0, 1)) * 1.05;
       f.cloth.rotation.z = -droop;
       const a = f.cloth.geometry.attributes.position, base = f.base;
       for (let i = 0; i < a.count; i++) {
         const x = base[i * 3];
-        a.setZ(i, Math.sin(t * (3 + wind.strength * 4) - x * 3) * 0.14 * (x / 2.0) * (0.4 + wind.strength));
+        a.setZ(i, Math.sin(t * (3 + str * 4) - x * 3) * 0.14 * (x / 2.0) * (0.4 + str));
       }
       a.needsUpdate = true;
     }
@@ -1463,8 +1470,8 @@ const WindGardens = (() => {
     once("wind", s > 62 && s < 76, "The flags show the wind. It pushes you sideways when you jump.");
     const nearGap = s > LAYOUT.bridgeA[1] - 7 && s < LAYOUT.bridgeB[0] + 7 && Math.abs(l) < bridgeHalf + 1;
     once("bridge", nearGap, FX.markers
-      ? "Aim between the stripes. Jump at the edge, then jump again in the air."
-      : "Jump at the edge, then jump again in the air.");
+      ? "The wind over the gap gusts hard, then calms. Watch the flags, and jump when they settle."
+      : "The wind over the gap gusts hard, then calms. Watch the flags, and jump when they settle.");
     once("lever", s > 120 && s < 130, "Punch the red lever to stop the windmill. Stop the blade with the glowing ladder.", 8000);
   }
 
@@ -1638,7 +1645,8 @@ const WindGardens = (() => {
     get checkpoint() { return LAYOUT.checkpoints[S.cp].name; },
     leverPos() { return lever.g.position.clone().add(center); },
     bladeBase() { const th = S.blades.angle; return worldPos(mill.hubS - 0.6, mill.bladeLen * Math.sin(th), 0); },
-    cameraShot: (P) => cameraShot(P)
+    cameraShot: (P) => cameraShot(P),
+    gustAtGap: () => gustAt(100)   // the bridge gust at the centre of the gap, 0 when calm
   };
 
   function surfaceAt(pos) {

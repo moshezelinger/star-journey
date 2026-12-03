@@ -33,7 +33,10 @@ const TUNE_DEFAULTS = {
     dazedTime: 1.5     // seconds it sits dazed on the ground (the moment to punch it)
   },
   wind: {
-    drift: 0.65        // sideways push on Mario per unit of wind strength (half on the ground)
+    drift: 0.65,       // sideways push on Mario per unit of wind strength (half on the ground)
+    gustBoost: 2.6,    // extra strength added only over the bridge gap during a gust (issue: forced wait)
+    gustPeriod: 8,      // seconds per gust cycle at the bridge
+    gustOn: 5           // seconds of each cycle spent gusting; the rest is the calm window to jump in
   },
   camera: {
     zoom: 9.15,        // default distance (horizontal 8.5, height 3.4)
