@@ -41,7 +41,7 @@ jobs:
               const visible=await h.page.evaluate(()=>{
                 const d=window.__dbg;const p=d.active;
                 const islands=[];
-                scene.traverse(o=>{const g=o.children[0];if(o.children.length===1&&g?.type==='Group'&&g.children.length===5&&g.children[0]?.geometry?.type==='ConeGeometry'&&g.children[1]?.geometry?.type==='CylinderGeometry'&&g.children[4]?.geometry?.type==='IcosahedronGeometry')islands.push(o);});
+                scene.traverse(o=>{const g=o.children[0];if(o.name.startsWith('wind-garden-island-')||(o.children.length===1&&g?.type==='Group'&&g.children.length===5&&g.children[0]?.geometry?.type==='ConeGeometry'&&g.children[1]?.geometry?.type==='CylinderGeometry'&&g.children[4]?.geometry?.type==='IcosahedronGeometry'))islands.push(o);});
                 const i=islands[3];
                 if(!i) return {found:islands.length};
                 const aim=i.getWorldPosition(new THREE.Vector3());
