@@ -1903,7 +1903,10 @@ function poseHero(dt, up) {
     if (b.ElbowR_027) b.ElbowR_027.rotation.z = rest.ElbowR_027.z + elbowR;
     if (b.Skl_Root_01) b.Skl_Root_01.rotation.z = rest.Skl_Root_01.z - twist;
     if (b.Spine2_010) b.Spine2_010.rotation.x = rest.Spine2_010.x + twist * 1.7;
-    if (b.Head_011) b.Head_011.rotation.x = rest.Head_011.x - twist * 0.7;
+    if (b.Head_011) {
+      b.Head_011.rotation.x = rest.Head_011.x - twist * 0.7;
+      b.Head_011.rotation.z = rest.Head_011.z;
+    }
     if (b.Spine1_09) b.Spine1_09.rotation.x = rest.Spine1_09.x + idleBreathe + lean;
     playerRig.position.y = bob;
     playerRig.position.x = shift;
