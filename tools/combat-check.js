@@ -21,6 +21,18 @@ const H = require("./harness");
         }
       };
     });
+    const normal = await page.evaluate(() => {
+      const d = window.__dbg, q = window.combatQA;
+      q.stage(1); q.tap();
+      const frames = [];
+      for (let i = 0; i < 26; i++) {
+        if (d.P.punchT > 0) frames.push({ t: d.P.punchDuration - d.P.punchT, ...d.punchVisual });
+        d.step(1);
+      }
+      const nearest = t => frames.reduce((a,b) => Math.abs(a.t-t) < Math.abs(b.t-t) ? a : b);
+      return { load: nearest(.035), hit: nearest(.114), recover: nearest(.27), finite: frames.every(f => Number.isFinite(f.elbowFlex)) };
+    });
+    c.ok("normal punch folds, extends near contact without locking, then refolds", normal.finite && normal.load.elbowFlex > .65 && normal.hit.elbowFlex > .07 && normal.hit.elbowFlex < .45 && normal.recover.elbowFlex > normal.hit.elbowFlex + .30 && normal.hit.clavReach > normal.load.clavReach, normal);
     let r = await page.evaluate(() => {
       const d = window.__dbg, q = window.combatQA;
       q.stage(1); q.key("keydown");
@@ -29,7 +41,7 @@ const H = require("./harness");
       return charge;
     });
     c.ok("charged hold leans back without firing a quick punch", r.pitch < -0.19 && r.t <= 0 && r.q >= 0.5 && r.streaks, r);
-    c.ok("charge moves the mass back over an asymmetrically compressed stance", r.shift < -0.07 && r.rearKnee > r.leadKnee + 0.15, r);
+    c.ok("charge moves the mass back over an asymmetrically compressed stance", r.shift < -0.07 && r.rearKnee > r.leadKnee + 0.15 && r.elbowFlex > .95, r);
     if (process.argv.includes("--shots")) await h.shot("combat-charged-lean");
     r = await page.evaluate(() => {
       const d = window.__dbg, q = window.combatQA;
@@ -39,7 +51,7 @@ const H = require("./harness");
       return value;
     });
     c.ok("release drives one long forward power strike with directional streaks", r.style === "power" && r.power && r.hit && r.pitch > 0.1 && r.streaks, r);
-    c.ok("strike transfers mass forward and keeps the off arm in counterbalance", r.shift > 0.12 && r.leadKnee > r.rearKnee + 0.22 && r.guard < -0.7, r);
+    c.ok("strike transfers mass forward and keeps the off arm in counterbalance", r.shift > 0.12 && r.leadKnee > r.rearKnee + 0.22 && r.guard < -0.7 && r.elbowFlex > .08 && r.elbowFlex < .55, r);
     c.ok("quick tap with the glove stays normal", r.tap === "normal" && !r.tapPower, r);
     r = await page.evaluate(() => {
       const d = window.__dbg, q = window.combatQA, bm = d.BasaltMines.debug;
@@ -66,18 +78,21 @@ const H = require("./harness");
       const d = window.__dbg, q = window.combatQA;
       q.stage(3, 15); Dust.clear(); q.tap(); d.step(4); q.tap();
       d.step(4); const crouch = d.punchVisual;
-      let maxSpin = 0, maxLift = -1, brakingPose = false, contacts = 0, prior = false, minJumps = d.P.airJumps;
+      let maxSpin = 0, maxLift = -1, brakingPose = false, contacts = 0, prior = false, minJumps = d.P.airJumps, minContactFlex = Infinity;
       for (let i = 0; i < 51; i++) {
         d.step(1); const v = d.punchVisual;
         maxSpin = Math.max(maxSpin, v.spin); maxLift = Math.max(maxLift, v.height);
+        const elapsed = d.P.punchDuration - d.P.punchT;
+        if (d.P.punchT > 0 && elapsed >= .25 && elapsed <= .32) minContactFlex = Math.min(minContactFlex, v.elbowFlex);
         if (v.spin > 12.5 && v.leadKnee > .35 && v.height < .20) brakingPose = true;
         if (d.P.punchHit && !prior) contacts++;
         prior = d.P.punchHit; minJumps = Math.min(minJumps, d.P.airJumps);
       }
-      return { crouch, maxSpin, maxLift, brakingPose, contacts, minJumps, missDust: Dust.count, style: d.P.punchStyle, end: d.punchVisual.spin };
+      return { crouch, maxSpin, maxLift, brakingPose, contacts, minJumps, minContactFlex, missDust: Dust.count, style: d.P.punchStyle, end: d.punchVisual.spin };
     });
     c.ok("fire double tap winds down, rises through 720 degrees, then resets the rig", r.style === "uppercut" && r.crouch.height < -0.17 && r.maxSpin > 12.50 && r.maxLift > 0.75 && r.end === 0, r);
     c.ok("uppercut coiling is asymmetric and brakes into a compressed recovery", r.crouch.rearKnee > r.crouch.leadKnee + .18 && r.brakingPose, r);
+    c.ok("uppercut keeps the elbow bent through contact", r.crouch.elbowFlex > .9 && r.minContactFlex > .45 && r.minContactFlex < 1.05, r);
     c.ok("one uppercut resolves contact once; whiff makes no dust and doesn't spend a jump", r.contacts === 1 && r.minJumps === 1 && r.missDust === 0, r);
     r = await page.evaluate(() => {
       const d = window.__dbg, q = window.combatQA;
