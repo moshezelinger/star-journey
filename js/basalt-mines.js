@@ -156,8 +156,9 @@ const BasaltMines = (() => {
   for (const b of LAYOUT.boulders) breakables.push({ kind: "boulder", gold: b.gold, s: b.s, l: b.l, h: 1.1,
     solid: addSolid({ cs: b.s, cl: b.l, r: 1.25, bottom: 0, top: 2.2 }) });
   const sp = LAYOUT.spur;
+  // Close the full height of the gap, above the double-jump apex.
   breakables.push({ kind: "wall", gold: 0, s: sp.wallS, l: 0, h: 2.2,
-    solid: addSolid({ s0: sp.wallS - 0.6, s1: sp.wallS + 0.6, l0: -sp.open - 0.4, l1: sp.open + 0.4, bottom: 0, top: 5 }) });
+    solid: addSolid({ s0: sp.wallS - 0.6, s1: sp.wallS + 0.6, l0: -sp.open - 0.4, l1: sp.open + 0.4, bottom: 0, top: sp.top }) });
   const gr = LAYOUT.grotto;
   breakables.push({ kind: "grotto", gold: 0, s: (gr.s0 + gr.s1) / 2, l: gr.wallL, h: 2.2,
     solid: addSolid({ s0: gr.s0 - 0.5, s1: gr.s1 + 0.5, l0: gr.wallL - 0.5, l1: gr.wallL + 0.5, bottom: 0, top: 6 }) });
@@ -433,10 +434,11 @@ const BasaltMines = (() => {
         group.add(put(g, b.s, b.l, terrainH(b.s, b.l)));
       } else if (b.kind === "wall" || b.kind === "grotto") {
         const across = b.kind === "wall" ? 2 * (LAYOUT.spur.open + 0.4) : LAYOUT.grotto.s1 - LAYOUT.grotto.s0 + 1;
-        const wall = add(g, box(across, 5, 1.2, 0x48434f), 0, 2.5, 0);
+        const height = b.kind === "wall" ? b.solid.top - b.solid.bottom : 5;
+        const wall = add(g, box(across, height, 1.2, 0x48434f), 0, height / 2, 0);
         if (b.kind === "grotto") wall.rotation.y = Math.PI / 2;
         const holder = new THREE.Group(); holder.rotation.y = wall.rotation.y; g.add(holder);
-        crackLines(holder, across, 5, 1.2, 9, b.kind === "wall" ? 7 : 11);
+        crackLines(holder, across, height, 1.2, 9, b.kind === "wall" ? 7 : 11);
         if (b.kind === "grotto") for (let k = 0; k < 6; k++) {
           const v = add(holder, box(0.3, 0.14, 0.14, goldMat), (k - 2.5) * 0.9, 1 + (k % 3) * 1.1, 0.62);
           v.rotation.z = k * 0.7;

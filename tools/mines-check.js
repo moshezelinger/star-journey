@@ -55,17 +55,44 @@ const H = require("./harness");
   c.ok("power punch breaks a cracked boulder", r.a, r);
   c.ok("the gold-vein boulder drops 5 coins", r.gold && r.coins === 5, r);
 
-  // the spur wall blocks the way until a power punch
+  // The spur wall blocks walking, jumping and quick punches; only a charged punch opens it.
+  if (shots) {
+    await ev(() => {
+      const d = window.__dbg, bm = d.BasaltMines.debug;
+      const s = bm.layout.spur.wallS;
+      d.place(s - 4, 0, 0.05); d.step(30);
+      hintOff();
+      d.camera.position.copy(bm.worldPos(s - 13, -2.5, 4));
+      d.camera.up.copy(d.camera.position).sub(d.active.center).normalize();
+      d.camera.lookAt(bm.worldPos(s, 0, 3.5));
+    });
+    await shot("wall");
+  }
   r = await ev(() => {
     const d = window.__dbg, bm = d.BasaltMines.debug;
+    const front = bm.layout.spur.wallS - 0.6;
+    const wallGone = () => bm.breakables.find(b => b.kind === "wall").gone;
+    const routeS = () => bm.coordsOf(d.P.pos).s;
     d.place(29.6, 0, 0.05); d.keys.KeyW = true; d.step(90); d.keys.KeyW = false;
-    const blocked = bm.coordsOf(d.P.pos).s;
+    const blocked = routeS();
+    d.punch(); d.step(30);
+    const quick = wallGone();
+    const jumps = [];
+    for (const l of [0, -3.4, 3.4]) {
+      d.place(front - 0.45, l, 0.05); d.step(10);
+      d.keys.KeyW = true; d.jump(); d.step(28);
+      d.jump(); d.step(75); d.keys.KeyW = false;
+      jumps.push(routeS());
+    }
+    const intact = !wallGone();
     d.place(30.6, 0, 0.05); d.step(10); d.powerPunch(); d.step(40);
-    d.place(29.6, 0, 0.05); d.keys.KeyW = true; d.step(90); d.keys.KeyW = false;
-    return { blocked, after: bm.coordsOf(d.P.pos).s };
+    const broken = wallGone();
+    d.keys.KeyW = true; d.step(90); d.keys.KeyW = false;
+    return { front, blocked, quick, jumps, intact, broken, after: routeS() };
   });
-  c.ok("cracked wall in the spur blocks the way", r.blocked < 32, r);
-  c.ok("power punch opens the spur", r.after > 34, r);
+  c.ok("cracked wall in the spur blocks the way", r.blocked <= r.front && !r.quick, r);
+  c.ok("a double jump cannot bypass the intact spur wall", r.intact && r.jumps.every(s => s <= r.front), r);
+  c.ok("power punch opens the spur", r.broken && r.after > 34, r);
 
   // steep flanks cannot be walked up
   r = await ev(() => {
