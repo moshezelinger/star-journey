@@ -982,6 +982,44 @@ P.punchDuration = PUNCH_TIME;
 P.punchStyle = "normal";
 const PUNCH_ARM = { x: 1.5, y: 1.0 };   // shoulder offsets for the punch pose (checked visually)
 const armFrom = new THREE.Vector3(), armTo = new THREE.Vector3(), armParent = new THREE.Quaternion(), armLift = new THREE.Quaternion();
+/* Original avatar performance poses: time, sink/lift, travel, pitch, twist,
+   front leg swing, rear leg swing, front compression, rear compression,
+   counter arm, lead-arm extension, and head/shoulder lag.
+   These are visual poses only: no touch to P.pos, velocity or hit timers. */
+const POWER_ATTACK_POSES = [
+  [0.000,-.17,-.29,-.28,-.38,.42,.28,.51,.85,.24,0,-.18],
+  [0.055,-.13,-.15,-.11,-.25,.47,.33,.63,.62,.39,.06,-.25],
+  [0.095,-.06,.04,.16,.19,.49,.27,.64,.28,.68,.65,-.18],
+  [0.130,-.09,.26,.28,.37,.47,.11,.62,.13,.92,1,-.06],
+  [0.180,-.13,.25,.24,.27,.45,.06,.76,.23,.87,.85,.09],
+  [0.252,-.09,.10,.08,.10,.30,.09,.48,.23,.55,.40,.06],
+  [0.320,-.025,.026,-.035,-.06,.13,.04,.17,.07,.19,.12,-.035],
+  [0.380, 0,0,0,0,0,0,0,0,0,0,0]
+];
+const UPPER_ATTACK_POSES = [
+  [0.000, 0,0,0,0,0,0,0,0,0,0,0],
+  [0.075,-.27,-.10,.24,-.22,.20,.35,.47,.92,.42,0,-.13],
+  [0.145,-.47,-.16,.39,-.40,.34,.47,.80,1.22,.69,0,-.25],
+  [0.205,-.075,.025,-.09,.19,.42,.20,.25,.50,.93,.49,-.19],
+  [0.280,.57,.09,-.21,.29,.52,-.18,.33,.85,.80,1,-.10],
+  [0.382,.96,.13,-.11,.10,.33,-.13,.29,.58,.56,.94,.07],
+  [0.460,.67,.05,.12,-.04,.16,-.15,.40,.38,.42,.58,.13],
+  [0.550,.18,.005,.23,-.10,.18,.04,.63,.43,.39,.27,.10],
+  [0.602,-.13,.015,.20,.07,.20,.13,.60,.41,.31,.13,.06],
+  [0.680,-.04,0,.06,.03,.06,.06,.18,.11,.09,.03,-.02],
+  [0.740,0,0,0,0,0,0,0,0,0,0,0]
+];
+const attackMotion = new Float32Array(11);
+const attackSole = { bone: null, anchor: new THREE.Vector3(), position: new THREE.Vector3(), delta: new THREE.Vector3() };
+const easeAttack = k => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
+function sampleAttack(keys, time, into) {
+  let i = 1;
+  while (i < keys.length - 1 && time > keys[i][0]) i++;
+  const a = keys[i - 1], b = keys[i];
+  const k = easeAttack((time - a[0]) / (b[0] - a[0]));
+  for (let j = 0; j < into.length; j++) into[j] = a[j + 1] + (b[j + 1] - a[j + 1]) * k;
+}
+
 
 // camera state
 let camDir = new THREE.Vector3(0, 0, 1);   // direction the camera looks, tangent to surface
@@ -1891,39 +1929,85 @@ function poseHero(dt, up) {
       playerRig.position.y = 0.04;
     }
 
-    // The rig winds back independently of the collision capsule; a wind-up cannot
-    // shift Mario through a wall or grant a third jump.
-    const k = P.punchT > 0 ? clamp(1 - P.punchT / P.punchDuration, 0, 1) : 0;
-    const elapsed = k * P.punchDuration;
-    let draw = P.punchT <= 0 ? clamp(P.charge / TUNE.power.charge, 0, 1) : 0;
-    let crouch = 0, strike = P.punchT > 0 ? Math.sin(k * Math.PI) : 0;
-    const upper = P.punchT > 0 && P.punchStyle === "uppercut";
-    if (upper) {
-      const lift = clamp((elapsed - UPPERCUT_WINDUP) / (UPPERCUT_TIME - UPPERCUT_WINDUP), 0, 1);
-      const ease = lift * lift * (3 - 2 * lift);
-      crouch = elapsed < UPPERCUT_WINDUP ? Math.sin(Math.PI * 0.5 * elapsed / UPPERCUT_WINDUP) : Math.max(0, 1 - lift * 8);
-      playerRig.rotation.y = Math.PI * 4 * ease; // full 720°; no spin on collision/aim
-      playerRig.position.y += Math.sin(lift * Math.PI) * 0.88 - crouch * 0.42;
-      strike = Math.pow(Math.sin(lift * Math.PI), 0.7);
-    } else if (P.punchT > 0 && P.punchStyle === "power") {
-      draw = Math.max(0, 1 - elapsed / 0.095);
-      strike = Math.max(0, Math.min(1, (elapsed - 0.065) / 0.05, (P.punchT - 0.03) / 0.17));
-    }
-    if (draw > 0) {
-      playerRig.rotation.x = -0.24 * draw;
-      playerRig.rotation.y = -0.30 * draw;
-      playerRig.position.z = -0.26 * draw;
-      if (b.ArmR_026) b.ArmR_026.rotation.x += 0.95 * draw;
-      if (b.ElbowR_027) b.ElbowR_027.rotation.z = rest.ElbowR_027.z + 1.55 * draw;
-    }
-    if (crouch > 0) {
-      playerRig.rotation.x = 0.18 * crouch;
-      if (b.KneeL_04) b.KneeL_04.rotation.z = rest.KneeL_04.z + 1.2 * crouch;
-      if (b.KneeR_07) b.KneeR_07.rotation.z = rest.KneeR_07.z - 1.2 * crouch;
-    }
+    // Each move crosses several different whole-body silhouettes. The leg
+    // compression, opposing arm, and trailing shoulder/head are offset in time
+    // from the root, so loading and braking read even with the streaks disabled.
+    const activeStrike = P.punchT > 0;
+    const elapsed = activeStrike ? clamp(P.punchDuration - P.punchT, 0, P.punchDuration) : 0;
+    const upper = activeStrike && P.punchStyle === "uppercut";
+    const power = activeStrike && P.punchStyle === "power";
+    const charged = !activeStrike ? easeAttack(P.charge / TUNE.power.charge) : 0;
+    let strike = activeStrike ? Math.sin(elapsed / P.punchDuration * Math.PI) : 0;
+    let plantedFoot = null, plantWeight = 0;
+    if (charged > 0 || power || upper) {
+      if (upper) sampleAttack(UPPER_ATTACK_POSES, elapsed, attackMotion);
+      else if (power) sampleAttack(POWER_ATTACK_POSES, elapsed, attackMotion);
+      else {
+        const pose = POWER_ATTACK_POSES[0];
+        for (let i = 0; i < attackMotion.length; i++) attackMotion[i] = pose[i + 1] * charged;
+      }
+      const [sink, travel, pitch, twist, lead, rear, kneeLead, kneeRear, guard, extension, delay] = attackMotion;
+      strike = extension;
+      // The shoe anchor contributes only during a standing plant and only to
+      // the render rig. It fades during the lunge, aerial spin and walking;
+      // keeping the movement capsule free is what prevents ledge exploits.
+      const grounded = P.grounded && !P.climbing;
+      const gait = grounded ? 1 - easeAttack((speedNow - 0.65) / 2.8) : 0;
+      if (charged > 0 || power && elapsed < .09) {
+        plantedFoot = b.FootR_08;
+        plantWeight = gait * (charged || (1 - easeAttack(elapsed / .09)));
+      } else if (power && elapsed > .13) {
+        plantedFoot = b.FootL_05;
+        plantWeight = gait * easeAttack((elapsed - .13) / .095) * (1 - easeAttack((elapsed - .285) / .095));
+      } else if (upper && (elapsed < .15 || elapsed > .53)) {
+        plantedFoot = elapsed < .15 ? b.FootR_08 : b.FootL_05;
+        plantWeight = gait * (elapsed < .15 ? easeAttack(elapsed / .09) * (1 - easeAttack((elapsed - .10) / .05))
+          : easeAttack((elapsed - .53) / .08) * (1 - easeAttack((elapsed - .66) / .08)));
+      }
+      if (!plantedFoot || plantWeight <= .002) attackSole.bone = null;
+      else {
+        plantedFoot.getWorldPosition(attackSole.position);
+        if (attackSole.bone !== plantedFoot || attackSole.anchor.distanceTo(attackSole.position) > .78) {
+          attackSole.bone = plantedFoot;
+          attackSole.anchor.copy(attackSole.position);
+        }
+      }
+
+      playerRig.position.y += sink;
+      playerRig.position.z += travel;
+      playerRig.position.x += .08 * (upper ? twist : kneeRear - kneeLead * .55);
+      playerRig.rotation.x = pitch;
+      const spinPhase = upper ? easeAttack((elapsed - .145) / .427) : 0;
+      playerRig.rotation.y = (upper ? Math.PI * 4 * spinPhase : twist) + (upper ? twist * (1 - spinPhase) : 0);
+      playerRig.rotation.z = -.08 * (kneeLead - kneeRear);
+      const stance = grounded ? 1 : .66;
+      // The mirrored rig uses local Z for hip and knee flexion. Different left
+      // and right curves plant the lead shoe while the back shoe pushes off.
+      if (b.LegL_03) b.LegL_03.rotation.z -= lead * stance;
+      if (b.LegR_06) b.LegR_06.rotation.z -= rear * stance;
+      if (b.KneeL_04) b.KneeL_04.rotation.z += kneeLead * stance;
+      if (b.KneeR_07) b.KneeR_07.rotation.z -= kneeRear * stance;
+      if (b.FootL_05) b.FootL_05.rotation.z -= (kneeLead * .63 - lead * .28) * stance;
+      if (b.FootR_08) b.FootR_08.rotation.z += (kneeRear * .63 + rear * .18) * stance;
+      if (b.Skl_Root_01) b.Skl_Root_01.rotation.z -= twist * .29;
+      if (b.Spine1_09) b.Spine1_09.rotation.x += delay * .58 + guard * .15;
+      if (b.Spine2_010) b.Spine2_010.rotation.x += twist * .54 + delay * .55;
+      if (b.Head_011) {
+        b.Head_011.rotation.x = rest.Head_011.x - twist * .59 - delay * .46;
+        b.Head_011.rotation.z = rest.Head_011.z - pitch * .47;
+      }
+      if (b.ArmL_018) {
+        b.ArmL_018.rotation.x -= guard * .74 + Math.max(0, -twist) * .8;
+        b.ArmL_018.rotation.y -= guard * .30;
+      }
+      if (b.ElbowL_019) b.ElbowL_019.rotation.z -= guard * .83;
+      const chamber = Math.max(0, -twist * 2.0) * (1 - strike);
+      if (b.ArmR_026) b.ArmR_026.rotation.x += chamber * 1.11;
+      if (b.ElbowR_027) b.ElbowR_027.rotation.z += chamber * .91;
+    } else attackSole.bone = null;
+
     if (strike > 0) {
       const e = strike;
-      if (P.punchStyle === "power") { playerRig.rotation.x += 0.19 * e; playerRig.position.z += 0.28 * e; }
       // from wherever the arm is (swinging, flapping) to the punch pose and back, so it never jumps
       const R = b.ShoulderR_025, r0 = rest.ShoulderR_025;
       if (R) { R.rotation.x += (r0.x + PUNCH_ARM.x + (upper ? 0.50 : 0) - R.rotation.x) * e; R.rotation.y += (r0.y + PUNCH_ARM.y - R.rotation.y) * e; R.rotation.z += (r0.z - R.rotation.z) * e; }
@@ -1943,6 +2027,16 @@ function poseHero(dt, up) {
         armLift.slerp(armParent.identity(), 1 - e);
         A.quaternion.premultiply(armLift);
       }
+    }
+    if (attackSole.bone && attackSole.bone === plantedFoot && plantWeight > .002) {
+      plantedFoot.getWorldPosition(attackSole.position);
+      player.worldToLocal(attackSole.position);
+      attackSole.delta.copy(attackSole.anchor);
+      player.worldToLocal(attackSole.delta);
+      attackSole.delta.sub(attackSole.position);
+      playerRig.position.x += clamp(attackSole.delta.x, -.16, .16) * plantWeight;
+      playerRig.position.z += clamp(attackSole.delta.z, -.23, .23) * plantWeight;
+      playerRig.position.y += clamp(attackSole.delta.y, -.11, .11) * plantWeight;
     }
     // ladder climb: both arms reach up
     if (P.climbing) {
@@ -2694,7 +2788,10 @@ window.__dbg = { P, camera, get camDir() { return camDir; }, WindGardens, Basalt
   },
   // land on a planet by index (QA: start a test on star 2 without the launch)
   goTo(i) { clearStory(); transition = null; state = S.PLAYING; landOnPlanet(i); },
-  get punchVisual() { return { pitch: playerRig.rotation.x, spin: playerRig.rotation.y, height: playerRig.position.y, streaks: attackStreaks.visible }; },
+  get punchVisual() {
+    const b = player.userData.bones, r = player.userData.restRot;
+    return { pitch: playerRig.rotation.x, spin: playerRig.rotation.y, height: playerRig.position.y, shift: playerRig.position.z, guard: b.ElbowL_019 ? b.ElbowL_019.rotation.z - r.ElbowL_019.z : 0, leadKnee: b.KneeL_04 ? b.KneeL_04.rotation.z - r.KneeL_04.z : 0, rearKnee: b.KneeR_07 ? r.KneeR_07.z - b.KneeR_07.rotation.z : 0, streaks: attackStreaks.visible };
+  },
   powerPunch() { P.charge = TUNE.power.charge + 0.01; punchReleased = true; },
   setJumpHeld(v) { jumpHeld = !!v; },
   get painted() { return P.painted; }, get transition() { return transition && { k: transition.t / transition.dur, ambush: transition.ambush && transition.ambush.stage }; },

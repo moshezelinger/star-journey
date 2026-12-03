@@ -29,6 +29,7 @@ const H = require("./harness");
       return charge;
     });
     c.ok("charged hold leans back without firing a quick punch", r.pitch < -0.19 && r.t <= 0 && r.q >= 0.5 && r.streaks, r);
+    c.ok("charge moves the mass back over an asymmetrically compressed stance", r.shift < -0.07 && r.rearKnee > r.leadKnee + 0.15, r);
     if (process.argv.includes("--shots")) await h.shot("combat-charged-lean");
     r = await page.evaluate(() => {
       const d = window.__dbg, q = window.combatQA;
@@ -38,6 +39,7 @@ const H = require("./harness");
       return value;
     });
     c.ok("release drives one long forward power strike with directional streaks", r.style === "power" && r.power && r.hit && r.pitch > 0.1 && r.streaks, r);
+    c.ok("strike transfers mass forward and keeps the off arm in counterbalance", r.shift > 0.12 && r.leadKnee > r.rearKnee + 0.22 && r.guard < -0.7, r);
     c.ok("quick tap with the glove stays normal", r.tap === "normal" && !r.tapPower, r);
     r = await page.evaluate(() => {
       const d = window.__dbg, q = window.combatQA, bm = d.BasaltMines.debug;
@@ -63,17 +65,19 @@ const H = require("./harness");
     r = await page.evaluate(() => {
       const d = window.__dbg, q = window.combatQA;
       q.stage(3, 15); Dust.clear(); q.tap(); d.step(4); q.tap();
-      d.step(4); const crouch = d.punchVisual.height;
-      let maxSpin = 0, maxLift = -1, contacts = 0, prior = false, minJumps = d.P.airJumps;
+      d.step(4); const crouch = d.punchVisual;
+      let maxSpin = 0, maxLift = -1, brakingPose = false, contacts = 0, prior = false, minJumps = d.P.airJumps;
       for (let i = 0; i < 51; i++) {
         d.step(1); const v = d.punchVisual;
         maxSpin = Math.max(maxSpin, v.spin); maxLift = Math.max(maxLift, v.height);
+        if (v.spin > 12.5 && v.leadKnee > .35 && v.height < .20) brakingPose = true;
         if (d.P.punchHit && !prior) contacts++;
         prior = d.P.punchHit; minJumps = Math.min(minJumps, d.P.airJumps);
       }
-      return { crouch, maxSpin, maxLift, contacts, minJumps, missDust: Dust.count, style: d.P.punchStyle, end: d.punchVisual.spin };
+      return { crouch, maxSpin, maxLift, brakingPose, contacts, minJumps, missDust: Dust.count, style: d.P.punchStyle, end: d.punchVisual.spin };
     });
-    c.ok("fire double tap winds down, rises through 720 degrees, then resets the rig", r.style === "uppercut" && r.crouch < -0.17 && r.maxSpin > 12.50 && r.maxLift > 0.75 && r.end === 0, r);
+    c.ok("fire double tap winds down, rises through 720 degrees, then resets the rig", r.style === "uppercut" && r.crouch.height < -0.17 && r.maxSpin > 12.50 && r.maxLift > 0.75 && r.end === 0, r);
+    c.ok("uppercut coiling is asymmetric and brakes into a compressed recovery", r.crouch.rearKnee > r.crouch.leadKnee + .18 && r.brakingPose, r);
     c.ok("one uppercut resolves contact once; whiff makes no dust and doesn't spend a jump", r.contacts === 1 && r.minJumps === 1 && r.missDust === 0, r);
     r = await page.evaluate(() => {
       const d = window.__dbg, q = window.combatQA;
