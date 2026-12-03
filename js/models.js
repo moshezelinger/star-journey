@@ -131,6 +131,17 @@ const Models = (() => {
       title: "Bowser Jr. (Mario Kart 8 Deluxe)", author: "Austin Zimmermann", authorUrl: "https://sketchfab.com/AustinZimmermann",
       url: "https://sketchfab.com/3d-models/bowser-jr-mario-kart-8-deluxe-8fd1397374a04d499ab4bd5bf90ffeac",
       license: "CC-BY-4.0", triangles: 4152, height: 1.5, yaw: 0, clip: 0, ready: false
+    },
+    // ---- the Home Star (js/story.js): buildings, not characters ----
+    castle: {
+      title: "Peach Castle", author: "mStuff", authorUrl: "https://sketchfab.com/mstuff",
+      url: "https://sketchfab.com/3d-models/peach-castle-a21cffbe8b8c4ae9b1614f26f2da8fed",
+      license: "CC-BY-NC-4.0", triangles: 13746, path: "assets/castle/castle.glb", height: 14, yaw: 0, clip: 0, ready: true
+    },
+    toadhouse: {
+      title: "Mushroom House", author: "nickheitzman", authorUrl: "https://sketchfab.com/nickheitzman",
+      url: "https://sketchfab.com/3d-models/mushroom-house-d99d60b4c61a426cb3f8d30599e0c267",
+      license: "CC-BY-4.0", triangles: 6310, path: "assets/toadhouse/toadhouse.glb", height: 3.8, yaw: 0, clip: 0, ready: true
     }
   };
 
@@ -191,6 +202,7 @@ const Models = (() => {
       holder.add(fit);
       if (h.standIn) h.standIn.visible = false;
       h.model = fit; h.ready = true;
+      if (o.onReady) o.onReady(h);
       // a model with no animation of its own gets a skeleton, moved by the same walk cycle as
       // the characters built in code (js/characters.js)
       if (spec.rig && !(gltf.animations && gltf.animations.length)) {
