@@ -2038,8 +2038,11 @@ function poseHero(dt, up) {
       player.worldToLocal(attackSole.delta);
       attackSole.delta.sub(attackSole.position);
       playerRig.position.x += clamp(attackSole.delta.x, -.16, .16) * plantWeight;
-      playerRig.position.z += clamp(attackSole.delta.z, -.23, .23) * plantWeight;
-      playerRig.position.y += clamp(attackSole.delta.y, -.11, .11) * plantWeight;
+      // Do not let pinning the rear shoe counteract the authored weight shift
+      // back and down. The lead shoe may take a fuller correction on recovery.
+      const rearShoe = plantedFoot === b.FootR_08;
+      playerRig.position.z += clamp(attackSole.delta.z, -.23, rearShoe ? .11 : .23) * plantWeight;
+      playerRig.position.y += clamp(attackSole.delta.y, -.11, rearShoe ? .067 : .11) * plantWeight;
     }
     // ladder climb: both arms reach up
     if (P.climbing) {
