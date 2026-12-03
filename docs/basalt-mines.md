@@ -9,7 +9,7 @@ Basalt Mines replaces the old "Crystal Planet" as the second of four stars. Stor
 | 0 | Jungle landing with Luigi. Three thuds from inside the mountain, with dust and a small shake | Someone is knocking: follow the sound |
 | 10 | Power glove shrine | Hold Punch to charge, release to smash |
 | 18..28 | Training yard: three cracked basalt boulders, one with a gold vein (5 coins) | A quick punch bounces off, a power punch breaks |
-| 30..35 | Rock spur; a cracked wall fills the 8-unit-high gap, too high to double-jump | What to break |
+| 30..35 | Rock spur; three 1.2-unit-deep cracked slabs fill the 8-unit-high gap; one Power Punch each | What to break |
 | 37..52 | Beetle valley: one basalt beetle, armoured in front | Make it miss; hit the cracked back when it is stuck |
 | 50..56, l -10..-19 | Side grotto behind a cracked wall with gold (8 coins) | Leaving the path pays |
 | 57..100 | Mine track climbing 9 units. Monkeys on the beams at s 82 and 99 roll waves of three stones; four alcoves with lanterns | Move from cover to cover |
@@ -26,7 +26,7 @@ Checkpoints: `landing` 0, `training` 15, `valley` 37, `mine` 57.5, `junction` 10
 ## Mechanics
 
 - **Power punch** (`index.html`, `TUNE.power.charge`): after the glove, holding the punch key or button charges the fist (an orange glow, then sparks when ready, 0.5 s by default). Letting go throws a power punch with a longer lunge. A quick press is still the normal punch, at once, so the old feel does not change. `P.hasPower` resets on a new game.
-- **Punch targets** get one of three answers: cracked rock (boulders, the spur wall, the grotto wall, the cart block) bounces a quick punch with a "clang" and breaks under a power punch; the beetle's front armour pushes it back; DK's beam is never broken, the roof shakes, dust falls and a hint explains why.
+- **Punch targets** get one of three answers: cracked rock (boulders, the spur wall, the grotto wall, the cart block) bounces a quick punch with a "clang" and breaks under a power punch (one slab per hit at the spur, with text showing what remains); the beetle's front armour pushes it back; DK's beam is never broken, the roof shakes, dust falls and a hint explains why.
 - **Basalt beetle** (`TUNE.beetle`): sees the hero within 14, warns for 0.8 s, charges straight for 1.5 s. If it touches the hero it costs a heart. If it misses, or hits the valley side, it stays stuck for 2.6 s with its cracked back glowing; only a power punch then defeats it (3 coins).
 - **Rolling stones** (`TUNE.rocks`): each monkey throws a wave of three stones across the whole track every 3 s while the hero is in its stretch. Only the alcoves are safe (a double jump also clears one stone). A power punch shatters a stone. A monkey runs off when the hero reaches its beam.
 - **Cart and switch**: a power punch on the block lets the cart roll. Walking up to Luigi throws the switch (a yellow arrow shows the way). On the dead-end branch the cart crashes, then comes back with a new block after 2.6 s. On the straight track it reaches DK and the rescue starts once. A rolling cart knocks the hero aside.
@@ -74,7 +74,7 @@ The ground is one fine strip (0.6 units along the route, finer near it across) s
 
 `window.__dbg.goTo(1)` lands on star 2, `__dbg.powerPunch()` throws a charged punch, `__dbg.BasaltMines.debug` exposes the layout, terrain, breakables, beetle, stones, cart, switch, coins, rescue and villain state.
 
-- `node tools/mines-check.js`: glove, quick and power punch on cracked rock, gold coins, the spur wall (walking, quick punch and double-jump are blocked until a Power Punch), walls that cannot be climbed, beetle armour and the stuck back, beetle charge and sidestep, stones on the track and safety in an alcove, the monkey running off, the cart block, wrong switch and retry, Luigi's switch, the warning at DK's beam, the rescue (once), DK clearing the rubble, the exit tunnel, the villain at the pad, the gate, the paint hit during the flight, and the camera at 32 spot and angle combinations. `--shots` writes `tools/out/mines-wall.png`, `mines-rescue.png` and `mines-gate.png`.
+- `node tools/mines-check.js`: glove, quick and power punch on cracked rock, gold coins, the three-layer spur wall (one slab per charged release, progress message and visual change, blocked until the third hit, restoration on reset), walls that cannot be climbed, beetle armour and the stuck back, beetle charge and sidestep, stones on the track and safety in an alcove, the monkey running off, the cart block, wrong switch and retry, Luigi's switch, the warning at DK's beam, the rescue (once), DK clearing the rubble, the exit tunnel, the villain at the pad, the gate, the paint hit during the flight, and the camera at 32 spot and angle combinations. `--shots` writes `tools/out/mines-wall.png`, `mines-rescue.png` and `mines-gate.png`.
 
 ## What was verified, and how
 
