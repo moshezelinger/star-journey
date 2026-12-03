@@ -149,6 +149,23 @@ const Dust = (() => {
     }
   }
 
+  // A contact cloud: start exactly at the struck point, puffs spread along
+  // the punch direction and dissipate without square particles or extra draws.
+  function impact(pos, up, dir, strength = 1, color = 0xefeadf) {
+    if (!mesh || !FX.dust) return;
+    basis(up);
+    const forward = new THREE.Vector3().copy(dir).addScaledVector(n, -dir.dot(n)).normalize();
+    const side = new THREE.Vector3().crossVectors(n, forward);
+    const count = strength > 1 ? 13 : 8;
+    for (let i = 0; i < count; i++) {
+      const a = i / count * 6.283;
+      v.copy(forward).multiplyScalar(0.28 + Math.cos(a)).addScaledVector(side, Math.sin(a)).normalize();
+      emit(pos, v, Math.random() * 0.14, (2.1 + Math.random() * 2.2) * strength,
+        0.45 + Math.random() * 1.25, (0.57 + Math.random() * 0.57) * strength,
+        0.55 + Math.random() * 0.32, color);
+    }
+  }
+
   // A sudden stop throws a wider cloud in the direction of travel.
   function stop(pos, up, face, surface) {
     if (!mesh || !FX.dust) return;
@@ -179,5 +196,5 @@ const Dust = (() => {
     if (!mesh) return;
     serial = 0; geo.instanceCount = 0; last = -9; mesh.visible = false;
   }
-  return { init, land, step, stop, update, clear, get visible() { return !!mesh?.visible; }, get count() { return geo ? geo.instanceCount : 0; } };
+  return { init, land, step, stop, impact, update, clear, get visible() { return !!mesh?.visible; }, get count() { return geo ? geo.instanceCount : 0; } };
 })();

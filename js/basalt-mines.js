@@ -775,7 +775,7 @@ const BasaltMines = (() => {
       e.fs = e.lockS; e.fl = e.lockL; speed = TUNE.beetle.chargeSpeed;
       const ns = e.s + e.fs * speed * dt, nl = e.l + e.fl * speed * dt;
       const wall = ns < L.s0 || ns > L.s1 || nl < L.l0 || nl > L.l1;
-      if (dist < 1.4 && hh < 1.5) { ctx.hurt(GameShared.projectTangent(localPos(hs, hl, 0).sub(localPos(e.s, e.l, 0)), dirAt(hs, hl))); e.state = "recover"; e.t = 0; speed = 0; }
+      if (dist < 1.4 && hh < 1.5) { ctx.hurt(GameShared.projectTangent(localPos(hs, hl, 0).sub(localPos(e.s, e.l, 0)), dirAt(hs, hl)), "sting"); e.state = "recover"; e.t = 0; speed = 0; }
       else if (wall || e.t > TUNE.beetle.chargeTime) {        // missed: horns stuck in the rock, cracked back exposed
         e.state = "stuck"; e.t = 0; speed = 0;
         ctx.Audio.boom(); ctx.shake(0.12);
@@ -1083,7 +1083,7 @@ const BasaltMines = (() => {
       if (power) {
         b.solid.gone = true; b.mesh.visible = false;
         ctx.Audio.effect("shatter", { pos: wp, force: 1, mass: 1.3 }); ctx.shake(0.25);
-        ctx.Particles.spawn(wp, 0x5a5566, 30, 5); ctx.Particles.spawn(wp, 0xff8a30, 14, 4);
+        Dust.impact(wp, up, fwd, 1.45, 0xc9bcb4);
         GameFx.debris(wp, 0x55505e, b.kind === "wall" || b.kind === "grotto" ? 18 : 12, 6, 1.3);          // chunks that fall and bounce
         if (b.gold) GameFx.debris(wp, 0xffc23a, 5, 5, 0.8);
         if (b.gold) { for (const c of S.veinCoins) { c.holder.visible = true; c.revealed = true; } ctx.toast("A gold vein! Coins!", 1600); ctx.Audio.collect(); }
@@ -1091,7 +1091,7 @@ const BasaltMines = (() => {
         if (b.kind === "block") { S.cart.state = "rolling"; S.cart.v = 0.5; S.cart.t = 0; ctx.toast("The cart is rolling!", 1400); }
       } else {
         ctx.Audio.effect("wall", { pos: wp, force: 0.95 });
-        ctx.Particles.spawn(wp, 0xffd8a0, 6, 2);
+        Dust.impact(wp, up, fwd, 0.78);
         P.vel.addScaledVector(fwd, -6);
         once("tooHard", ctx, P.hasPower ? "Too hard for a quick punch.\nHold Punch until your fist glows, then let go!" : "Clang! This rock is too hard. Maybe the glowing glove can help.", 6500);
       }
@@ -1106,11 +1106,11 @@ const BasaltMines = (() => {
           e.dead = true; e.t = 0;
           env.cue("pop");
           ctx.Audio.bossHit(); ctx.shake(0.2);
-          ctx.Particles.spawn(bp.clone().add(center), 0xff8a30, 22, 4.5);
+          Dust.impact(bp.clone().add(center), up, fwd, 1.22);
           S.beetleCoins.forEach((c, k) => { c.s = e.s + Math.cos(k * 2.1) * 1.4; c.l = e.l + Math.sin(k * 2.1) * 1.4; put(c.holder, c.s, c.l, terrainH(c.s, c.l)); c.holder.visible = true; c.revealed = true; });
         } else {
           ctx.Audio.tone(1000, 0.08, "square", 0.12);
-          ctx.Particles.spawn(bp.clone().add(center), 0xffffff, 6, 2);
+          Dust.impact(bp.clone().add(center), up, fwd, 0.8);
           if (e.state !== "stuck") { e.knock = power ? 3 : 1.5; }
           once("beetleArmour", ctx, e.state === "stuck" ? "Hold Punch to charge, then hit its cracked back!" : "Its front is armoured. Step aside so it misses and gets stuck.", 6500);
         }
@@ -1118,7 +1118,7 @@ const BasaltMines = (() => {
     }
     // rolling stones shatter under a power punch
     if (power) for (const st of S.stones) {
-      if (localPos(st.s, st.l, floorH(st.s) + st.r).distanceTo(origin) < st.r + 1.4) { st.gone = true; hit++; ctx.Particles.spawn(localPos(st.s, st.l, floorH(st.s) + 1).add(center), 0x6a6470, 16, 4); GameFx.debris(localPos(st.s, st.l, floorH(st.s) + 1).add(center), 0x6a6470, 10, 6, 1.1); ctx.Audio.boom(); }
+      if (localPos(st.s, st.l, floorH(st.s) + st.r).distanceTo(origin) < st.r + 1.4) { st.gone = true; hit++; Dust.impact(localPos(st.s, st.l, floorH(st.s) + 1).add(center), up, fwd, 1.3, 0xc0b9ba); GameFx.debris(localPos(st.s, st.l, floorH(st.s) + 1).add(center), 0x6a6470, 10, 6, 1.1); ctx.Audio.boom(); }
     }
     // DK's beam: never break it
     if (!S.rescued) {
@@ -1126,7 +1126,7 @@ const BasaltMines = (() => {
       if (dp.distanceTo(origin) < 3.0) {
         hit++; S.beamWarns++; S.beamWarnT = 1.2;
         ctx.Audio.boom(); ctx.shake(0.45);
-        ctx.Particles.spawn(localPos(LAYOUT.dk.s, 0, LAYOUT.slab.bottom - 0.2).add(center), 0x9a9080, 26, 3);
+        Dust.impact(dp.clone().add(center), up, fwd, 0.94, 0xc9bcb4);
         ctx.toast("Careful! The roof is shaking.", 1800);
         ctx.hint("Don't break DK's beam, it holds up the roof!\nFind another beam for him.", 7000);
       }

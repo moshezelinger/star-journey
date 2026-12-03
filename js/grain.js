@@ -111,7 +111,11 @@ const Grain = (() => {
     petals:  { scale: [8, 5, 8], tint: [0.26, 0.25, 0.27], height: 0 },
     stone:   { scale: [5.3, 5.3, 5.3], tint: [0.73, 0.69, 0.64], height: 0.06 },
     timber:  { scale: [4.2, 2.4, 4.2], tint: [0.34, 0.31, 0.28], height: 0.02 },
-    masonry: { scale: [2.6, 2.6, 2.6], tint: [0.27, 0.25, 0.24], height: 0.04 }
+    masonry: { scale: [2.6, 2.6, 2.6], tint: [0.27, 0.25, 0.24], height: 0.04 },
+    // Distant islands need metre-sized grains rather than the nearby pebble scale.
+    // The footprint fade still removes detail smaller than a screen pixel.
+    islandRock: { scale: [0.85, 1.8, 0.85], tint: [0.95, 0.86, 0.78], height: 0.18, reach: 5 },
+    islandTurf: { scale: [1.1, 1.1, 1.1], tint: [0.65, 0.48, 0.42], height: 0.09, reach: 5 }
   };
 
   // dFdx/dFdy need the derivatives extension on WebGL1 (older phones); three.js
@@ -126,10 +130,11 @@ const Grain = (() => {
     if (!FX.sceneryGrain) return material;
     derivatives(material);
 
-    const { scale, tint, height } = profiles[name];
+    const { scale, tint, height, reach: distanceScale = 1 } = profiles[name];
     const scaleUniform = { value: new THREE.Vector3(...scale) };
     const tintUniform = { value: new THREE.Vector3(...tint) };
     const heightUniform = { value: height };
+    const distanceUniform = { value: distanceScale };
     const previousCompile = material.onBeforeCompile;
     const previousKey = material.customProgramCacheKey();
     // Profiles differ only by uniforms so Three.js can share compiled programs.
@@ -139,11 +144,13 @@ const Grain = (() => {
       shader.uniforms.sceneryGrainScale = scaleUniform;
       shader.uniforms.sceneryGrainTint = tintUniform;
       shader.uniforms.sceneryGrainHeight = heightUniform;
+      shader.uniforms.sceneryGrainReach = distanceUniform;
       shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `
         #include <common>
         uniform vec3 sceneryGrainScale;
         uniform vec3 sceneryGrainTint;
         uniform float sceneryGrainHeight;
+        uniform float sceneryGrainReach;
       `);
       inject(shader, `
         // Rest coordinates let the grain move with a rolling stone or a
@@ -155,7 +162,7 @@ const Grain = (() => {
       `, `
         vec3 samplePosition = vGrainPosition * sceneryGrainScale;
         float sceneryFootprint = max(length(dFdx(samplePosition)), length(dFdy(samplePosition)));
-        float sceneryFade = (1.0 - smoothstep(14.0 * grainReach, 36.0 * grainReach, vViewPosition.z))
+        float sceneryFade = (1.0 - smoothstep(14.0 * grainReach * sceneryGrainReach, 36.0 * grainReach * sceneryGrainReach, vViewPosition.z))
                           * (1.0 - smoothstep(0.24, 0.66, sceneryFootprint));
         if (sceneryFade > 0.0) {
           float sceneryGrain = grainNoise(samplePosition) * sceneryFade;

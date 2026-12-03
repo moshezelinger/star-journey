@@ -1,0 +1,74 @@
+name: Verify Wind Gardens island draft
+on:
+  push:
+    branches: [dot/verify-wind-islands]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install visual test dependencies
+        run: |
+          npm install --prefix tools --no-audit --no-fund
+          (cd tools && npx playwright install --with-deps chromium)
+          git worktree add --detach "$RUNNER_TEMP/star-base" 3f75c551503d871b9277cdbc1a451d482e2127bc
+          ln -s "$GITHUB_WORKSPACE/tools/node_modules" "$RUNNER_TEMP/star-base/tools/node_modules"
+      - name: Measure frames and take comparison shots
+        run: |
+          cat > "$RUNNER_TEMP/compare-islands.cjs" <<'NODE'
+          const root = process.argv[2], label=process.argv[3];
+          const H=require(root+'/tools/harness');
+          const views=[['landing',0,0,.3,40],['bridge',92,0,.8,60],['brake',120.8,-9,.3,150]];
+          (async()=>{
+            const h=await H.open({query:'?fx=-drama'});
+            try {
+              for (const v of views) {
+                const counts=await h.page.evaluate(([, s,l,height,settle])=>{
+                  const d=window.__dbg;
+                  d.WindGardens.reset(); d.place(s,l,height); d.step(settle);
+                  d.DayCycle.setMoment('morning');
+                  hint('',1); updatePlanetDetail(); renderer.render(scene,camera);
+                  return {calls:renderer.info.render.calls,tris:renderer.info.render.triangles, quality:d.QUALITY.name};
+                },v);
+                await h.page.screenshot({path:'/tmp/'+label+'-'+v[0]+'.jpg',quality:88});
+                console.log(label,v[0],JSON.stringify(counts));
+              }
+              const visible=await h.page.evaluate(()=>{
+                const d=window.__dbg;const p=d.active;
+                const islands=[];
+                scene.traverse(o=>{const g=o.children[0];if(o.name.startsWith('wind-garden-island-')||(o.children.length===1&&g?.type==='Group'&&g.children.length===5&&g.children[0]?.geometry?.type==='ConeGeometry'&&g.children[1]?.geometry?.type==='CylinderGeometry'&&g.children[4]?.geometry?.type==='IcosahedronGeometry'))islands.push(o);});
+                const i=islands[3];
+                if(!i) return {found:islands.length};
+                const aim=i.getWorldPosition(new THREE.Vector3());
+                const up=aim.clone().sub(p.center).normalize();
+                const cameraSide=new THREE.Vector3(0,1,0).cross(up).normalize();
+                camera.position.copy(aim).addScaledVector(cameraSide,126).addScaledVector(up,-12);
+                camera.up.copy(up); camera.lookAt(aim);
+                updatePlanetDetail(); renderer.render(scene,camera);
+                return {found:islands.length,rendered:renderer.info.render.calls};
+              });
+              if(visible.found===12) await h.page.screenshot({path:'/tmp/'+label+'-detail.jpg',quality:92});
+              console.log(label,'detail',JSON.stringify(visible),'errors',h.errors);
+              if(h.errors.length) process.exitCode=1;
+            } finally {await h.close();}
+          })().catch(e=>{console.error(e);process.exit(1)});
+          NODE
+          node "$RUNNER_TEMP/compare-islands.cjs" "$RUNNER_TEMP/star-base" star-before | tee "$RUNNER_TEMP/island-metrics.txt"
+          node "$RUNNER_TEMP/compare-islands.cjs" "$GITHUB_WORKSPACE" star-after | tee -a "$RUNNER_TEMP/island-metrics.txt"
+          cat "$RUNNER_TEMP/island-metrics.txt" >> "$GITHUB_STEP_SUMMARY"
+      - name: Check the playable route
+        run: node tools/route-check.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wind-gardens-island-comparison
+          path: |
+            /tmp/star-before-*.jpg
+            /tmp/star-after-*.jpg
+            ${{ runner.temp }}/island-metrics.txt
+          retention-days: 14

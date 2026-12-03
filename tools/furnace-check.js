@@ -51,11 +51,15 @@ const H = require("./harness");
   // a fake bridge melts; the real one holds
   r = await ev(() => {
     const d = window.__dbg, f = d.FurnaceMoon.debug, L = f.layout;
+    // The preceding paint-ball hit now has a knockdown before control returns.
+    for (let i = 0; i < 180 && HeroReaction.kind; i++) d.step(1);
     d.health = 3; d.setInvuln(0);
     d.place(18.5, 0, 0.5); d.step(4);                               // the hero passes the slope: he flies to his pillar
     const fakeI = L.bridges.findIndex((b, i) => i !== L.realBridge);
     const fb = L.bridges[fakeI];
     d.place(23, fb.l, 0.6); d.step(30);
+    // Falling into lava now burns for two seconds before the checkpoint return.
+    for (let i = 0; i < 180 && HeroReaction.kind; i++) d.step(1);
     const fell = { gone: f.fake[fakeI].gone, cp: f.checkpoint, s: f.coordsOf(d.P.pos).s };
     const rb = L.bridges[L.realBridge];
     d.place(17, rb.l, 0.5); d.keys.KeyW = true;
@@ -257,6 +261,7 @@ const H = require("./harness");
     const rs = A.s - L.fireRing;
     d.place(rs, 0, 0.2); d.step(6);
     const hurtRing = d.health < 3;
+    for (let i = 0; i < 180 && HeroReaction.kind; i++) d.step(1);
     d.health = 3; d.setInvuln(0);
     d.place(L.bank.s, L.bank.l, f.terrainH(L.bank.s, L.bank.l) + 0.1); d.step(10);
     const shield = f.shield;

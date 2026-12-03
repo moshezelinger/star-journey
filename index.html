@@ -77,13 +77,31 @@
     pointer-events:auto; font-size:20px; padding:6px 12px; border-radius:14px;
     background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.2); cursor:pointer;
   }
+  /* a hint stays until its OK button (or Enter) is pressed, so it can be read at any pace */
   #hint {
     position:absolute; bottom:24%; left:50%; transform:translateX(-50%);
-    font-size:15px; color:#e7edff; background:rgba(12,10,28,.55);
-    padding:10px 18px; border-radius:14px; backdrop-filter:blur(6px);
-    opacity:0; transition:opacity .5s ease; white-space:pre-line; line-height:1.6;
+    width:max-content; max-width:min(92vw, 720px); box-sizing:border-box; text-align:center;
+    font-size:clamp(19px, 4.6vw, 24px); font-weight:600; color:#f4f6ff; background:rgba(12,10,28,.8);
+    padding:14px 20px 12px; border-radius:16px; border:1px solid rgba(255,255,255,.22); backdrop-filter:blur(6px);
+    text-shadow:0 1px 2px rgba(0,0,0,.6);
+    opacity:0; visibility:hidden; transition:opacity .4s ease, visibility 0s linear .4s; white-space:pre-line; line-height:1.5;
   }
-  #hint.show { opacity:1; }
+  #hint.show { opacity:1; visibility:visible; pointer-events:auto; transition:opacity .4s ease; }
+  #hintSay { display:none; color:#ffe9a0; margin-bottom:6px; }
+  #hintSay.on { display:block; }
+  #hintOk {
+    display:block; margin:12px auto 0; min-width:96px; min-height:44px; padding:6px 24px;
+    font-family:'Baloo 2', cursive; font-size:20px; font-weight:700; border:none; border-radius:999px; cursor:pointer;
+    color:#2b1a45; background:linear-gradient(180deg,#ffe9a8,#ffc04d); box-shadow:0 4px 0 #c4802a;
+  }
+  #hintOk:active { transform:translateY(3px); box-shadow:0 1px 0 #c4802a; }
+  /* a landscape phone: the box goes up under the hearts, OK beside the text, so the hero and the buttons stay clear */
+  @media (max-height: 500px) {
+    #hint { bottom:auto; top:calc(74px + env(safe-area-inset-top)); max-width:min(78vw, 640px);
+      font-size:17px; line-height:1.4; padding:8px 10px 8px 16px; display:flex; align-items:center; gap:12px; text-align:left; }
+    #hintBody { flex:1; }
+    #hintOk { margin:0; flex:none; min-height:40px; font-size:18px; padding:4px 18px; }
+  }
   #toast {
     position:absolute; top:22%; left:50%; transform:translateX(-50%);
     font-family:'Baloo 2', cursive; font-size:clamp(20px,6vw,30px); color:#ffe9a0;
@@ -217,7 +235,7 @@ body.story-scene #storyCueCard { padding-left: 160px; padding-right: 160px; }   
     <button class="ghost" id="soundBtn">Sound: On</button>
     <details name="menu-info">
       <summary>Controls</summary>
-      <p id="legend">Touch: left stick to move, Jump to jump, Punch to strike.<br>Keyboard: WASD or arrows to move, Space to jump twice, J or F to punch, drag to look.</p>
+      <p id="legend">Touch: left stick to move, Jump to jump, Punch to strike.<br>Keyboard: WASD or arrows to move, Space to jump twice, J or F to punch, drag to look.<br>With the glove, hold Punch and release for a Power Punch. With the fire mushroom active, double-tap Punch for a Fire Uppercut.</p>
     </details>
     <details name="menu-info">
       <summary>Credits</summary>
@@ -244,7 +262,7 @@ body.story-scene #storyCueCard { padding-left: 160px; padding-right: 160px; }   
   <div id="shards">⭐ 0 / 5</div>
   <div id="hearts"></div>
   <button id="hudSound">🔊</button>
-  <div id="hint"></div>
+  <div id="hint"><div id="hintBody"><div id="hintSay"></div><div id="hintText"></div></div><button type="button" id="hintOk" title="OK (Enter)">OK &#10003;</button></div>
   <div id="toast"></div>
   <div class="flight-status">
     <strong id="flightRoute"></strong>
@@ -292,6 +310,7 @@ body.story-scene #storyCueCard { padding-left: 160px; padding-right: 160px; }   
 <script src="js/tune-panel.js"></script>
 <script src="js/music.js"></script>
 <script src="js/drama.js"></script>
+<script src="js/hero-reaction.js"></script>
 <script>
 "use strict";
 const { surfaceUp, nearestPlanet, projectTangent } = GameShared;
@@ -865,6 +884,7 @@ const Particles = {
 const player = new THREE.Group();
 const playerRig = new THREE.Group(); // holds the loaded Mario model, corrected for facing/scale
 player.add(playerRig);
+HeroReaction.init(player, scene);
 player.userData.ready = false;
 player.userData.bones = {};
 player.userData.restRot = {};
@@ -959,7 +979,49 @@ const P = {
   painted: false     // hit by the young villain's paint on the way from star 2 (the opening of star 3)
 };
 const PUNCH_TIME = 0.38;
+const UPPERCUT_TIME = 0.74, UPPERCUT_WINDUP = 0.15, FIRE_TAP_WINDOW = 0.24;
+P.punchDuration = PUNCH_TIME;
+P.punchStyle = "normal";
 const PUNCH_ARM = { x: 1.5, y: 1.0 };   // shoulder offsets for the punch pose (checked visually)
+const armFrom = new THREE.Vector3(), armTo = new THREE.Vector3(), armParent = new THREE.Quaternion(), armLift = new THREE.Quaternion();
+/* Original avatar performance poses: time, sink/lift, travel, pitch, twist,
+   front leg swing, rear leg swing, front compression, rear compression,
+   counter arm, lead-arm extension, and head/shoulder lag.
+   These are visual poses only: no touch to P.pos, velocity or hit timers. */
+const POWER_ATTACK_POSES = [
+  [0.000,-.17,-.29,-.28,-.38,.42,.28,.51,.85,.24,0,-.18],
+  [0.055,-.13,-.15,-.11,-.25,.47,.33,.63,.62,.39,.06,-.25],
+  [0.095,-.06,.04,.16,.19,.49,.27,.64,.28,.68,.65,-.18],
+  [0.130,-.09,.26,.28,.37,.47,.11,.62,.13,.92,1,-.06],
+  [0.180,-.13,.25,.24,.27,.45,.06,.76,.23,.87,.85,.09],
+  [0.252,-.09,.10,.08,.10,.30,.09,.48,.23,.55,.40,.06],
+  [0.320,-.025,.026,-.035,-.06,.13,.04,.17,.07,.19,.12,-.035],
+  [0.380, 0,0,0,0,0,0,0,0,0,0,0]
+];
+const UPPER_ATTACK_POSES = [
+  [0.000, 0,0,0,0,0,0,0,0,0,0,0],
+  [0.075,-.27,-.10,.24,-.22,.20,.35,.47,.92,.42,0,-.13],
+  [0.145,-.47,-.16,.39,-.40,.34,.47,.80,1.22,.69,0,-.25],
+  [0.205,-.075,.025,-.09,.19,.42,.20,.25,.50,.93,.49,-.19],
+  [0.280,.57,.09,-.21,.29,.52,-.18,.33,.85,.80,1,-.10],
+  [0.382,.96,.13,-.11,.10,.33,-.13,.29,.58,.56,.94,.07],
+  [0.460,.67,.05,.12,-.04,.16,-.15,.40,.38,.42,.58,.13],
+  [0.550,.18,.005,.23,-.10,.18,.04,.63,.43,.39,.27,.10],
+  [0.602,-.13,.015,.20,.07,.20,.13,.60,.41,.31,.13,.06],
+  [0.680,-.04,0,.06,.03,.06,.06,.18,.11,.09,.03,-.02],
+  [0.740,0,0,0,0,0,0,0,0,0,0,0]
+];
+const attackMotion = new Float32Array(11);
+const attackSole = { bone: null, anchor: new THREE.Vector3(), position: new THREE.Vector3(), delta: new THREE.Vector3() };
+const easeAttack = k => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
+function sampleAttack(keys, time, into) {
+  let i = 1;
+  while (i < keys.length - 1 && time > keys[i][0]) i++;
+  const a = keys[i - 1], b = keys[i];
+  const k = easeAttack((time - a[0]) / (b[0] - a[0]));
+  for (let j = 0; j < into.length; j++) into[j] = a[j + 1] + (b[j + 1] - a[j + 1]) * k;
+}
+
 
 // camera state
 let camDir = new THREE.Vector3(0, 0, 1);   // direction the camera looks, tangent to surface
@@ -995,6 +1057,9 @@ const ui = {
   flightSector: document.getElementById("flightSector"),
   flightProgress: document.getElementById("flightProgress"),
   hint: document.getElementById("hint"),
+  hintSay: document.getElementById("hintSay"),
+  hintText: document.getElementById("hintText"),
+  hintOk: document.getElementById("hintOk"),
   toast: document.getElementById("toast"),
   soundBtn: document.getElementById("soundBtn"),
   hudSound: document.getElementById("hudSound"),
@@ -1010,20 +1075,33 @@ const ui = {
   stickKnob: document.getElementById("stickKnob")
 };
 
+// Texts the player must read stay until they press OK (Moshe 3.12): a hint, and a toast that
+// quotes a character (Toad: "...") goes into the same box. A plain cheer ("Smash!") still fades.
 let toastTimer = null;
 function toast(msg, ms) {
+  if (msg.includes('"')) {
+    ui.hintSay.textContent = msg; ui.hintSay.classList.add("on");
+    if (!ui.hint.classList.contains("show")) ui.hintText.textContent = "";
+    ui.hint.classList.add("show");
+    return;
+  }
   ui.toast.textContent = msg;
   ui.toast.classList.add("show");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => ui.toast.classList.remove("show"), ms || 2200);
 }
-let hintTimer = null;
-function hint(msg, ms) {
-  ui.hint.textContent = msg;
+// the second argument (how long it used to stay) is kept for the callers but no longer hides it
+function hint(msg) {
+  if (!msg) { hintOff(); return; }
+  if (!ui.hint.classList.contains("show")) ui.hintSay.classList.remove("on");
+  ui.hintText.textContent = msg;
   ui.hint.classList.add("show");
-  clearTimeout(hintTimer);
-  if (ms) hintTimer = setTimeout(() => ui.hint.classList.remove("show"), ms);
 }
+function hintOff() {
+  ui.hint.classList.remove("show");
+  ui.hintSay.classList.remove("on");
+}
+ui.hintOk.addEventListener("click", e => { e.stopPropagation(); hintOff(); });
 function updateHud() {
   const hearts = !!active.def.hearts;
   ui.hearts.classList.toggle("on", hearts);
@@ -1057,15 +1135,16 @@ window.addEventListener("keydown", e => {
     if (!e.repeat && ["Space", "KeyJ", "KeyF", "KeyK", "Escape"].includes(e.code)) Drama.dismiss();
     return;
   }
+  if ((e.code === "Enter" || e.code === "NumpadEnter") && ui.hint.classList.contains("show")) { e.preventDefault(); hintOff(); return; }
   keys[e.code] = true;
   if (e.code === "Space") { e.preventDefault(); if (!e.repeat) { jumpQueued = true; jumpHeld = true; } }
-  if ((e.code === "KeyJ" || e.code === "KeyF" || e.code === "KeyK") && !e.repeat) { punchQueued = true; punchHeld = true; }
+  if (["KeyJ", "KeyF", "KeyK"].includes(e.code) && !e.repeat && state === S.PLAYING) pressPunch(e.code);
   if (e.code === "KeyR" && !e.repeat) resetCamera();
 });
 window.addEventListener("keyup", e => {
   keys[e.code] = false;
   if (e.code === "Space") jumpHeld = false;
-  if ((e.code === "KeyJ" || e.code === "KeyF" || e.code === "KeyK") && punchHeld) { punchHeld = false; punchReleased = true; }
+  releasePunch(e.code);
 });
 
 const stick = { active: false, id: null, ox: 0, oy: 0, x: 0, y: 0 };
@@ -1073,7 +1152,28 @@ const look = { id: null, lastX: 0, lastY: 0, id2: null, x2: 0, y2: 0, pinch: 0 }
 let jumpQueued = false;
 let jumpHeld = false;
 let punchQueued = false;
-let punchHeld = false, punchReleased = false;   // power punch (star 2 on): hold to charge, release to smash
+let punchHeld = false, punchReleased = false, punchPressed = false;
+let punchSource = null, fireTap = -1;  // remaining time after the first short tap
+function pressPunch(source) {
+  if (punchSource !== null) return false;
+  punchSource = source; punchPressed = punchHeld = true;
+  return true;
+}
+function releasePunch(source, canceled = false) {
+  if (punchSource !== source) return false;
+  punchSource = null; punchHeld = false;
+  if (canceled) { punchPressed = punchReleased = false; P.charge = 0; fireTap = -1; }
+  else punchReleased = true;
+  return true;
+}
+function resetPunchInput() {
+  punchQueued = punchHeld = punchReleased = punchPressed = false;
+  punchSource = null; fireTap = -1; P.charge = 0;
+}
+window.addEventListener("blur", () => {
+  resetPunchInput();
+  ui.punchBtn.classList.remove("pressed");
+});
 const isTouch = ("ontouchstart" in window) || navigator.maxTouchPoints > 0;
 if (!isTouch) document.body.classList.add("desktop");
 
@@ -1110,9 +1210,10 @@ document.addEventListener("touchstart", e => {
   if (state !== S.PLAYING && state !== S.TRANSITION) return;
   for (const t of e.changedTouches) {
     if (t.target === ui.hudSound || t.target === ui.camReset) return;
+    if (t.target === ui.hintOk) { hintOff(); continue; }
     const inJump = t.target === ui.jumpBtn;
     if (inJump) { jumpQueued = true; jumpHeld = true; ui.jumpBtn.classList.add("pressed"); Audio.resume(); continue; }
-    if (t.target === ui.punchBtn) { punchQueued = true; punchHeld = true; ui.punchBtn.classList.add("pressed"); Audio.resume(); continue; }
+    if (t.target === ui.punchBtn) { if (pressPunch("touch:" + t.identifier)) ui.punchBtn.classList.add("pressed"); Audio.resume(); continue; }
     if (t.clientX < window.innerWidth * 0.5 && !stick.active) { stickStart(t.identifier, t.clientX, t.clientY); }
     else if (look.id === null) { look.id = t.identifier; look.lastX = t.clientX; look.lastY = t.clientY; }
     else if (look.id2 === null) { look.id2 = t.identifier; look.x2 = t.clientX; look.y2 = t.clientY; look.pinch = Math.hypot(look.x2 - look.lastX, look.y2 - look.lastY); }
@@ -1145,7 +1246,7 @@ function touchClear(e) {
     if (t.identifier === look.id) { look.id = look.id2; look.lastX = look.x2; look.lastY = look.y2; look.id2 = null; look.pinch = 0; }
     else if (t.identifier === look.id2) { look.id2 = null; look.pinch = 0; }
     if (t.target === ui.jumpBtn) { jumpHeld = false; ui.jumpBtn.classList.remove("pressed"); }
-    if (t.target === ui.punchBtn) { ui.punchBtn.classList.remove("pressed"); if (punchHeld) { punchHeld = false; punchReleased = true; } }
+    if (releasePunch("touch:" + t.identifier, e.type === "touchcancel")) ui.punchBtn.classList.remove("pressed");
   }
 }
 document.addEventListener("touchend", touchClear);
@@ -1184,32 +1285,55 @@ function orientPlayer(up, forward, t) {
 
 // ---------- Wind Gardens hooks ----------
 let lastObjective = "";
-function hurtWind(away) {
+function injuryScene(kind, fatal, finish) {
+  const repeat = seenFall.has(activeIndex);
+  if (fatal) seenFall.add(activeIndex);
+  const duration = kind === "water" ? 3 : kind === "sting" ? 1.8 : kind === "fire" ? 2 : fatal ? (repeat ? 1.3 : 2.4) : .95;
+  const texts = { impact: "Knocked down!", sting: "Ouch — a sting!", water: "Splash!", fire: "Too hot!" };
+  const done = () => {
+    HeroReaction.clear();
+    P.vel.set(0, 0, 0);
+    finish();
+  };
+  const frame = k => heroFrame(4.5, 2 + k * 1.4, 1.8 - k * 2);
+  if (!playScene(fatal ? "fall" : "hurt", { heading: texts[kind],
+    text: fatal ? "Back to the last flag" : "Up you get!", color: kind === "water" ? "blue" : "warm",
+    score: fatal ? (repeat ? "fallShort" : "fall") : "none", duration,
+    pauseWorld: true, frame: fatal ? frame : null,
+    start() { HeroReaction.begin(kind, fatal); }, progress: k => HeroReaction.pose(k), finish: done })) done();
+}
+function hurtWind(away, kind = "impact") {
   if (P.invuln > 0 || state !== S.PLAYING || Drama.locked) return;
   P.health--;
   P.invuln = 1.6;
   Audio.hurt();
   camShake = 0.3;
-  const up = surfaceUp(P.pos, active);
-  P.vel.copy(projectTangent(away, up)).multiplyScalar(7).addScaledVector(up, 7);
-  P.grounded = false;
-  Particles.spawn(P.pos.clone().addScaledVector(up, 0.8), 0xff6a4a, 12, 3);
-  if (P.health <= 0) {
-    const respawn = () => {
+  const fatal = P.health <= 0;
+  injuryScene(kind, fatal, () => {
+    if (fatal) {
       toast("Back to the last flag.", 1600);
       levelOf(active).respawn(P, wgEnv, true);
-      P.invuln = 1.2;
-    };
-    const repeat = seenFall.has(activeIndex);
-    seenFall.add(activeIndex);
-    const frame = k => heroFrame(4.5, 2 + k * (repeat ? 4.5 : 3.5), 1.8 - k * 2);
-    if (!playScene("fall", { heading: "Try again", text: "Back to the last flag", color: "warm",
-      score: repeat ? "fallShort" : "fall", slow: [repeat ? 0.33 : 0.6, 0.4],
-      duration: repeat ? 1.3 : 2.4, flash: true, frame, finish: respawn, pauseWorld: true })) respawn();
-  }
+    }
+    P.invuln = 1.2;
+  });
   updateHud();
 }
+// Environmental falls keep the existing no-health-penalty checkpoint rule.
+function hazardDeath(kind, surfaceHeight) {
+  if (state !== S.PLAYING || Drama.locked) return;
+  if (Number.isFinite(surfaceHeight)) {
+    P.up.copy(surfaceUp(P.pos, active));
+    P.pos.copy(active.center).addScaledVector(P.up, active.radius + surfaceHeight);
+    player.position.copy(P.pos);
+    orientPlayer(P.up, P.face, 1);
+  }
+  injuryScene(kind, true, () => {
+    levelOf(active).respawn(P, wgEnv, false);
+    P.invuln = 1.2;
+  });
+}
 function teleportPlayer(pos, forward) {
+  HeroReaction.clear();
   wallContact = false;
   const up = surfaceUp(pos, active);
   P.pos.copy(pos); P.vel.set(0, 0, 0); P.up.copy(up); P.grounded = true; P.airJumps = 1; P.punchT = 0;
@@ -1237,8 +1361,9 @@ function clearSceneInput() {
   look.id = look.id2 = null;
   mouseDown = false;
   yawInput = pitchInput = zoomInput = 0;
-  jumpQueued = jumpHeld = punchQueued = punchHeld = punchReleased = false;
-  P.charge = 0;
+  jumpQueued = jumpHeld = false;
+  resetPunchInput();
+  chargeGlow.visible = attackStreaks.visible = false;
   ui.jumpBtn.classList.remove("pressed");
   ui.punchBtn.classList.remove("pressed");
 }
@@ -1356,6 +1481,7 @@ function revealGate(legacySound = true) {
 }
 
 function clearStory() {
+  HeroReaction.clear();
   gateTrail = null;
   Drama.clear();
   clearSceneInput();
@@ -1370,7 +1496,7 @@ const wgEnv = {
   P: P, t: 0, grounded: false, isTouch: isTouch,
   Audio: Audio, Particles: Particles, toast: toast, hint: hint,
   cue(id) { return Drama.sound(id, Audio); }, scene: playScene, celebrateAbility, subjectFrame, revealGate,
-  hurt: hurtWind, teleport: teleportPlayer, restoreHealth() { P.health = 3; updateHud(); }, fade: fadeFlash,
+  hurt: hurtWind, die: hazardDeath, teleport: teleportPlayer, restoreHealth() { P.health = 3; updateHud(); }, fade: fadeFlash,
   shake(v) { camShake = Math.max(camShake, v); }, refreshHud() { updateHud(); },
   viewAspect() { return camera.aspect; },
   heightOf(pl) { return pl.pos.distanceTo(active.center) - active.radius; },
@@ -1409,7 +1535,7 @@ function beginStory(kind) {
   fadeFlash();
   ui.hud.classList.remove("on");
   ui.skip.classList.add("on");
-  ui.hint.classList.remove("show");
+  hintOff();
   clearStory();                                   // no story card from play over the scene
   document.body.classList.add("story-scene");
   Story.start(kind);
@@ -1469,6 +1595,7 @@ function landOnPlanet(index, dirOverride) {
   P.up.copy(dir);
   P.grounded = true;
   P.airJumps = 1; P.punchT = 0; P.climbing = false;
+  resetPunchInput();
   camDir.copy(projectTangent(new THREE.Vector3(0, 0, 1), P.up));
   camUp.copy(P.up);
   camFollow.set(0, 0, 0); camLift = 0; camShotW = 0; camShotKind = null; camFocusW = 0;   // start the follow camera afresh
@@ -1546,6 +1673,7 @@ function goToStar(i) {
   P.painted = i === 2;
   landOnPlanet(i);
   state = S.PLAYING;
+  hintOff();
   applySky();
   updateHud();
   fadeFlash();
@@ -1657,11 +1785,28 @@ function collectShard(s) {
 }
 
 // The fist glows while a power punch charges, and pulses once it is ready.
-const chargeGlow = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10),
+const chargeGlow = new THREE.Mesh(new THREE.SphereGeometry(0.21, 12, 10),
   new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
 chargeGlow.position.set(-0.42, 0.95, 0.45);
 player.add(chargeGlow);
-let chargeSpark = 0;
+// One mesh of tapered, directional wedges. No circular shockwave or square particles.
+const attackStreaks = (() => {
+  const geo = new THREE.BufferGeometry(), points = [];
+  for (let i = 0; i < 12; i++) {
+    const a = i * 2.399963, r = 0.18 + (i % 5) * 0.12;
+    const x = Math.cos(a) * r, y = Math.sin(a) * r, w = 0.012 + (i % 3) * 0.012;
+    const end = 1.9 + (i % 7) * 0.24;
+    points.push(x - w, y - w, -0.8, x + w, y + w, -0.8, x * 0.6, y * 0.6, end);
+  }
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
+  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+    color: 0xffdd9c, side: THREE.DoubleSide, transparent: true, opacity: 0,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  }));
+  mesh.visible = false;
+  player.add(mesh);
+  return mesh;
+})();
 // The player's look: the hero's own model, or what the level gives (star 3: Luigi, then Luigi on the dinosaur)
 let currentAvatar = null;
 function updateAvatar() {
@@ -1678,11 +1823,22 @@ function updateChargeGlow(dt) {
   const k = P.hasPower ? clamp(P.charge / TUNE.power.charge, 0, 1) : 0;
   const ready = k >= 1;
   chargeGlow.visible = k > 0.02;
-  chargeGlow.material.opacity = 0.25 + 0.55 * k;
-  chargeGlow.scale.setScalar(0.6 + 1.1 * k + (ready ? 0.25 * Math.sin(clock.elapsedTime * 18) : 0));
-  if (ready) {
-    chargeSpark -= dt;
-    if (chargeSpark <= 0) { chargeSpark = 0.12; Particles.spawn(chargeGlow.getWorldPosition(new THREE.Vector3()), 0xffc060, 4, 1.6); }
+  chargeGlow.material.opacity = 0.18 + 0.42 * k;
+  chargeGlow.scale.setScalar(0.60 + 0.75 * k + (ready ? 0.13 * Math.sin(clock.elapsedTime * 18) : 0));
+  chargeGlow.position.z = 0.45 - k * 0.7;
+  chargeGlow.scale.z *= 1.90;
+  const t = P.punchT > 0 ? P.punchDuration - P.punchT : -1;
+  const upper = P.punchStyle === "uppercut";
+  const kStrike = upper ? (t - UPPERCUT_WINDUP) / 0.34 : (t - 0.05) / 0.22;
+  const charging = P.punchT <= 0 && k > 0.08;
+  const striking = P.punchStyle !== "normal" && kStrike >= 0 && kStrike < 1;
+  attackStreaks.visible = FX.punchStreaks && (charging || striking);
+  if (attackStreaks.visible) {
+    attackStreaks.position.set(-0.31, upper && striking ? 0.7 + kStrike * 1.05 : 0.94, charging ? -0.8 : 0.55);
+    attackStreaks.rotation.set(upper && striking ? -1.15 : 0, 0, upper ? kStrike * Math.PI * 4 : 0);
+    attackStreaks.scale.setScalar(charging ? 0.24 + k * 0.45 : 0.9 + kStrike * 0.4);
+    attackStreaks.material.color.setHex(upper && striking ? 0xff8a3b : charging ? 0xffb25d : 0xffe2ac);
+    attackStreaks.material.opacity = charging ? 0.18 + k * 0.36 : Math.sin(Math.PI * Math.max(0.04, kStrike)) * 0.97;
   }
 }
 
@@ -1706,6 +1862,8 @@ function poseHero(dt, up) {
   // Left/right bones are mirror images of each other, so the same signed
   // offset produces opposite world-space motion on each side - the formulas
   // below look identical for L/R on purpose; that's what makes them alternate.
+  playerRig.rotation.set(0, 0, 0);
+  playerRig.position.z = 0;
   const speedNow = new THREE.Vector3().copy(P.vel).sub(up.clone().multiplyScalar(P.vel.dot(up))).length();
   const moveFactor = clamp(speedNow / P.speed, 0, 1);
   // cadence is derived from a fixed stride length, so steps/sec stays realistic at any speed
@@ -1771,7 +1929,10 @@ function poseHero(dt, up) {
     if (b.ElbowR_027) b.ElbowR_027.rotation.z = rest.ElbowR_027.z + elbowR;
     if (b.Skl_Root_01) b.Skl_Root_01.rotation.z = rest.Skl_Root_01.z - twist;
     if (b.Spine2_010) b.Spine2_010.rotation.x = rest.Spine2_010.x + twist * 1.7;
-    if (b.Head_011) b.Head_011.rotation.x = rest.Head_011.x - twist * 0.7;
+    if (b.Head_011) {
+      b.Head_011.rotation.x = rest.Head_011.x - twist * 0.7;
+      b.Head_011.rotation.z = rest.Head_011.z;
+    }
     if (b.Spine1_09) b.Spine1_09.rotation.x = rest.Spine1_09.x + idleBreathe + lean;
     playerRig.position.y = bob;
     playerRig.position.x = shift;
@@ -1797,16 +1958,117 @@ function poseHero(dt, up) {
       playerRig.position.y = 0.04;
     }
 
-    // punch pose: right arm out in front, then back
-    if (P.punchT > 0) {
-      const k = clamp(1 - P.punchT / PUNCH_TIME, 0, 1);
-      const e = Math.sin(k * Math.PI);
+    // Each move crosses several different whole-body silhouettes. The leg
+    // compression, opposing arm, and trailing shoulder/head are offset in time
+    // from the root, so loading and braking read even with the streaks disabled.
+    const activeStrike = P.punchT > 0;
+    const elapsed = activeStrike ? clamp(P.punchDuration - P.punchT, 0, P.punchDuration) : 0;
+    const upper = activeStrike && P.punchStyle === "uppercut";
+    const power = activeStrike && P.punchStyle === "power";
+    const charged = !activeStrike ? easeAttack(P.charge / TUNE.power.charge) : 0;
+    let strike = activeStrike ? Math.sin(elapsed / P.punchDuration * Math.PI) : 0;
+    let plantedFoot = null, plantWeight = 0;
+    if (charged > 0 || power || upper) {
+      if (upper) sampleAttack(UPPER_ATTACK_POSES, elapsed, attackMotion);
+      else if (power) sampleAttack(POWER_ATTACK_POSES, elapsed, attackMotion);
+      else {
+        const pose = POWER_ATTACK_POSES[0];
+        for (let i = 0; i < attackMotion.length; i++) attackMotion[i] = pose[i + 1] * charged;
+      }
+      const [sink, travel, pitch, twist, lead, rear, kneeLead, kneeRear, guard, extension, delay] = attackMotion;
+      strike = extension;
+      // The shoe anchor contributes only during a standing plant and only to
+      // the render rig. It fades during the lunge, aerial spin and walking;
+      // keeping the movement capsule free is what prevents ledge exploits.
+      const grounded = P.grounded && !P.climbing;
+      const gait = grounded ? 1 - easeAttack((speedNow - 0.65) / 2.8) : 0;
+      if (charged > 0 || power && elapsed < .09) {
+        plantedFoot = b.FootR_08;
+        plantWeight = gait * (charged || (1 - easeAttack(elapsed / .09)));
+      } else if (power && elapsed > .13) {
+        plantedFoot = b.FootL_05;
+        plantWeight = gait * easeAttack((elapsed - .13) / .095) * (1 - easeAttack((elapsed - .285) / .095));
+      } else if (upper && (elapsed < .15 || elapsed > .53)) {
+        plantedFoot = elapsed < .15 ? b.FootR_08 : b.FootL_05;
+        plantWeight = gait * (elapsed < .15 ? easeAttack(elapsed / .09) * (1 - easeAttack((elapsed - .10) / .05))
+          : easeAttack((elapsed - .53) / .08) * (1 - easeAttack((elapsed - .66) / .08)));
+      }
+      if (!plantedFoot || plantWeight <= .002) attackSole.bone = null;
+      else {
+        plantedFoot.getWorldPosition(attackSole.position);
+        if (attackSole.bone !== plantedFoot || attackSole.anchor.distanceTo(attackSole.position) > .78) {
+          attackSole.bone = plantedFoot;
+          attackSole.anchor.copy(attackSole.position);
+        }
+      }
+
+      playerRig.position.y += sink;
+      playerRig.position.z += travel;
+      playerRig.position.x += .08 * (upper ? twist : kneeRear - kneeLead * .55);
+      playerRig.rotation.x = pitch;
+      const spinPhase = upper ? easeAttack((elapsed - .145) / .427) : 0;
+      playerRig.rotation.y = (upper ? Math.PI * 4 * spinPhase : twist) + (upper ? twist * (1 - spinPhase) : 0);
+      playerRig.rotation.z = -.08 * (kneeLead - kneeRear);
+      const stance = grounded ? 1 : .66;
+      // The mirrored rig uses local Z for hip and knee flexion. Different left
+      // and right curves plant the lead shoe while the back shoe pushes off.
+      if (b.LegL_03) b.LegL_03.rotation.z -= lead * stance;
+      if (b.LegR_06) b.LegR_06.rotation.z -= rear * stance;
+      if (b.KneeL_04) b.KneeL_04.rotation.z += kneeLead * stance;
+      if (b.KneeR_07) b.KneeR_07.rotation.z -= kneeRear * stance;
+      if (b.FootL_05) b.FootL_05.rotation.z -= (kneeLead * .63 - lead * .28) * stance;
+      if (b.FootR_08) b.FootR_08.rotation.z += (kneeRear * .63 + rear * .18) * stance;
+      if (b.Skl_Root_01) b.Skl_Root_01.rotation.z -= twist * .29;
+      if (b.Spine1_09) b.Spine1_09.rotation.x += delay * .58 + guard * .15;
+      if (b.Spine2_010) b.Spine2_010.rotation.x += twist * .54 + delay * .55;
+      if (b.Head_011) {
+        b.Head_011.rotation.x = rest.Head_011.x - twist * .59 - delay * .46;
+        b.Head_011.rotation.z = rest.Head_011.z - pitch * .47;
+      }
+      if (b.ArmL_018) {
+        b.ArmL_018.rotation.x -= guard * .74 + Math.max(0, -twist) * .8;
+        b.ArmL_018.rotation.y -= guard * .30;
+      }
+      if (b.ElbowL_019) b.ElbowL_019.rotation.z -= guard * .83;
+      const chamber = Math.max(0, -twist * 2.0) * (1 - strike);
+      if (b.ArmR_026) b.ArmR_026.rotation.x += chamber * 1.11;
+      if (b.ElbowR_027) b.ElbowR_027.rotation.z += chamber * .91;
+    } else attackSole.bone = null;
+
+    if (strike > 0) {
+      const e = strike;
       // from wherever the arm is (swinging, flapping) to the punch pose and back, so it never jumps
       const R = b.ShoulderR_025, r0 = rest.ShoulderR_025;
-      if (R) { R.rotation.x += (r0.x + PUNCH_ARM.x - R.rotation.x) * e; R.rotation.y += (r0.y + PUNCH_ARM.y - R.rotation.y) * e; R.rotation.z += (r0.z - R.rotation.z) * e; }
+      if (R) { R.rotation.x += (r0.x + PUNCH_ARM.x + (upper ? 0.50 : 0) - R.rotation.x) * e; R.rotation.y += (r0.y + PUNCH_ARM.y - R.rotation.y) * e; R.rotation.z += (r0.z - R.rotation.z) * e; }
       const A = b.ArmR_026, a0 = rest.ArmR_026;      // the upper arm straight at the peak (the old punch pose)
       if (A) { A.rotation.x += (a0.x - A.rotation.x) * e; A.rotation.y += (a0.y - A.rotation.y) * e; A.rotation.z += (a0.z - A.rotation.z) * e; }
       if (b.ElbowR_027) b.ElbowR_027.rotation.z += (rest.ElbowR_027.z - b.ElbowR_027.rotation.z) * e;
+      if (upper && A && b.ElbowR_027) {
+        // Aim the upper arm upward in world space even while the visual root spins.
+        // The hand's pitch otherwise twists along this model's imported local axes.
+        b.ElbowR_027.getWorldPosition(armFrom);
+        A.getWorldPosition(armTo);
+        armFrom.sub(armTo).normalize();
+        A.parent.getWorldQuaternion(armParent).invert();
+        armFrom.applyQuaternion(armParent);
+        armTo.copy(up).addScaledVector(P.punchDir, 0.18).normalize().applyQuaternion(armParent);
+        armLift.setFromUnitVectors(armFrom, armTo);
+        armLift.slerp(armParent.identity(), 1 - e);
+        A.quaternion.premultiply(armLift);
+      }
+    }
+    if (attackSole.bone && attackSole.bone === plantedFoot && plantWeight > .002) {
+      plantedFoot.getWorldPosition(attackSole.position);
+      player.worldToLocal(attackSole.position);
+      attackSole.delta.copy(attackSole.anchor);
+      player.worldToLocal(attackSole.delta);
+      attackSole.delta.sub(attackSole.position);
+      playerRig.position.x += clamp(attackSole.delta.x, -.16, .16) * plantWeight;
+      // Do not let pinning the rear shoe counteract the authored weight shift
+      // back and down. The lead shoe may take a fuller correction on recovery.
+      const rearShoe = plantedFoot === b.FootR_08;
+      playerRig.position.z += clamp(attackSole.delta.z, -.23, rearShoe ? .11 : .23) * plantWeight;
+      playerRig.position.y += clamp(attackSole.delta.y, -.11, rearShoe ? .067 : .11) * plantWeight;
     }
     // ladder climb: both arms reach up
     if (P.climbing) {
@@ -1825,7 +2087,7 @@ const listenerRight = new THREE.Vector3();
 const _chest = new THREE.Vector3();
 function updatePlaying(dt) {
   if (Drama.locked) {
-    jumpQueued = punchQueued = punchReleased = false;
+    jumpQueued = false; resetPunchInput();
     const level = levelOf(active);
     if (level && !Drama.pauseWorld) level.update(dt, wgFrame());
     return;
@@ -1863,7 +2125,7 @@ function updatePlaying(dt) {
   }
   if (wg && wg.isLocked()) {          // scripted ladder climb: no free movement
     wg.scripted(dt, P, wgEnv);
-    jumpQueued = false; punchQueued = false;
+    jumpQueued = false; resetPunchInput();
     player.visible = true;            // a damage blink must not freeze Mario invisible for the whole climb
     player.position.copy(P.pos);
     orientPlayer(P.up, P.face, 0.25);
@@ -1902,31 +2164,56 @@ function updatePlaying(dt) {
   else vTan.lerp(desired, P.grounded ? 0.28 : 0.06);
   GameFx.trail(_chest.copy(P.pos).addScaledVector(up, 0.9), P.dashT > 0, dt);   // star 4: a ribbon behind the dash
 
-  // punch: a short lunge, the hit lands partway through the swing
-  if (punchQueued && P.punchT <= 0) {
-    P.punchT = PUNCH_TIME; P.punchHit = false; P.punchPower = false;
+  // A fire double tap is recognized only within a short window after the
+  // first short release. A held press still charges the existing Power Punch.
+  const canPower = P.hasPower && !(wg && wg.avatar && wg.avatar());
+  const canFirePunch = wg === FurnaceMoon && FurnaceMoon.firePunchReady();
+  function startPunch(style) {
+    P.punchStyle = style;
+    P.punchDuration = style === "uppercut" ? UPPERCUT_TIME : PUNCH_TIME;
+    P.punchT = P.punchDuration; P.punchHit = false; P.punchPower = style !== "normal";
     P.punchDir.copy(projectTangent(moving ? moveDir : (P.face.lengthSq() ? P.face : camDir), up));
     if (wg) P.punchDir.copy(wg.aim(P, P.punchDir, up));
     P.face.copy(P.punchDir);
-    if (ab && ab.tongue) Audio.tone(700, 0.12, "sine", 0.12, 1200);       // the tongue: no lunge
-    else { vTan.addScaledVector(P.punchDir, 3.5); Audio.noise(0.1, 0.14); }
-  }
-  punchQueued = false;
-  // power punch: once the glove is found (star 2), holding Punch charges and letting go smashes
-  const canPower = P.hasPower && !(wg && wg.avatar && wg.avatar());
-  if (canPower && punchHeld) P.charge += dt;
-  if (punchReleased) {
-    if (canPower && P.charge >= TUNE.power.charge) {
-      P.punchT = PUNCH_TIME; P.punchHit = false; P.punchPower = true;
-      P.punchDir.copy(projectTangent(moving ? moveDir : (P.face.lengthSq() ? P.face : camDir), up));
-      if (wg) P.punchDir.copy(wg.aim(P, P.punchDir, up));
-      P.face.copy(P.punchDir);
+    if (ab && ab.tongue) Audio.tone(700, 0.12, "sine", 0.12, 1200);
+    else if (style === "power") {
       vTan.addScaledVector(P.punchDir, 6);
       Audio.tone(140, 0.3, "sawtooth", 0.16, 60); Audio.noise(0.2, 0.2);
-      Particles.spawn(P.pos.clone().addScaledVector(up, 1).addScaledVector(P.punchDir, 0.8), 0xffa040, 16, 4);
-    }
-    P.charge = 0; punchReleased = false;
+    } else if (style === "uppercut") {
+      Audio.tone(180, 0.3, "sawtooth", 0.13, 420);
+    } else { vTan.addScaledVector(P.punchDir, 3.5); Audio.noise(0.1, 0.14); }
   }
+  if (!canFirePunch && fireTap >= 0) {
+    fireTap = -1;
+    if (P.punchT <= 0) startPunch("normal");
+  } else if (fireTap >= 0 && !(punchPressed && canFirePunch)) {
+    fireTap -= dt;
+    if (fireTap <= 0) { fireTap = -1; if (P.punchT <= 0) startPunch("normal"); }
+  }
+  if (punchQueued && P.punchT <= 0) startPunch("normal"); // QA and non-gesture legacy call
+  if (punchPressed && P.punchT <= 0) {
+    if (canFirePunch && fireTap >= 0) { fireTap = -1; P.charge = 0; startPunch("uppercut"); }
+    else if (!canPower && !canFirePunch) startPunch("normal");
+  }
+  if (punchHeld && canPower && !(P.punchStyle === "uppercut" && P.punchT > 0)) {
+    P.charge = Math.min(TUNE.power.charge * 1.2, P.charge + dt);
+  }
+  if (punchReleased) {
+    if (!(P.punchStyle === "uppercut" && P.punchT > 0)) {
+      if (canPower && P.charge >= TUNE.power.charge) startPunch("power");
+      else if (P.punchT <= 0) {
+        if (canFirePunch) fireTap = FIRE_TAP_WINDOW;
+        else if (canPower) startPunch("normal");
+      }
+    }
+    P.charge = 0;
+  }
+  if (P.punchStyle === "uppercut" && P.punchT > 0) {
+    const elapsed = P.punchDuration - P.punchT;
+    if (elapsed < UPPERCUT_WINDUP) vTan.multiplyScalar(0.76);
+    else if (elapsed < UPPERCUT_WINDUP + dt) vTan.addScaledVector(P.punchDir, 3.5);
+  }
+  punchQueued = punchPressed = punchReleased = false;
   updateChargeGlow(dt);
 
   // jump, with a second jump in the air that comes back on landing
@@ -2050,12 +2337,13 @@ function updatePlaying(dt) {
   if (!P.grounded || !moving) P.stopArmed = false;
 
   // a character built in code as the player's look (star 3): tell it about jumps and punches
-  if (currentAvatar) Characters.drive(currentAvatar, { air: !P.grounded, flutter: P.flutterT > 0, punch: P.punchT > 0 ? Math.sin(clamp(1 - P.punchT / PUNCH_TIME, 0, 1) * Math.PI) : 0 });
+  if (currentAvatar) Characters.drive(currentAvatar, { air: !P.grounded, flutter: P.flutterT > 0, punch: P.punchT > 0 ? Math.sin(clamp(1 - P.punchT / P.punchDuration, 0, 1) * Math.PI) : 0 });
 
   // punch timer; the hit resolves once, partway through the swing
   if (P.punchT > 0) {
     P.punchT -= dt;
-    if (!P.punchHit && P.punchT < PUNCH_TIME * 0.7) {
+    const contact = P.punchStyle === "uppercut" ? UPPERCUT_WINDUP + 0.12 : PUNCH_TIME * 0.3;
+    if (!P.punchHit && P.punchDuration - P.punchT >= contact) {
       P.punchHit = true;
       if (wg) wg.punchHit(P, P.punchDir, up);
     }
@@ -2272,6 +2560,7 @@ function updateTransition(dt) {
     villain.g.visible = false; villainPaint.visible = false;
     landOnPlanet(tr.next, tr.endDir);
     state = S.PLAYING;
+    hintOff();                                    // a hint from the last star does not follow the hero
     if (!playScene("arrival", {
       score: active.def.theme, heading: "Star " + (tr.next + 1), text: active.name, color: "blue",
       duration: 1.45, pauseWorld: true, frame: k => heroFrame(7, 4 - 2.4 * k, 3 - 2.5 * k)
@@ -2531,6 +2820,10 @@ window.__dbg = { P, camera, get camDir() { return camDir; }, WindGardens, Basalt
   },
   // land on a planet by index (QA: start a test on star 2 without the launch)
   goTo(i) { clearStory(); transition = null; state = S.PLAYING; landOnPlanet(i); },
+  get punchVisual() {
+    const b = player.userData.bones, r = player.userData.restRot;
+    return { pitch: playerRig.rotation.x, spin: playerRig.rotation.y, height: playerRig.position.y, shift: playerRig.position.z, guard: b.ElbowL_019 ? b.ElbowL_019.rotation.z - r.ElbowL_019.z : 0, leadKnee: b.KneeL_04 ? b.KneeL_04.rotation.z - r.KneeL_04.z : 0, rearKnee: b.KneeR_07 ? r.KneeR_07.z - b.KneeR_07.rotation.z : 0, streaks: attackStreaks.visible };
+  },
   powerPunch() { P.charge = TUNE.power.charge + 0.01; punchReleased = true; },
   setJumpHeld(v) { jumpHeld = !!v; },
   get painted() { return P.painted; }, get transition() { return transition && { k: transition.t / transition.dur, ambush: transition.ambush && transition.ambush.stage }; },
