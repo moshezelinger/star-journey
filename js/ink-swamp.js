@@ -418,6 +418,7 @@ const InkSwamp = (() => {
   function makeLuigiStand(o) { return Characters.brother(Object.assign({ height: 1.8, lantern: false }, o || {})).g; }
   function makeYoshiStand() { return Characters.dinosaur().g; }
   let luigiFoot = null, rider = null, tongue = null, yoshiNpc = null, toad = null, mario = null, squid = null, piranhas = [];
+  let mb = null, mRest = null, mPrev = null, mPhase = 0, mMove = 0, mFist = 0;   // the painted hero's pose (poseMario)
   function buildCharacters() {
     // Luigi on foot (the player before the dinosaur comes)
     luigiFoot = new THREE.Group(); luigiFoot.add(makeLuigiStand());
@@ -543,6 +544,7 @@ const InkSwamp = (() => {
       placeAt(squid, LAYOUT.squid.s, LAYOUT.squid.l, 1, LAYOUT.squid.s, 0); squid.visible = true; squid.scale.setScalar(1);
       piranhas.forEach((p, i) => { placeAt(p.g, LAYOUT.piranhas[i].s, LAYOUT.piranhas[i].l, terrainH(LAYOUT.piranhas[i].s, LAYOUT.piranhas[i].l), LAYOUT.piranhas[i].s - 3, 0); p.g.visible = true; p.stem.rotation.x = 0; });
       placeAt(mario, 3, 2.5, terrainH(3, 2.5), 0, 0); mario.visible = true;
+      S.marioFist.material.opacity = 0; mFist = 0; mPrev = null;
       for (const st of S.stoneMeshes) st.ink.material.opacity = 0;
       S.inkBlob.visible = false;
       placeRaft();
@@ -564,6 +566,58 @@ const InkSwamp = (() => {
       m.color.setRGB(1 - 0.45 * k, 1 - 0.65 * k, 1);
     }
   }
+  // ---- the painted hero's pose: the file has no animation and loads in a T pose, so his arms
+  // were spread out to the sides the whole star. The same bones and numbers as the player's walk
+  // in index.html (updateAvatar): arms hanging, legs and arms swinging with his own speed, and
+  // the right fist up while it glows (the bridge punch, the wind-up, the dash, stuck in a trunk).
+  function poseMario(dt) {
+    const h = mario.model;
+    if (!h || !h.ready || !mario.visible) { mPrev = null; return; }
+    if (!mb) {
+      mb = {}; mRest = {};
+      h.model.traverse(o => { if (o.isBone) { mb[o.name] = o; mRest[o.name] = o.rotation.clone(); } });
+    }
+    const b = mb, r = mRest;
+    // his speed from how far the level moved him this frame (a jump in place counts as standing)
+    let sp = 0;
+    if (mPrev && dt > 0) { sp = mario.position.distanceTo(mPrev) / dt; if (sp > 30) sp = 0; }
+    mPrev = (mPrev || new THREE.Vector3()).copy(mario.position);
+    const target = sp < 1 ? 0 : Math.min(1, sp / 8.5);
+    mMove += (target - mMove) * Math.min(1, dt * 8);
+    mPhase += dt * Math.PI * 2 * Math.max(sp, 0) / 2.6;
+    const m = mMove, t = mPhase;
+    const legSwing = Math.sin(t) * 0.7 * m, armSwing = Math.sin(t) * 1.0 * m;
+    const kc = Math.cos(t), kneeL = (kc > 0 ? kc * kc : 0) * 1.1 * m, kneeR = (kc < 0 ? kc * kc : 0) * 1.1 * m;
+    const hang = 0.87 - 0.12 * m, clav = 0.25;
+    const elbowL = 0.5 + 0.25 * m + Math.max(0, -Math.sin(t)) * 0.5 * m;
+    const elbowR = 0.5 + 0.25 * m + Math.max(0, Math.sin(t)) * 0.5 * m;
+    const set = (n, x, y, z) => { if (b[n]) b[n].rotation.set(r[n].x + x, r[n].y + y, r[n].z + z); };
+    set("LegL_03", 0, 0, -legSwing); set("LegR_06", 0, 0, -legSwing);
+    set("KneeL_04", 0, 0, kneeL); set("KneeR_07", 0, 0, -kneeR);
+    set("FootL_05", 0, 0, -kneeL * 0.4); set("FootR_08", 0, 0, -kneeR * 0.4);
+    set("ShoulderL_017", 0, clav, 0); set("ShoulderR_025", 0, -clav, 0);
+    set("ArmL_018", armSwing, hang, 0); set("ArmR_026", -armSwing, -hang, 0);
+    set("ElbowL_019", 0, 0, -elbowL); set("ElbowR_027", 0, 0, elbowR);
+    set("Spine1_09", 0.09 * m, 0, 0);
+    // the glowing fist: the right arm goes out in front (the player's punch pose, PUNCH_ARM)
+    const glow = S.marioFist.material.opacity;
+    const stuck = S.marioScene === "fight" && S.fight.state === "stuck";
+    mFist += ((stuck ? 1 : glow > 0.05 ? Math.min(1, glow / 0.6) : 0) - mFist) * Math.min(1, dt * 12);
+    if (mFist > 0.001 && b.ShoulderR_025) {
+      const e = mFist, R = b.ShoulderR_025, a = b.ArmR_026, el = b.ElbowR_027;
+      R.rotation.x += (r.ShoulderR_025.x + 1.5 - R.rotation.x) * e;
+      R.rotation.y += (r.ShoulderR_025.y - 0.05 - R.rotation.y) * e;
+      R.rotation.z += (r.ShoulderR_025.z - R.rotation.z) * e;
+      if (a) a.rotation.set(a.rotation.x + (r.ArmR_026.x - a.rotation.x) * e, a.rotation.y + (r.ArmR_026.y - a.rotation.y) * e, a.rotation.z + (r.ArmR_026.z - a.rotation.z) * e);
+      if (el) el.rotation.z += (r.ElbowR_027.z - el.rotation.z) * e;
+    }
+    // the glow sits on that fist (it used to float at a fixed spot on his left side)
+    if (b.HandR_028) {
+      b.HandR_028.updateWorldMatrix(true, false);
+      S.marioFist.position.copy(mario.worldToLocal(b.HandR_028.getWorldPosition(_fistAt)));
+    }
+  }
+  const _fistAt = new THREE.Vector3();
   function updateMarioScenes(dt, P, ctx, hs, hl) {
     S.sceneT += dt;
     const t = S.sceneT;
@@ -962,6 +1016,7 @@ const InkSwamp = (() => {
     for (const co of coins) if (!co.taken && Math.hypot(c.s - co.s, c.l - co.l) < 1.2 && Math.abs(hh - co.h - 0.6) < 1.6) takeCoin(co, ctx);
     S.held.visible = S.holding;
     if (S.rescued) { S.rescueT += dt; if (S.rescueT < 6) placeAt(mario, S.fight.s, S.fight.l, terrainH(S.fight.s, S.fight.l), c.s, c.l); }
+    poseMario(dt);
     updateHints(P, ctx, c.s, c.l);
     checkpointUpdate(P, ctx, c.s, c.l, hh);
     if (hh < LAYOUT.fallRespawn) { ctx.toast("Splash! Back to the last flag.", 1400); respawn(P, ctx, false); }
