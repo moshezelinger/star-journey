@@ -1983,7 +1983,7 @@ function updatePlaying(dt) {
       vRad.copy(up).multiplyScalar(P.jump * 0.92 * jumpScale);
       P.airJumps--;
       Audio.jump();
-      Particles.spawn(P.pos.clone().addScaledVector(up, 0.3), 0xcfe8ff, 10, 2);
+      Dust.airJump(P.pos, up);
     } else if (ab && ab.dash && !P.dashed) {
       // star 4: a third press in the air dashes forward (TUNE.dash), once per jump
       const dir = projectTangent(moving ? moveDir : (P.face.lengthSq() ? P.face : camDir), up);

@@ -1029,16 +1029,82 @@ const WindGardens = (() => {
 
     if (FX.merge) S.mergeInfo = mergeStatic([crateMesh, bladeRoot, lever.g, luigi.g, cart, goomba.g, koopa.g, koopa.shadow, tower, roof, balG, pedMesh, beam]);
 
-    // A few soft clouds well away from the path, hidden in the orbital menu view.
-    p.clouds = new THREE.Group();
-    group.add(p.clouds);
-    const cloudM = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, transparent: true, opacity: 0.8, flatShading: true });
-    for (let i = 0; i < 26; i++) {
-      const c = new THREE.Group();
-      for (let k = 0; k < 4; k++) add(c, new THREE.Mesh(new THREE.IcosahedronGeometry(2.4 + rand() * 2, 0), cloudM), (k - 1.5) * 3, rand(), rand() * 2);
+    if (FX.clouds) buildClouds(p, rand);
+
+  }
+
+  // A single batch of radial-up billboards: soft lit lobes, no external image or 3D cloud meshes.
+  function buildClouds(p, rand) {
+    const count = 26, origins = [], shapes = [];
+    for (let i = 0; i < count; i++) {
+      // Keep the old 12 random samples per cloud so the positions and sky coverage do not shift.
+      const width = 20 + rand() * 9, height = 8 + rand() * 4, seed = rand() * 32;
+      for (let skip = 0; skip < 9; skip++) rand();
       const s = -40 + rand() * 260, l = (rand() < 0.5 ? -1 : 1) * (35 + rand() * 60);
-      p.clouds.add(put(c, s, l, 45 + rand() * 35));
+      const pos = localPos(s, l, 45 + rand() * 35);
+      origins.push(pos.x, pos.y, pos.z);
+      shapes.push(width, height, seed);
     }
+    const geo = new THREE.InstancedBufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0], 3));
+    geo.setIndex([0, 1, 2, 0, 2, 3]);
+    geo.setAttribute("cloudOrigin", new THREE.InstancedBufferAttribute(new Float32Array(origins), 3));
+    geo.setAttribute("cloudShape", new THREE.InstancedBufferAttribute(new Float32Array(shapes), 3));
+    geo.instanceCount = count;
+    const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { daylight: { value: 1 } }]);
+    const material = new THREE.ShaderMaterial({
+      uniforms, fog: true, transparent: true, depthWrite: false,
+      vertexShader: `
+        attribute vec3 cloudOrigin, cloudShape;
+        varying vec2 vPoint;
+        varying float vSeed;
+        #include <fog_pars_vertex>
+        void main() {
+          vec4 mvPosition = modelViewMatrix * vec4(cloudOrigin, 1.0);
+          vec2 up = (modelViewMatrix * vec4(normalize(cloudOrigin), 0.0)).xy;
+          up = length(up) > 0.06 ? normalize(up) : vec2(0.0, 1.0);
+          vec2 right = vec2(up.y, -up.x);
+          mvPosition.xy += right * position.x * cloudShape.x + up * position.y * cloudShape.y;
+          gl_Position = projectionMatrix * mvPosition;
+          vPoint = position.xy * 2.0;
+          vSeed = cloudShape.z;
+          #include <fog_vertex>
+        }
+      `,
+      fragmentShader: `
+        uniform float daylight;
+        varying vec2 vPoint;
+        varying float vSeed;
+        #include <fog_pars_fragment>
+        float puff(vec2 p, vec2 o, vec2 size) {
+          float r = length((p - o) / size);
+          return 1.0 - smoothstep(0.50, 1.0, r);
+        }
+        void main() {
+          vec2 p = vPoint;
+          float bend = sin(vSeed) * 0.09;
+          // Wide belly, four puff tops with different heights, feathered edges.
+          float d = puff(p, vec2(-0.01, -0.19), vec2(0.97, 0.62)) * 0.85;
+          d += puff(p, vec2(-0.58, 0.02), vec2(0.38, 0.57)) * 0.72;
+          d += puff(p, vec2(-0.27, 0.25 + bend), vec2(0.40, 0.67)) * 0.91;
+          d += puff(p, vec2(0.11, 0.29 - bend), vec2(0.45, 0.66)) * 0.97;
+          d += puff(p, vec2(0.54, 0.00 + bend), vec2(0.43, 0.56)) * 0.82;
+          float alpha = smoothstep(0.012, 0.94, d) * 0.95;
+          if (alpha <= 0.005) discard;
+          float bright = smoothstep(-0.6, 0.72, p.y) * 0.70 + min(1.0, d) * 0.30;
+          vec3 dayColor = mix(vec3(0.69, 0.78, 0.88), vec3(1.0, 0.99, 0.97), bright);
+          vec3 nightColor = mix(vec3(0.18, 0.22, 0.34), vec3(0.44, 0.51, 0.66), bright);
+          gl_FragColor = vec4(mix(nightColor, dayColor, daylight), alpha);
+          #include <fog_fragment>
+        }
+      `
+    });
+    const batch = new THREE.Mesh(geo, material);
+    batch.name = "Wind Gardens cloud puffs";
+    batch.frustumCulled = false;
+    batch.onBeforeRender = () => { uniforms.daylight.value = DayCycle.state.daylight; };
+    p.clouds = batch;
+    group.add(batch);
   }
 
   // ============================================================
