@@ -560,7 +560,11 @@ const FurnaceMoon = (() => {
     friends.luigi = mk("luigi", bro.g);
     friends.yoshi = mk("yoshi", Characters.dinosaur().g);
     friends.toad = mk("toad", Characters.mushroomFriend().g);
-    friends.dk = mk("dk", Characters.bigApe().g);
+    const ape = Characters.bigApe();
+    // arms down, as at the end of star 2: the model's arm bones follow the stand-in's shoulders,
+    // and the stand-in starts in the pose that holds the beam up (arms over the head)
+    ape.arms.forEach((a, i) => { a.rotation.z = (i ? -1 : 1) * 2.8; });
+    friends.dk = mk("dk", ape.g);
     S.tongue = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1, 8), new THREE.MeshStandardMaterial({ color: 0xff5a8a, roughness: 0.4 }));
     S.tongue.geometry.translate(0, 0.5, 0); S.tongue.geometry.rotateX(Math.PI / 2);
     S.tongue.position.set(0, 1.5, 0.8); S.tongue.visible = false; friends.yoshi.add(S.tongue);
