@@ -255,6 +255,7 @@ const BasaltMines = (() => {
   const kitGeo = new Map(), kitMat = new Map(), mergeMats = new Set();
   const kitSurface = {
     0x4f4a5a: "stone", 0x48434f: "stone", 0x3f3b49: "stone", 0x433e4c: "stone",
+    0x524a59: "stone", 0x635367: "stone", 0x3e4655: "stone",  // the three spur wall slabs
     0x9a7046: "timber", 0x6e4c2c: "timber", 0x5a3e26: "timber", 0x8a6a40: "timber", 0xc8955a: "timber",
     0x5a5566: "masonry", 0x5a5f78: "masonry"
   };
