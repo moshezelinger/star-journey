@@ -560,7 +560,11 @@ const FurnaceMoon = (() => {
     friends.luigi = mk("luigi", bro.g);
     friends.yoshi = mk("yoshi", Characters.dinosaur().g);
     friends.toad = mk("toad", Characters.mushroomFriend().g);
-    friends.dk = mk("dk", Characters.bigApe().g);
+    const ape = Characters.bigApe();
+    // arms down, as at the end of star 2: the model's arm bones follow the stand-in's shoulders,
+    // and the stand-in starts in the pose that holds the beam up (arms over the head)
+    ape.arms.forEach((a, i) => { a.rotation.z = (i ? -1 : 1) * 2.8; });
+    friends.dk = mk("dk", ape.g);
     S.tongue = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1, 8), new THREE.MeshStandardMaterial({ color: 0xff5a8a, roughness: 0.4 }));
     S.tongue.geometry.translate(0, 0.5, 0); S.tongue.geometry.rotateX(Math.PI / 2);
     S.tongue.position.set(0, 1.5, 0.8); S.tongue.visible = false; friends.yoshi.add(S.tongue);
@@ -655,7 +659,7 @@ const FurnaceMoon = (() => {
       jr.paint.visible = false; jr.g.visible = true; jr.g.scale.setScalar(1);
       jr.brush.visible = true; jr.brush.rotation.set(0, 0, 0);
       placeAt(jr.g, S.jr.s, S.jr.l, terrainH(S.jr.s, S.jr.l), S.jr.s, 0);
-      bowser.visible = false; bowser.scale.setScalar(1); bowser.inner.rotation.set(0, 0, 0);
+      bowser.visible = false; bowser.scale.setScalar(1); bowser.inner.rotation.set(0, 0, 0); bowser.inner.scale.set(1, 1, 1); bowser.inner.position.y = 0;
       // the friends stand together at the landing, looking into the crater
       const spots = { luigi: [2, -3], yoshi: [1, 3.2], toad: [3.5, 1.4], dk: [-1, -5.5] };
       for (const k in friends) { friends[k].visible = true; S.friendAt[k] = { s: spots[k][0], l: spots[k][1] }; placeFriend(k, 20, 0); }
@@ -1040,6 +1044,15 @@ const FurnaceMoon = (() => {
 
   // ---- the fight with the villain ----
   // Even a player who cracks every cage on the first try sees both new attacks.
+  const SLAM_UP = 0.4, SLAM_HIGH = 4;                  // the slam: seconds rising (of 0.6), and how high
+  // A thrown body: it slows as it climbs (gravity), then he drives himself down, faster than he rose.
+  function slamHeight(t) {
+    if (t < SLAM_UP) { const u = t / SLAM_UP; return SLAM_HIGH * (1 - (1 - u) * (1 - u)); }
+    const v = Math.min(1, (t - SLAM_UP) / (0.6 - SLAM_UP));
+    return SLAM_HIGH * (1 - v * v);
+  }
+  const FLAME_SPEED = 26, FLAME_REACH = 9.6;          // how fast the fire travels out of his mouth, and how far
+  const CHARGE_ACCEL = 0.45, CHARGE_BRAKE = 2.2;      // seconds to top speed, units of braking at the end of a charge
   const ATTACKS = ["snort", "inhale", "snort", "rain", "snort", "fissure", "snort", "crouch"];
   const RAIN_RADIUS = 2.4, CRACK_WIDTH = 1.35;
   function clearAttackMarks() {
@@ -1127,10 +1140,24 @@ const FurnaceMoon = (() => {
   function bowserStep(Bw, ctx, distance, force) {
     Bw.stride = (Bw.stride || 0) + distance;
     if (Bw.stride < 1.9) return;
-    Bw.stride %= 1.9;
+    Bw.stride %= 1.9; Bw.steps = (Bw.steps || 0) + 1;
     const pos = worldPos(Bw.s, Bw.l, terrainH(Bw.s, Bw.l));
     ctx.Audio.effect("step", { pos, surface: "ash", mass: 3.1, force });
+    if (force > 1) bowserDust("step", Bw, Bw.s + Bw.ds, Bw.l + Bw.dl, Bw.steps % 2 ? 1 : -1);   // running steps kick up ash
     if (pos.distanceToSquared(ctx.P.pos) < 81) ctx.shake(0.09);
+  }
+  // Ash at his feet (issue #63): the shared Dust clouds, sized for his weight. No new mesh.
+  function bowserDust(kind, Bw, toS, toL, foot) {
+    if (typeof Dust === "undefined") return;
+    const at = worldPos(Bw.s, Bw.l, terrainH(Bw.s, Bw.l)), up = dirAt(Bw.s, Bw.l);
+    const fwd = GameShared.projectTangent(localPos(toS, toL, 0).sub(localPos(Bw.s, Bw.l, 0)), up);
+    if (fwd.lengthSq() < 1e-6) fwd.copy(GameShared.projectTangent(T, up));
+    fwd.normalize();
+    if (kind === "land") Dust.land(at, up, "ash", 18, 2.6);
+    else if (kind === "skid") Dust.stop(at.addScaledVector(fwd, 0.8), up, fwd, "ash");
+    else if (kind === "paw") Dust.step(at.addScaledVector(fwd, -0.9), up, fwd, foot, "ash", 1, 3);
+    else Dust.step(at, up, fwd, foot, "ash", 1, 3);
+    S.dustCount = (S.dustCount || 0) + 1;
   }
   function updateBowser(dt, ctx, hs, hl, hh) {
     const Bw = S.bowser, A = LAYOUT.arena;
@@ -1139,6 +1166,7 @@ const FurnaceMoon = (() => {
     const rage = Bw.rage, gnd = terrainH(Bw.s, Bw.l);
     const face = (s, l) => placeAt(bowser, Bw.s, Bw.l, gnd, s, l);
     S.mouthGlow.material.opacity = 0; S.dizzy.visible = false; bowser.inner.position.y = 0; bowser.inner.rotation.x = 0;
+    bowser.inner.rotation.z = 0; bowser.inner.scale.set(1, 1, 1);
     if (Bw.state === "roar") { face(hs, hl); bowser.inner.rotation.x = -0.2 * Math.sin(Bw.t * 12); if (Bw.t > 1.6) { Bw.state = "idle"; Bw.t = 0; } return; }
     if (Bw.state === "idle") {
       // walk back toward the middle between attacks
@@ -1168,26 +1196,45 @@ const FurnaceMoon = (() => {
     // --- charge: he paws the ground, locks onto where the hero stands, and runs straight ---
     if (Bw.state === "snort") {
       face(hs, hl);
-      bowser.inner.rotation.x = 0.15 * Math.sin(Bw.t * 20);
       Bw.ts = hs; Bw.tl = hl;
-      if (Bw.t > 1.0 - 0.1 * rage) {
-        Bw.state = "charge"; Bw.t = 0;
+      const wind = 1.0 - 0.1 * rage, k = Bw.t / wind;
+      // he rears back while he paws the ground, then drops his head and leans in just before he runs
+      const paw = Math.max(0, Math.sin(Bw.t * Math.PI / 0.3));
+      bowser.inner.rotation.x = -0.12 * smooth(0, 0.2, k) * (1 - smooth(0.7, 0.95, k)) + 0.3 * smooth(0.75, 1, k);
+      bowser.inner.rotation.z = 0.05 * paw * (1 - smooth(0.7, 0.9, k));
+      bowser.inner.position.y = 0.12 * paw * (1 - smooth(0.7, 0.9, k));
+      const scrape = Math.floor(Bw.t / 0.3);
+      if (k < 0.75 && scrape !== Bw.scrape) { Bw.scrape = scrape; bowserDust("paw", Bw, hs, hl, scrape % 2 ? 1 : -1); ctx.Audio.effect("step", { pos: worldPos(Bw.s, Bw.l, gnd), surface: "ash", mass: 2, force: 0.4 }); }
+      if (Bw.t > wind) {
+        Bw.state = "charge"; Bw.t = 0; Bw.scrape = -1;
         const d = dist(Bw.s, Bw.l, Bw.ts, Bw.tl) || 1;
-        Bw.ds = (Bw.ts - Bw.s) / d; Bw.dl = (Bw.tl - Bw.l) / d; Bw.left = d + 2.5;
+        Bw.ds = (Bw.ts - Bw.s) / d; Bw.dl = (Bw.tl - Bw.l) / d; Bw.left = d + 2.5; Bw.speed = 0;
         ctx.Audio.roar();
       }
       return;
     }
     if (Bw.state === "charge") {
-      const step = Math.min(Bw.left, (12 + 2.5 * rage) * dt);
+      // The run keeps its length (the hero still dodges at the same spot), but he has weight:
+      // he gets up to speed over the first strides and brakes over the last two units.
+      const top = 12 + 2.5 * rage, brake = clamp(Bw.left / CHARGE_BRAKE, 0.22, 1);
+      Bw.speed = top * Math.min(1, 0.3 + Bw.t / CHARGE_ACCEL) * brake;
+      const step = Math.min(Bw.left, Bw.speed * dt);
       Bw.left -= step; Bw.s += Bw.ds * step; Bw.l += Bw.dl * step;
       bowserStep(Bw, ctx, step, 1.08);
       placeAt(bowser, Bw.s, Bw.l, terrainH(Bw.s, Bw.l), Bw.s + Bw.ds, Bw.l + Bw.dl);
-      bowser.inner.rotation.x = 0.25;
+      const pace = Bw.speed / top, gait = Math.sin(Math.PI * (Bw.stride || 0) / 1.9), side = (Bw.steps || 0) % 2 ? 1 : -1;
+      if (brake < 1) {                                   // braking: heels dug in, body thrown back, ash sprayed forward
+        bowser.inner.rotation.x = 0.1 - 0.25 * (1 - brake);
+        if (S.t - (Bw.skidT || 0) > 0.09) { Bw.skidT = S.t; bowserDust("skid", Bw, Bw.s + Bw.ds, Bw.l + Bw.dl); }
+      } else {
+        bowser.inner.rotation.x = 0.12 + 0.24 * pace + 0.05 * gait;
+        bowser.inner.position.y = 0.3 * pace * gait;
+        bowser.inner.rotation.z = 0.08 * pace * gait * side;
+      }
       if (dist(hs, hl, Bw.s, Bw.l) < 1.9 && hh - floorAt(hs, hl, hh) < 2) ctx.hurt(away(hs, hl, Bw.s, Bw.l));
       const ci = LAYOUT.cages.findIndex((c, i) => S.cages[i] !== "open" && S.cages[i] !== "none" && dist(c.s, c.l, Bw.s, Bw.l) < 2.7);
       if (ci >= 0) {
-        Bw.state = "dazed"; Bw.t = 0;
+        Bw.state = "dazed"; Bw.t = 0; Bw.recoil = 1.5;
         ctx.Audio.effect("shatter", { pos: worldPos(Bw.s, Bw.l, gnd), mass: 2.6, force: 1.16 }); ctx.shake(0.45);
         ctx.Particles.spawn(worldPos(LAYOUT.cages[ci].s, LAYOUT.cages[ci].l, 1.5), 0xff7a20, 30, 5);
         GameFx.debris(worldPos(LAYOUT.cages[ci].s, LAYOUT.cages[ci].l, 1.6), 0x3a3436, 6, 5, 0.9);          // bits knocked off the cage
@@ -1202,6 +1249,14 @@ const FurnaceMoon = (() => {
       return;
     }
     if (Bw.state === "dazed") {
+      if (Bw.recoil > 0) {                               // thrown back off the cage, head snapped back, then he settles
+        const back = Math.min(Bw.recoil, Bw.recoil * 9 * dt);
+        Bw.recoil -= back; Bw.s -= Bw.ds * back; Bw.l -= Bw.dl * back;
+        if (Bw.recoil < 0.02) Bw.recoil = 0;
+      }
+      const jolt = Math.exp(-5 * Bw.t);
+      bowser.inner.rotation.x = -0.4 * jolt * Math.cos(Bw.t * 9);
+      bowser.inner.rotation.z = 0.06 * Math.sin(Bw.t * 3);
       face(Bw.s + Bw.ds, Bw.l + Bw.dl);
       S.dizzy.visible = true; S.dizzy.rotation.y = S.t * 4;
       if (Bw.t > 2.2) { Bw.state = "idle"; Bw.t = 0; }
@@ -1211,6 +1266,10 @@ const FurnaceMoon = (() => {
     if (Bw.state === "inhale") {
       face(hs, hl);
       S.mouthGlow.material.opacity = 0.9 * smooth(0, 1, Bw.t);
+      // a deep breath: the chest swells and he rears back, then snaps forward as the fire comes out
+      const fill = smooth(0, 0.85, Bw.t);
+      bowser.inner.scale.set(1 + 0.07 * fill, 1 + 0.04 * fill, 1 + 0.08 * fill);
+      bowser.inner.rotation.x = -0.24 * fill;
       if (Bw.t > 1.0) {
         Bw.state = "breath"; Bw.t = 0;
         const a = Math.atan2(hl - Bw.l, hs - Bw.s), span = 1.0 + 0.1 * rage, side = Math.random() < 0.5 ? 1 : -1;
@@ -1224,32 +1283,58 @@ const FurnaceMoon = (() => {
       Bw.fireA = a;
       placeAt(bowser, Bw.s, Bw.l, gnd, Bw.s + Math.cos(a), Bw.l + Math.sin(a));
       S.mouthGlow.material.opacity = 0.9;
+      // The fire leaves his mouth and travels out (it is not there at full length at once), widens into a
+      // cone, and thins out at the end. The push of the blast holds his head forward and shakes it a little.
+      const out = FLAME_SPEED * Bw.t, fade = 1 - smooth(dur - 0.3, dur, Bw.t);
+      Bw.fireReach = Math.min(FLAME_REACH, out);
+      const breathIn = Math.exp(-6 * Bw.t);
+      bowser.inner.scale.set(1 + 0.07 * breathIn, 1 + 0.04 * breathIn, 1 + 0.08 * breathIn);
+      bowser.inner.rotation.x = 0.16 - 0.1 * breathIn + 0.025 * Math.sin(S.t * 37);
       S.flames.forEach((f, i) => {
         const r = 1.6 + i * 0.95, s = Bw.s + Math.cos(a) * r, l = Bw.l + Math.sin(a) * r;
-        f.visible = true; put(f, s, l, terrainH(s, l) + 0.6 + 0.2 * Math.sin(S.t * 30 + i));
-        f.scale.setScalar(0.7 + i * 0.08 + 0.2 * Math.random());
+        f.visible = r < 1.6 + out;
+        if (!f.visible) return;
+        const wob = 0.12 * i * Math.sin(S.t * 19 + i * 1.7);             // the stream licks from side to side further out
+        const ps = s - Math.sin(a) * wob, pl = l + Math.cos(a) * wob;
+        const drop = Math.max(0, 1 - r / 5);                                // from the mouth down to the ground
+        put(f, ps, pl, terrainH(ps, pl) + 0.55 + 2.2 * drop + 0.2 * Math.sin(S.t * 30 + i));
+        const front = smooth(0, 1.2, 1.6 + out - r);                         // the leading edge is still growing
+        f.scale.setScalar((0.5 + i * 0.1 + 0.15 * Math.random()) * (0.4 + 0.6 * front) * (0.5 + 0.5 * fade));
+        f.material.opacity = 0.85 * fade * (0.6 + 0.4 * front) * (1 - 0.5 * i / 9);   // thinner and cooler toward the tip
       });
       const ha = Math.atan2(hl - Bw.l, hs - Bw.s), dh = Math.abs(Math.atan2(Math.sin(ha - a), Math.cos(ha - a))), d = dist(hs, hl, Bw.s, Bw.l);
-      if (dh < 0.22 && d < 11 && hh - floorAt(hs, hl, hh) < 1.5 && S.shieldT <= 0) ctx.hurt(away(hs, hl, Bw.s, Bw.l));
-      if (k >= 1) { Bw.state = "idle"; Bw.t = 0; S.flames.forEach(f => { f.visible = false; }); }
+      if (dh < 0.22 && d < 1.4 + Bw.fireReach && hh - floorAt(hs, hl, hh) < 1.5 && S.shieldT <= 0) ctx.hurt(away(hs, hl, Bw.s, Bw.l));
+      if (k >= 1) { Bw.state = "idle"; Bw.t = 0; Bw.fireReach = 0; S.flames.forEach(f => { f.visible = false; f.material.opacity = 0.85; }); }
       return;
     }
     // --- ground slam: he crouches, jumps and slams; a shockwave runs out along the ground ---
     if (Bw.state === "crouch") {
       if (S.final) { const d = dist(Bw.s, Bw.l, A.s, A.l); if (d > 0.3) { const st = Math.min(d, 6 * dt); Bw.s += (A.s - Bw.s) / d * st; Bw.l += (A.l - Bw.l) / d * st; } }
       face(hs, hl);
-      bowser.inner.scale.y = 1 - 0.18 * smooth(0, 0.9, Bw.t);
-      if (Bw.t > 1.0) { Bw.state = "jump"; Bw.t = 0; bowser.inner.scale.y = 1; }
+      // he sinks low and bulges, leaning in over his knees: the spring that throws him up
+      const sink = smooth(0, 0.9, Bw.t);
+      bowser.inner.scale.set(1 + 0.08 * sink, 1 - 0.22 * sink, 1 + 0.08 * sink);
+      bowser.inner.rotation.x = 0.18 * sink;
+      bowser.inner.position.y = 0;
+      if (Bw.t > 1.0) { Bw.state = "jump"; Bw.t = 0; }
       return;
     }
     if (Bw.state === "jump") {
       face(hs, hl);
-      bowser.inner.position.y = Math.sin(Math.min(1, Bw.t / 0.6) * Math.PI) * 3;
+      bowser.inner.position.y = slamHeight(Bw.t);
+      // stretched as he leaves the ground, round at the top, stretched again as he drives down
+      const rise = Bw.t < SLAM_UP, u = rise ? Bw.t / SLAM_UP : (Bw.t - SLAM_UP) / (0.6 - SLAM_UP);
+      const stretch = rise ? 0.12 * (1 - u) : 0.1 * u;
+      bowser.inner.scale.set(1 - stretch * 0.5, 1 + stretch, 1 - stretch * 0.5);
+      bowser.inner.rotation.x = rise ? -0.1 * (1 - u) : 0.22 * u;
       if (Bw.t > 0.6) {
         Bw.state = "recover"; Bw.t = 0;
         S.wave = { cs: Bw.s, cl: Bw.l, r: 1.5, speed: 10 + 1.5 * rage, max: 24 };
         ctx.Audio.effect("stomp", { pos: worldPos(Bw.s, Bw.l, gnd), force: 1.16 }); ctx.shake(0.5);
         ctx.Particles.spawn(worldPos(Bw.s, Bw.l, 0.5), 0xffc080, 30, 6);
+        bowserDust("land", Bw, hs, hl);
+        bowser.inner.position.y = 0; bowser.inner.scale.set(1.16, 0.74, 1.16);          // flattened the instant he hits
+        GameFx.debris(worldPos(Bw.s, Bw.l, terrainH(Bw.s, Bw.l) + 0.4), 0x4a3a38, 10, 6, 1.1);   // chips of rock thrown up
         once("wave", ctx, "A shockwave! Jump over it.", 4000);
       }
       return;
@@ -1257,7 +1342,10 @@ const FurnaceMoon = (() => {
     if (Bw.state === "recover") {                        // after the slam he pants for a moment: the opening in the last round
       face(hs, hl);
       S.dizzy.visible = S.final; S.dizzy.rotation.y = S.t * 4;
-      bowser.inner.rotation.x = 0.2;
+      // the landing squashes him flat, and he springs back up in a few wobbles
+      const squash = 0.26 * Math.exp(-6 * Bw.t) * Math.cos(Bw.t * 15);
+      bowser.inner.scale.set(1 + squash * 0.6, 1 - squash, 1 + squash * 0.6);
+      bowser.inner.rotation.x = 0.2 + 0.15 * Math.exp(-5 * Bw.t);
       if (Bw.t > (S.final ? 2.4 : 1.0)) { Bw.state = "idle"; Bw.t = 0; }
     }
   }
@@ -1302,6 +1390,88 @@ const FurnaceMoon = (() => {
     S.glowOn = S.glow >= 0.002;
   }
   const FIRE_GLOW = new THREE.Color(0xff6a1a);
+
+  // ---- his body moves. The model has a skeleton but no animation clips, so without this he stood
+  // in a T-pose with his arms straight out. The bones of the file are turned from their rest pose:
+  // the arms hang, the legs step as he walks, the tail sways, and each attack has a pose of its own.
+  // Axes (checked on the file): arm z < 0 lowers it, arm y < 0 brings it forward; leg x < 0 swings it
+  // forward, knee x > 0 bends it; head x > 0 nods down; mouth x > 0 opens the jaw.
+  const BOWSER_BONES = { ra: "R_arm_1_013", la: "L_arm_1_026", rf: "R_arm_2_014", lf: "L_arm_2_027", rl: "R_leg_1_042", ll: "L_leg_1_045",
+    rk: "R_leg_2_043", lk: "L_leg_2_046", head: "c_head_05", mouth: "c_mouth_06", tail: "c_tail_1_039" };
+  const POSE_REST = { arm: -1.1, fwd: 0, elbow: -0.7, elbowUp: 0, head: 0, mouth: 0, legs: 0, knees: 0 };
+  let bowserRig = null;
+  const _pq = new THREE.Quaternion(), _pe = new THREE.Euler();
+  function findBowserRig() {
+    const m = bowser.model;
+    if (!m || !m.ready || !m.model) return null;
+    if (bowserRig && bowserRig.model === m.model) return bowserRig;
+    const all = {}; m.model.traverse(o => { if (o.isBone) all[o.name] = o; });
+    const bones = {}, rest = {};
+    for (const k in BOWSER_BONES) { const b = all[BOWSER_BONES[k]]; if (!b) return null; bones[k] = b; rest[k] = b.quaternion.clone(); }
+    bowserRig = { model: m.model, bones, rest, cur: Object.assign({}, POSE_REST), phase: 0, amp: 0, s: S.bowser.s, l: S.bowser.l };
+    return bowserRig;
+  }
+  function turnBone(r, k, x, y, z) { r.bones[k].quaternion.copy(r.rest[k]).multiply(_pq.setFromEuler(_pe.set(x, y, z))); }
+  function poseBowser(dt) {
+    const r = findBowserRig();
+    if (!r || !bowser.visible) return;
+    const Bw = S.bowser, st = Bw.state, t = Bw.t;
+    const want = Object.assign({}, POSE_REST);
+    want.arm += 0.04 * Math.sin(S.t * 2.2);                 // he breathes
+    let lift = null;                                          // a leg raised for a stomp: [side, amount]
+    if (S.beaten) {
+      Object.assign(want, { arm: 0.5 + 0.4 * Math.sin(S.beatenT * 14), fwd: 0.4 * Math.sin(S.beatenT * 11), elbow: 0, elbowUp: 0.4, head: -0.3, mouth: 0.5 });
+    } else if (st === "land") {
+      Object.assign(want, { arm: 0.7, elbow: -0.2, elbowUp: 0.4, mouth: 0.35, legs: -0.4, knees: 0.8 * Math.sin(smooth(0, 1.2, t) * Math.PI) });
+    } else if (st === "roar") {
+      Object.assign(want, { arm: 0.5, elbow: 0, elbowUp: 0.6, head: -0.3, mouth: 0.5 });
+    } else if (st === "snort") {
+      Object.assign(want, { arm: -0.9, fwd: -0.5, elbow: -0.6, head: 0.2, mouth: 0.15 });
+      lift = ["r", 0.6 * Math.max(0, Math.sin(t * 10))];    // he paws the ground
+    } else if (st === "charge") {
+      Object.assign(want, { arm: -1.0, fwd: 0.6, elbow: -0.3, head: 0.3, mouth: 0.3 });
+    } else if (st === "dazed") {
+      Object.assign(want, { arm: -1.25, elbow: -0.2, head: 0.3 + 0.1 * Math.sin(S.t * 4), mouth: 0.25 });
+    } else if (st === "inhale") {
+      const k = smooth(0, 1, t);
+      Object.assign(want, { arm: -1.1 + 0.5 * k, fwd: 0.5 * k, elbow: -0.5, head: -0.35 * k, mouth: 0.1 });
+    } else if (st === "breath") {
+      Object.assign(want, { arm: -0.8, fwd: 0.2, elbow: -0.6, head: 0.15, mouth: 0.55 });
+    } else if (st === "rain") {
+      const spit = Math.max(0, 1 - Math.abs(t - 0.58) / 0.58);
+      Object.assign(want, { arm: -1.1 + 1.2 * Math.sin(Math.min(1, t / 1.32) * Math.PI), elbowUp: 0.4, head: -0.2 * spit, mouth: 0.5 * spit });
+    } else if (st === "fissure") {
+      Object.assign(want, { arm: -0.4, elbow: -0.2, elbowUp: 0.4, mouth: 0.3 });
+      [0.24, 0.64, 1.03].forEach((at, i) => { const a = Math.max(0, 1 - Math.abs(t - (at - 0.15)) / 0.17); if (a > 0) lift = [i % 2 ? "l" : "r", a]; });
+    } else if (st === "crouch") {
+      const k = smooth(0, 0.9, t);
+      Object.assign(want, { arm: -1.1 + 1.5 * k, elbowUp: 0.5 * k, elbow: -0.7 * (1 - k), head: -0.1 * k, mouth: 0.3 * k });
+    } else if (st === "jump") {
+      Object.assign(want, { arm: 0.9, elbow: 0, elbowUp: 0.3, mouth: 0.4, legs: -0.5, knees: 0.9 });
+    } else if (st === "recover") {
+      const pant = Math.sin(S.t * 9);
+      Object.assign(want, { arm: -1.25, fwd: -0.2, elbow: -0.2, head: 0.35 + 0.08 * pant, mouth: 0.3 + 0.15 * pant });
+    }
+    // ease every value toward its pose, so one attack flows into the next
+    const ease = 1 - Math.exp(-dt * 12), c = r.cur;
+    for (const k in want) c[k] += (want[k] - c[k]) * ease;
+    // walk cycle from the ground he actually covers: one footfall every 1.9 units, as his step sounds
+    const moved = dist(Bw.s, Bw.l, r.s, r.l); r.s = Bw.s; r.l = Bw.l;
+    const walking = dt > 0 && moved / dt > 0.5 && moved < 3 && !S.beaten && st !== "land" && st !== "jump";
+    r.amp += ((walking ? (st === "charge" ? 0.6 : 0.45) : 0) - r.amp) * ease;
+    if (walking) r.phase += moved * Math.PI / 1.9;
+    const sw = Math.sin(r.phase), cw = Math.cos(r.phase), a = r.amp;
+    let rLeg = c.legs - a * sw, lLeg = c.legs + a * sw;
+    let rKnee = c.knees + a * 1.3 * Math.max(0, cw), lKnee = c.knees + a * 1.3 * Math.max(0, -cw);
+    if (lift) { if (lift[0] === "r") { rLeg -= 0.7 * lift[1]; rKnee += 0.9 * lift[1]; } else { lLeg -= 0.7 * lift[1]; lKnee += 0.9 * lift[1]; } }
+    turnBone(r, "rl", rLeg, 0, 0); turnBone(r, "ll", lLeg, 0, 0);
+    turnBone(r, "rk", rKnee, 0, 0); turnBone(r, "lk", lKnee, 0, 0);
+    // the arms swing against the legs
+    turnBone(r, "ra", 0, c.fwd + 0.5 * a * sw, c.arm); turnBone(r, "la", 0, c.fwd - 0.5 * a * sw, c.arm);
+    turnBone(r, "rf", 0, c.elbow, c.elbowUp); turnBone(r, "lf", 0, c.elbow, c.elbowUp);
+    turnBone(r, "head", c.head, 0, 0); turnBone(r, "mouth", c.mouth, 0, 0);
+    turnBone(r, "tail", 0, 0.3 * a * sw + 0.08 * Math.sin(S.t * 1.3), 0);
+  }
 
   // ---- the cages, the friends and what each of them does once free ----
   function freeCage(i, ctx) {
@@ -1453,6 +1623,7 @@ const FurnaceMoon = (() => {
     S.dizzy.visible = false;
     S.beaten = true; S.beatenT = 0; S.wave = null; S.waveMesh.visible = false; S.fireRing.visible = false;
     S.flames.forEach(f => { f.visible = false; });
+    bowser.inner.scale.set(1, 1, 1); bowser.inner.position.y = 0; bowser.inner.rotation.z = 0;
     split("beaten");
     ctx.Audio.boom(); ctx.Audio.roar(); ctx.shake(0.9);
     ctx.Particles.spawn(worldPos(S.bowser.s, S.bowser.l, 2), 0xffe060, 60, 8);
@@ -1646,6 +1817,7 @@ const FurnaceMoon = (() => {
     updateShield(dt, P, ctx, c.s, c.l, hh);
     updateFinalHit(P, ctx, c.s, c.l, hh);
     updateBeaten(dt, ctx, c.s, c.l);
+    poseBowser(dt);
     for (const co of coins) if (!co.taken && !co.hidden) {
       co.spin.rotation.y += dt * 3;
       if (Math.hypot(c.s - co.s, c.l - co.l) < 1.2 && Math.abs(hh - co.h - 0.6) < 1.6) takeCoin(co, ctx);

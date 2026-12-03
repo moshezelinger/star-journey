@@ -156,6 +156,27 @@ const H = require("./harness");
   c.ok("skipping the capture scene locks all four cages and the fight goes on", r.mid.i === 1 && r.after.caged && r.after.cages.every(x => x === "locked") && r.after.solids && !r.after.capture && r.bowser !== "capture", r);
   await shot("cages");
 
+  // his model has a skeleton but no clips: the level poses it (no T-pose; the legs step as he walks)
+  r = await ev(() => {
+    const d = window.__dbg, f = d.FurnaceMoon.debug, b = f.models().bowser, A = f.layout.arena, Bw = f.state.bowser;
+    const bone = n => { let o = null; b.traverse(x => { if (x.isBone && x.name === n) o = x; }); return o; };
+    const sh = bone("R_arm_1_013"), wr = bone("R_wrist_015"), leg = bone("R_leg_1_042");
+    if (!sh || !wr || !leg) return { noModel: true };
+    const drop = () => { b.updateMatrixWorld(true); return +(b.worldToLocal(sh.getWorldPosition(new THREE.Vector3())).y - b.worldToLocal(wr.getWorldPosition(new THREE.Vector3())).y).toFixed(2); };
+    Object.assign(Bw, { s: A.s, l: A.l }); f.setBowser("idle"); d.setInvuln(9); d.step(30);
+    const standing = drop(), rest = leg.quaternion.clone();
+    Object.assign(Bw, { s: A.s - 5, l: A.l }); f.setBowser("idle"); d.step(1);
+    let swing = 0;
+    for (let i = 0; i < 50; i++) { d.setInvuln(9); d.step(1); swing = Math.max(swing, leg.quaternion.angleTo(rest)); }
+    f.setBowser("roar"); d.step(20);
+    const roar = drop();
+    Object.assign(Bw, { s: A.s, l: A.l }); f.setBowser("idle"); d.step(20);
+    return { standing, swing: +swing.toFixed(2), roar };
+  });
+  c.ok("Bowser's arms hang by his sides, not a T-pose", !r.noModel && r.standing > 0.8, r);
+  c.ok("Bowser's legs step while he walks", !r.noModel && r.swing > 0.25, r);
+  c.ok("Bowser raises his arms when he roars", !r.noModel && r.roar < 0, r);
+
   // a cage: a normal punch does nothing, his charge cracks it when the hero dodges, a power punch frees the friend
   async function freeCage(i) {
     return ev((i) => {
