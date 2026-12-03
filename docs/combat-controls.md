@@ -1,0 +1,7 @@
+# Punch controls and effects
+
+- **Tap Punch (J or F, or the touch button):** a regular attack. With the glove, the attack starts on release so a charged input doesn't also fire a quick strike.
+- **With the Power Punch glove (from Basalt Mines):** hold for half a second and release. The hero draws his fist back, leans away, then drives a long attack forward. Tapered energy streaks show the direction rather than a circle. The hit still resolves once at the original contact time and keeps the level's own power-hit rules.
+- **With the fire-mushroom shield lit (Furnace Moon):** two quick taps (a second press within 240 ms of the first short release) trigger a crouch and rising 720-degree Fire Uppercut. A lone tap is still a normal punch, after the combo window; hold-release still powers an ordinary Power Punch. The uppercut can meet slightly higher targets, and the display spin/rise does not alter movement collision, jump count, boss vulnerability, or the intended dash finish.
+- Dust comes from the actual contact point, not the button, charge, or a miss. The dust uses the existing instanced pool; the old square particles at punch contact were removed, while physical rock/wood fragments still break off objects where relevant. Streaks use at most one additional mesh and can be disabled with `?fx=-punchStreaks`; `?fx=-dust` disables the impact puffs along with other dust.
+- `node tools/combat-check.js` rehearses keyboard and touch events, visuals via rig state, actual wall and projectile contact, and the input variants.

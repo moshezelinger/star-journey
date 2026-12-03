@@ -770,10 +770,10 @@ const FurnaceMoon = (() => {
       if (b) { put(m, b.ps, b.pl, b.ph); m.children[0].rotation.x += dt * (b.back ? -6 : 8); }
     });
   }
-  function deflect(b, ctx) {
+  function deflect(b, ctx, up, fwd) {
     b.back = true; b.t = 0; b.fs = b.ps; b.fl = b.pl; b.fh = b.ph;
     ctx.Audio.tone(900, 0.15, "square", 0.12, 1500); ctx.shake(0.15);
-    ctx.Particles.spawn(worldPos(b.ps, b.pl, b.ph + 0.7), 0xffffff, 14, 3);
+    Dust.impact(worldPos(b.ps, b.pl, b.ph + 0.7), up, fwd, 1);
   }
 
   // ---- the young villain ----
@@ -901,12 +901,12 @@ const FurnaceMoon = (() => {
     }
     if (J.phase === "hang") updateEnding(dt, ctx, hs, hl, hh);
   }
-  function hitJr(ctx) {
+  function hitJr(ctx, up, fwd) {
     const J = S.jr;
     J.hp--; J.state = "hit"; J.t = 0;
     ctx.Audio.bossHit ? ctx.Audio.bossHit() : ctx.Audio.boom();
     ctx.shake(0.2);
-    ctx.Particles.spawn(worldPos(J.s, J.l, J.h + 1), 0xffe060, 20, 4);
+    Dust.impact(worldPos(J.s, J.l, J.h + 1), up, fwd, 1.2);
     if (J.hp <= 0) {
       J.phase = "flee"; J.t = 0; J.fs = J.s; J.fl = J.l; J.fh = J.h; jr.paint.visible = false;
       S.balls.length = 0;
@@ -1415,7 +1415,7 @@ const FurnaceMoon = (() => {
   }
 
   // ---- the cages, the friends and what each of them does once free ----
-  function freeCage(i, ctx) {
+  function freeCage(i, ctx, up, fwd) {
     const c = LAYOUT.cages[i];
     S.cages[i] = "open"; cageSolids[i].gone = true; S.cageMeshes[i].g.visible = false;
     GameFx.debris(worldPos(c.s, c.l, 1.4), 0x3a3436, 22, 7, 1.5); GameFx.debris(worldPos(c.s, c.l, 1.2), 0xff6a20, 5, 5, 0.7);   // the cage bursts
@@ -1428,7 +1428,7 @@ const FurnaceMoon = (() => {
     })) ctx.Audio.victory();
     else Characters.cheer();
     ctx.shake(0.3);
-    ctx.Particles.spawn(worldPos(c.s, c.l, 1.5), 0x9a8a8a, 40, 6);
+    Dust.impact(worldPos(c.s, c.l, 1.5), up, fwd, 1.5, 0xc8b8b2);
     split("free-" + c.who);
     const lines = {
       luigi: "Luigi: \"Thanks, bro! It's so dark over there... let me light it up.\"",
@@ -1528,8 +1528,8 @@ const FurnaceMoon = (() => {
         S.shroomTaken = true; S.shroomBack = 4; S.fireShroom.visible = false; S.shieldT = 20;
         if (!ctx.cue("power")) ctx.Audio.victory();
         split("shield");
-        ctx.toast("Fire can't hurt Mario now!", 2200);
-        if (S.final) ctx.hint("Through the fire! Jump over his shockwave,\nthen dash into him while he pants.", 7000);
+        ctx.toast("Fire guard: double-tap Punch for a 720° Fire Uppercut!", 2700);
+        if (S.final) ctx.hint("Quickly tap Punch twice for a Fire Uppercut.\nFor Bowser: jump his shockwave, then dash while he pants.", 7500);
       }
     }
     if (S.shieldT > 0) S.shieldT -= dt;
@@ -1695,17 +1695,24 @@ const FurnaceMoon = (() => {
     const reach = (local, r) => {
       const v = local.clone().sub(m), along = v.dot(fwd);
       if (along < -0.6 || along > (r || 2.6)) return false;
-      return v.clone().addScaledVector(fwd, -along).length() < 1.8;
+      if (P.punchStyle === "uppercut") {
+        // Sweep slightly wider and catch a rising target without moving the collision capsule.
+        const height = v.dot(up);
+        if (height < -0.65 || height > 2.65) return false;
+        return v.addScaledVector(fwd, -along).addScaledVector(up, -height).length() < 2.15;
+      }
+      return v.addScaledVector(fwd, -along).length() < 1.8;
     };
     // a paint ball rolling at the hero goes back where it came from
-    if (S.hasDeflect) for (const b of S.balls) if (!b.back && reach(localPos(b.ps, b.pl, b.ph + 0.7), 3.4)) { deflect(b, ctx); return 1; }
+    if (S.hasDeflect) for (const b of S.balls) if (!b.back && reach(localPos(b.ps, b.pl, b.ph + 0.7), 3.4)) { deflect(b, ctx, up, fwd); return 1; }
     const J = S.jr;
-    if (J.phase === "pillar" && J.state === "blind" && reach(localPos(J.s, J.l, J.h + 0.8), 2.8)) { hitJr(ctx); return 1; }
+    if (J.phase === "pillar" && J.state === "blind" && reach(localPos(J.s, J.l, J.h + 0.8), 2.8)) { hitJr(ctx, up, fwd); return 1; }
     if (J.phase === "hang" && !S.saved && dist(c.s, c.l, J.s, J.l) < 2.8) { reachOut(ctx); return 1; }
     for (let i = 0; i < LAYOUT.cages.length; i++) {
       const cg = LAYOUT.cages[i];
       if (S.cages[i] === "none" || S.cages[i] === "open" || dist(c.s, c.l, cg.s, cg.l) > 3.2) continue;
-      if (S.cages[i] === "cracked" && P.punchPower) { freeCage(i, ctx); return 1; }
+      if (S.cages[i] === "cracked" && P.punchPower) { freeCage(i, ctx, up, fwd); return 1; }
+      Dust.impact(worldPos(cg.s, cg.l, 1.2), up, fwd, 0.8);
       ctx.Audio.tone(200, 0.1, "square", 0.1);
       once(S.cages[i] === "cracked" ? "needPower" : "cageHard", ctx, S.cages[i] === "cracked"
         ? "Almost! Hold Punch until your fist glows, then let go."
@@ -1713,7 +1720,7 @@ const FurnaceMoon = (() => {
       return 1;
     }
     const Bw = S.bowser;
-    if (S.caged && !S.beaten && dist(c.s, c.l, Bw.s, Bw.l) < 3) { ctx.Audio.tone(160, 0.12, "square", 0.1); once("bowserHard", ctx, S.final ? "Dash into him while he pants after the slam!" : "Bowser is too strong for that. Free your friends first!", 5000); return 1; }
+    if (S.caged && !S.beaten && dist(c.s, c.l, Bw.s, Bw.l) < 3) { Dust.impact(worldPos(Bw.s, Bw.l, 1.2), up, fwd, 0.8); ctx.Audio.tone(160, 0.12, "square", 0.1); once("bowserHard", ctx, S.final ? "Dash into him while he pants after the slam!" : "Bowser is too strong for that. Free your friends first!", 5000); return 1; }
     return 0;
   }
 
@@ -1868,7 +1875,7 @@ const FurnaceMoon = (() => {
   return {
     configure, shapeGround, smoothGround, wantsSmooth, exitDir, build, attach, reset, update, query, surfaceAt, drift, constrain,
     punchHit, aim, scripted() {}, objective, hudText, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, dayAxis,
-    avatar, abilities, music,
+    avatar, abilities, music, firePunchReady: () => S.shieldT > 0,
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),
     isLocked: () => false,
     get layout() { return LAYOUT; }

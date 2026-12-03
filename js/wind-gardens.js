@@ -1136,10 +1136,12 @@ const WindGardens = (() => {
       else if (e.state === "charge" || e.state === "alert") ctx.hurt(mp.clone().sub(e.pos));
     }
   }
-  function defeat(e, mesh, P, up) {
+  function defeat(e, mesh, P, up, punchDir) {
     e.dead = true; e.t = 0; e.state = "dead";
     if (!env.cue("pop")) env.Audio.collect();
-    env.Particles.spawn(e.pos.clone().add(center).addScaledVector(up, 0.8), 0xffd76a, 18, 3.5);
+    const hit = e.pos.clone().add(center).addScaledVector(up, 0.8);
+    if (punchDir) Dust.impact(hit, up, punchDir, 1);
+    else env.Particles.spawn(hit, 0xffd76a, 18, 3.5);
     if (mesh.bang) mesh.bang.visible = false;
   }
 
@@ -1237,7 +1239,7 @@ const WindGardens = (() => {
       const cw = crateMesh.getWorldPosition(new V3());
       if (cw.distanceTo(origin) < 2.4) {
         crateSolid.gone = true; crateMesh.visible = false; hit++;
-        env.Particles.spawn(cw, 0xd9a35c, 22, 4);
+        Dust.impact(cw, up, fwd, 1.3, 0xe7d4b7);
         if (!env.cue("pop")) env.Audio.bossHit();
         GameFx.debris(cw, 0xc08a4c, 14, 5.5, 1.1);                                     // splinters and boards fall and bounce
         env.toast("Smash!", 900);
@@ -1246,13 +1248,13 @@ const WindGardens = (() => {
     // enemies
     if (S.goomba && !S.goomba.dead && goomba) {
       const gw = goomba.g.getWorldPosition(new V3());
-      if (gw.distanceTo(origin) < 2.8) { defeat(S.goomba, goomba, P, gw.clone().sub(center).normalize()); hit++; env.Audio.bossHit(); }
+      if (gw.distanceTo(origin) < 2.8) { defeat(S.goomba, goomba, P, gw.clone().sub(center).normalize(), fwd); hit++; env.Audio.bossHit(); }
     }
     if (S.koopa && !S.koopa.dead && koopa && S.koopa.h < 2.2) {
       const kw = koopa.g.getWorldPosition(new V3());
       if (kw.distanceTo(origin) < 2.8) {
         const e = S.koopa; e.dead = true; e.t = 0; hit++; if (!env.cue("pop")) env.Audio.bossHit();
-        env.Particles.spawn(kw, 0x7fe08a, 18, 4);
+        Dust.impact(kw.addScaledVector(up, 0.5), up, fwd, 1);
       }
     }
     // brake lever
@@ -1261,7 +1263,7 @@ const WindGardens = (() => {
       if (kw.distanceTo(origin) < 2.6 && S.blades.state === "spin") {
         S.blades.state = "braking"; brake.engaged = true; hit++;
         env.Audio.effect("lever", { pos: kw });
-        env.Particles.spawn(kw, 0xff6a4a, 12, 3);
+        Dust.impact(kw, up, fwd, 0.75);
       }
     }
     return hit;
