@@ -1,0 +1,21 @@
+name: Verify punch kinematics
+on:
+  pull_request:
+    paths: ['index.html', 'tools/combat-check.js', '.github/workflows/verify-punch-kinematics.yml']
+  push:
+    branches: [codex/human-punch-kinematics]
+permissions:
+  contents: read
+jobs:
+  combat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --prefix tools --no-audit --no-fund
+      - run: cd tools && npx playwright install --with-deps chromium
+      - run: node tools/combat-check.js --shots
+      - run: node tools/furnace-check.js
+      - run: node tools/mines-check.js
+      - run: node tools/reaction-check.js
+      - run: node tools/touch-check.js
