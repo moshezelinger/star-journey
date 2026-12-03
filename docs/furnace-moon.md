@@ -20,6 +20,11 @@ Checkpoints: `landing` 0, `shore` 44, `arena` 59, `crater` 86. Falling into lava
 ## Fight 2
 
 - **His attacks, in turn:** a charge (he paws the ground for 1 s, locks onto where the hero stands, then runs straight), fire breath (his mouth glows for 1 s, then a sweep of fire along the ground; jump over it or stay away), and a ground slam (he crouches, jumps, and a shockwave runs out along the ground; jump over it).
+- **Weight in his attacks** (issue #63). His model has no animation clips, so `bowser.inner` (lean, bounce, squash) carries it, and the timings, the reach and the moments of the hits stay as they were:
+  - *Charge:* while he paws the ground he rears back and scrapes up ash; just before the run he drops his head. He reaches top speed over 0.45 s (`CHARGE_ACCEL`), bounces and rolls with each stride and leans more the faster he goes, and brakes over the last 2.2 units (`CHARGE_BRAKE`) with ash sprayed forward. The run keeps its length. Crashing into a cage throws him back 1.5 units with his head snapped back.
+  - *Fire breath:* while he breathes in his chest swells and he rears back. The fire leaves his mouth at 26 units/s (`FLAME_SPEED`) up to 9.6 (`FLAME_REACH`), from the mouth down to the ground, wider and thinner toward the tip, and fades in the last 0.3 s. It hurts only as far as it has reached.
+  - *Slam:* a deep crouch with a forward lean; the jump climbs 4 units in 0.4 s, slowing like a thrown body, and drives down in 0.2 s (`slamHeight`); stretched in the air, flattened on landing, then a few wobbles back up. The landing throws a ring of ash (`Dust.land`) and chips of rock (`GameFx.debris`).
+  - The ash is the shared `Dust` pool and the chips the shared debris: no new mesh. `node tools/bowser-check.js` (14 checks; `--shots` writes `tools/out/bowser-*.png`).
 - **Opening a cage:** stand in front of a cage and jump aside when he charges. He runs into it and cracks it himself (orange glow). A power punch next to a cracked cage opens it. A normal punch does nothing. After each friend he gets faster (`rage` 1 to 4), but the friend now helps.
 - **What each friend does (any order):**
   - The brother walks to the bank of the lava channel and lights the shaded crater with his lantern. The three mushrooms there become visible.
