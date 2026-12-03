@@ -1,0 +1,37 @@
+name: Verify Furnace Moon boss sky
+on:
+  push:
+    branches: [dot/furnace-boss-sky]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install browser dependencies
+        run: |
+          npm install --prefix tools --no-audit --no-fund
+          (cd tools && npx playwright install --with-deps chromium)
+      - name: Syntax checks
+        run: |
+          node --check js/cosmos.js
+          node --check js/day-cycle.js
+          node --check js/furnace-moon.js
+          node --check tools/boss-sky-check.js
+      - name: Capture comparison frames and render metrics
+        run: node tools/boss-sky-check.js
+      - name: Verify gameplay and sky regressions
+        if: always()
+        run: |
+          node tools/furnace-check.js
+          node tools/bowser-check.js
+          node tools/sky-check.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: boss-sky-comparison
+          path: tools/out/boss-sky-*.png
+          if-no-files-found: warn
+          retention-days: 14
