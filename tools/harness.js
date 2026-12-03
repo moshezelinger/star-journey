@@ -41,7 +41,7 @@ async function open(opts) {
   fs.mkdirSync(OUT, { recursive: true });
   const srv = await serve();
   const port = srv.address().port;
-  const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
   const ctxOpts = Object.assign({ viewport: opts.viewport || { width: 1280, height: 720 }, deviceScaleFactor: 1 }, opts.context || {});
   const context = await browser.newContext(ctxOpts);
   await context.route(/three(\.min)?\.js$|three@0\.128\.0\/build\/three/, r => r.fulfill({ path: THREE_MIN, contentType: "text/javascript" }));

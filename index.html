@@ -77,13 +77,31 @@
     pointer-events:auto; font-size:20px; padding:6px 12px; border-radius:14px;
     background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.2); cursor:pointer;
   }
+  /* a hint stays until its OK button (or Enter) is pressed, so it can be read at any pace */
   #hint {
     position:absolute; bottom:24%; left:50%; transform:translateX(-50%);
-    font-size:15px; color:#e7edff; background:rgba(12,10,28,.55);
-    padding:10px 18px; border-radius:14px; backdrop-filter:blur(6px);
-    opacity:0; transition:opacity .5s ease; white-space:pre-line; line-height:1.6;
+    width:max-content; max-width:min(92vw, 720px); box-sizing:border-box; text-align:center;
+    font-size:clamp(19px, 4.6vw, 24px); font-weight:600; color:#f4f6ff; background:rgba(12,10,28,.8);
+    padding:14px 20px 12px; border-radius:16px; border:1px solid rgba(255,255,255,.22); backdrop-filter:blur(6px);
+    text-shadow:0 1px 2px rgba(0,0,0,.6);
+    opacity:0; visibility:hidden; transition:opacity .4s ease, visibility 0s linear .4s; white-space:pre-line; line-height:1.5;
   }
-  #hint.show { opacity:1; }
+  #hint.show { opacity:1; visibility:visible; pointer-events:auto; transition:opacity .4s ease; }
+  #hintSay { display:none; color:#ffe9a0; margin-bottom:6px; }
+  #hintSay.on { display:block; }
+  #hintOk {
+    display:block; margin:12px auto 0; min-width:96px; min-height:44px; padding:6px 24px;
+    font-family:'Baloo 2', cursive; font-size:20px; font-weight:700; border:none; border-radius:999px; cursor:pointer;
+    color:#2b1a45; background:linear-gradient(180deg,#ffe9a8,#ffc04d); box-shadow:0 4px 0 #c4802a;
+  }
+  #hintOk:active { transform:translateY(3px); box-shadow:0 1px 0 #c4802a; }
+  /* a landscape phone: the box goes up under the hearts, OK beside the text, so the hero and the buttons stay clear */
+  @media (max-height: 500px) {
+    #hint { bottom:auto; top:calc(74px + env(safe-area-inset-top)); max-width:min(78vw, 640px);
+      font-size:17px; line-height:1.4; padding:8px 10px 8px 16px; display:flex; align-items:center; gap:12px; text-align:left; }
+    #hintBody { flex:1; }
+    #hintOk { margin:0; flex:none; min-height:40px; font-size:18px; padding:4px 18px; }
+  }
   #toast {
     position:absolute; top:22%; left:50%; transform:translateX(-50%);
     font-family:'Baloo 2', cursive; font-size:clamp(20px,6vw,30px); color:#ffe9a0;
@@ -244,7 +262,7 @@ body.story-scene #storyCueCard { padding-left: 160px; padding-right: 160px; }   
   <div id="shards">⭐ 0 / 5</div>
   <div id="hearts"></div>
   <button id="hudSound">🔊</button>
-  <div id="hint"></div>
+  <div id="hint"><div id="hintBody"><div id="hintSay"></div><div id="hintText"></div></div><button type="button" id="hintOk" title="OK (Enter)">OK &#10003;</button></div>
   <div id="toast"></div>
   <div class="flight-status">
     <strong id="flightRoute"></strong>
@@ -995,6 +1013,9 @@ const ui = {
   flightSector: document.getElementById("flightSector"),
   flightProgress: document.getElementById("flightProgress"),
   hint: document.getElementById("hint"),
+  hintSay: document.getElementById("hintSay"),
+  hintText: document.getElementById("hintText"),
+  hintOk: document.getElementById("hintOk"),
   toast: document.getElementById("toast"),
   soundBtn: document.getElementById("soundBtn"),
   hudSound: document.getElementById("hudSound"),
@@ -1010,20 +1031,33 @@ const ui = {
   stickKnob: document.getElementById("stickKnob")
 };
 
+// Texts the player must read stay until they press OK (Moshe 3.12): a hint, and a toast that
+// quotes a character (Toad: "...") goes into the same box. A plain cheer ("Smash!") still fades.
 let toastTimer = null;
 function toast(msg, ms) {
+  if (msg.includes('"')) {
+    ui.hintSay.textContent = msg; ui.hintSay.classList.add("on");
+    if (!ui.hint.classList.contains("show")) ui.hintText.textContent = "";
+    ui.hint.classList.add("show");
+    return;
+  }
   ui.toast.textContent = msg;
   ui.toast.classList.add("show");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => ui.toast.classList.remove("show"), ms || 2200);
 }
-let hintTimer = null;
-function hint(msg, ms) {
-  ui.hint.textContent = msg;
+// the second argument (how long it used to stay) is kept for the callers but no longer hides it
+function hint(msg) {
+  if (!msg) { hintOff(); return; }
+  if (!ui.hint.classList.contains("show")) ui.hintSay.classList.remove("on");
+  ui.hintText.textContent = msg;
   ui.hint.classList.add("show");
-  clearTimeout(hintTimer);
-  if (ms) hintTimer = setTimeout(() => ui.hint.classList.remove("show"), ms);
 }
+function hintOff() {
+  ui.hint.classList.remove("show");
+  ui.hintSay.classList.remove("on");
+}
+ui.hintOk.addEventListener("click", e => { e.stopPropagation(); hintOff(); });
 function updateHud() {
   const hearts = !!active.def.hearts;
   ui.hearts.classList.toggle("on", hearts);
@@ -1057,6 +1091,7 @@ window.addEventListener("keydown", e => {
     if (!e.repeat && ["Space", "KeyJ", "KeyF", "KeyK", "Escape"].includes(e.code)) Drama.dismiss();
     return;
   }
+  if ((e.code === "Enter" || e.code === "NumpadEnter") && ui.hint.classList.contains("show")) { e.preventDefault(); hintOff(); return; }
   keys[e.code] = true;
   if (e.code === "Space") { e.preventDefault(); if (!e.repeat) { jumpQueued = true; jumpHeld = true; } }
   if ((e.code === "KeyJ" || e.code === "KeyF" || e.code === "KeyK") && !e.repeat) { punchQueued = true; punchHeld = true; }
@@ -1110,6 +1145,7 @@ document.addEventListener("touchstart", e => {
   if (state !== S.PLAYING && state !== S.TRANSITION) return;
   for (const t of e.changedTouches) {
     if (t.target === ui.hudSound || t.target === ui.camReset) return;
+    if (t.target === ui.hintOk) { hintOff(); continue; }
     const inJump = t.target === ui.jumpBtn;
     if (inJump) { jumpQueued = true; jumpHeld = true; ui.jumpBtn.classList.add("pressed"); Audio.resume(); continue; }
     if (t.target === ui.punchBtn) { punchQueued = true; punchHeld = true; ui.punchBtn.classList.add("pressed"); Audio.resume(); continue; }
@@ -1409,7 +1445,7 @@ function beginStory(kind) {
   fadeFlash();
   ui.hud.classList.remove("on");
   ui.skip.classList.add("on");
-  ui.hint.classList.remove("show");
+  hintOff();
   clearStory();                                   // no story card from play over the scene
   document.body.classList.add("story-scene");
   Story.start(kind);
@@ -1546,6 +1582,7 @@ function goToStar(i) {
   P.painted = i === 2;
   landOnPlanet(i);
   state = S.PLAYING;
+  hintOff();
   applySky();
   updateHud();
   fadeFlash();
@@ -2272,6 +2309,7 @@ function updateTransition(dt) {
     villain.g.visible = false; villainPaint.visible = false;
     landOnPlanet(tr.next, tr.endDir);
     state = S.PLAYING;
+    hintOff();                                    // a hint from the last star does not follow the hero
     if (!playScene("arrival", {
       score: active.def.theme, heading: "Star " + (tr.next + 1), text: active.name, color: "blue",
       duration: 1.45, pauseWorld: true, frame: k => heroFrame(7, 4 - 2.4 * k, 3 - 2.5 * k)
