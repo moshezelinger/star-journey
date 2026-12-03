@@ -2121,7 +2121,7 @@ function poseHero(dt, up) {
         E.getWorldPosition(armFrom);
         A.getWorldPosition(armTo);
         armFrom.sub(armTo).normalize();
-        armForward.copy(P.punchDir.lengthSq() > .001 ? P.punchDir : P.face);
+        armForward.copy(activeStrike && P.punchDir.lengthSq() > .001 ? P.punchDir : P.face);
         armForward.addScaledVector(up, -armForward.dot(up)).normalize();
         armSide.crossVectors(up, armForward).normalize();
         // Determine the actual right side of the imported rig, including
