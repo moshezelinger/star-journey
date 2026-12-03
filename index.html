@@ -983,11 +983,58 @@ const UPPERCUT_TIME = 0.74, UPPERCUT_WINDUP = 0.15, FIRE_TAP_WINDOW = 0.24;
 P.punchDuration = PUNCH_TIME;
 P.punchStyle = "normal";
 const PUNCH_ARM = { x: 1.5, y: 1.0 };   // shoulder offsets for the punch pose (checked visually)
-const armFrom = new THREE.Vector3(), armTo = new THREE.Vector3(), armParent = new THREE.Quaternion(), armLift = new THREE.Quaternion();
+const armFrom = new THREE.Vector3(), armTo = new THREE.Vector3(), armSide = new THREE.Vector3(), armForward = new THREE.Vector3(), armParent = new THREE.Quaternion(), armLift = new THREE.Quaternion(), armIdentity = new THREE.Quaternion();
 /* Original avatar performance poses: time, sink/lift, travel, pitch, twist,
    front leg swing, rear leg swing, front compression, rear compression,
    counter arm, lead-arm extension, and head/shoulder lag.
    These are visual poses only: no touch to P.pos, velocity or hit timers. */
+// A quick cross uses a smaller weight transfer than the charged strike.
+const NORMAL_ATTACK_POSES = [
+  [0,     0,0,0,0,0,0,0,0,0,0,0],
+  [.035,-.035,-.045,-.06,-.16,.08,.09,.14,.25,.18,0,-.07],
+  [.075,-.025,.025,.07,.10,.14,.06,.23,.13,.34,.55,-.07],
+  [.114,-.035,.12,.13,.23,.17,.03,.28,.08,.48,1,-.02],
+  [.17,-.045,.10,.09,.17,.14,.02,.27,.10,.43,.75,.04],
+  [.24,-.025,.03,.02,.05,.08,.03,.15,.08,.23,.3,.03],
+  [.38,0,0,0,0,0,0,0,0,0,0,0]
+];
+// time, pose blend, clavicle reach, aim weight, elbow flex (rad),
+// forward/up/out direction of humerus. Independent curves keep the
+// elbow folded on launch and recovery; the collarbone leads extension.
+const NORMAL_ARM_POSES = [
+  [0,0,0,0,1.12,.12,.05,.8],
+  [.035,.55,.28,.38,1.25,.28,.08,.65],
+  [.075,.95,.84,.82,.72,.84,.09,.28],
+  [.114,1,1,1,.16,1,.07,.06],
+  [.145,1,.94,1,.19,1,.07,.08],
+  [.205,.9,.55,.72,.82,.72,.07,.32],
+  [.285,.45,.16,.30,1.12,.28,.04,.6],
+  [.38,0,0,0,1.12,.12,.05,.8]
+];
+const POWER_ARM_POSES = [
+  [0,1,.15,.35,1.42,-.25,.10,.85],
+  [.035,1,.37,.45,1.38,.12,.12,.75],
+  [.075,1,.77,.79,.92,.70,.12,.36],
+  [.114,1,1,1,.15,1,.08,.07],
+  [.145,1,.98,1,.17,1,.08,.08],
+  [.19,1,.78,.90,.48,.90,.09,.20],
+  [.255,.82,.42,.58,1.10,.52,.08,.52],
+  [.32,.36,.13,.24,1.25,.20,.05,.70],
+  [.38,0,0,0,1.12,.12,.05,.8]
+];
+const UPPER_ARM_POSES = [
+  [0,0,0,0,1.2,.15,-.1,.7],
+  [.075,.8,.20,.40,1.5,-.12,-.6,.66],
+  [.145,1,.35,.72,1.58,.1,-.7,.48],
+  [.205,1,.77,.9,1.16,.62,.43,.25],
+  [.27,1,1,1,.66,.30,1,.08],
+  [.35,1,.95,1,.74,.08,1,.10],
+  [.44,.95,.73,.84,1.05,.30,.72,.25],
+  [.55,.8,.45,.60,1.38,.45,.25,.48],
+  [.64,.35,.15,.24,1.25,.30,.05,.66],
+  [.74,0,0,0,1.2,.15,-.1,.7]
+];
+const armMotion = new Float32Array(7);
 const POWER_ATTACK_POSES = [
   [0.000,-.17,-.29,-.28,-.38,.42,.28,.51,.85,.24,0,-.18],
   [0.055,-.13,-.15,-.11,-.25,.47,.33,.63,.62,.39,.06,-.25],
@@ -1014,12 +1061,29 @@ const UPPER_ATTACK_POSES = [
 const attackMotion = new Float32Array(11);
 const attackSole = { bone: null, anchor: new THREE.Vector3(), position: new THREE.Vector3(), delta: new THREE.Vector3() };
 const easeAttack = k => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
+// Shape-preserving cubic interpolation: adjacent monotonic segments share
+// a tangent; true extrema and endpoints stop. Unlike per-segment smoothstep,
+// the fist does not brake to zero velocity at every intermediate pose.
+function attackTangent(keys, i, channel) {
+  if (i <= 0 || i >= keys.length - 1) return 0;
+  const a = keys[i - 1], b = keys[i], c = keys[i + 1];
+  const h0 = b[0] - a[0], h1 = c[0] - b[0];
+  const d0 = (b[channel] - a[channel]) / h0, d1 = (c[channel] - b[channel]) / h1;
+  if (d0 * d1 <= 0) return 0;
+  const w0 = 2 * h1 + h0, w1 = h1 + 2 * h0;
+  return (w0 + w1) / (w0 / d0 + w1 / d1);
+}
 function sampleAttack(keys, time, into) {
   let i = 1;
   while (i < keys.length - 1 && time > keys[i][0]) i++;
-  const a = keys[i - 1], b = keys[i];
-  const k = easeAttack((time - a[0]) / (b[0] - a[0]));
-  for (let j = 0; j < into.length; j++) into[j] = a[j + 1] + (b[j + 1] - a[j + 1]) * k;
+  const a = keys[i - 1], b = keys[i], h = b[0] - a[0];
+  const k = clamp((time - a[0]) / h, 0, 1), k2 = k * k, k3 = k2 * k;
+  for (let j = 0; j < into.length; j++) {
+    const c = j + 1;
+    const value = (2*k3 - 3*k2 + 1)*a[c] + (k3 - 2*k2 + k)*h*attackTangent(keys,i-1,c)
+      + (-2*k3 + 3*k2)*b[c] + (k3 - k2)*h*attackTangent(keys,i,c);
+    into[j] = clamp(value, Math.min(a[c],b[c]), Math.max(a[c],b[c]));
+  }
 }
 
 
@@ -1968,9 +2032,10 @@ function poseHero(dt, up) {
     const charged = !activeStrike ? easeAttack(P.charge / TUNE.power.charge) : 0;
     let strike = activeStrike ? Math.sin(elapsed / P.punchDuration * Math.PI) : 0;
     let plantedFoot = null, plantWeight = 0;
-    if (charged > 0 || power || upper) {
+    if (charged > 0 || activeStrike) {
       if (upper) sampleAttack(UPPER_ATTACK_POSES, elapsed, attackMotion);
       else if (power) sampleAttack(POWER_ATTACK_POSES, elapsed, attackMotion);
+      else if (activeStrike) sampleAttack(NORMAL_ATTACK_POSES, elapsed, attackMotion);
       else {
         const pose = POWER_ATTACK_POSES[0];
         for (let i = 0; i < attackMotion.length; i++) attackMotion[i] = pose[i + 1] * charged;
@@ -2035,26 +2100,46 @@ function poseHero(dt, up) {
       if (b.ElbowR_027) b.ElbowR_027.rotation.z += chamber * .91;
     } else attackSole.bone = null;
 
-    if (strike > 0) {
-      const e = strike;
-      // from wherever the arm is (swinging, flapping) to the punch pose and back, so it never jumps
+    if (activeStrike || charged > 0) {
+      sampleAttack(upper ? UPPER_ARM_POSES : power || charged > 0 ? POWER_ARM_POSES : NORMAL_ARM_POSES, elapsed, armMotion);
+      const [blend, clav, aim, flex, forward, rise, out] = armMotion;
+      const weight = blend * (activeStrike ? 1 : charged);
       const R = b.ShoulderR_025, r0 = rest.ShoulderR_025;
-      if (R) { R.rotation.x += (r0.x + PUNCH_ARM.x + (upper ? 0.50 : 0) - R.rotation.x) * e; R.rotation.y += (r0.y + PUNCH_ARM.y - R.rotation.y) * e; R.rotation.z += (r0.z - R.rotation.z) * e; }
-      const A = b.ArmR_026, a0 = rest.ArmR_026;      // the upper arm straight at the peak (the old punch pose)
-      if (A) { A.rotation.x += (a0.x - A.rotation.x) * e; A.rotation.y += (a0.y - A.rotation.y) * e; A.rotation.z += (a0.z - A.rotation.z) * e; }
-      if (b.ElbowR_027) b.ElbowR_027.rotation.z += (rest.ElbowR_027.z - b.ElbowR_027.rotation.z) * e;
-      if (upper && A && b.ElbowR_027) {
-        // Aim the upper arm upward in world space even while the visual root spins.
-        // The hand's pitch otherwise twists along this model's imported local axes.
-        b.ElbowR_027.getWorldPosition(armFrom);
+      const A = b.ArmR_026, a0 = rest.ArmR_026, E = b.ElbowR_027;
+      if (R && weight > 0) {
+        R.rotation.x += (r0.x + PUNCH_ARM.x * clav + (upper ? .50 * clav : 0) - R.rotation.x) * weight;
+        R.rotation.y += (r0.y + PUNCH_ARM.y * clav - R.rotation.y) * weight;
+        R.rotation.z += (r0.z - R.rotation.z) * weight;
+      }
+      if (A && E && weight > 0) {
+        // Retain the imported rig's twist and hinge orientation; aim the
+        // humerus by its measured shoulder-to-elbow axis, not an Euler guess.
+        A.rotation.x += (a0.x - A.rotation.x) * weight;
+        A.rotation.y += (a0.y - A.rotation.y) * weight;
+        A.rotation.z += (a0.z - A.rotation.z) * weight;
+        E.rotation.z += (rest.ElbowR_027.z + flex - E.rotation.z) * weight;
+        E.getWorldPosition(armFrom);
         A.getWorldPosition(armTo);
         armFrom.sub(armTo).normalize();
-        A.parent.getWorldQuaternion(armParent).invert();
-        armFrom.applyQuaternion(armParent);
-        armTo.copy(up).addScaledVector(P.punchDir, 0.18).normalize().applyQuaternion(armParent);
-        armLift.setFromUnitVectors(armFrom, armTo);
-        armLift.slerp(armParent.identity(), 1 - e);
-        A.quaternion.premultiply(armLift);
+        armForward.copy(P.punchDir.lengthSq() > .001 ? P.punchDir : P.face);
+        armForward.addScaledVector(up, -armForward.dot(up)).normalize();
+        armSide.crossVectors(up, armForward).normalize();
+        // Determine the actual right side of the imported rig, including
+        // its mirrored bind axes. During the spin use the world-up arc.
+        if (!upper && b.ArmL_018) {
+          b.ArmL_018.getWorldPosition(armTo);
+          A.getWorldPosition(attackSole.delta);
+          attackSole.delta.sub(armTo);
+          if (attackSole.delta.dot(armSide) < 0) armSide.negate();
+        }
+        armTo.copy(armForward).multiplyScalar(forward).addScaledVector(up, rise).addScaledVector(armSide, out).normalize();
+        if (armFrom.lengthSq() > .5 && armTo.lengthSq() > .5) {
+          A.parent.getWorldQuaternion(armParent).invert();
+          armFrom.applyQuaternion(armParent);
+          armTo.applyQuaternion(armParent);
+          armLift.setFromUnitVectors(armFrom, armTo).slerp(armIdentity, 1 - aim * weight);
+          A.quaternion.premultiply(armLift);
+        }
       }
     }
     if (attackSole.bone && attackSole.bone === plantedFoot && plantWeight > .002) {
@@ -2822,7 +2907,7 @@ window.__dbg = { P, camera, get camDir() { return camDir; }, WindGardens, Basalt
   goTo(i) { clearStory(); transition = null; state = S.PLAYING; landOnPlanet(i); },
   get punchVisual() {
     const b = player.userData.bones, r = player.userData.restRot;
-    return { pitch: playerRig.rotation.x, spin: playerRig.rotation.y, height: playerRig.position.y, shift: playerRig.position.z, guard: b.ElbowL_019 ? b.ElbowL_019.rotation.z - r.ElbowL_019.z : 0, leadKnee: b.KneeL_04 ? b.KneeL_04.rotation.z - r.KneeL_04.z : 0, rearKnee: b.KneeR_07 ? r.KneeR_07.z - b.KneeR_07.rotation.z : 0, streaks: attackStreaks.visible };
+    return { pitch: playerRig.rotation.x, spin: playerRig.rotation.y, height: playerRig.position.y, shift: playerRig.position.z, guard: b.ElbowL_019 ? b.ElbowL_019.rotation.z - r.ElbowL_019.z : 0, leadKnee: b.KneeL_04 ? b.KneeL_04.rotation.z - r.KneeL_04.z : 0, rearKnee: b.KneeR_07 ? r.KneeR_07.z - b.KneeR_07.rotation.z : 0, streaks: attackStreaks.visible, elbowFlex: b.ElbowR_027 ? b.ElbowR_027.rotation.z - r.ElbowR_027.z : 0, clavReach: b.ShoulderR_025 ? b.ShoulderR_025.rotation.x - r.ShoulderR_025.x : 0 };
   },
   powerPunch() { P.charge = TUNE.power.charge + 0.01; punchReleased = true; },
   setJumpHeld(v) { jumpHeld = !!v; },
