@@ -48,10 +48,11 @@ const H = require("./harness");
       q.key("keydown"); d.step(35); const during = Dust.count;
       q.key("keyup"); d.step(2); const beforeContact = Dust.count;
       d.step(15); const afterContact = Dust.count;
-      const broken = bm.breakables.find(b => b.kind === "wall").gone;
-      return { during, beforeContact, afterContact, broken, addedPixelBursts: Particles.pool.length - particles };
+      const wall = bm.spurWall;
+      return { during, beforeContact, afterContact, layers: wall.broken, gone: wall.gone, addedPixelBursts: Particles.pool.length - particles };
     });
-    c.ok("actual basalt wall contact breaks it and releases dust only at impact", r.during === 0 && r.beforeContact === 0 && r.afterContact >= 8 && r.broken && r.addedPixelBursts <= 0, r);
+    // the wall has three layers (#79): one contact peels one layer and the wall still stands
+    c.ok("actual basalt wall contact peels one layer and releases dust only at impact", r.during === 0 && r.beforeContact === 0 && r.afterContact >= 8 && r.layers === 1 && !r.gone && r.addedPixelBursts <= 0, r);
     r = await page.evaluate(() => {
       const d = window.__dbg, q = window.combatQA;
       q.stage(3, 15); q.tap();
