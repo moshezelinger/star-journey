@@ -4,8 +4,9 @@
 // the lead side, top view (shows hip and chest rotation), and a close-up of
 // the fist. Each frame is one 2x2 sheet; a slow-motion GIF is built from them.
 //
-//   node tools/punch-frames.js [power|normal|uppercut|combo] [label] [--gif] [--quick] [--feet]
+//   node tools/punch-frames.js [power|normal|uppercut|combo] [label] [--gif] [--quick] [--feet] [--luigi]
 // combo: three taps, the cross, the hook and the kick (issue #90).
+// --luigi: Luigi on foot on star 3 (the character built in code, js/characters.js strike).
 // --quick keeps every fourth frame; --feet puts a low camera on the shoes instead of the fist.
 //
 // Output: tools/out/punch-frames/<label>/<style>-NNN.png (+ <style>.gif)
@@ -27,14 +28,15 @@ const SIZE = 720;
   for (const f of fs.readdirSync(dir)) if (f.startsWith(style)) fs.unlinkSync(path.join(dir, f));
   try {
     const p = h.page;
-    const star = style === "uppercut" ? 3 : 1;
+    const luigi = process.argv.includes("--luigi");
+    const star = style === "uppercut" ? 3 : luigi ? 2 : 1;
     await p.evaluate(star => { window.goToStar(star); window.__dbg.pause = true; }, star);
     await p.waitForFunction(() => window.__dbg.ready);
-    await p.evaluate(star => {
+    await p.evaluate(([star, luigi]) => {
       const d = window.__dbg;
       d.P.hasPower = true;
       if (star === 3) d.FurnaceMoon.debug.state.shieldT = 30;
-      d.place(star === 3 ? 5 : 12, 0, .05); d.step(20);
+      d.place(star === 3 ? 5 : star === 2 ? 8 : 12, 0, .05); d.step(20);
       hint("", 1);
       for (const id of ["hud", "hint", "toast", "stickBase", "jumpBtn", "punchBtn"]) {
         const el = document.getElementById(id); if (el) el.style.visibility = "hidden";
@@ -44,10 +46,12 @@ const SIZE = 720;
       const l = new THREE.Vector3(), r = new THREE.Vector3();
       b.ArmL_018.getWorldPosition(l); b.ArmR_026.getWorldPosition(r);
       const right = r.sub(l); right.addScaledVector(up, -right.dot(up)).normalize();
+      if (luigi) right.negate();          // Luigi punches with the other hand (the mirrored cross)
       // The cameras follow the hero's position but keep the starting orientation.
       window.punchFrame = FEET => {
         const cam = camera, W = renderer.domElement.clientWidth, Hh = renderer.domElement.clientHeight, w = W / 2, hh = Hh / 2;
         const hand = new THREE.Vector3(); b.HandR_028.getWorldPosition(hand);
+        if (luigi) hand.copy(d.P.pos).addScaledVector(up, 1.25).addScaledVector(face, .45).addScaledVector(right, .2);
         const feet = d.P.pos.clone().addScaledVector(up, .2);
         const aim = d.P.pos.clone().addScaledVector(up, .72).addScaledVector(face, .2);
         const fov = cam.fov, aspect = cam.aspect;
@@ -72,7 +76,7 @@ const SIZE = 720;
         return png;
       };
       window.punchKey = type => window.dispatchEvent(new KeyboardEvent(type, { code: "KeyJ", key: "j", bubbles: true }));
-    }, star);
+    }, [star, luigi]);
     let n = 0;
     const quick = process.argv.includes("--quick");
     let tick = 0;
