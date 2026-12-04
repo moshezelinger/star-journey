@@ -72,3 +72,7 @@ Not tested: real devices, touch, frame rate, a child.
 - On screen he is "the young villain", as on star 2.
 
 All four are numbers in `js/furnace-moon.js` and easy to change after a play session.
+
+## Crimson boss sky (issue #83)
+
+From the first pillar fight through Bowser's defeat, the sky uses a fixed crimson palette and warm, readable lighting. The existing Cosmos black-hole atlas tile is enlarged high in the battle camera view, keeping depth occlusion by the terrain; no additional mesh, texture or light is allocated. The clock continues normally and the flight landmark is unchanged outside combat. `?fx=-bossSky` restores the normal sky; `?fx=-cosmos` keeps the red sky but removes the cosmic landmark. `node tools/boss-sky-check.js` checks the state boundaries and captures the two battle views. Visual and performance verification pending.
