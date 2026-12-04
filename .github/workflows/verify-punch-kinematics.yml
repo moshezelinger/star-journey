@@ -1,0 +1,43 @@
+name: Verify punch kinematics
+on:
+  pull_request:
+    paths: ['index.html', 'js/sfx.js', 'tools/combat-check.js', 'tools/punch-frames.js', '.github/workflows/verify-punch-kinematics.yml']
+  push:
+    branches: [codex/human-punch-kinematics]
+permissions:
+  contents: read
+jobs:
+  combat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --prefix tools --no-audit --no-fund
+      - run: cd tools && npx playwright install --with-deps chromium
+      - run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
+      - name: Capture actual game punch sequence
+        run: node tools/punch-preview.js
+      - name: Build slow-motion GIF
+        if: always()
+        run: |
+          if compgen -G "tools/out/punch-preview/frame-*.png" > /dev/null; then
+            ffmpeg -y -framerate 14 -i tools/out/punch-preview/frame-%03d.png -vf "scale=640:-1:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse" tools/out/punch-preview/punch.gif
+          fi
+      - name: Four-camera slow motion of the cross and the uppercut
+        if: always()
+        run: |
+          node tools/punch-frames.js power ci --gif
+          node tools/punch-frames.js power ci-feet --quick --feet
+          node tools/punch-frames.js uppercut ci --gif --quick
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mario-punch-preview
+          path: |
+            tools/out/punch-preview/
+            tools/out/punch-frames/
+      - run: node tools/combat-check.js --shots
+      - run: node tools/furnace-check.js
+      - run: node tools/mines-check.js
+      - run: node tools/reaction-check.js
+      - run: node tools/touch-check.js

@@ -127,6 +127,26 @@ const GameSfx = (() => {
         case "swish":
           grit(780, 420, options.duration || 0.1, force * 0.35, 0, 0.9);
           break;
+        // the Power Punch: a rising wind-up while the button is held, a bright
+        // ping when it is ready, a heavy whoosh on release and a dry air crack at contact
+        case "punchCharge": {
+          const d = clamp(options.duration || 0.35, 0.12, 0.6);
+          grit(260, 1500, d + 0.12, 0.30, 0, 3.2, d * 0.7);
+          tone(110, 230, d + 0.1, 0.11, 0, "sawtooth", d * 0.6);
+          break;
+        }
+        case "punchReady":
+          tone(1180, 1560, 0.16, 0.10, 0, "triangle", 0.006);
+          tone(1760, 1770, 0.22, 0.05, 0.035, "sine", 0.006);
+          break;
+        case "punchRelease":
+          grit(420 + 200 * force, 1900, 0.10 + 0.12 * force, 0.45 * force, 0, 1.1, 0.03);
+          tone(170, 60, 0.12 + 0.16 * force, 0.18 * force, 0.01, "triangle", 0.02);
+          break;
+        case "punchSnap":
+          grit(2600, 900, 0.07, 0.5 * force, 0, 1.4, 0.002);
+          tone(92, 48, 0.16, 0.26 * force, 0, "sine", 0.003);
+          break;
         case "jump":
           grit(320, 1050, 0.18, 0.29, 0, 1.4, 0.025);
           tone(190, 290, 0.12, 0.12, 0, "sine", 0.028);

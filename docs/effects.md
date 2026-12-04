@@ -19,6 +19,7 @@ Every effect is one mesh with a fixed pool, so it costs one draw call at most an
 | Wind streaks | star 1, the windy stretch | 40 thin lines facing the camera, flying with the wind, as many as the wind is strong. None where the wind does not blow | `streaks` |
 | Fireflies | star 3 at night | 220 little lights along the trail, wandering and blinking, fading in as night falls | `fireflies` |
 | Dash ribbon | star 4 | a ribbon of the last 20 positions of the hero's chest, orange to pale yellow, while he dashes and a moment after | `trail` |
+| Punch burst | every star, at punch contact | one 8-point star, billboarded, 90 ms at the knuckles at the contact time; smaller on the normal punch, with a snap sound on the power punch and the uppercut. One draw call only while visible | `punchFlash` |
 
 The heat veil over the lava was tried and dropped: from the bridge it looked like a flat stripe across the lava, not like heat. It stays an open box in the issue.
 
