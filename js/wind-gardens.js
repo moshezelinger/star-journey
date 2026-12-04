@@ -1190,7 +1190,7 @@ const WindGardens = (() => {
   function snap(v, h) { return v.normalize().multiplyScalar(R + (h || 0)); }
 
   function updateGoomba(dt, P, ctx) {
-    const e = S.goomba; if (!e || e.dead && e.t > 0.5) { if (goomba) goomba.g.visible = false; return; }
+    const e = S.goomba; if (!e || e.dead && e.t > (e.fly ? KNOCK_END : 0.5)) { if (goomba) goomba.g.visible = false; return; }
     e.t += dt;
     const up = e.pos.clone().normalize();
     const mp = P.pos.clone().sub(center);
@@ -1198,7 +1198,7 @@ const WindGardens = (() => {
     const dist = mp.distanceTo(e.pos);
     const body = goomba.body, bang = goomba.bang;
     if (e.dead) {
-      goomba.g.scale.set(1.3, Math.max(0.1, 0.35 - e.t * 0.3), 1.3);
+      if (!e.fly) goomba.g.scale.set(1.3, Math.max(0.1, 0.35 - e.t * 0.3), 1.3);
     } else if (e.state === "idle") {
       // wander in a small circle around the anchor
       const a = ctx.t * 0.6;
@@ -1223,7 +1223,7 @@ const WindGardens = (() => {
     }
     const upN = e.pos.clone().normalize();
     goomba.g.position.copy(e.pos); faceObj(goomba.g, upN, GameShared.projectTangent(e.fwd, upN));
-    if (e.dead) return;
+    if (e.dead) { if (e.fly) knockAway(goomba.g, e, 0); return; }
     // contact: stomp from above defeats it, anything else hurts
     const hm = ctx.heightOf(P);
     if (dist < 1.25 && hm < 1.4) {
@@ -1231,8 +1231,31 @@ const WindGardens = (() => {
       else if (e.state === "charge" || e.state === "alert") ctx.hurt(mp.clone().sub(e.pos));
     }
   }
+  // A punched opponent flies off along the blow in a low arc, tumbling, lands in a puff of dust
+  // and shrinks away (issue #90). The flight starts fast, so the knockout's slow motion sees it go.
+  const KNOCK_TIME = 0.95, KNOCK_END = KNOCK_TIME + 0.3, KNOCK_DIST = 7.5, KNOCK_ARC = 1.6, KNOCK_MID = 0.7;
+  const _knockAxis = new V3(), _knockUp = new V3(), _knockFwd = new V3();
+  function knockAway(g, e, lift) {
+    const k = Math.min(1, e.t / KNOCK_TIME), go = 1 - (1 - k) * (1 - k);
+    const up = _knockUp.copy(e.pos).normalize();
+    _knockAxis.crossVectors(up, e.fly).normalize();
+    const at = e.pos.clone().applyAxisAngle(_knockAxis, KNOCK_DIST * go / R);      // along the ground, not off it
+    up.copy(at).normalize();
+    faceObj(g, up, _knockFwd.copy(GameShared.projectTangent(e.fwd, up)));
+    g.rotateOnWorldAxis(_knockAxis.crossVectors(up, e.fly).normalize(), go * Math.PI * 3);
+    // the body turns about its middle, not about its feet
+    const mid = _knockFwd.set(0, KNOCK_MID, 0).applyQuaternion(g.quaternion);
+    g.position.copy(at).addScaledVector(up, lift * (1 - k) + KNOCK_ARC * 4 * k * (1 - k) + KNOCK_MID).sub(mid);
+    g.scale.setScalar(1 - THREE.MathUtils.smoothstep(e.t, KNOCK_TIME, KNOCK_END));
+    if (k >= 1 && !e.landed) {
+      e.landed = true;
+      const w = at.clone().add(center);
+      Dust.land(w, up, surfaceAt(w), 9, 1.2);
+    }
+  }
   function defeat(e, mesh, P, up, punchDir) {
     e.dead = true; e.t = 0; e.state = "dead";
+    if (punchDir) { e.fly = GameShared.projectTangent(punchDir, up).normalize(); e.landed = false; }
     if (!env.cue("pop")) env.Audio.collect();
     const hit = e.pos.clone().add(center).addScaledVector(up, 0.8);
     if (punchDir) Dust.impact(hit, up, punchDir, 1);
@@ -1242,6 +1265,13 @@ const WindGardens = (() => {
 
   function updateKoopa(dt, P, ctx) {
     const e = S.koopa; if (!e) return;
+    if (e.dead && e.fly) {
+      koopa.shadow.visible = false;
+      if (e.t > KNOCK_END) { koopa.g.visible = false; return; }
+      e.t += dt;
+      knockAway(koopa.g, e, e.h);
+      return;
+    }
     if (e.dead) { if (e.t < 0.9) { e.t += dt; koopa.g.position.addScaledVector(e.pos.clone().normalize(), -dt * 2); koopa.g.scale.setScalar(Math.max(0.05, 1 - e.t)); } else koopa.g.visible = false; koopa.shadow.visible = false; return; }
     e.t += dt;
     const up = e.pos.clone().normalize();
@@ -1349,6 +1379,7 @@ const WindGardens = (() => {
       const kw = koopa.g.getWorldPosition(new V3());
       if (kw.distanceTo(origin) < 2.8) {
         const e = S.koopa; e.dead = true; e.t = 0; hit++; if (!env.cue("pop")) env.Audio.bossHit();
+        e.fly = GameShared.projectTangent(fwd, e.pos.clone().normalize()).normalize(); e.landed = false;
         Dust.impact(kw.addScaledVector(up, 0.5), up, fwd, 1);
         env.strike(kw, true);
       }
