@@ -306,9 +306,11 @@ const Characters = (() => {
       c.startleT = Math.max(0, (c.startleT || 0) - dt);
       const elapsed = STARTLE - c.startleT;
       c.startleE = c.drive ? 0 : clamp(elapsed / 0.12, 0, 1) * clamp(c.startleT / 0.65, 0, 1);
+      if (c.sk) unstrike(c);          // take back last frame's cross, so the walk eases from its own pose
       if (c.walk) walk(c, dt, onStep && speed > 0.8 && Math.abs(vUp) < 2.6 ? onStep : null);
       if (c.tick) c.tick(time, dt, c);
       if (c.head) lookAtHero(c, dt);
+      if (c.walk && c.walk.strike && c.drive && c.drive.cross) strike(c, c.drive.cross);
     }
     for (const M of mounts) ride(M);
   }
@@ -424,7 +426,7 @@ const Characters = (() => {
       if (!A) return;
       let x = (i ? -s : s) * 0.9, z = 0;                          // against the leg on the same side
       if (air) { x = -0.6; z = (i ? 1 : -1) * 0.9; }              // +z lifts the right arm outward, -z the left
-      if (i === 1 && punch > 0 && !W.noPunch) { x = -1.55 * punch; z = -0.12 * punch; }
+      if (i === 1 && punch > 0 && !W.noPunch && !(W.strike && c.drive.cross)) { x = -1.55 * punch; z = -0.12 * punch; }
       const ch = (c.cheerE || 0) * (1 - surprise);
       if (ch > 0 && Math.abs(A.userData.restZ || 0) < 1.3) { x += (-2.7 + Math.sin(time * 12 + i) * 0.15 - x) * ch; z += ((i ? 1 : -1) * 0.3 - z) * ch; }
       const guard = Math.abs(A.userData.restZ || 0) < 1.3 ? surprise : 0;
@@ -456,6 +458,98 @@ const Characters = (() => {
       if (c.friend) W.bob.position.z = (W.bobBaseZ ??= W.bob.position.z) - 0.18 * surprise;
     }
   }
+  // ---------- the cross (the hero's punch, on a character built here) ----------
+  // index.html samples the hero's own cross (CROSS_POWER / CROSS_NORMAL: pelvis, chest, lean, sink,
+  // legs, wrist targets) and hands the values over in drive.cross; here they move the rigid parts:
+  // the body (W.bob) turns, leans, sinks and travels, the legs reach their shoes (a planar two-bone
+  // solve), and each arm reaches its wrist target, the elbow pointing at the pole. The hero's
+  // right hand is this character's +x arm (arms[1]), so every turn is mirrored. Units: the hero is
+  // 1.55 tall; W.strike.k scales his distances to this body. Rotations and offsets only.
+  const _sd = new V3(), _sp = new V3(), _su = new V3(), _sz = new V3(), _sx = new V3(), _sm = new THREE.Matrix4(), _sq = new THREE.Quaternion();
+  function save(c, o) { c.sk.push(o, o.position.clone(), o.quaternion.clone()); }
+  function unstrike(c) {
+    const a = c.sk;
+    for (let i = 0; i < a.length; i += 3) { a[i].position.copy(a[i + 1]); a[i].quaternion.copy(a[i + 2]); }
+    c.sk = null;
+  }
+  // aim the upper arm `sw` so the wrist lands at dir * dist from the shoulder (sw's parent frame),
+  // the elbow toward `pole`; l1, l2: upper arm and forearm; w blends from the current pose
+  function reachArm(sw, el, dir, dist, pole, l1, l2, w) {
+    const d = clamp(dist, Math.abs(l1 - l2) + 1e-3, (l1 + l2) * 0.995);
+    _sp.copy(pole).addScaledVector(dir, -pole.dot(dir));
+    if (_sp.lengthSq() < 1e-6) _sp.set(0, -1, 0);
+    _sp.normalize();
+    const cosA = clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1);
+    _su.copy(dir).multiplyScalar(cosA).addScaledVector(_sp, Math.sqrt(1 - cosA * cosA));   // shoulder -> elbow
+    _sz.copy(dir).addScaledVector(_su, -dir.dot(_su)).normalize();                         // the side the forearm folds to
+    _sd.copy(_su).negate();                                                                  // the arm hangs along local -y
+    _sx.crossVectors(_sd, _sz);
+    _sm.makeBasis(_sx, _sd, _sz);
+    _sq.setFromRotationMatrix(_sm);
+    sw.quaternion.slerp(_sq, w);
+    const bend = Math.PI - Math.acos(clamp((l1 * l1 + l2 * l2 - d * d) / (2 * l1 * l2), -1, 1));
+    el.rotation.x += (-bend - el.rotation.x) * w;                                          // -x folds the forearm to +z
+  }
+  // a leg in its hip's plane: the ankle to (z forward, y down from the hip), knee forward
+  function reachLeg(L, z, y, l1, l2, extra, w) {
+    const d = clamp(Math.hypot(z, y), 0.05, (l1 + l2) * 0.998);
+    const knee = Math.PI - Math.acos(clamp((l1 * l1 + l2 * l2 - d * d) / (2 * l1 * l2), -1, 1));
+    const a = Math.acos(clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1));
+    const hip = -(Math.atan2(z, y) + a) - extra;                                             // -x swings the thigh forward
+    L.hip.rotation.x += (hip - L.hip.rotation.x) * w;
+    if (L.knee) L.knee.rotation.x += (knee - L.knee.rotation.x) * w;
+  }
+  function strike(c, X) {
+    const W = c.walk, S = W.strike, bob = W.bob;
+    c.sk = [];
+    save(c, bob); W.legs.forEach(L => { if (L) { save(c, L.hip); if (L.knee) save(c, L.knee); } });
+    W.arms.forEach((A, i) => { if (A) { save(c, A); if (W.elbows[i]) save(c, W.elbows[i]); } });
+    if (c.head) save(c, c.head);
+    const w = X.ik, k = S.k, sc = bob.scale.y;              // k: hero units -> this body's (inner) units
+    const turn = X.pelvis + X.chest;                        // the shoulders' turn (the torso is one part)
+    // the body: mass back then forward, sinking, leaning into the punch, the shoulders turning
+    bob.position.z += X.travel * k * sc;
+    bob.position.x -= X.shift * k * sc;
+    bob.position.y += X.sink * k * sc;
+    const lean = X.lean * S.lean;                           // one rigid torso: it tips from the feet
+    bob.rotation.set(bob.rotation.x + lean, -turn, bob.rotation.z - X.side);
+    // the legs turn with the pelvis, not with the chest
+    const legTurn = turn - X.pelvis * 0.6;
+    const [lead, rear] = W.legs, hipY = lead.hip.position.y, [l1, l2] = S.leg;
+    if (X.grounded) {
+      // the shoes stay where they stood (the hero's leadStep / rearStep), the body sinks between
+      // them; the lean tips the whole body about the ground, so the hips come forward with it
+      const down = hipY * Math.cos(lean) - S.ankle - X.sink * k, ahead = hipY * Math.sin(lean) + X.travel * k;
+      reachLeg(lead, X.leadStep * k - ahead, down, l1, l2, lean, w);
+      reachLeg(rear, X.rearStep * k - ahead, down - S.heel * X.heel, l1, l2, lean, w);
+    } else {
+      lead.hip.rotation.x -= X.leadHip * 0.66 * w; rear.hip.rotation.x += -X.rearHip * 0.66 * w;
+      if (lead.knee) lead.knee.rotation.x += X.leadKnee * 0.66 * w;
+      if (rear.knee) rear.knee.rotation.x += X.rearKnee * 0.66 * w;
+    }
+    lead.hip.rotation.y += legTurn * w;
+    rear.hip.rotation.y += (legTurn - X.rearToe * (X.grounded ? 1 : 0)) * w;
+    // the eyes stay on the target
+    if (c.head) { c.head.rotation.y += turn * 0.82; c.head.rotation.x += X.tuck - lean * 0.7; }
+    // arms: the hero's wrist targets (forward, up, out) mirrored onto this body's sides;
+    // the punching hand rides the turning chest until it aims at the target
+    const [a1, a2] = S.arm, len = a1 + a2;
+    const R = W.arms[1], RE = W.elbows[1];
+    if (R && RE) {
+      const back = turn * (1 - X.ride);
+      _sd.set(X.rO, X.rU, X.rF).normalize().applyAxisAngle(Y_AXIS, back);
+      _sx.set(X.poleO, -1, X.poleF).normalize().applyAxisAngle(Y_AXIS, back);
+      reachArm(R, RE, _sd, X.reach * len, _sx, a1, a2, w);
+    }
+    const G = W.arms[0], GE = W.elbows[0];
+    if (G && GE) {
+      _sd.set(-X.lO, X.lU, X.lF).normalize().applyAxisAngle(Y_AXIS, turn);
+      _sx.set(-0.4, -1, -0.3).normalize().applyAxisAngle(Y_AXIS, turn);
+      reachArm(G, GE, _sd, X.lReach * len, _sx, a1, a2, w);
+    }
+  }
+  const Y_AXIS = new V3(0, 1, 0);
+
   // A model rigged at load (js/models.js) moves like the characters built here. rig = { bones,
   // root }; o = the model's rig spec: o.walk names the bones of the walk cycle, o.rest turns
   // bones away from the file's pose (Yoshi's arms down from the T), o.tail and o.head sway and
@@ -619,7 +713,10 @@ const Characters = (() => {
     c.head = head;                     // it turns to look at the hero (look())
     addBlink(c, eyeG);
     c.walk = { legs, arms: [o.lantern ? null : arms[0].sw, arms[1].sw], elbows: [o.lantern ? null : arms[0].el, arms[1].el],
-      stride: 1.3, full: 4, amp: 0.65, bob: inner, bobBase: inner.position.y, bobAmt: 0.03 * k, lean: 0.13, dip: 0.09 * k };
+      stride: 1.3, full: 4, amp: 0.65, bob: inner, bobBase: inner.position.y, bobAmt: 0.03 * k, lean: 0.13, dip: 0.09 * k,
+      // the hero's cross (strike): his units to this body's, thigh and shin+boot, upper arm and
+      // forearm to the wrist, the ankle's height, how far the rear heel lifts the shoe
+      strike: { k: 1.3, leg: [0.34, 0.475], arm: [0.22, 0.27], ankle: 0.025, heel: 0.07, lean: 0.5 } };
     if (o.sit) {                     // riding: hips on the origin, legs astride, both hands forward on the reins
       c.walk = null;
       inner.position.y = -0.84 * k;
