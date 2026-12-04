@@ -66,6 +66,34 @@ const STEP = 1 / 60;
   c.ok("single jump backward falls into the canyon", r.fell || !farB(r), r);
   r = await gapRun(true, true);
   c.ok("double jump backward lands on the near planks", farB(r), r);
+  // Only a double jump crosses (Moshe, 4.12.2026), in any wind: a single jump is tried at every
+  // second of the 48 s wind cycle, both ways, gusts included. Before the fix a tailwind carried it
+  // over at 30 of 96 moments.
+  r = await ev(() => {
+    const d = window.__dbg, wg = d.WindGardens.debug, L = wg.layout, crossed = [];
+    for (const back of [false, true]) for (let T = 0; T < 48; T += 1) {
+      const edge = back ? L.bridgeB[0] : L.bridgeA[1];
+      d.WindGardens.reset(); clock.elapsedTime = T; d.place(back ? edge + 7 : edge - 7, 0, 0.8, back); d.step(40);
+      clock.elapsedTime = T; d.keys.KeyW = true;
+      let jumped = false, t = 0;
+      for (let i = 0; i < 300; i++) {
+        const c = wg.coordsOf(d.P.pos);
+        if (!jumped && (back ? c.s <= edge + .25 : c.s >= edge - .25)) { d.jump(); jumped = true; }
+        if (jumped) t += 1 / 60;
+        d.step(1);
+        const h = d.P.pos.distanceTo(d.active.center) - d.active.radius;
+        if (h < -5) break;
+        if (jumped && t > .2 && d.P.grounded) {
+          const s = wg.coordsOf(d.P.pos).s;
+          if ((back ? s <= L.bridgeA[1] : s >= L.bridgeB[0]) && Math.abs(h - L.plankTop) < .2) crossed.push({ back, T, s: +s.toFixed(2) });
+          break;
+        }
+      }
+      d.keys.KeyW = false;
+    }
+    return crossed;
+  });
+  c.ok("a single jump never crosses the gap, at any moment of the wind cycle (96 tries)", r.length === 0, r);
 
   // falling sends Mario back to the bridge checkpoint without health loss
   r = await ev(() => {

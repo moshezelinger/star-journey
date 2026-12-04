@@ -2511,7 +2511,7 @@ function updatePlaying(dt) {
   const vTan = P.vel.clone().sub(vRad);
   const desired = moveDir.clone().multiplyScalar(moving ? P.speed * Math.min(1, inLen || 1) : 0);
   if (wg) {
-    const drift = wg.drift(P.pos, P.grounded, up);
+    const drift = wg.drift(P.pos, P.grounded, up, P.airJumps > 0);
     desired.add(drift);
     GameFx.wind(P.pos, up, drift, dt);                 // star 1: lines of wind fly past while it blows
   }
