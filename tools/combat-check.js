@@ -40,8 +40,8 @@ const H = require("./harness");
       const charge = { ...d.punchVisual, t: d.P.punchT, q: d.P.charge };
       return charge;
     });
-    c.ok("charged hold leans back without firing a quick punch", r.pitch < -0.19 && r.t <= 0 && r.q >= 0.5 && r.streaks, r);
-    c.ok("charge moves the mass back over an asymmetrically compressed stance", r.shift < -0.07 && r.rearKnee > r.leadKnee + 0.15 && r.elbowFlex > .95, r);
+    c.ok("charged hold leans back without firing a quick punch", r.pitch < -0.40 && r.t <= 0 && r.q >= 0.5 && r.streaks, r);
+    c.ok("charge moves the mass back over an asymmetrically compressed stance", r.shift < -0.22 && r.rearKnee > r.leadKnee + 0.35 && r.elbowFlex > 1.35, r);
     if (process.argv.includes("--shots")) await h.shot("combat-charged-lean");
     r = await page.evaluate(() => {
       const d = window.__dbg, q = window.combatQA;
