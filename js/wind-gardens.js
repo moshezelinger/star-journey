@@ -1343,13 +1343,14 @@ const WindGardens = (() => {
     // enemies
     if (S.goomba && !S.goomba.dead && goomba) {
       const gw = goomba.g.getWorldPosition(new V3());
-      if (gw.distanceTo(origin) < 2.8) { defeat(S.goomba, goomba, P, gw.clone().sub(center).normalize(), fwd); hit++; env.Audio.bossHit(); }
+      if (gw.distanceTo(origin) < 2.8) { defeat(S.goomba, goomba, P, gw.clone().sub(center).normalize(), fwd); hit++; env.Audio.bossHit(); env.strike(gw, true); }
     }
     if (S.koopa && !S.koopa.dead && koopa && S.koopa.h < 2.2) {
       const kw = koopa.g.getWorldPosition(new V3());
       if (kw.distanceTo(origin) < 2.8) {
         const e = S.koopa; e.dead = true; e.t = 0; hit++; if (!env.cue("pop")) env.Audio.bossHit();
         Dust.impact(kw.addScaledVector(up, 0.5), up, fwd, 1);
+        env.strike(kw, true);
       }
     }
     // brake lever

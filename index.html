@@ -199,6 +199,11 @@
 #storyCue, #storyCueFlash { position: fixed; inset: 0; z-index: 9; pointer-events: none; }
 #storyCueFlash { opacity: 0; background: radial-gradient(ellipse at center, transparent 16%, var(--cue-color, #92eaff) 165%); }
 #storyCue { --cue-band: clamp(24px, 7vh, 60px); visibility: hidden; }
+/* the slow-motion knockout (js/slowmo.js, issue #90): black bands close in from the top and the bottom */
+#fightBars { position: fixed; inset: 0; z-index: 8; pointer-events: none; --fight-bars: 0; }
+#fightBars i { position: absolute; left: 0; right: 0; height: clamp(22px, 9vh, 72px); background: #05060c; transform: scaleY(var(--fight-bars)); }
+#fightBars i:first-child { top: 0; transform-origin: top; }
+#fightBars i:last-child { bottom: 0; transform-origin: bottom; }
 #storyCue.active { visibility: visible; }
 body.story-playing #hint, body.story-playing #toast, body.story-playing #controlsHint,
 body.story-playing #jumpBtn, body.story-playing #punchBtn, body.story-playing #camReset { visibility: hidden; }
@@ -235,7 +240,7 @@ body.story-scene #storyCueCard { padding-left: 160px; padding-right: 160px; }   
     <button class="ghost" id="soundBtn">Sound: On</button>
     <details name="menu-info">
       <summary>Controls</summary>
-      <p id="legend">Touch: left stick to move, Jump to jump, Punch to strike.<br>Keyboard: WASD or arrows to move, Space to jump twice, J or F to punch, drag to look.<br>With the glove, hold Punch and release for a Power Punch. With the fire mushroom active, double-tap Punch for a Fire Uppercut.</p>
+      <p id="legend">Touch: left stick to move, Jump to jump, Punch to strike.<br>Keyboard: WASD or arrows to move, Space to jump twice, J or F to punch, drag to look.<br>Tap Punch three times in a row for a combo: punch, hook, kick. With the glove, hold Punch and release for a Power Punch. With the fire mushroom active, double-tap Punch for a Fire Uppercut.</p>
     </details>
     <details name="menu-info">
       <summary>Credits</summary>
@@ -274,7 +279,7 @@ body.story-scene #storyCueCard { padding-left: 160px; padding-right: 160px; }   
   <div id="jumpBtn">Jump</div>
   <div id="punchBtn">Punch</div>
   <button id="camReset" title="Reset camera">&#10227;</button>
-  <div id="controlsHint">WASD move &middot; Space jump (twice in air)<br>J / F punch &middot; drag look &middot; wheel zoom &middot; R reset camera</div>
+  <div id="controlsHint">WASD move &middot; Space jump (twice in air)<br>J / F punch (x3 combo) &middot; drag look &middot; wheel zoom &middot; R reset camera</div>
 </div>
 <div id="fade"></div>
 <button type="button" id="skip" title="Skip the scene (Escape)">Skip scene &#9197;</button>
@@ -311,6 +316,7 @@ body.story-scene #storyCueCard { padding-left: 160px; padding-right: 160px; }   
 <script src="js/music.js"></script>
 <script src="js/drama.js"></script>
 <script src="js/hero-reaction.js"></script>
+<script src="js/slowmo.js"></script>
 <script>
 "use strict";
 const { surfaceUp, nearestPlanet, projectTangent } = GameShared;
@@ -1112,7 +1118,8 @@ const CROSS_POWER = {
 };
 // Neutral values (arms hanging, body square): the charge blends from these,
 // and the quick cross starts from them.
-const CROSS_REST = { rF: .1, rU: -1, rO: .18, reach: .97, poleF: -.6, poleO: .25, lF: .1, lU: -1, lO: .18, lReach: .97, rearPin: 1, ik: 0, fist: 0, lFist: 0 };
+const CROSS_REST = { rF: .1, rU: -1, rO: .18, reach: .97, poleF: -.6, poleO: .25, lF: .1, lU: -1, lO: .18, lReach: .97, rearPin: 1, ik: 0, fist: 0, lFist: 0,
+  lPoleO: .4, lPoleU: -1, lPoleF: -.3 };
 // The quick cross: a short load (a third of the charge, 35 ms) into the same
 // chain with less body; the arm keeps its full path.
 const CROSS_NORMAL = {};
@@ -1126,7 +1133,123 @@ for (const k in CROSS_POWER) {
   const blend = ["ik", "fist", "lFist"].includes(k);
   CROSS_NORMAL[k] = [[0, rest], [.035, blend ? (k === "lFist" ? .5 : 1) : rest + (keys[0][1] - rest) * load]].concat(keys.filter(p => p[0] >= .07).map(p => [early(p), at(p[1])]));
 }
-const crossNow = {};
+/* The combo (issue #90): taps during the cross chain it into a lead hook, then
+   a rear roundhouse kick, like a kickboxing 2-3-kick. The cross turns the right
+   shoulder forward; the hook unwinds that turn the other way (the left shoulder
+   drives across, the lead heel turns out); that wind loads the right hip, and
+   the kick swings it over on a pivoting standing foot. Same channels as the
+   cross, plus a few the cross leaves at rest:
+   lPoleO/U/F  where the left elbow points (the hook lifts it out to the side)
+   lRoll       the left fist from vertical to palm-down
+   leadToe     the standing (left) shoe's turn, + toward the left; leadHeel its heel
+   kF/kU/kO    the right shoe's target: forward, up and in from its stance spot
+   kPoleO/U    where the right knee points while the leg is up (in, up)
+   kIK         in the air, how much the right leg follows its target */
+const COMBO_HOOK = {
+  pelvis: [[0,.16],[.03,.14],[.09,-.28],[.12,-.36],[.19,-.34],[.30,-.12],[.40,0]],
+  chest:  [[0,.12],[.04,.13],[.09,-.25],[.12,-.55],[.19,-.52],[.30,-.16],[.40,0]],
+  lean:   [[0,.13],[.12,.10],[.20,.08],[.40,0]],
+  side:   [[0,-.06],[.12,.10],[.20,.08],[.40,0]],
+  tuck:   [[0,.06],[.12,.13],[.25,.06],[.40,0]],
+  sink:   [[0,-.055],[.06,-.08],[.12,-.09],[.22,-.07],[.40,0]],
+  travel: [[0,.066],[.12,.035],[.25,.01],[.40,0]],
+  shift:  [[0,.02],[.12,.05],[.25,.03],[.40,0]],
+  leadHip:[[0,.24],[.12,.20],[.40,0]],
+  rearHip:[[0,.15],[.12,-.05],[.40,0]],
+  leadKnee:[[0,.35],[.12,.45],[.40,0]],
+  rearKnee:[[0,.13],[.12,.40],[.40,0]],
+  heel:   [[0,.38],[.08,.06],[.20,0],[.40,0]],
+  leadStep:[[0,.088],[.12,.10],[.30,.06],[.40,0]],
+  rearStep:[[0,-.07],[.12,-.08],[.30,-.05],[.40,0]],
+  rearToe:[[0,.165],[.10,-.04],[.40,0]],
+  kneeIn: [[0,.25],[.10,.04],[.40,0]],
+  leadToe:[[0,0],[.06,-.08],[.12,-.42],[.20,-.38],[.32,-.10],[.40,0]],
+  leadHeel:[[0,0],[.08,.22],[.12,.32],[.20,.28],[.32,.05],[.40,0]],
+  // the right fist comes back to the cheek
+  clav:   [[0,.14],[.08,0],[.40,0]],
+  shrug:  [[0,.05],[.40,0]],
+  rF:     [[0,.99],[.06,.75],[.12,.55],[.30,.55],[.40,.10]],
+  rU:     [[0,.06],[.06,.25],[.12,.42],[.30,.40],[.40,-1]],
+  rO:     [[0,-.08],[.06,.10],[.12,.18],[.30,.18],[.40,.18]],
+  reach:  [[0,.97],[.06,.70],[.12,.55],[.30,.56],[.40,.97]],
+  poleF:  [[0,-.10],[.12,-.20],[.40,-.60]],
+  poleO:  [[0,.35],[.12,.60],[.40,.25]],
+  ride:   [[0,0],[.40,0]],
+  roll:   [[0,1],[.10,.20],[.40,0]],
+  // the left fist: out and up from the chin, then across the line at shoulder height
+  lF:     [[0,.95],[.04,.55],[.085,.95],[.12,.92],[.19,.85],[.30,.95],[.40,.10]],
+  lU:     [[0,.08],[.04,.15],[.085,.14],[.12,.14],[.19,.12],[.30,.10],[.40,-1]],
+  lO:     [[0,-.30],[.04,.60],[.085,.30],[.12,-.35],[.19,-.45],[.30,-.25],[.40,.18]],
+  lReach: [[0,.67],[.04,.78],[.085,.86],[.12,.86],[.19,.80],[.30,.62],[.40,.97]],
+  lPoleO: [[0,.4],[.04,1],[.19,1],[.30,.5],[.40,.4]],
+  lPoleU: [[0,-1],[.04,-.2],[.085,.25],[.19,.2],[.30,-.8],[.40,-1]],
+  lPoleF: [[0,-.3],[.085,0],[.19,.1],[.30,-.3],[.40,-.3]],
+  lRoll:  [[0,0],[.06,.3],[.11,1],[.20,1],[.30,.2],[.40,0]],
+  ik:     [[0,1],[.30,1],[.40,0]],
+  fist:   [[0,1],[.30,1],[.40,0]],
+  lFist:  [[0,1],[.30,1],[.40,0]]
+};
+const COMBO_KICK = {
+  pelvis: [[0,-.36],[.05,-.20],[.12,.60],[.17,1.0],[.26,.90],[.40,.30],[.56,0]],
+  chest:  [[0,-.46],[.05,-.35],[.12,-.20],[.17,-.35],[.26,-.40],[.40,-.12],[.56,0]],
+  lean:   [[0,.10],[.08,-.05],[.17,-.30],[.26,-.25],[.40,-.05],[.56,0]],
+  side:   [[0,.08],[.08,-.05],[.17,-.35],[.26,-.30],[.40,-.08],[.56,0]],
+  tuck:   [[0,.10],[.17,.15],[.40,.05],[.56,0]],
+  sink:   [[0,-.08],[.06,-.10],[.17,-.04],[.30,-.06],[.48,-.03],[.56,0]],
+  travel: [[0,.01],[.17,.03],[.40,.02],[.56,0]],
+  shift:  [[0,.04],[.06,.08],[.17,.09],[.35,.07],[.50,.02],[.56,0]],
+  leadHip:[[0,.20],[.10,.35],[.40,.30],[.56,0]],
+  rearHip:[[0,-.05],[.06,.60],[.17,1.0],[.30,.60],[.44,0]],
+  leadKnee:[[0,.45],[.10,.60],[.40,.50],[.56,0]],
+  rearKnee:[[0,.40],[.10,1.4],[.17,.20],[.26,1.2],[.44,.2],[.56,0]],
+  heel:   [[0,.05],[.05,.60],[.10,1.0],[.17,.50],[.26,.90],[.40,.60],[.50,.10],[.56,0]],
+  leadStep:[[0,.10],[.45,.10],[.56,0]],
+  rearStep:[[0,-.08],[.40,-.08],[.56,0]],
+  rearToe:[[0,0],[.17,.30],[.40,0],[.56,0]],
+  kneeIn: [[0,.04],[.56,0]],
+  leadToe:[[0,-.38],[.05,-.10],[.12,.80],[.17,1.10],[.30,1.0],[.45,.30],[.56,0]],
+  leadHeel:[[0,.28],[.06,.35],[.12,.40],[.17,.35],[.35,.20],[.50,.05],[.56,0]],
+  // the right shoe: up into the chamber, out across at hip height, back, down
+  kF:     [[0,0],[.06,.05],[.11,.18],[.17,.56],[.24,.22],[.34,.08],[.44,0],[.56,0]],
+  kU:     [[0,0],[.06,.20],[.11,.38],[.17,.46],[.24,.36],[.34,.16],[.44,0],[.56,0]],
+  kO:     [[0,0],[.06,-.03],[.11,-.08],[.17,.12],[.24,-.02],[.44,0],[.56,0]],
+  kPoleO: [[0,0],[.11,.30],[.17,1.6],[.24,.60],[.40,0]],
+  kPoleU: [[0,0],[.06,.60],[.11,.80],[.17,.60],[.24,.70],[.34,.30],[.44,0]],
+  kIK:    [[0,0],[.04,1],[.44,1],[.52,0]],
+  // the right arm swings down the kicking side, the left stays up as a guard
+  clav:   [[0,0],[.56,0]],
+  rF:     [[0,.55],[.06,.30],[.17,-.35],[.28,-.20],[.42,.40],[.56,.10]],
+  rU:     [[0,.42],[.06,-.20],[.17,-.75],[.28,-.60],[.42,.20],[.56,-1]],
+  rO:     [[0,.18],[.17,.55],[.28,.50],[.42,.20],[.56,.18]],
+  reach:  [[0,.56],[.08,.85],[.17,.98],[.28,.95],[.42,.60],[.56,.97]],
+  poleF:  [[0,-.20],[.17,-.80],[.56,-.60]],
+  poleO:  [[0,.60],[.17,.30],[.56,.25]],
+  ride:   [[0,0],[.56,0]],
+  roll:   [[0,0],[.56,0]],
+  lF:     [[0,.70],[.06,.95],[.17,.95],[.42,.95],[.56,.10]],
+  lU:     [[0,.05],[.06,.15],[.17,.15],[.42,.10],[.56,-1]],
+  lO:     [[0,-.60],[.06,-.25],[.17,-.15],[.42,-.25],[.56,.18]],
+  lReach: [[0,.72],[.06,.62],[.17,.60],[.42,.62],[.56,.97]],
+  lPoleO: [[0,1],[.08,.4],[.56,.4]],
+  lPoleU: [[0,.2],[.08,-1],[.56,-1]],
+  lPoleF: [[0,.1],[.08,-.3],[.56,-.3]],
+  lRoll:  [[0,1],[.08,0],[.56,0]],
+  ik:     [[0,1],[.45,1],[.56,0]],
+  fist:   [[0,1],[.45,1],[.56,0]],
+  lFist:  [[0,1],[.45,1],[.56,0]]
+};
+// Every channel any strike uses: a strike that leaves one out holds it at rest.
+const CROSS_CHANNELS = [...new Set([CROSS_POWER, CROSS_NORMAL, COMBO_HOOK, COMBO_KICK].flatMap(t => Object.keys(t)))];
+// Durations, contact times and the moment a queued next blow takes over (after contact).
+const COMBO = {
+  normal: { time: PUNCH_TIME, contact: PUNCH_TIME * 0.3, next: "hook", cancel: 0.17, push: 3.5 },
+  hook: { time: 0.40, contact: 0.12, next: "kick", cancel: 0.19, push: 2.2 },
+  kick: { time: 0.56, contact: 0.17, next: null, push: 3 }
+};
+const COMBO_GRACE = 0.22;        // seconds after a strike ends in which a tap still continues the combo
+const COMBO_BLEND = 0.06;        // seconds a strike that takes over blends from the pose it found
+const strikeContact = style => style === "uppercut" ? UPPERCUT_WINDUP + 0.12 : (COMBO[style] || COMBO.normal).contact;
+const crossNow = {}, comboCarry = { from: {}, on: false };
 function trackAt(keys, t) {
   if (t <= keys[0][0]) return keys[0][1];
   let i = 1;
@@ -1246,12 +1369,26 @@ function aimFoot(foot, yaw, lift, w) {
   const want = _ikE.set(Math.sin(yaw) * Math.cos(lift), -Math.sin(lift), Math.cos(yaw) * Math.cos(lift)).applyQuaternion(_hp);
   swingBone(foot, toe, want, w);
 }
+// The rear (right) leg reaches its shoe target: the stance spot moved by the
+// heel lift and, for the kick, by kF/kU/kO; the knee points by kneeIn/kPole.
+function kickLeg(b, c, w) {
+  const lift = c.heel;
+  player.getWorldQuaternion(_cq);
+  _cT.set(-HERO_FOOT_X + c.kO, HERO_ANKLE_Y + HERO_BALL * Math.sin(lift) + c.kU, HERO_FOOT_Z + c.rearStep + c.kF - HERO_BALL * (1 - Math.cos(lift))).applyMatrix4(player.matrixWorld);
+  _cP.set(-.25 + c.kneeIn + c.kPoleO, c.kPoleU, 1).normalize().applyQuaternion(_cq);
+  solveArm(b.LegR_06, b.KneeR_07, b.FootR_08, _cT, _cP, w);
+}
 // Pose the cross at time t (seconds after release) with weight w (the charge
 // blends the loaded pose in with w < 1). `shake` trembles a full charge.
 const _cq = new THREE.Quaternion(), _cS = new THREE.Vector3(), _cT = new THREE.Vector3(), _cP = new THREE.Vector3(), _cU = new THREE.Vector3();
-function poseCross(b, rest, tracks, t, w, stance, shake, grounded) {
+function poseCross(b, rest, tracks, t, w, stance, shake, grounded, carry) {
   const c = crossNow;
-  for (const k in tracks) { const r = CROSS_REST[k] || 0; c[k] = r + (trackAt(tracks[k], t) - r) * w; }
+  for (const k of CROSS_CHANNELS) {
+    const r = CROSS_REST[k] || 0;
+    c[k] = r + ((tracks[k] ? trackAt(tracks[k], t) : r) - r) * w;
+  }
+  // a combo strike that takes over mid-motion starts from the pose it found
+  if (carry > 0) for (const k of CROSS_CHANNELS) if (k in comboCarry.from) c[k] += (comboCarry.from[k] - c[k]) * carry;
   // the mass moves back over the rear leg, then drives forward
   playerRig.position.z += c.travel;
   playerRig.position.x += c.shift + shake * .007;
@@ -1262,16 +1399,15 @@ function poseCross(b, rest, tracks, t, w, stance, shake, grounded) {
     // (two-bone IK), knees forward and a little out, the rear knee driving in
     playerRig.position.y += c.sink + Math.abs(shake) * .006;
     player.getWorldQuaternion(_cq);
-    _cT.set(HERO_FOOT_X, HERO_ANKLE_Y, HERO_FOOT_Z + c.leadStep).applyMatrix4(player.matrixWorld);
+    const leadLift = c.leadHeel;
+    _cT.set(HERO_FOOT_X, HERO_ANKLE_Y + HERO_BALL * Math.sin(leadLift), HERO_FOOT_Z + c.leadStep - HERO_BALL * (1 - Math.cos(leadLift))).applyMatrix4(player.matrixWorld);
     _cP.set(.25, 0, 1).normalize().applyQuaternion(_cq);
     solveArm(b.LegL_03, b.KneeL_04, b.FootL_05, _cT, _cP, w);
-    const lift = c.heel;
-    _cT.set(-HERO_FOOT_X, HERO_ANKLE_Y + HERO_BALL * Math.sin(lift), HERO_FOOT_Z + c.rearStep - HERO_BALL * (1 - Math.cos(lift))).applyMatrix4(player.matrixWorld);
-    _cP.set(-.25 + c.kneeIn, 0, 1).normalize().applyQuaternion(_cq);
-    solveArm(b.LegR_06, b.KneeR_07, b.FootR_08, _cT, _cP, w);
-    // the lead shoe flat and pointing ahead, the rear one pivoting on its ball
-    aimFoot(b.FootL_05, 0, 0, w);
-    aimFoot(b.FootR_08, c.rearToe, lift, w);
+    kickLeg(b, c, w);
+    // the lead shoe flat and pointing ahead (the hook and the kick turn it on
+    // its ball), the rear one pivoting on its ball
+    aimFoot(b.FootL_05, c.leadToe, leadLift, w);
+    aimFoot(b.FootR_08, c.rearToe, c.heel, w);
   } else {
     // in the air the legs only swing (the walk code's Euler channels)
     playerRig.position.y += c.sink;
@@ -1279,6 +1415,8 @@ function poseCross(b, rest, tracks, t, w, stance, shake, grounded) {
     if (b.LegR_06) b.LegR_06.rotation.z -= c.rearHip * stance;
     if (b.KneeL_04) b.KneeL_04.rotation.z += c.leadKnee * stance;
     if (b.KneeR_07) b.KneeR_07.rotation.z -= c.rearKnee * stance;
+    // the kick reaches its target in the air too
+    if (c.kIK > 0) { kickLeg(b, c, c.kIK * w); aimFoot(b.FootR_08, c.rearToe, c.heel, c.kIK * w); }
   }
   turnBone(b.Spine1_09, HERO_LEFT, c.lean);
   turnBone(b.Spine1_09, HERO_FWD, c.side);
@@ -1305,9 +1443,10 @@ function poseCross(b, rest, tracks, t, w, stance, shake, grounded) {
   if (b.ArmL_018) {
     b.ArmL_018.getWorldPosition(_cS);
     _cT.set(c.lO, c.lU, c.lF).normalize().multiplyScalar(c.lReach * L).applyQuaternion(_cq).add(_cS);
-    _cP.set(.4, -1, -.3).normalize().applyQuaternion(_cq);
+    _cP.set(c.lPoleO, c.lPoleU, c.lPoleF).normalize().applyQuaternion(_cq);
     solveArm(b.ArmL_018, b.ElbowL_019, b.HandL_020, _cT, _cP, c.ik);
-    _cU.set(-1, -.25, 0).normalize().applyQuaternion(_cq);
+    // palm in (a vertical fist), or down for the hook
+    _cU.set(-1 + c.lRoll, -.25 - .75 * c.lRoll, 0).normalize().applyQuaternion(_cq);
     setFist(b.HandL_020, b.ElbowL_019, _cU, c.ik, 1);
   }
   curlHand(b, rest, "R", c.fist);
@@ -1446,6 +1585,7 @@ let jumpHeld = false;
 let punchQueued = false;
 let punchHeld = false, punchReleased = false, punchPressed = false;
 let punchSource = null, fireTap = -1;  // remaining time after the first short tap
+let comboQueued = false, comboGrace = 0, comboLast = null;   // the combo (issue #90): a queued blow, the window after a strike
 function pressPunch(source) {
   if (punchSource !== null) return false;
   punchSource = source; punchPressed = punchHeld = true;
@@ -1460,6 +1600,7 @@ function releasePunch(source, canceled = false) {
 }
 function resetPunchInput() {
   punchQueued = punchHeld = punchReleased = punchPressed = false;
+  comboQueued = false; comboGrace = 0; comboLast = null;
   punchSource = null; fireTap = -1; P.charge = 0;
 }
 window.addEventListener("blur", () => {
@@ -1633,7 +1774,7 @@ function teleportPlayer(pos, forward) {
   player.position.copy(pos); orientPlayer(up, camDir, 1);
   // A checkpoint can be far from the last shot. Cut to the new position under
   // the respawn flash instead of blending back from a shot at the old position.
-  camShotW = 0; camShotKind = null; camFocusW = 0;
+  camShotW = 0; camShotKind = null; camFocusW = 0; SlowMo.clear();
   camLift = 0; camLookAhead = 0; camShake = 0;
   const target = pos.clone().addScaledVector(up, 1);
   camFollow.copy(pos).addScaledVector(camDir, -camZoom * Math.cos(camPitch)).addScaledVector(up, camZoom * Math.sin(camPitch));
@@ -1774,6 +1915,7 @@ function revealGate(legacySound = true) {
 
 function clearStory() {
   HeroReaction.clear();
+  SlowMo.clear();
   gateTrail = null;
   Drama.clear();
   clearSceneInput();
@@ -1790,6 +1932,11 @@ const wgEnv = {
   cue(id) { return Drama.sound(id, Audio); }, scene: playScene, celebrateAbility, subjectFrame, revealGate,
   hurt: hurtWind, die: hazardDeath, teleport: teleportPlayer, restoreHealth() { P.health = 3; updateHud(); }, fade: fadeFlash,
   shake(v) { camShake = Math.max(camShake, v); }, refreshHud() { updateHud(); },
+  // the hero's blow landed on an opponent at `at` (world); knockout: it is down (js/slowmo.js, issue #90)
+  strike(at, knockout) {
+    if (Drama.locked || !SlowMo.strike(at, !!knockout, P.pos, P.up, P.punchDir.lengthSq() > .01 ? P.punchDir : P.face, camera.position)) return;
+    if (knockout) { Audio.effect("slowHit"); Drama.pulse("white", 0.4); }
+  },
   viewAspect() { return camera.aspect; },
   heightOf(pl) { return pl.pos.distanceTo(active.center) - active.radius; },
   win() { finishJourney(); }
@@ -1890,7 +2037,7 @@ function landOnPlanet(index, dirOverride) {
   resetPunchInput();
   camDir.copy(projectTangent(new THREE.Vector3(0, 0, 1), P.up));
   camUp.copy(P.up);
-  camFollow.set(0, 0, 0); camLift = 0; camShotW = 0; camShotKind = null; camFocusW = 0;   // start the follow camera afresh
+  camFollow.set(0, 0, 0); camLift = 0; camShotW = 0; camShotKind = null; camFocusW = 0; SlowMo.clear();   // start the follow camera afresh
   player.position.copy(P.pos);
   orientPlayer(P.up, camDir, 1);
   Audio.setKey(active.def.key);
@@ -2113,6 +2260,11 @@ function updateAvatar() {
 }
 // Where the right fist is, in the hero's own space (from the last pose).
 const _fistAt = new THREE.Vector3(), _fistBack = new THREE.Vector3();
+// The end that strikes (the left fist for the hook, the right shoe for the kick), where it was
+// a frame ago and the way it moves: the combo's streaks trail behind it.
+const _strikeAt = new THREE.Vector3(), _strikePrev = new THREE.Vector3(), _strikeAim = new THREE.Vector3(0, 0, 1), _strikeBack = new THREE.Vector3();
+const STREAK_AXIS = new THREE.Vector3(0, 0, 1);
+let strikeBone = null;
 let chargeCue = 0;
 function updateChargeGlow(dt) {
   const k = P.hasPower ? clamp(P.charge / TUNE.power.charge, 0, 1) : 0;
@@ -2131,7 +2283,15 @@ function updateChargeGlow(dt) {
   else if (chargeCue === 1 && ready) { chargeCue = 2; Audio.effect("punchReady"); }
   const t = P.punchT > 0 ? P.punchDuration - P.punchT : -1;
   const upper = P.punchStyle === "uppercut";
-  const kStrike = upper ? (t - UPPERCUT_WINDUP) / 0.34 : (t - 0.05) / 0.22;
+  const comboEnd = P.punchT > 0 && player.userData.bones
+    ? (P.punchStyle === "hook" ? player.userData.bones.HandL_020 : P.punchStyle === "kick" ? player.userData.bones.FootR_08 : null) : null;
+  if (comboEnd) { comboEnd.getWorldPosition(_strikeAt); player.worldToLocal(_strikeAt); } else _strikeAt.copy(_fistAt);
+  if (comboEnd !== strikeBone) { strikeBone = comboEnd; _strikePrev.copy(_strikeAt); }
+  _strikeBack.subVectors(_strikeAt, _strikePrev);
+  _strikePrev.copy(_strikeAt);
+  if (!comboEnd) _strikeAim.set(0, 0, 1);
+  else if (_strikeBack.lengthSq() > 1e-8) _strikeAim.lerp(_strikeBack.normalize(), 0.5).normalize();
+  const kStrike = upper ? (t - UPPERCUT_WINDUP) / 0.34 : (t - strikeContact(P.punchStyle) + 0.064) / 0.22;
   const charging = P.punchT <= 0 && k > 0.08;
   const striking = P.punchStyle !== "normal" && kStrike >= 0 && kStrike < 1;
   attackStreaks.visible = FX.punchStreaks && (charging || striking);
@@ -2144,22 +2304,23 @@ function updateChargeGlow(dt) {
   } else if (attackStreaks.visible) {
     // The cross: thin speed lines that start at the fist and trail behind it,
     // wide around the arm's line, so they never sit over the body.
+    // The hook and the kick: the same lines along the way the fist or the shoe moves.
     const sc = charging ? 0.10 + k * 0.10 : 0.30 + 0.06 * Math.sin(Math.PI * kStrike);
-    attackStreaks.rotation.set(0, Math.PI, 0);
+    attackStreaks.quaternion.setFromUnitVectors(STREAK_AXIS, _strikeBack.copy(_strikeAim).negate());
     attackStreaks.scale.set(sc * 1.35, sc * 1.35, sc);
-    attackStreaks.position.copy(_fistAt);
-    attackStreaks.position.z -= 0.8 * sc - (charging ? 0 : 0.12);
+    attackStreaks.position.copy(_strikeAt).addScaledVector(_strikeAim, -(0.8 * sc - (charging ? 0 : 0.12)));
     attackStreaks.material.color.setHex(charging ? 0xffb25d : 0xffe2ac);
     attackStreaks.material.opacity = charging ? 0.12 + k * 0.28 : Math.sin(Math.PI * Math.max(0.04, kStrike)) * 0.62;
   }
   // contact: a short star burst at the knuckles (FX.punchFlash), bigger for the Power Punch
-  const contactAt = upper ? UPPERCUT_WINDUP + 0.12 : PUNCH_TIME * 0.3;
+  const contactAt = strikeContact(P.punchStyle);
   const f = (t - contactAt) / 0.09;
   impactFlash.visible = FX.punchFlash && P.punchT > 0 && f >= 0 && f < 1;
   if (impactFlash.visible) {
-    const big = P.punchStyle === "normal" ? 0.55 : 1;
+    const big = P.punchStyle === "normal" ? 0.55 : P.punchStyle === "hook" ? 0.8 : 1;
     _fistBack.set(0, upper ? 0.2 : 0.02, upper ? 0.04 : 0.3);   // the knuckles, past the wrist
-    impactFlash.position.copy(_fistAt).add(_fistBack);
+    if (comboEnd) _fistBack.copy(_strikeAim).multiplyScalar(0.12);
+    impactFlash.position.copy(_strikeAt).add(_fistBack);
     impactFlash.quaternion.copy(player.getWorldQuaternion(impactFlash.quaternion).invert()).multiply(camera.quaternion);
     impactFlash.scale.setScalar(big * (0.10 + 0.22 * Math.sqrt(f)));
     impactFlash.material.opacity = (1 - f) * (1 - f) * 0.95;
@@ -2370,8 +2531,10 @@ function poseHero(dt, up) {
       // the cross: quick or charged, one kinematic chain (CROSS_POWER)
       const stance = grounded ? 1 : .66;
       const full = !activeStrike && P.charge >= TUNE.power.charge;
-      poseCross(b, rest, power || !activeStrike ? CROSS_POWER : CROSS_NORMAL, elapsed, activeStrike ? 1 : charged, stance,
-        full ? Math.sin(clock.elapsedTime * 71) : 0, grounded);
+      const tracks = !activeStrike || power ? CROSS_POWER : P.punchStyle === "hook" ? COMBO_HOOK : P.punchStyle === "kick" ? COMBO_KICK : CROSS_NORMAL;
+      const carry = activeStrike && comboCarry.on ? 1 - easeAttack(elapsed / COMBO_BLEND) : 0;
+      poseCross(b, rest, tracks, elapsed, activeStrike ? 1 : charged, stance,
+        full ? Math.sin(clock.elapsedTime * 71) : 0, grounded, carry);
       attackSole.bone = null;
     } else attackSole.bone = null;
 
@@ -2523,10 +2686,16 @@ function updatePlaying(dt) {
   // first short release. A held press still charges the existing Power Punch.
   const canPower = P.hasPower && !(wg && wg.avatar && wg.avatar());
   const canFirePunch = wg === FurnaceMoon && FurnaceMoon.firePunchReady();
-  function startPunch(style) {
+  // The combo (issue #90) is off while the hero wears another look (star 3's avatars).
+  const canCombo = !(wg && wg.avatar && wg.avatar());
+  function startPunch(style, chained) {
+    // a combo strike starts from the pose the last one left (comboCarry, poseCross)
+    comboCarry.on = !!chained;
+    if (chained) Object.assign(comboCarry.from, crossNow);
+    comboQueued = false;
     P.punchStyle = style;
-    P.punchDuration = style === "uppercut" ? UPPERCUT_TIME : PUNCH_TIME;
-    P.punchT = P.punchDuration; P.punchHit = false; P.punchPower = style !== "normal";
+    P.punchDuration = style === "uppercut" ? UPPERCUT_TIME : (COMBO[style] || COMBO.normal).time;
+    P.punchT = P.punchDuration; P.punchHit = false; P.punchPower = style === "power" || style === "uppercut";
     P.punchDir.copy(projectTangent(moving ? moveDir : (P.face.lengthSq() ? P.face : camDir), up));
     if (wg) P.punchDir.copy(wg.aim(P, P.punchDir, up));
     P.face.copy(P.punchDir);
@@ -2536,20 +2705,28 @@ function updatePlaying(dt) {
       Audio.effect("punchRelease", { force: 1 });
     } else if (style === "uppercut") {
       Audio.tone(180, 0.3, "sawtooth", 0.13, 420);
-    } else { vTan.addScaledVector(P.punchDir, 3.5); Audio.effect("punchRelease", { force: 0.45 }); }
+    } else {
+      vTan.addScaledVector(P.punchDir, COMBO[style].push);
+      Audio.effect("punchRelease", { force: style === "kick" ? 0.8 : style === "hook" ? 0.6 : 0.45 });
+    }
+  }
+  // A short tap: during a strike it queues the next blow of the combo, just
+  // after one it continues the combo, otherwise it throws the cross.
+  function tapStrike() {
+    if (P.punchT > 0) { if (canCombo && COMBO[P.punchStyle] && COMBO[P.punchStyle].next) comboQueued = true; return; }
+    const next = canCombo && comboGrace > 0 && COMBO[comboLast] && COMBO[comboLast].next;
+    startPunch(next || "normal", !!next);
   }
   if (!canFirePunch && fireTap >= 0) {
     fireTap = -1;
-    if (P.punchT <= 0) startPunch("normal");
+    if (P.punchT <= 0) tapStrike();
   } else if (fireTap >= 0 && !(punchPressed && canFirePunch)) {
     fireTap -= dt;
-    if (fireTap <= 0) { fireTap = -1; if (P.punchT <= 0) startPunch("normal"); }
+    if (fireTap <= 0) { fireTap = -1; if (P.punchT <= 0) tapStrike(); }
   }
   if (punchQueued && P.punchT <= 0) startPunch("normal"); // QA and non-gesture legacy call
-  if (punchPressed && P.punchT <= 0) {
-    if (canFirePunch && fireTap >= 0) { fireTap = -1; P.charge = 0; startPunch("uppercut"); }
-    else if (!canPower && !canFirePunch) startPunch("normal");
-  }
+  if (punchPressed && P.punchT <= 0 && canFirePunch && fireTap >= 0) { fireTap = -1; P.charge = 0; startPunch("uppercut"); }
+  else if (punchPressed && !canPower && !canFirePunch) tapStrike();
   if (punchHeld && canPower && !(P.punchStyle === "uppercut" && P.punchT > 0)) {
     P.charge = Math.min(TUNE.power.charge * 1.2, P.charge + dt);
   }
@@ -2558,11 +2735,14 @@ function updatePlaying(dt) {
       if (canPower && P.charge >= TUNE.power.charge) startPunch("power");
       else if (P.punchT <= 0) {
         if (canFirePunch) fireTap = FIRE_TAP_WINDOW;
-        else if (canPower) startPunch("normal");
-      }
+        else if (canPower) tapStrike();
+      } else if (canPower) tapStrike();          // a short tap during a strike queues the next blow
     }
     P.charge = 0;
   }
+  // the queued blow takes over once the current one has landed and reached its cancel point
+  if (comboQueued && P.punchT > 0 && P.punchHit && COMBO[P.punchStyle] && COMBO[P.punchStyle].next
+    && P.punchDuration - P.punchT >= COMBO[P.punchStyle].cancel) startPunch(COMBO[P.punchStyle].next, true);
   if (P.punchStyle === "uppercut" && P.punchT > 0) {
     const elapsed = P.punchDuration - P.punchT;
     if (elapsed < UPPERCUT_WINDUP) vTan.multiplyScalar(0.76);
@@ -2697,12 +2877,13 @@ function updatePlaying(dt) {
   // punch timer; the hit resolves once, partway through the swing
   if (P.punchT > 0) {
     P.punchT -= dt;
-    const contact = P.punchStyle === "uppercut" ? UPPERCUT_WINDUP + 0.12 : PUNCH_TIME * 0.3;
-    if (!P.punchHit && P.punchDuration - P.punchT >= contact) {
+    if (!P.punchHit && P.punchDuration - P.punchT >= strikeContact(P.punchStyle)) {
       P.punchHit = true;
       if (wg) wg.punchHit(P, P.punchDir, up);
     }
-  }
+    // a combo strike that ends leaves a short window to continue the combo
+    if (P.punchT <= 0) { comboLast = P.punchStyle; comboGrace = COMBO[comboLast] && COMBO[comboLast].next ? COMBO_GRACE : 0; }
+  } else comboGrace = Math.max(0, comboGrace - dt);
 
   // collectibles
   for (const s of active.shards) {
@@ -2779,6 +2960,7 @@ const CAM_MIN_DIST = 1.4;
 const camFollow = new THREE.Vector3();    // smoothed follow position (before shots and shake)
 let camLift = 0;                           // extra pitch added while the ground blocks the view
 let camShotW = 0, camShotKind = null;      // blend weight toward a fixed shot (mill climb, rescue)
+let camShotFast = false;                   // the shot is the slow-motion knockout (js/slowmo.js): a quick cut in and out
 const camShotPos = new THREE.Vector3(), camShotLook = new THREE.Vector3();
 const camShotClearance = new THREE.Vector3();
 let camYawIdle = 99;                       // seconds since the player last turned the camera
@@ -2825,7 +3007,9 @@ function updateCameraFollow(dt, extra) {
   camPullIn(target, camFollow, 0.3);
 
   // fixed shots for the mill climb and the rescue, with a smooth hand-back to the player
-  const shot = Drama.shot || ((levelOf(active) && state === S.PLAYING) ? levelOf(active).cameraShot(P) : null);
+  const shot = Drama.shot || (state === S.PLAYING ? SlowMo.shot() : null) || ((levelOf(active) && state === S.PLAYING) ? levelOf(active).cameraShot(P) : null);
+  // the slow-motion knockout (issue #90) cuts in quickly and hands back quickly, keeping the controls' direction
+  if (shot) camShotFast = shot.kind === "combat";
   if (shot) {
     const rate = camShotKind && shot.kind.startsWith("story-") ? Math.min(1, dt * 8) : 1;
     const lookRate = camShotKind && shot.lookRate ? Math.min(1, dt * shot.lookRate) : rate;
@@ -2836,10 +3020,10 @@ function updateCameraFollow(dt, extra) {
   else if (camShotKind) {
     // hand back from where the camera is now, so the follow camera does not swing around
     const back = projectTangent(P.pos.clone().sub(camera.position), up);
-    if (back.lengthSq() > 0.5) camDir.copy(back);
+    if (back.lengthSq() > 0.5 && !camShotFast) camDir.copy(back);
     camShotKind = null;
   }
-  camShotW = clamp(camShotW + (shot ? dt / 0.7 : -dt / 1.3), 0, 1);
+  camShotW = clamp(camShotW + (shot ? dt / (camShotFast ? 0.1 : 0.7) : -dt / (camShotFast ? 0.45 : 1.3)), 0, 1);
   const e = camShotW * camShotW * (3 - 2 * camShotW);
   const look = target.clone().addScaledVector(camDir, camLookAhead);
   if (fe > 0.001) look.lerp(camFocusPt, 0.4 * fe);
@@ -3000,6 +3184,8 @@ function updateMenuCamera(dt) {
 }
 
 function updatePlayFrame(dt, gameDt = dt) {
+  SlowMo.tick(dt);
+  if (Drama.locked) SlowMo.clear();        // a story scene has its own slow motion and camera
   Footprints.update(gameDt);
   updatePlaying(gameDt);
   if (state === S.PLAYING) updateCameraFollow(dt, P.grounded ? 0 : 1.2);
@@ -3020,7 +3206,7 @@ function animate() {
   requestAnimationFrame(animate);
   const rawDt = clock.getDelta();
   const dt = Math.min(rawDt, 0.05);
-  const gameDt = dt * (state === S.PLAYING ? Drama.timeScale() : 1);
+  const gameDt = dt * (state === S.PLAYING ? Drama.timeScale() * SlowMo.timeScale() : 1);
   AutoRes.update(rawDt);
   const t = clock.elapsedTime;
 
@@ -3064,7 +3250,7 @@ function animate() {
   if (!worldIsRunning) Audio.effects?.stopLoops();
   Audio.update();
   syncMusic();
-  Music.duck((Drama.ducking || Story.speaking) && Audio.on);       // softer under a story phrase and under a voice
+  Music.duck((Drama.ducking || Story.speaking || SlowMo.ducking) && Audio.on);       // softer under a story phrase and under a voice
   Music.update();
   if (!cosmos) starfield.position.copy(camera.position);
   updatePlanetDetail();
@@ -3210,7 +3396,8 @@ window.__dbg = { P, camera, get camDir() { return camDir; }, WindGardens, Basalt
   setCam(pitch, zoom) { if (pitch !== undefined) camPitch = pitch; if (zoom !== undefined) camZoom = zoom; },
   DayCycle,
   get camFloor() { return camFloorAt(camera.position); },
-  get cam() { return { pitch: camPitch, zoom: camZoom, dist: camera.position.distanceTo(P.pos), h: camera.position.distanceTo(active.center) - active.radius }; }, step(n, dt) { for (let i = 0; i < n; i++) { if (state === S.PLAYING) updatePlayFrame(dt || 1 / 60); else if (state === S.VICTORY) updateVictory(dt || 1 / 60); else if (state === S.STORY) { Story.update(dt || 1 / 60); Drama.tick(dt || 1 / 60); } Particles.update(dt || 1 / 60); Dust.update(dt || 1 / 60); GameFx.update(dt || 1 / 60); } },
+  get cam() { return { pitch: camPitch, zoom: camZoom, dist: camera.position.distanceTo(P.pos), h: camera.position.distanceTo(active.center) - active.radius }; }, step(n, dt) { for (let i = 0; i < n; i++) { const g = (dt || 1 / 60) * (state === S.PLAYING ? SlowMo.timeScale() : 1); if (state === S.PLAYING) updatePlayFrame(dt || 1 / 60, g); else if (state === S.VICTORY) updateVictory(dt || 1 / 60); else if (state === S.STORY) { Story.update(dt || 1 / 60); Drama.tick(dt || 1 / 60); } Particles.update(g); Dust.update(g); GameFx.update(g); } },
+  SlowMo,
   Story, Dialogue, skipStory() { Story.skip(true); }, get story() { return { kind: Story.kind, playing: Story.playing, t: Story.debug.t }; },  get state() { return state; }, get active() { return active; }, planets, jump() { jumpQueued = true; }, punch() { punchQueued = true; }, keys };
 animate();
 </script>
