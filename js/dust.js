@@ -1,5 +1,5 @@
 "use strict";
-// Dust kicked up by the hero's feet: a ring of soft clouds on landing, a small puff on each step.
+// Dust kicked up by the hero's feet: soft clouds on landing, on steps, and on the second jump.
 // One draw call for every puff in the air: an instanced quad that faces the camera, with the motion,
 // growth and fade computed in the shader from the puff's birth time (docs/performance-rules.md, 3.4).
 // Each puff is a soft round blob with a ragged edge, drawn with normal blending (dust hides what is
@@ -179,6 +179,20 @@ const Dust = (() => {
     }
   }
 
+  // White dust expands from the airborne launch point and drifts down, away from the hero.
+  // Shares the landing/footstep batch and the existing dust switch.
+  function airJump(pos, up) {
+    if (!mesh || !FX.dust) return;
+    basis(up);
+    const count = 9, turn = Math.random() * Math.PI * 2;
+    for (let i = 0; i < count; i++) {
+      const a = turn + (i + Math.random() * 0.35) / count * Math.PI * 2;
+      v.copy(t1).multiplyScalar(Math.cos(a)).addScaledVector(t2, Math.sin(a));
+      emit(pos, v, 0.18, 1.3 + Math.random() * 1.8, -0.8 - Math.random() * 0.65,
+        0.85 + Math.random() * 0.45, 0.42 + Math.random() * 0.22, 0xffffff);
+    }
+  }
+
   function update(dt) {
     if (!mesh) return;
     uniforms.dustTime.value = time += dt;
@@ -196,5 +210,5 @@ const Dust = (() => {
     if (!mesh) return;
     serial = 0; geo.instanceCount = 0; last = -9; mesh.visible = false;
   }
-  return { init, land, step, stop, impact, update, clear, get visible() { return !!mesh?.visible; }, get count() { return geo ? geo.instanceCount : 0; } };
+  return { init, land, step, stop, airJump, impact, update, clear, get visible() { return !!mesh?.visible; }, get count() { return geo ? geo.instanceCount : 0; } };
 })();

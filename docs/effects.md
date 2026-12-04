@@ -10,7 +10,8 @@ Every effect is one mesh with a fixed pool, so it costs one draw call at most an
 
 | Effect | Where | How | Switch |
 |---|---|---|---|
-| Dust | every star | The landing and footstep clouds share a pool of 128 instances with the 14 short puffs on a sharp stop. The scene's sunlight, ambient light and fog shade the clouds | `dust` |
+| Dust | every star | Landings, footsteps, sharp stops and the second jump share a pool of 128 instances. The double jump kicks nine white puffs downward for under 0.65 seconds. Sunlight, ambient light and fog shade the puffs | `dust` |
+| Sky clouds | Wind Gardens | 26 soft, broad cloud silhouettes in one instanced billboard mesh; lit tops, shaded undersides, distance fog and a night tint. Placement and menu visibility are unchanged. | `clouds` |
 | Ripples | star 3, on mud | 32 rings, an instanced mesh; one ring per step, three on a landing, wider the harder the landing | `ripples` |
 | Embers | star 4 | about 230 sparks over the lava lake, the channel and the chasm, rising and swaying, from yellow to deep red. Shader only, no work per frame. Inside the star's detail group, so they are drawn only near the star | `embers` |
 | Fire glow | star 4 | while Bowser breathes in and blows fire (and a little while he spits the fire rain) his materials glow orange and flicker. Emissive only, no light added. His materials are cloned once, so the scenery that shares the kit materials does not glow | none (no cost) |
@@ -51,6 +52,8 @@ The budget is 350 calls and 350 thousand triangles.
 ## Tests
 
 `node tools/fx-check.js` (14 checks): dust while running and none standing, the bigger puff of a stop, the footprints' colours, streaks only in the windy stretch, debris that stays above the ground and goes away, three rings on a landing in the mud and one per step, fireflies only at night, nothing of star 3 or 4 on star 1, the embers, the dash ribbon, Bowser's glow on and off, one object and one material per effect, and an FX switch that turns an effect off.
+
+`node tools/cloud-jump-check.js --shots` checks the cloud batch and both FX switches, uses Space to double-jump, checks the tint and fade of its dust, and captures both effects. Set `SJ_BASELINE=/path/to/original-checkout` (with the same tool dependencies) for matching before frames and renderer counts.
 
 ## Two bugs found on the way
 
