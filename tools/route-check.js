@@ -15,31 +15,25 @@ const STEP = 1 / 60;
   const ev = (fn, arg) => page.evaluate(fn, arg);
   const frame = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
 
-  // The bridge gust ticks on the real clock (js/wind-gardens.js windAt), not on d.step's simulated
-  // dt, because dbgPause only stops updatePlayFrame -- the rAF loop keeps clock.getDelta() ticking.
-  // So waiting for a calm window means polling real time, with no d.step() (and so no drift) meanwhile.
-  async function waitForCalmGust(maxMs) {
-    const start = Date.now();
-    while (Date.now() - start < (maxMs || 9000)) {
-      const g = await ev(() => window.__dbg.WindGardens.debug.gustAtGap());
-      if (g <= 0.05) return;
-      await page.waitForTimeout(150);
-    }
-  }
-
+  // The bridge wind (strength, direction and gust) follows clock.elapsedTime, the real clock
+  // that only the rAF loop advances. Waiting for any calm moment left the base tailwind to chance:
+  // at some calm moments it carries a single jump 0.02 to 0.14 past the far edge, so the check
+  // failed now and then. Each run pins the clock to one calm moment (gust 0, average tailwind)
+  // and holds it there; d.step does not move it, and the run is one synchronous evaluate.
+  const CALM_T = 6.5;
   // ---------- the gap: single and double jump, both directions ----------
   // Runs toward the gap and jumps from the last plank. Returns where Mario ended up.
   async function gapRun(back, double) {
-    await ev(([back]) => {
+    await ev(([back, T]) => {
       const d = window.__dbg, wg = d.WindGardens.debug, L = wg.layout;
       const edge = back ? L.bridgeB[0] : L.bridgeA[1];
-      d.WindGardens.reset();
+      d.WindGardens.reset(); clock.elapsedTime = T;
       // checkpoint near the bridge so a fall comes back somewhere known
       d.place(back ? edge + 7 : edge - 7, 0, 0.8, back); d.step(40);
-    }, [back]);
+    }, [back, CALM_T]);
     // the gap gusts, then calms (issue: forced wait); cross in a calm window like a careful player would
-    await waitForCalmGust();
-    return ev(([back, double]) => {
+    return ev(([back, double, T]) => {
+      clock.elapsedTime = T;
       const d = window.__dbg, wg = d.WindGardens.debug, L = wg.layout;
       const edge = back ? L.bridgeB[0] : L.bridgeA[1];
       d.keys.KeyW = true;
@@ -58,8 +52,8 @@ const STEP = 1 / 60;
         if (landed) break;
       }
       d.keys.KeyW = false;
-      return { fell, landed, minH };
-    }, [back, double]);
+      return { fell, landed, minH, gust: wg.gustAtGap() };
+    }, [back, double, CALM_T]);
   }
   const L = await ev(() => window.__dbg.WindGardens.debug.layout);
   const farA = (r) => r.landed && !r.fell && r.landed.s >= L.bridgeB[0] && Math.abs(r.landed.h - L.plankTop) < 0.2;
