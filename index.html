@@ -982,22 +982,28 @@ const PUNCH_TIME = 0.38;
 const UPPERCUT_TIME = 0.74, UPPERCUT_WINDUP = 0.15, FIRE_TAP_WINDOW = 0.24;
 P.punchDuration = PUNCH_TIME;
 P.punchStyle = "normal";
-const PUNCH_ARM = { x: 1.5, y: 1.0 };   // shoulder offsets for the punch pose (checked visually)
-const armFrom = new THREE.Vector3(), armTo = new THREE.Vector3(), armParent = new THREE.Quaternion(), armLift = new THREE.Quaternion();
+const PUNCH_ARM = { x: 1.5, y: 1.0 };   // collarbone offsets for the uppercut's arm (checked visually)
+const armFrom = new THREE.Vector3(), armTo = new THREE.Vector3(), armSide = new THREE.Vector3(), armForward = new THREE.Vector3(), armParent = new THREE.Quaternion(), armLift = new THREE.Quaternion(), armIdentity = new THREE.Quaternion();
 /* Original avatar performance poses: time, sink/lift, travel, pitch, twist,
    front leg swing, rear leg swing, front compression, rear compression,
    counter arm, lead-arm extension, and head/shoulder lag.
    These are visual poses only: no touch to P.pos, velocity or hit timers. */
-const POWER_ATTACK_POSES = [
-  [0.000,-.17,-.29,-.28,-.38,.42,.28,.51,.85,.24,0,-.18],
-  [0.055,-.13,-.15,-.11,-.25,.47,.33,.63,.62,.39,.06,-.25],
-  [0.095,-.06,.04,.16,.19,.49,.27,.64,.28,.68,.65,-.18],
-  [0.130,-.09,.26,.28,.37,.47,.11,.62,.13,.92,1,-.06],
-  [0.180,-.13,.25,.24,.27,.45,.06,.76,.23,.87,.85,.09],
-  [0.252,-.09,.10,.08,.10,.30,.09,.48,.23,.55,.40,.06],
-  [0.320,-.025,.026,-.035,-.06,.13,.04,.17,.07,.19,.12,-.035],
-  [0.380, 0,0,0,0,0,0,0,0,0,0,0]
+// The uppercut keeps these; the cross (quick and charged) is CROSS_POWER below.
+// time, pose blend, clavicle reach, aim weight, elbow flex (rad),
+// forward/up/out direction of humerus.
+const UPPER_ARM_POSES = [
+  [0,0,0,0,1.2,.15,-.1,.7],
+  [.075,.8,.20,.40,1.5,-.12,-.6,.66],
+  [.145,1,.35,.72,1.58,.1,-.7,.48],
+  [.205,1,.77,.9,1.16,.62,.43,.25],
+  [.27,1,1,1,.66,.30,1,.08],
+  [.35,1,.95,1,.74,.08,1,.10],
+  [.44,.95,.73,.84,1.05,.30,.72,.25],
+  [.55,.8,.45,.60,1.38,.45,.25,.48],
+  [.64,.35,.15,.24,1.25,.30,.05,.66],
+  [.74,0,0,0,1.2,.15,-.1,.7]
 ];
+const armMotion = new Float32Array(7);
 const UPPER_ATTACK_POSES = [
   [0.000, 0,0,0,0,0,0,0,0,0,0,0],
   [0.075,-.27,-.10,.24,-.22,.20,.35,.47,.92,.42,0,-.13],
@@ -1014,12 +1020,298 @@ const UPPER_ATTACK_POSES = [
 const attackMotion = new Float32Array(11);
 const attackSole = { bone: null, anchor: new THREE.Vector3(), position: new THREE.Vector3(), delta: new THREE.Vector3() };
 const easeAttack = k => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
+// Shape-preserving cubic interpolation: adjacent monotonic segments share
+// a tangent; true extrema and endpoints stop. Unlike per-segment smoothstep,
+// the fist does not brake to zero velocity at every intermediate pose.
+function attackTangent(keys, i, channel) {
+  if (i <= 0 || i >= keys.length - 1) return 0;
+  const a = keys[i - 1], b = keys[i], c = keys[i + 1];
+  const h0 = b[0] - a[0], h1 = c[0] - b[0];
+  const d0 = (b[channel] - a[channel]) / h0, d1 = (c[channel] - b[channel]) / h1;
+  if (d0 * d1 <= 0) return 0;
+  const w0 = 2 * h1 + h0, w1 = h1 + 2 * h0;
+  return (w0 + w1) / (w0 / d0 + w1 / d1);
+}
 function sampleAttack(keys, time, into) {
   let i = 1;
   while (i < keys.length - 1 && time > keys[i][0]) i++;
-  const a = keys[i - 1], b = keys[i];
-  const k = easeAttack((time - a[0]) / (b[0] - a[0]));
-  for (let j = 0; j < into.length; j++) into[j] = a[j + 1] + (b[j + 1] - a[j + 1]) * k;
+  const a = keys[i - 1], b = keys[i], h = b[0] - a[0];
+  const k = clamp((time - a[0]) / h, 0, 1), k2 = k * k, k3 = k2 * k;
+  for (let j = 0; j < into.length; j++) {
+    const c = j + 1;
+    const value = (2*k3 - 3*k2 + 1)*a[c] + (k3 - 2*k2 + k)*h*attackTangent(keys,i-1,c)
+      + (-2*k3 + 3*k2)*b[c] + (k3 - k2)*h*attackTangent(keys,i,c);
+    into[j] = clamp(value, Math.min(a[c],b[c]), Math.max(a[c],b[c]));
+  }
+}
+
+
+/* The cross (issue #85): the quick punch and the charged Power Punch are one
+   rear-hand straight, built as a kinematic chain. Each joint has its own curve
+   so the motion starts in the legs and ends in the fist: the rear knee drives
+   and the rear heel turns out first, the pelvis turns, the chest follows about
+   30 ms later (the stretch between them is the stored energy), then the
+   shoulder, the elbow and last the fist, which turns palm-down just before
+   contact. Contact stays at 114 ms (PUNCH_TIME * 0.3, unchanged).
+   All angles are in the hero's own frame: up, forward, and yaw positive when
+   the right shoulder comes forward. Times are seconds after release; the
+   first key of each track is the loaded (charged) pose.
+   Reference for the order and the timing: slow-motion boxing crosses and the
+   karate gyaku-zuki (rear foot pivot, hip before chest, elbow last, corkscrew
+   fist), and published punch kinematics: proximal to distal, peak shoulder
+   speed at 53-84% of the movement, elbow after shoulder. */
+const CROSS_POWER = {
+  // body
+  pelvis: [[0,-.62],[.01,-.60],[.036,-.32],[.066,.12],[.096,.30],[.16,.32],[.26,.12],[.38,0]],
+  chest:  [[0,-.52],[.042,-.52],[.074,-.20],[.096,.12],[.108,.22],[.17,.20],[.27,.06],[.38,0]],
+  lean:   [[0,-.10],[.04,-.08],[.09,.12],[.114,.22],[.17,.24],[.27,.08],[.38,0]],
+  side:   [[0,.15],[.04,.13],[.10,-.06],[.114,-.10],[.17,-.10],[.28,-.03],[.38,0]],
+  tuck:   [[0,.02],[.08,.08],[.114,.14],[.2,.10],[.38,0]],
+  sink:   [[0,-.14],[.03,-.15],[.08,-.11],[.114,-.10],[.17,-.10],[.27,-.04],[.38,0]],
+  travel: [[0,-.09],[.03,-.09],[.08,.04],[.114,.11],[.17,.12],[.27,.04],[.38,0]],
+  shift:  [[0,-.05],[.04,-.045],[.10,.035],[.114,.045],[.2,.035],[.38,0]],
+  // legs: lead hip forward, rear hip back, knee bends, rear heel lift, how far
+  // the rear foot stays pinned while the pelvis turns (1 pinned, 0 pivots with it)
+  leadHip: [[0,.42],[.06,.42],[.114,.48],[.2,.42],[.3,.15],[.38,0]],
+  rearHip: [[0,-.42],[.04,-.38],[.09,.12],[.114,.28],[.2,.22],[.3,.08],[.38,0]],
+  leadKnee:[[0,.42],[.05,.46],[.114,.62],[.18,.64],[.28,.25],[.38,0]],
+  rearKnee:[[0,1.05],[.025,1.02],[.09,.34],[.114,.22],[.18,.24],[.28,.12],[.38,0]],
+  heel:    [[0,0],[.035,.10],[.09,.70],[.114,.82],[.2,.70],[.3,.20],[.38,0]],
+  rearPin: [[0,.55],[.025,.55],[.10,0],[.22,0],[.38,1]],
+  // on the ground the shoes are placed (IK): lead and rear ankle forward of
+  // the standing spot, the rear toe's turn (+ = in, the heel turning out) and
+  // how far the rear knee points in as it drives
+  leadStep:[[0,.10],[.05,.10],[.10,.15],[.114,.16],[.2,.16],[.3,.06],[.38,0]],
+  rearStep:[[0,-.17],[.05,-.17],[.10,-.15],[.114,-.14],[.2,-.13],[.3,-.05],[.38,0]],
+  rearToe: [[0,-.30],[.03,-.28],[.10,.26],[.114,.32],[.2,.30],[.3,.10],[.38,0]],
+  kneeIn:  [[0,0],[.04,.05],[.10,.55],[.114,.60],[.2,.45],[.3,.12],[.38,0]],
+  // right arm: wrist target from the right shoulder (forward, up, out to the
+  // right) at a share of the arm's length; pole = where the elbow points
+  clav:  [[0,-.30],[.06,-.26],[.098,.16],[.112,.30],[.17,.26],[.28,.05],[.38,0]],
+  shrug: [[0,0],[.09,.08],[.114,.16],[.2,.10],[.38,0]],
+  rF:    [[0,.08],[.06,.10],[.088,.55],[.099,.93],[.106,1],[.16,1],[.22,.95],[.30,.80],[.38,.10]],
+  rU:    [[0,.30],[.06,.28],[.088,.10],[.106,.06],[.16,.06],[.22,-.05],[.30,-.25],[.38,-1]],
+  rO:    [[0,.53],[.06,.50],[.088,.15],[.106,-.10],[.17,-.08],[.25,.02],[.38,.18]],
+  reach: [[0,.42],[.06,.42],[.085,.62],[.099,.96],[.106,.995],[.15,.99],[.21,.74],[.29,.66],[.38,.97]],
+  poleF: [[0,.21],[.05,.15],[.104,0],[.2,-.15],[.38,-.6]],
+  poleO: [[0,.87],[.05,.80],[.104,.45],[.2,.35],[.38,.25]],
+  // how much the fist rides the turning chest (1: keys in the chest's frame,
+  // the arm is carried by the shoulder) before it aims at the target (0)
+  ride:  [[0,1],[.065,1],[.104,0],[.38,0]],
+  roll:  [[0,0],[.075,0],[.099,.9],[.106,1],[.18,1],[.27,.25],[.38,0]],
+  // left arm: reaches out as a gauge while loading, snaps to the chin as the
+  // right arm goes (the pull helps the turn), stays in guard through recovery
+  lF:    [[0,.95],[.035,.90],[.10,.95],[.30,.95],[.38,.10]],
+  lU:    [[0,.04],[.035,.10],[.10,.12],[.30,.08],[.38,-1]],
+  lO:    [[0,.08],[.10,-.36],[.30,-.30],[.38,.18]],
+  lReach:[[0,.93],[.035,.88],[.10,.66],[.30,.68],[.38,.97]],
+  // blend from the walk pose and the fists
+  ik:    [[0,1],[.30,1],[.38,0]],
+  fist:  [[0,1],[.30,1],[.38,0]],
+  lFist: [[0,.75],[.06,1],[.30,1],[.38,0]]
+};
+// Neutral values (arms hanging, body square): the charge blends from these,
+// and the quick cross starts from them.
+const CROSS_REST = { rF: .1, rU: -1, rO: .18, reach: .97, poleF: -.6, poleO: .25, lF: .1, lU: -1, lO: .18, lReach: .97, rearPin: 1, ik: 0, fist: 0, lFist: 0 };
+// The quick cross: a short load (a third of the charge, 35 ms) into the same
+// chain with less body; the arm keeps its full path.
+const CROSS_NORMAL = {};
+for (const k in CROSS_POWER) {
+  const rest = CROSS_REST[k] || 0, keys = CROSS_POWER[k];
+  const arm = /^(r|l)[A-Z]|reach|lReach|pole|roll|ik|fist|lFist/.test(k);
+  const s = arm ? 1 : .55, load = arm ? .45 : .30;
+  const at = v => rest + (v - rest) * s;
+  // no long load to unwind: the arm of the quick cross arrives 8 ms sooner
+  const early = p => arm && p[0] > .07 && p[0] < .12 ? p[0] - .008 : p[0];
+  const blend = ["ik", "fist", "lFist"].includes(k);
+  CROSS_NORMAL[k] = [[0, rest], [.035, blend ? (k === "lFist" ? .5 : 1) : rest + (keys[0][1] - rest) * load]].concat(keys.filter(p => p[0] >= .07).map(p => [early(p), at(p[1])]));
+}
+const crossNow = {};
+function trackAt(keys, t) {
+  if (t <= keys[0][0]) return keys[0][1];
+  let i = 1;
+  while (i < keys.length - 1 && t > keys[i][0]) i++;
+  const a = keys[i - 1], b = keys[i], h = b[0] - a[0];
+  const k = clamp((t - a[0]) / h, 0, 1), k2 = k * k, k3 = k2 * k;
+  const v = (2*k3 - 3*k2 + 1)*a[1] + (k3 - 2*k2 + k)*h*attackTangent(keys,i-1,1)
+    + (-2*k3 + 3*k2)*b[1] + (k3 - k2)*h*attackTangent(keys,i,1);
+  return clamp(v, Math.min(a[1],b[1]), Math.max(a[1],b[1]));
+}
+// Rotate a bone about an axis given in the hero's own frame (player space).
+const _hq = new THREE.Quaternion(), _hp = new THREE.Quaternion(), _ha = new THREE.Vector3();
+const HERO_UP = new THREE.Vector3(0, 1, 0), HERO_FWD = new THREE.Vector3(0, 0, 1), HERO_LEFT = new THREE.Vector3(1, 0, 0);
+function turnBone(bone, axis, angle) {
+  if (!bone || !angle) return;
+  player.getWorldQuaternion(_hq);
+  bone.parent.getWorldQuaternion(_hp).invert();
+  _ha.copy(axis).applyQuaternion(_hq).applyQuaternion(_hp);
+  bone.quaternion.premultiply(_hq.setFromAxisAngle(_ha, angle));
+}
+// Turn a bone so the world direction `from` becomes `to` (both unit), by `w`.
+function swingBone(bone, from, to, w) {
+  bone.parent.getWorldQuaternion(_hp).invert();
+  _ha.copy(from).applyQuaternion(_hp);
+  const t = _ikT.copy(to).applyQuaternion(_hp);
+  _hq.setFromUnitVectors(_ha, t);
+  if (w < 1) _hq.slerp(_ikI, 1 - w);
+  bone.quaternion.premultiply(_hq);
+}
+// Two-bone arm IK with a pole: the wrist goes to `target` (world), the elbow
+// bends toward `pole` (world direction). Upper arm aimed, then twisted about
+// itself so the elbow hinge lies in the target plane, then the forearm aimed:
+// the elbow only bends on its own hinge. `w` blends from the current pose.
+const _ikS = new THREE.Vector3(), _ikE = new THREE.Vector3(), _ikH = new THREE.Vector3(), _ikD = new THREE.Vector3(),
+  _ikP = new THREE.Vector3(), _ikA = new THREE.Vector3(), _ikB = new THREE.Vector3(), _ikT = new THREE.Vector3(), _ikI = new THREE.Quaternion();
+const _ikQa = new THREE.Quaternion(), _ikQe = new THREE.Quaternion();
+function solveArm(arm, elbow, hand, target, pole, w) {
+  if (!arm || !elbow || !hand || w <= 0) return;
+  _ikQa.copy(arm.quaternion); _ikQe.copy(elbow.quaternion);
+  arm.getWorldPosition(_ikS); elbow.getWorldPosition(_ikE); hand.getWorldPosition(_ikH);
+  const l1 = _ikS.distanceTo(_ikE), l2 = _ikE.distanceTo(_ikH);
+  _ikD.copy(target).sub(_ikS);
+  const d = clamp(_ikD.length(), Math.abs(l1 - l2) + 1e-3, (l1 + l2) * .995);
+  _ikD.normalize();
+  // where the elbow should be: in the plane of the reach and the pole
+  _ikP.copy(pole).addScaledVector(_ikD, -pole.dot(_ikD));
+  if (_ikP.lengthSq() < 1e-6) _ikP.set(_ikD.y, -_ikD.x, 0);
+  _ikP.normalize();
+  const cosA = clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1), sinA = Math.sqrt(1 - cosA * cosA);
+  const elbowDir = _ikA.copy(_ikD).multiplyScalar(cosA).addScaledVector(_ikP, sinA);   // unit
+  // 1) aim the upper arm
+  _ikB.copy(_ikE).sub(_ikS).normalize();
+  swingBone(arm, _ikB, elbowDir, 1);
+  // 2) twist about the upper arm so the forearm swings in the right plane
+  elbow.getWorldPosition(_ikE); hand.getWorldPosition(_ikH);
+  const want = _ikT.copy(_ikS).addScaledVector(_ikD, d).sub(_ikE);       // elbow -> wrist target
+  const fore = _ikB.copy(_ikH).sub(_ikE);
+  want.addScaledVector(elbowDir, -want.dot(elbowDir)); fore.addScaledVector(elbowDir, -fore.dot(elbowDir));
+  if (want.lengthSq() > 1e-8 && fore.lengthSq() > 1e-8) {
+    want.normalize(); fore.normalize();
+    const ang = Math.atan2(_ikP.crossVectors(fore, want).dot(elbowDir), fore.dot(want));
+    arm.parent.getWorldQuaternion(_hp).invert();
+    _ha.copy(elbowDir).applyQuaternion(_hp);
+    arm.quaternion.premultiply(_hq.setFromAxisAngle(_ha, ang));
+  }
+  // 3) aim the forearm
+  elbow.getWorldPosition(_ikE); hand.getWorldPosition(_ikH);
+  _ikB.copy(_ikH).sub(_ikE).normalize();
+  _ikA.copy(_ikS).addScaledVector(_ikD, d).sub(_ikE).normalize();
+  swingBone(elbow, _ikB, _ikA, 1);
+  if (w < 1) { arm.quaternion.slerp(_ikQa, 1 - w); elbow.quaternion.slerp(_ikQe, 1 - w); }
+}
+// Keep the wrist in line with the forearm and roll the fist so its palm faces
+// `palm` (world). The palm of this glove is its local -Y, the fingers -X/+X.
+const _fx = new THREE.Vector3(), _fy = new THREE.Vector3(), _fm = new THREE.Matrix4();
+function setFist(hand, elbow, palm, w, sign) {
+  if (!hand || w <= 0) return;
+  elbow.getWorldPosition(_ikE); hand.getWorldPosition(_ikH);
+  const fwd = _fx.copy(_ikH).sub(_ikE).normalize();
+  hand.updateWorldMatrix(true, false);
+  // current finger axis and palm in world space
+  _fm.extractRotation(hand.matrixWorld);
+  const axis = _ikA.set(sign, 0, 0).applyMatrix4(_fm).normalize();
+  swingBone(hand, axis, fwd, w);
+  hand.updateWorldMatrix(true, false);
+  _fm.extractRotation(hand.matrixWorld);
+  const cur = _ikB.set(0, -1, 0).applyMatrix4(_fm);
+  const want = _fy.copy(palm);
+  cur.addScaledVector(fwd, -cur.dot(fwd)); want.addScaledVector(fwd, -want.dot(fwd));
+  if (cur.lengthSq() < 1e-8 || want.lengthSq() < 1e-8) return;
+  cur.normalize(); want.normalize();
+  const ang = Math.atan2(_ikP.crossVectors(cur, want).dot(fwd), cur.dot(want)) * w;
+  hand.parent.getWorldQuaternion(_hp).invert();
+  _ha.copy(fwd).applyQuaternion(_hp);
+  hand.quaternion.premultiply(_hq.setFromAxisAngle(_ha, ang));
+}
+// Close the glove: both finger joints curl, the thumb folds across them.
+const FIST = { f1: 1.95, f2: 2.3, t1: 1.0, t2: 1.3 };   // measured on the glove: thumb tucked across the folded fingers
+const HERO_POSED = ["Skl_Root_01", "Hip_02", "Spine1_09", "Spine2_010", "Head_011", "LegL_03", "LegR_06", "KneeL_04", "KneeR_07",
+  "FootL_05", "FootR_08", "ElbowL_019", "ElbowR_027", "HandL_020", "HandR_028",
+  "Finger1L_021", "Finger2L_022", "Thumb1L_023", "Thumb2L_024", "Finger1R_029", "Finger2R_030", "Thumb1R_031", "Thumb2R_032"];
+const HAND_BONES = { R: ["Finger1R_029", "Finger2R_030", "Thumb1R_031", "Thumb2R_032"], L: ["Finger1L_021", "Finger2L_022", "Thumb1L_023", "Thumb2L_024"] };
+function curlHand(b, rest, side, k) {
+  const n = HAND_BONES[side], s = side === "R" ? 1 : -1, a = [FIST.f1, FIST.f2, FIST.t1, FIST.t2];
+  for (let i = 0; i < 4; i++) if (b[n[i]]) b[n[i]].rotation.z = rest[n[i]].z + a[i] * k * s;
+}
+
+// Point a shoe along the ground, turned by `yaw` (+ = toward the hero's left)
+// and with the heel raised by `lift` (radians). The toe is the foot's local -Y.
+const HERO_ANKLE_Y = .166, HERO_FOOT_X = .118, HERO_FOOT_Z = -.018, HERO_BALL = .11;   // measured standing ankles; ankle to ball estimated
+function aimFoot(foot, yaw, lift, w) {
+  if (!foot || w <= 0) return;
+  foot.updateWorldMatrix(true, false);
+  _fm.extractRotation(foot.matrixWorld);
+  const toe = _ikB.set(0, -1, 0).applyMatrix4(_fm).normalize();
+  player.getWorldQuaternion(_hp);
+  const want = _ikE.set(Math.sin(yaw) * Math.cos(lift), -Math.sin(lift), Math.cos(yaw) * Math.cos(lift)).applyQuaternion(_hp);
+  swingBone(foot, toe, want, w);
+}
+// Pose the cross at time t (seconds after release) with weight w (the charge
+// blends the loaded pose in with w < 1). `shake` trembles a full charge.
+const _cq = new THREE.Quaternion(), _cS = new THREE.Vector3(), _cT = new THREE.Vector3(), _cP = new THREE.Vector3(), _cU = new THREE.Vector3();
+function poseCross(b, rest, tracks, t, w, stance, shake, grounded) {
+  const c = crossNow;
+  for (const k in tracks) { const r = CROSS_REST[k] || 0; c[k] = r + (trackAt(tracks[k], t) - r) * w; }
+  // the mass moves back over the rear leg, then drives forward
+  playerRig.position.z += c.travel;
+  playerRig.position.x += c.shift + shake * .007;
+  // pelvis about the body's axis
+  turnBone(b.Skl_Root_01, HERO_UP, c.pelvis + shake * .012);
+  if (grounded) {
+    // the mass sinks between the planted shoes; the legs reach them
+    // (two-bone IK), knees forward and a little out, the rear knee driving in
+    playerRig.position.y += c.sink + Math.abs(shake) * .006;
+    player.getWorldQuaternion(_cq);
+    _cT.set(HERO_FOOT_X, HERO_ANKLE_Y, HERO_FOOT_Z + c.leadStep).applyMatrix4(player.matrixWorld);
+    _cP.set(.25, 0, 1).normalize().applyQuaternion(_cq);
+    solveArm(b.LegL_03, b.KneeL_04, b.FootL_05, _cT, _cP, w);
+    const lift = c.heel;
+    _cT.set(-HERO_FOOT_X, HERO_ANKLE_Y + HERO_BALL * Math.sin(lift), HERO_FOOT_Z + c.rearStep - HERO_BALL * (1 - Math.cos(lift))).applyMatrix4(player.matrixWorld);
+    _cP.set(-.25 + c.kneeIn, 0, 1).normalize().applyQuaternion(_cq);
+    solveArm(b.LegR_06, b.KneeR_07, b.FootR_08, _cT, _cP, w);
+    // the lead shoe flat and pointing ahead, the rear one pivoting on its ball
+    aimFoot(b.FootL_05, 0, 0, w);
+    aimFoot(b.FootR_08, c.rearToe, lift, w);
+  } else {
+    // in the air the legs only swing (the walk code's Euler channels)
+    playerRig.position.y += c.sink;
+    if (b.LegL_03) b.LegL_03.rotation.z -= c.leadHip * stance;
+    if (b.LegR_06) b.LegR_06.rotation.z -= c.rearHip * stance;
+    if (b.KneeL_04) b.KneeL_04.rotation.z += c.leadKnee * stance;
+    if (b.KneeR_07) b.KneeR_07.rotation.z -= c.rearKnee * stance;
+  }
+  turnBone(b.Spine1_09, HERO_LEFT, c.lean);
+  turnBone(b.Spine1_09, HERO_FWD, c.side);
+  turnBone(b.Spine2_010, HERO_UP, c.chest);
+  // the eyes stay on the target, the chin tucks behind the shoulder
+  turnBone(b.Head_011, HERO_UP, -(c.pelvis + c.chest) * .82);
+  turnBone(b.Head_011, HERO_LEFT, c.tuck - c.lean * .7);
+  turnBone(b.ShoulderR_025, HERO_UP, c.clav);
+  turnBone(b.ShoulderR_025, HERO_FWD, -c.shrug);
+  // arms: two-bone IK toward targets measured from each shoulder
+  player.getWorldQuaternion(_cq);
+  const L = .30;   // shoulder to wrist of this rig (measured: .154 + .145)
+  if (b.ArmR_026) {
+    b.ArmR_026.getWorldPosition(_cS);
+    _cU.copy(HERO_UP).applyQuaternion(_cq);
+    const ride = c.ride * (c.pelvis + c.chest);
+    _cT.set(-c.rO, c.rU, c.rF).normalize().multiplyScalar(c.reach * L).applyQuaternion(_cq).applyAxisAngle(_cU, ride).add(_cS);
+    _cP.set(-c.poleO, -1, c.poleF).normalize().applyQuaternion(_cq).applyAxisAngle(_cU, ride);
+    solveArm(b.ArmR_026, b.ElbowR_027, b.HandR_028, _cT, _cP, c.ik);
+    // palm turns from facing in (vertical fist) to facing down at contact
+    _cU.set(1 - c.roll, -c.roll, 0).normalize().applyQuaternion(_cq);
+    setFist(b.HandR_028, b.ElbowR_027, _cU, c.ik, -1);
+  }
+  if (b.ArmL_018) {
+    b.ArmL_018.getWorldPosition(_cS);
+    _cT.set(c.lO, c.lU, c.lF).normalize().multiplyScalar(c.lReach * L).applyQuaternion(_cq).add(_cS);
+    _cP.set(.4, -1, -.3).normalize().applyQuaternion(_cq);
+    solveArm(b.ArmL_018, b.ElbowL_019, b.HandL_020, _cT, _cP, c.ik);
+    _cU.set(-1, -.25, 0).normalize().applyQuaternion(_cq);
+    setFist(b.HandL_020, b.ElbowL_019, _cU, c.ik, 1);
+  }
+  curlHand(b, rest, "R", c.fist);
+  curlHand(b, rest, "L", c.lFist);
 }
 
 
@@ -1363,7 +1655,7 @@ function clearSceneInput() {
   yawInput = pitchInput = zoomInput = 0;
   jumpQueued = jumpHeld = false;
   resetPunchInput();
-  chargeGlow.visible = attackStreaks.visible = false;
+  chargeGlow.visible = attackStreaks.visible = impactFlash.visible = false;
   ui.jumpBtn.classList.remove("pressed");
   ui.punchBtn.classList.remove("pressed");
 }
@@ -1819,28 +2111,77 @@ function updateAvatar() {
   }
   playerRig.visible = !av;
 }
+// Where the right fist is, in the hero's own space (from the last pose).
+const _fistAt = new THREE.Vector3(), _fistBack = new THREE.Vector3();
+let chargeCue = 0;
 function updateChargeGlow(dt) {
   const k = P.hasPower ? clamp(P.charge / TUNE.power.charge, 0, 1) : 0;
   const ready = k >= 1;
+  const hand = player.userData.bones && player.userData.bones.HandR_028;
+  if (hand) { hand.getWorldPosition(_fistAt); player.worldToLocal(_fistAt); }
+  else _fistAt.set(-0.42, 0.95, 0.45);
+  // The glow sits on the fist itself and stays small, so the coiled body reads.
   chargeGlow.visible = k > 0.02;
-  chargeGlow.material.opacity = 0.18 + 0.42 * k;
-  chargeGlow.scale.setScalar(0.60 + 0.75 * k + (ready ? 0.13 * Math.sin(clock.elapsedTime * 18) : 0));
-  chargeGlow.position.z = 0.45 - k * 0.7;
-  chargeGlow.scale.z *= 1.90;
+  chargeGlow.material.opacity = 0.12 + 0.30 * k;
+  chargeGlow.scale.setScalar(0.32 + 0.42 * k + (ready ? 0.09 * Math.sin(clock.elapsedTime * 18) : 0));
+  chargeGlow.position.copy(_fistAt);
+  // sound: the charge winds up audibly once it is clearly a hold, then pings when ready
+  if (k <= 0) chargeCue = 0;
+  else if (chargeCue === 0 && k > 0.3) { chargeCue = 1; Audio.effect("punchCharge", { duration: (1 - k) * TUNE.power.charge }); }
+  else if (chargeCue === 1 && ready) { chargeCue = 2; Audio.effect("punchReady"); }
   const t = P.punchT > 0 ? P.punchDuration - P.punchT : -1;
   const upper = P.punchStyle === "uppercut";
   const kStrike = upper ? (t - UPPERCUT_WINDUP) / 0.34 : (t - 0.05) / 0.22;
   const charging = P.punchT <= 0 && k > 0.08;
   const striking = P.punchStyle !== "normal" && kStrike >= 0 && kStrike < 1;
   attackStreaks.visible = FX.punchStreaks && (charging || striking);
-  if (attackStreaks.visible) {
-    attackStreaks.position.set(-0.31, upper && striking ? 0.7 + kStrike * 1.05 : 0.94, charging ? -0.8 : 0.55);
-    attackStreaks.rotation.set(upper && striking ? -1.15 : 0, 0, upper ? kStrike * Math.PI * 4 : 0);
-    attackStreaks.scale.setScalar(charging ? 0.24 + k * 0.45 : 0.9 + kStrike * 0.4);
-    attackStreaks.material.color.setHex(upper && striking ? 0xff8a3b : charging ? 0xffb25d : 0xffe2ac);
-    attackStreaks.material.opacity = charging ? 0.18 + k * 0.36 : Math.sin(Math.PI * Math.max(0.04, kStrike)) * 0.97;
+  if (attackStreaks.visible && upper && striking) {
+    attackStreaks.position.set(-0.31, 0.7 + kStrike * 1.05, 0.55);
+    attackStreaks.rotation.set(-1.15, 0, kStrike * Math.PI * 4);
+    attackStreaks.scale.setScalar(0.9 + kStrike * 0.4);
+    attackStreaks.material.color.setHex(0xff8a3b);
+    attackStreaks.material.opacity = Math.sin(Math.PI * Math.max(0.04, kStrike)) * 0.97;
+  } else if (attackStreaks.visible) {
+    // The cross: thin speed lines that start at the fist and trail behind it,
+    // wide around the arm's line, so they never sit over the body.
+    const sc = charging ? 0.10 + k * 0.10 : 0.30 + 0.06 * Math.sin(Math.PI * kStrike);
+    attackStreaks.rotation.set(0, Math.PI, 0);
+    attackStreaks.scale.set(sc * 1.35, sc * 1.35, sc);
+    attackStreaks.position.copy(_fistAt);
+    attackStreaks.position.z -= 0.8 * sc - (charging ? 0 : 0.12);
+    attackStreaks.material.color.setHex(charging ? 0xffb25d : 0xffe2ac);
+    attackStreaks.material.opacity = charging ? 0.12 + k * 0.28 : Math.sin(Math.PI * Math.max(0.04, kStrike)) * 0.62;
+  }
+  // contact: a short star burst at the knuckles (FX.punchFlash), bigger for the Power Punch
+  const contactAt = upper ? UPPERCUT_WINDUP + 0.12 : PUNCH_TIME * 0.3;
+  const f = (t - contactAt) / 0.09;
+  impactFlash.visible = FX.punchFlash && P.punchT > 0 && f >= 0 && f < 1;
+  if (impactFlash.visible) {
+    const big = P.punchStyle === "normal" ? 0.55 : 1;
+    _fistBack.set(0, upper ? 0.2 : 0.02, upper ? 0.04 : 0.3);   // the knuckles, past the wrist
+    impactFlash.position.copy(_fistAt).add(_fistBack);
+    impactFlash.quaternion.copy(player.getWorldQuaternion(impactFlash.quaternion).invert()).multiply(camera.quaternion);
+    impactFlash.scale.setScalar(big * (0.10 + 0.22 * Math.sqrt(f)));
+    impactFlash.material.opacity = (1 - f) * (1 - f) * 0.95;
+    if (f * 0.09 < dt + 1e-4 && P.punchStyle !== "normal") Audio.effect("punchSnap", { force: big });
   }
 }
+// One mesh: an eight-point burst, shown for 90 ms at the moment of contact.
+const impactFlash = (() => {
+  const pts = [];
+  for (let i = 0; i < 8; i++) {
+    const a0 = i / 8 * Math.PI * 2, a1 = a0 + Math.PI / 8, a2 = a0 - Math.PI / 8, long = i % 2 ? 0.62 : 1;
+    pts.push(0, 0, 0, Math.cos(a1) * 0.28, Math.sin(a1) * 0.28, 0, Math.cos(a0) * long, Math.sin(a0) * long, 0,
+      0, 0, 0, Math.cos(a0) * long, Math.sin(a0) * long, 0, Math.cos(a2) * 0.28, Math.sin(a2) * 0.28, 0);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xfff1c4, side: THREE.DoubleSide, transparent: true, opacity: 0,
+    blending: THREE.AdditiveBlending, depthWrite: false }));
+  mesh.visible = false;
+  player.add(mesh);
+  return mesh;
+})();
 
 // The hero's pose (the Mario model's bones): walk cycle, air, punch and climb. Called every frame
 // in play, and by the story scenes (js/story.js), which set P.vel and P.grounded first.
@@ -1873,6 +2214,9 @@ function poseHero(dt, up) {
     const b = player.userData.bones;
     const rest = player.userData.restRot;
     const t = P.walkPhase;
+    // The punch turns some bones as quaternions; start every frame from the
+    // bind pose so nothing the walk code sets only in part carries over.
+    for (const n of HERO_POSED) if (b[n]) b[n].rotation.copy(rest[n]);
 
     const legAmp = moveFactor * 0.7;
     const armAmp = moveFactor * 1.0;
@@ -1968,27 +2312,16 @@ function poseHero(dt, up) {
     const charged = !activeStrike ? easeAttack(P.charge / TUNE.power.charge) : 0;
     let strike = activeStrike ? Math.sin(elapsed / P.punchDuration * Math.PI) : 0;
     let plantedFoot = null, plantWeight = 0;
-    if (charged > 0 || power || upper) {
-      if (upper) sampleAttack(UPPER_ATTACK_POSES, elapsed, attackMotion);
-      else if (power) sampleAttack(POWER_ATTACK_POSES, elapsed, attackMotion);
-      else {
-        const pose = POWER_ATTACK_POSES[0];
-        for (let i = 0; i < attackMotion.length; i++) attackMotion[i] = pose[i + 1] * charged;
-      }
+    const grounded = P.grounded && !P.climbing;
+    const gait = grounded ? 1 - easeAttack((speedNow - 0.65) / 2.8) : 0;
+    if (upper) {
+      sampleAttack(UPPER_ATTACK_POSES, elapsed, attackMotion);
       const [sink, travel, pitch, twist, lead, rear, kneeLead, kneeRear, guard, extension, delay] = attackMotion;
       strike = extension;
       // The shoe anchor contributes only during a standing plant and only to
       // the render rig. It fades during the lunge, aerial spin and walking;
       // keeping the movement capsule free is what prevents ledge exploits.
-      const grounded = P.grounded && !P.climbing;
-      const gait = grounded ? 1 - easeAttack((speedNow - 0.65) / 2.8) : 0;
-      if (charged > 0 || power && elapsed < .09) {
-        plantedFoot = b.FootR_08;
-        plantWeight = gait * (charged || (1 - easeAttack(elapsed / .09)));
-      } else if (power && elapsed > .13) {
-        plantedFoot = b.FootL_05;
-        plantWeight = gait * easeAttack((elapsed - .13) / .095) * (1 - easeAttack((elapsed - .285) / .095));
-      } else if (upper && (elapsed < .15 || elapsed > .53)) {
+      if (elapsed < .15 || elapsed > .53) {
         plantedFoot = elapsed < .15 ? b.FootR_08 : b.FootL_05;
         plantWeight = gait * (elapsed < .15 ? easeAttack(elapsed / .09) * (1 - easeAttack((elapsed - .10) / .05))
           : easeAttack((elapsed - .53) / .08) * (1 - easeAttack((elapsed - .66) / .08)));
@@ -2004,10 +2337,10 @@ function poseHero(dt, up) {
 
       playerRig.position.y += sink;
       playerRig.position.z += travel;
-      playerRig.position.x += .08 * (upper ? twist : kneeRear - kneeLead * .55);
+      playerRig.position.x += .08 * twist;
       playerRig.rotation.x = pitch;
-      const spinPhase = upper ? easeAttack((elapsed - .145) / .427) : 0;
-      playerRig.rotation.y = (upper ? Math.PI * 4 * spinPhase : twist) + (upper ? twist * (1 - spinPhase) : 0);
+      const spinPhase = easeAttack((elapsed - .145) / .427);
+      playerRig.rotation.y = Math.PI * 4 * spinPhase + twist * (1 - spinPhase);
       playerRig.rotation.z = -.08 * (kneeLead - kneeRear);
       const stance = grounded ? 1 : .66;
       // The mirrored rig uses local Z for hip and knee flexion. Different left
@@ -2033,29 +2366,51 @@ function poseHero(dt, up) {
       const chamber = Math.max(0, -twist * 2.0) * (1 - strike);
       if (b.ArmR_026) b.ArmR_026.rotation.x += chamber * 1.11;
       if (b.ElbowR_027) b.ElbowR_027.rotation.z += chamber * .91;
+    } else if (charged > 0 || activeStrike) {
+      // the cross: quick or charged, one kinematic chain (CROSS_POWER)
+      const stance = grounded ? 1 : .66;
+      const full = !activeStrike && P.charge >= TUNE.power.charge;
+      poseCross(b, rest, power || !activeStrike ? CROSS_POWER : CROSS_NORMAL, elapsed, activeStrike ? 1 : charged, stance,
+        full ? Math.sin(clock.elapsedTime * 71) : 0, grounded);
+      attackSole.bone = null;
     } else attackSole.bone = null;
 
-    if (strike > 0) {
-      const e = strike;
-      // from wherever the arm is (swinging, flapping) to the punch pose and back, so it never jumps
+    if (upper) {
+      sampleAttack(UPPER_ARM_POSES, elapsed, armMotion);
+      const [blend, clav, aim, flex, forward, rise, out] = armMotion;
+      const weight = blend;
       const R = b.ShoulderR_025, r0 = rest.ShoulderR_025;
-      if (R) { R.rotation.x += (r0.x + PUNCH_ARM.x + (upper ? 0.50 : 0) - R.rotation.x) * e; R.rotation.y += (r0.y + PUNCH_ARM.y - R.rotation.y) * e; R.rotation.z += (r0.z - R.rotation.z) * e; }
-      const A = b.ArmR_026, a0 = rest.ArmR_026;      // the upper arm straight at the peak (the old punch pose)
-      if (A) { A.rotation.x += (a0.x - A.rotation.x) * e; A.rotation.y += (a0.y - A.rotation.y) * e; A.rotation.z += (a0.z - A.rotation.z) * e; }
-      if (b.ElbowR_027) b.ElbowR_027.rotation.z += (rest.ElbowR_027.z - b.ElbowR_027.rotation.z) * e;
-      if (upper && A && b.ElbowR_027) {
-        // Aim the upper arm upward in world space even while the visual root spins.
-        // The hand's pitch otherwise twists along this model's imported local axes.
-        b.ElbowR_027.getWorldPosition(armFrom);
+      const A = b.ArmR_026, a0 = rest.ArmR_026, E = b.ElbowR_027;
+      if (R && weight > 0) {
+        R.rotation.x += (r0.x + PUNCH_ARM.x * clav + .50 * clav - R.rotation.x) * weight;
+        R.rotation.y += (r0.y + PUNCH_ARM.y * clav - R.rotation.y) * weight;
+        R.rotation.z += (r0.z - R.rotation.z) * weight;
+      }
+      if (A && E && weight > 0) {
+        // Retain the imported rig's twist and hinge orientation; aim the
+        // humerus by its measured shoulder-to-elbow axis, not an Euler guess.
+        A.rotation.x += (a0.x - A.rotation.x) * weight;
+        A.rotation.y += (a0.y - A.rotation.y) * weight;
+        A.rotation.z += (a0.z - A.rotation.z) * weight;
+        E.rotation.z += (rest.ElbowR_027.z + flex - E.rotation.z) * weight;
+        E.getWorldPosition(armFrom);
         A.getWorldPosition(armTo);
         armFrom.sub(armTo).normalize();
-        A.parent.getWorldQuaternion(armParent).invert();
-        armFrom.applyQuaternion(armParent);
-        armTo.copy(up).addScaledVector(P.punchDir, 0.18).normalize().applyQuaternion(armParent);
-        armLift.setFromUnitVectors(armFrom, armTo);
-        armLift.slerp(armParent.identity(), 1 - e);
-        A.quaternion.premultiply(armLift);
+        armForward.copy(P.punchDir.lengthSq() > .001 ? P.punchDir : P.face);
+        armForward.addScaledVector(up, -armForward.dot(up)).normalize();
+        armSide.crossVectors(up, armForward).normalize();
+        armTo.copy(armForward).multiplyScalar(forward).addScaledVector(up, rise).addScaledVector(armSide, out).normalize();
+        if (armFrom.lengthSq() > .5 && armTo.lengthSq() > .5) {
+          A.parent.getWorldQuaternion(armParent).invert();
+          armFrom.applyQuaternion(armParent);
+          armTo.applyQuaternion(armParent);
+          armLift.setFromUnitVectors(armFrom, armTo).slerp(armIdentity, 1 - aim * weight);
+          A.quaternion.premultiply(armLift);
+        }
       }
+      // the uppercut lands with a closed fist too; the guard hand closes
+      const k = 1 - easeAttack((elapsed - .62) / .1);
+      curlHand(b, rest, "R", k); curlHand(b, rest, "L", k * .8);
     }
     if (attackSole.bone && attackSole.bone === plantedFoot && plantWeight > .002) {
       plantedFoot.getWorldPosition(attackSole.position);
@@ -2178,10 +2533,10 @@ function updatePlaying(dt) {
     if (ab && ab.tongue) Audio.tone(700, 0.12, "sine", 0.12, 1200);
     else if (style === "power") {
       vTan.addScaledVector(P.punchDir, 6);
-      Audio.tone(140, 0.3, "sawtooth", 0.16, 60); Audio.noise(0.2, 0.2);
+      Audio.effect("punchRelease", { force: 1 });
     } else if (style === "uppercut") {
       Audio.tone(180, 0.3, "sawtooth", 0.13, 420);
-    } else { vTan.addScaledVector(P.punchDir, 3.5); Audio.noise(0.1, 0.14); }
+    } else { vTan.addScaledVector(P.punchDir, 3.5); Audio.effect("punchRelease", { force: 0.45 }); }
   }
   if (!canFirePunch && fireTap >= 0) {
     fireTap = -1;
@@ -2821,8 +3176,30 @@ window.__dbg = { P, camera, get camDir() { return camDir; }, WindGardens, Basalt
   // land on a planet by index (QA: start a test on star 2 without the launch)
   goTo(i) { clearStory(); transition = null; state = S.PLAYING; landOnPlanet(i); },
   get punchVisual() {
+    // Measured from the posed skeleton in the hero's own frame (x left, y up,
+    // z forward), so the checks do not depend on how a pose is built.
     const b = player.userData.bones, r = player.userData.restRot;
-    return { pitch: playerRig.rotation.x, spin: playerRig.rotation.y, height: playerRig.position.y, shift: playerRig.position.z, guard: b.ElbowL_019 ? b.ElbowL_019.rotation.z - r.ElbowL_019.z : 0, leadKnee: b.KneeL_04 ? b.KneeL_04.rotation.z - r.KneeL_04.z : 0, rearKnee: b.KneeR_07 ? r.KneeR_07.z - b.KneeR_07.rotation.z : 0, streaks: attackStreaks.visible };
+    player.updateMatrixWorld(true);
+    const W = n => { const v = new THREE.Vector3(); if (b[n]) player.worldToLocal(b[n].getWorldPosition(v)); return v; };
+    const s = W("ArmR_026"), e = W("ElbowR_027"), h = W("HandR_028"), sl = W("ArmL_018"), el = W("ElbowL_019"), hl = W("HandL_020");
+    const head = W("Head_011"), lh = W("LegL_03"), rh = W("LegR_06"), fl = W("FootL_05"), fr = W("FootR_08"), kl = W("KneeL_04"), kr = W("KneeR_07");
+    const bend = (a, m, c) => Math.PI - a.clone().sub(m).angleTo(c.clone().sub(m));
+    const toPlayer = new THREE.Matrix4().copy(player.matrixWorld).invert();
+    // the shoe's toe points along the foot bone's local -Y on this rig (measured)
+    const toe = n => b[n] ? new THREE.Vector3(0, -1, 0).transformDirection(b[n].matrixWorld).transformDirection(toPlayer) : new THREE.Vector3(0, 0, 1);
+    const yaw = (l, rr) => Math.atan2(rr.z - l.z, l.x - rr.x);   // + when the right side is forward
+    const palm = new THREE.Vector3(0, -1, 0);
+    if (b.HandR_028) palm.transformDirection(b.HandR_028.matrixWorld).transformDirection(toPlayer);
+    return { pitch: playerRig.rotation.x, spin: playerRig.rotation.y, height: playerRig.position.y, shift: playerRig.position.z,
+      leadKnee: b.KneeL_04 ? b.KneeL_04.rotation.z - r.KneeL_04.z : 0, rearKnee: b.KneeR_07 ? r.KneeR_07.z - b.KneeR_07.rotation.z : 0,
+      streaks: attackStreaks.visible, elbowFlex: bend(s, e, h), guardFlex: bend(sl, el, hl), guardHigh: hl.y - sl.y,
+      hipYaw: yaw(lh, rh), chestYaw: yaw(sl, s), clavReach: s.z, fistReach: h.z - head.z, fistHigh: h.y - s.y, fistSide: h.x,
+      palmDown: -palm.y, fist: b.Finger1R_029 ? b.Finger1R_029.rotation.z - r.Finger1R_029.z : 0,
+      guardFist: b.Finger1L_021 ? r.Finger1L_021.z - b.Finger1L_021.rotation.z : 0,
+      // share of the gap between the shoes the hips sit over: 0 over the rear shoe, 1 over the lead
+      leadBend: bend(lh, kl, fl), rearBend: bend(rh, kr, fr),
+      weightFront: (((lh.z + rh.z) / 2) - fr.z) / Math.max(.05, fl.z - fr.z),
+      rearToeDown: toe("FootR_08").y * -1, rearToeIn: toe("FootR_08").x, leadToeDown: toe("FootL_05").y * -1 };
   },
   powerPunch() { P.charge = TUNE.power.charge + 0.01; punchReleased = true; },
   setJumpHeld(v) { jumpHeld = !!v; },
