@@ -2613,6 +2613,67 @@ function poseHero(dt, up) {
       if (b.ArmL_018) b.ArmL_018.rotation.copy(rest.ArmL_018);
       if (b.ArmR_026) b.ArmR_026.rotation.copy(rest.ArmR_026);
     }
+    if (P.gesture) for (const G of Array.isArray(P.gesture) ? P.gesture : [P.gesture]) if (G.k > 0 && HERO_GESTURES[G.name]) heroGesture(b, rest, G);
+  }
+}
+
+// ---------- the hero's gestures (issue #92) ----------
+// P.gesture = { name, k } (set by the story scenes, js/story.js, and the flights between stars)
+// lays a gesture over the pose at weight k; a list of them is laid in layers, each blended over
+// the ones before it, so one gesture fades into the next. Each upper arm is aimed along a
+// direction in the hero's own frame (x left, y up, z forward), the way the uppercut aims its
+// arm: the measured shoulder-to-elbow line is turned onto it, so no Euler guess on this rig.
+// The elbow bends by its local Z (mirrored L/R), a fist curls the fingers. fly lays the whole
+// body forward about the waist; flat legs and pointed toes. Rotations only.
+const HERO_GESTURES = {
+  wave:  t => ({ R: [-0.42 - 0.3 * Math.sin(t * 10), 0.88, 0.12], eR: 0.3 }),
+  point: () => ({ R: [-0.12, 0.12, 1], eR: 0.04, L: [0.25, -0.95, 0.05], eL: 0.4 }),
+  talk:  t => ({ R: [-0.4, -0.62 + 0.12 * Math.sin(t * 5.3), 0.62], eR: 1.25 + 0.2 * Math.sin(t * 4.1) }),
+  fist:  t => ({ R: [-0.3, 0.95, 0.12 + 0.1 * Math.sin(t * 14)], eR: 0.12, fistR: 1 }),
+  up:    t => ({ R: [-0.32, 0.94, 0.1 + 0.08 * Math.sin(t * 12)], L: [0.32, 0.94, 0.1 + 0.08 * Math.sin(t * 12 + 1)], eR: 0.15, eL: 0.15 }),
+  wide:  () => ({ R: [-0.88, 0.32, 0.36], L: [0.88, 0.32, 0.36], eR: 0.2, eL: 0.2 }),
+  fly:   () => ({ R: [-0.12, 0.3, 1], eR: 0.05, fistR: 1, L: [0.3, -0.85, -0.45], eL: 0.15, fistL: 0.6, lay: 1.05 }),
+  brace: t => ({ R: [-0.78, -0.15, 0.6], L: [0.78, -0.15, 0.6], eR: 0.35, eL: 0.35, knees: 0.75 }),
+  cower: () => ({ R: [-0.32, -0.08, 0.95], L: [0.32, -0.08, 0.95], eR: 1.75, eL: 1.75, fistR: 0.8, fistL: 0.8, back: 0.22 })
+};
+const _gDir = new THREE.Vector3(), _gQ = new THREE.Quaternion();
+function aimHeroArm(A, E, dir, w) {
+  E.getWorldPosition(armFrom);
+  A.getWorldPosition(armTo);
+  armFrom.sub(armTo).normalize();
+  playerRig.getWorldQuaternion(_gQ);
+  armTo.set(dir[0], dir[1], dir[2]).normalize().applyQuaternion(_gQ);
+  if (armFrom.lengthSq() < .5) return;
+  A.parent.getWorldQuaternion(armParent).invert();
+  armFrom.applyQuaternion(armParent);
+  armTo.applyQuaternion(armParent);
+  armLift.setFromUnitVectors(armFrom, armTo).slerp(armIdentity, 1 - w);
+  A.quaternion.premultiply(armLift);
+  A.updateMatrixWorld(true);
+}
+function heroGesture(b, rest, G) {
+  const g = HERO_GESTURES[G.name](clock.elapsedTime), k = clamp(G.k, 0, 1);
+  if (g.lay) {                       // lie forward about the waist (0.8 up), as if flying
+    const a = g.lay * k;
+    playerRig.rotation.x += a;
+    playerRig.position.y += 0.8 * (1 - Math.cos(a));
+    playerRig.position.z -= 0.8 * Math.sin(a);
+    for (const n of ["KneeL_04", "KneeR_07"]) if (b[n]) b[n].rotation.z += (rest[n].z - b[n].rotation.z) * k;
+    if (b.FootL_05) b.FootL_05.rotation.z += -0.5 * k;
+    if (b.FootR_08) b.FootR_08.rotation.z += -0.5 * k;
+  }
+  if (g.back) playerRig.rotation.x -= g.back * k;
+  if (g.knees) {
+    if (b.KneeL_04) b.KneeL_04.rotation.z += (rest.KneeL_04.z + g.knees - b.KneeL_04.rotation.z) * k;
+    if (b.KneeR_07) b.KneeR_07.rotation.z += (rest.KneeR_07.z - g.knees - b.KneeR_07.rotation.z) * k;
+  }
+  playerRig.updateMatrixWorld(true);
+  for (const [s, A, E, sign] of [["R", b.ArmR_026, b.ElbowR_027, 1], ["L", b.ArmL_018, b.ElbowL_019, -1]]) {
+    if (!g[s] || !A || !E) continue;
+    const eRest = s === "R" ? rest.ElbowR_027.z : rest.ElbowL_019.z;
+    E.rotation.z += (eRest + sign * (g["e" + s] || 0) - E.rotation.z) * k;
+    aimHeroArm(A, E, g[s], k);
+    if (g["fist" + s]) curlHand(b, rest, s, g["fist" + s] * k);
   }
 }
 
@@ -2871,6 +2932,7 @@ function updatePlaying(dt) {
   if (moving) P.face.copy(moveDir);
 
   const previousStep = Math.floor((P.walkPhase + Math.PI / 2) / Math.PI);
+  P.gesture = null;                 // the scenes' and the flights' gestures (issue #92) stay out of play
   poseHero(dt, up);
   // footsteps (issue #34): a sound and a print each time a foot comes down
   const stepSpeed = new THREE.Vector3().copy(P.vel).sub(up.clone().multiplyScalar(P.vel.dot(up))).length();
@@ -3067,6 +3129,21 @@ function updateCameraFollow(dt, extra) {
   camera.lookAt(look);
 }
 
+// The hero's pose on the way (issue #92). Before, poseHero did not run during a flight and he froze
+// in the last pose of play, often mid-step. Now: a fist up at the launch, then he lies forward with
+// a fist ahead, brings his feet down and his arms out as the next star comes near (from 1.9 radii
+// to 1.25), and flinches when the young villain's paint hits him (the ambush out of star 2).
+function poseFlight(tr, pos, dt) {
+  const ss = THREE.MathUtils.smoothstep, next = planets[tr.next];
+  const brace = 1 - ss(pos.distanceTo(next.center) / next.radius, 1.25, 1.9);
+  const fist = ss(tr.t, 0, 0.2) * (1 - ss(tr.t, 0.9, 1.5));
+  const hit = tr.ambush && tr.ambush.hitT !== undefined ? tr.t - tr.ambush.hitT : -1;
+  const flinch = hit < 0 ? 0 : ss(hit, 0, 0.12) * (1 - ss(hit, 0.8, 1.3));
+  P.vel.set(0, 0, 0); P.grounded = false; P.climbing = false; P.punchT = 0;
+  P.gesture = [{ name: "fly", k: ss(tr.t, 0.7, 1.5) * (1 - brace) }, { name: "fist", k: fist }, { name: "brace", k: brace }, { name: "cower", k: flinch }];
+  poseHero(dt, P.up);
+}
+
 function updateTransition(dt) {
   const tr = transition;
   tr.t += dt;
@@ -3103,6 +3180,7 @@ function updateTransition(dt) {
     }
     orientPlayer(P.up, dir, 1 - Math.pow(0.85, dt * 60));
   }
+  poseFlight(tr, pos, dt);
 
   // the next star's own sky comes back as the hero enters its air, by the distance (2 radii), not the clock
   const next = planets[tr.next];
@@ -3156,7 +3234,7 @@ function updateAmbush(tr, k, pos, dt) {
     const from = villain.tip.getWorldPosition(new THREE.Vector3());
     villainPaint.position.copy(from).lerp(pos.clone().addScaledVector(P.up, 0.9), Math.min(1, a.t / 0.45));
     if (a.t >= 0.45) {
-      a.stage = 3; villainPaint.visible = false; P.painted = true;
+      a.stage = 3; a.hitT = tr.t; villainPaint.visible = false; P.painted = true;
       Particles.spawn(pos.clone().addScaledVector(P.up, 0.9), 0xb050ff, 40, 5);
       Audio.boom(); camShake = 0.5;
       if (!Drama.sound("curse", Audio)) Audio.hurt();
@@ -3263,7 +3341,8 @@ function animate() {
   updateAvatar();
   // the characters notice the hero: they turn their heads to him when he is near
   const storyAttention = state === S.PLAYING && Drama.locked ? camShotLook : null;
-  Characters.look(storyAttention || (state === S.PLAYING ? lookPoint.copy(P.pos).addScaledVector(P.up, 1.3) : state === S.STORY ? Story.lookPoint(lookPoint) : null), !!storyAttention);
+  Characters.look(storyAttention || (state === S.PLAYING ? lookPoint.copy(P.pos).addScaledVector(P.up, 1.3) : state === S.STORY ? Story.lookPoint(lookPoint) : null),
+    !!storyAttention || state === S.STORY, state === S.STORY ? Story.lookSkip : null);   // in a story scene they look across the village (issue #92)
   const worldIsRunning = state === S.PLAYING && !dbgPause && !Drama.pauseWorld;
   Characters.update(gameDt, worldIsRunning ? playCharacterStep : null);
   if (!worldIsRunning) Audio.effects?.stopLoops();
