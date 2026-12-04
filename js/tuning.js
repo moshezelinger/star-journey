@@ -12,7 +12,8 @@
    ============================================================ */
 const TUNE_DEFAULTS = {
   bridge: {
-    gap: 9            // reload. Width of the broken bridge gap in world units (single jump reaches ~8.15)
+    gap: 10.5          // reload. Width of the broken bridge gap in world units (single jump reaches ~8.15,
+                        // the double jump needs most of its own ~12-13 unit reach to clear this)
   },
   mill: {
     stopWindowDeg: 22, // the ladder blade counts as "down" within this many degrees
@@ -34,9 +35,10 @@ const TUNE_DEFAULTS = {
   },
   wind: {
     drift: 0.65,       // sideways push on Mario per unit of wind strength (half on the ground)
-    gustBoost: 2.6,    // extra strength added only over the bridge gap during a gust (issue: forced wait)
+    gustBoost: 3.2,    // extra strength added only over the bridge gap during a gust (issue: forced wait);
+                        // now a fixed crosswind (not the ambient wind's own direction), so it reliably blocks
     gustPeriod: 8,      // seconds per gust cycle at the bridge
-    gustOn: 5           // seconds of each cycle spent gusting; the rest is the calm window to jump in
+    gustOn: 6           // seconds of each cycle spent gusting (most of it); only 2s of calm to jump in
   },
   camera: {
     zoom: 9.15,        // default distance (horizontal 8.5, height 3.4)

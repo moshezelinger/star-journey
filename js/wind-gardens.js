@@ -10,7 +10,8 @@
      s  50       winged koopa (alone, open meadow)
      s  57..66   training trench with a rescue net (3 units deep, walkable out)
      s  66..78   wind path with cloth flags
-     s  76..123  bridge over a canyon ring; 9-unit gap (needs the double jump)
+     s  76..123  bridge over a canyon ring; wide gap needing a near-max double jump, in a
+                 gusty wind that blocks the crossing most of the time (wait for the calm window)
      s 124       brake lever        s 129.5 windmill blades   s 139.5 tower
    Everything is built from primitives. Mario/Luigi GLBs are owned by #6.
    Load order: Three.js, GameShared, this file, then the inline game script.
@@ -25,7 +26,7 @@ const WindGardens = (() => {
   const LAYOUT = {
     trench: { a: 57, b: 66, depth: 3, ramp: 3.2 },
     canyon: { a: 80, b: 118, depth: 26, ramp: 4 },
-    // the gap is centred on s 100; its width comes from TUNE.bridge.gap (default 9)
+    // the gap is centred on s 100; its width comes from TUNE.bridge.gap (default 10.5)
     bridgeA: [76, 100 - TUNE.bridge.gap / 2], bridgeB: [100 + TUNE.bridge.gap / 2, 123], bridgeHalf: 2.8, plankTop: 0.35,
     pedestal: { s0: 40, s1: 46, half: 3.5, top: 3.4 },
     crate: { s: 22, l: 0 },
@@ -118,7 +119,8 @@ const WindGardens = (() => {
 
   // ---- shared wind and brake (GameShared is the one source of truth) ----
   const wind = GameShared.wind, brake = GameShared.brake;
-  let gustPulse = 0;   // 0 (calm) to 1 (full gust), timed; see gustAt
+  let gustPulse = 0;    // 0 (calm) to 1 (full gust), timed; see gustAt
+  let gustSign = 1;     // which way the gust blows across the gap, flips each cycle
   function windAt(dir, t) {
     const psi = 1.5 * Math.sin(0.28 * t);
     const d = new V3().addScaledVector(B, Math.sin(psi)).addScaledVector(T, 0.5 * Math.cos(psi));
@@ -126,6 +128,7 @@ const WindGardens = (() => {
     wind.strength = Math.max(0.15, 0.95 + 0.6 * Math.sin(0.6 * t) + 0.25 * Math.sin(1.9 * t));
     const ph = t % TUNE.wind.gustPeriod, ramp = 0.6;
     gustPulse = smooth(0, ramp, ph) * (1 - smooth(TUNE.wind.gustOn - ramp, TUNE.wind.gustOn, ph));
+    gustSign = Math.floor(t / TUNE.wind.gustPeriod) % 2 === 0 ? 1 : -1;
   }
   // extra wind strength right over the bridge gap, fading out by the flags that bracket it (s 92.5 / 106);
   // gustPulse times this so the gap swings between a strong gust and a calm window to jump in (issue: forced wait)
@@ -133,8 +136,13 @@ const WindGardens = (() => {
   function drift(pos, grounded, up) {
     const c = coordsOf(_u.copy(pos).sub(center).normalize());
     if (c.s < LAYOUT.windS0 || c.s > LAYOUT.windS1) return new V3();
-    const d = GameShared.projectTangent(wind.direction, up);
-    return d.multiplyScalar((wind.strength + gustAt(c.s)) * TUNE.wind.drift * (grounded ? 0.5 : 1));
+    const k = TUNE.wind.drift * (grounded ? 0.5 : 1);
+    const d = GameShared.projectTangent(wind.direction, up).multiplyScalar(wind.strength * k);
+    const g = gustAt(c.s);
+    // the gust itself always blows straight across the gap (not whichever way the ambient wind
+    // happens to lean that moment), so it reliably threatens a jump instead of sometimes helping it
+    if (g > 0) d.addScaledVector(GameShared.projectTangent(B, up), gustSign * g * k);
+    return d;
   }
 
   // The canyon gets its own fine mesh (the planet sphere is ~4 units per triangle, which turned
