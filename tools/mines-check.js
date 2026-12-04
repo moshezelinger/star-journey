@@ -55,17 +55,75 @@ const H = require("./harness");
   c.ok("power punch breaks a cracked boulder", r.a, r);
   c.ok("the gold-vein boulder drops 5 coins", r.gold && r.coins === 5, r);
 
-  // the spur wall blocks the way until a power punch
+  // Three slabs: each complete Power Punch removes one slab and moves the blocked face back.
+  if (shots) {
+    await ev(() => {
+      const d = window.__dbg, bm = d.BasaltMines.debug;
+      const s = bm.layout.spur.wallS;
+      d.place(s - 4, 0, 0.05); d.step(30);
+      hintOff();
+      d.camera.position.copy(bm.worldPos(s - 13, -2.5, 4));
+      d.camera.up.copy(d.camera.position).sub(d.active.center).normalize();
+      d.camera.lookAt(bm.worldPos(s, 0, 3.5));
+    });
+    await shot("wall");
+  }
   r = await ev(() => {
     const d = window.__dbg, bm = d.BasaltMines.debug;
-    d.place(29.6, 0, 0.05); d.keys.KeyW = true; d.step(90); d.keys.KeyW = false;
-    const blocked = bm.coordsOf(d.P.pos).s;
-    d.place(30.6, 0, 0.05); d.step(10); d.powerPunch(); d.step(40);
-    d.place(29.6, 0, 0.05); d.keys.KeyW = true; d.step(90); d.keys.KeyW = false;
-    return { blocked, after: bm.coordsOf(d.P.pos).s };
+    const routeS = () => bm.coordsOf(d.P.pos).s;
+    const walk = () => {
+      d.keys.KeyW = true; d.step(70); d.keys.KeyW = false;
+      return routeS();
+    };
+    const jumpAt = l => {
+      d.place(bm.spurWall.front - 0.45, l, 0.05); d.step(10);
+      d.keys.KeyW = true; d.jump(); d.step(28); d.jump(); d.step(75); d.keys.KeyW = false;
+      return routeS();
+    };
+    d.place(29.3, 0, 0.05);
+    const original = bm.spurWall, blocked = walk();
+    const hint = ui.hintText.textContent;
+    d.punch(); d.step(30);
+    const quick = bm.spurWall;
+    const jumpsBefore = [0, -3.4, 3.4].map(jumpAt);
+    const hits = [];
+    for (let i = 0; i < 3; i++) {
+      if (i === 0) { d.place(original.front - 1.4, 0, 0.05); d.step(10); walk(); }
+      // Drive the same key down/hold/up events a player uses, not a debug damage shortcut.
+      window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyJ", key: "j" }));
+      d.step(40);
+      const held = bm.spurWall.broken;
+      window.dispatchEvent(new KeyboardEvent("keyup", { code: "KeyJ", key: "j" }));
+      d.step(40);
+      const wall = bm.spurWall, feedback = ui.toast.textContent;
+      const reached = walk(), jumps = [];
+      if (i < 2) {
+        jumps.push(jumpAt(0));
+        // Walk from this location to the next face for the following hit.
+        walk();
+      }
+      hits.push({ held, wall, feedback, reached, jumps });
+    }
+    d.BasaltMines.reset();
+    d.place(original.front - 1.4, 0, 0.05); d.step(10);
+    const resetBlocked = walk();
+    return { original, blocked, hint, quick, jumpsBefore, hits, reset: bm.spurWall, resetBlocked };
   });
-  c.ok("cracked wall in the spur blocks the way", r.blocked < 32, r);
-  c.ok("power punch opens the spur", r.after > 34, r);
+  c.ok("the wall starts with three visible slabs, triple thickness, and a three-punch hint",
+    r.original.visibleLayers.join() === "true,true,true" && Math.abs(r.original.back - r.original.front - 3.6) < 0.001 && r.hint.includes("Three layers"), r);
+  c.ok("walking and a quick punch leave every layer intact", r.blocked <= r.original.front && r.quick.broken === 0, r);
+  c.ok("a double jump cannot bypass the intact or partly broken wall",
+    r.jumpsBefore.every(s => s <= r.original.front) && r.hits.slice(0, 2).every(h => h.jumps.every(s => s <= h.wall.front)), r);
+  c.ok("each charged punch on release peels one visible slab and reports the progress", r.hits.every((h, i) =>
+    h.held === i && h.wall.broken === i + 1 && h.wall.visibleLayers.every((visible, j) => visible === (j > i)) &&
+    (i === 2 ? h.feedback === "Wall open!" : h.feedback.includes(`${i + 1}/3`))), r);
+  c.ok("the first two hits leave a solid barrier and only the third opens the passage",
+    r.hits.slice(0, 2).every((h, i) => !h.wall.gone && h.reached <= h.wall.front &&
+      Math.abs(h.wall.front - r.original.front - (i + 1) * 1.2) < 0.001) &&
+    r.hits[2].wall.gone && r.hits[2].reached > r.original.back + 1, r);
+  c.ok("reset restores all three slabs and the original collision face",
+    r.reset.broken === 0 && !r.reset.gone && r.reset.visibleLayers.every(Boolean) &&
+    r.reset.front === r.original.front && r.resetBlocked <= r.original.front, r);
 
   // steep flanks cannot be walked up
   r = await ev(() => {

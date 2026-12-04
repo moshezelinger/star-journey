@@ -7,7 +7,7 @@
      s   0        jungle landing with Luigi; three thuds sound from the mountain
      s  10        power glove shrine (hold Punch to charge a Power Punch)
      s  18..28    training yard: cracked basalt boulders, one with a gold vein
-     s  30..35    rock spur; a cracked wall closes the only gap (power punch)
+     s  30..35    rock spur; a cracked wall closes the only gap (three power punches)
      s  37..50    beetle valley: a basalt beetle, armoured in front
      s  50..56    side grotto behind a cracked wall (l -10..-19), coins
      s  57..100   mine track climbing 9 units, monkeys roll stones down, alcoves for cover
@@ -30,7 +30,7 @@ const BasaltMines = (() => {
   const LAYOUT = {
     shrine: { s: 10, l: 0 },
     boulders: [{ s: 20, l: -3.6, gold: 0 }, { s: 23, l: 3.8, gold: 5 }, { s: 26.5, l: -0.8, gold: 0 }],
-    spur: { s0: 30, s1: 35, open: 4.2, top: 8, wallS: 32.6 },
+    spur: { s0: 30, s1: 35, open: 4.2, top: 8, wallS: 32.6, wallLayers: 3, layerDepth: 1.2 },
     beetle: { s: 45, l: 0, s0: 37.5, s1: 52, l0: -9, l1: 9 },
     grotto: { s0: 50, s1: 56, l0: -19, l1: -10, wallL: -10, coins: 8 },
     mineS: 57, climbTop: 100, floorTop: 9,
@@ -156,8 +156,12 @@ const BasaltMines = (() => {
   for (const b of LAYOUT.boulders) breakables.push({ kind: "boulder", gold: b.gold, s: b.s, l: b.l, h: 1.1,
     solid: addSolid({ cs: b.s, cl: b.l, r: 1.25, bottom: 0, top: 2.2 }) });
   const sp = LAYOUT.spur;
-  breakables.push({ kind: "wall", gold: 0, s: sp.wallS, l: 0, h: 2.2,
-    solid: addSolid({ s0: sp.wallS - 0.6, s1: sp.wallS + 0.6, l0: -sp.open - 0.4, l1: sp.open + 0.4, bottom: 0, top: 5 }) });
+  // Three full-height slabs; one solid always covers the unbroken depth.
+  const wallFront = sp.wallS - sp.wallLayers * sp.layerDepth / 2;
+  const spurWall = { kind: "wall", gold: 0, s: sp.wallS, l: 0, h: 2.2, broken: 0, layers: [], cracks: [],
+    solid: addSolid({ s0: wallFront, s1: sp.wallS + sp.wallLayers * sp.layerDepth / 2,
+      l0: -sp.open - 0.4, l1: sp.open + 0.4, bottom: 0, top: sp.top }) };
+  breakables.push(spurWall);
   const gr = LAYOUT.grotto;
   breakables.push({ kind: "grotto", gold: 0, s: (gr.s0 + gr.s1) / 2, l: gr.wallL, h: 2.2,
     solid: addSolid({ s0: gr.s0 - 0.5, s1: gr.s1 + 0.5, l0: gr.wallL - 0.5, l1: gr.wallL + 0.5, bottom: 0, top: 6 }) });
@@ -251,6 +255,7 @@ const BasaltMines = (() => {
   const kitGeo = new Map(), kitMat = new Map(), mergeMats = new Set();
   const kitSurface = {
     0x4f4a5a: "stone", 0x48434f: "stone", 0x3f3b49: "stone", 0x433e4c: "stone",
+    0x524a59: "stone", 0x635367: "stone", 0x3e4655: "stone",  // the three spur wall slabs
     0x9a7046: "timber", 0x6e4c2c: "timber", 0x5a3e26: "timber", 0x8a6a40: "timber", 0xc8955a: "timber",
     0x5a5566: "masonry", 0x5a5f78: "masonry"
   };
@@ -431,13 +436,28 @@ const BasaltMines = (() => {
           v.rotation.y = k * 1.25; v.translateZ(1.05);
         }
         group.add(put(g, b.s, b.l, terrainH(b.s, b.l)));
-      } else if (b.kind === "wall" || b.kind === "grotto") {
-        const across = b.kind === "wall" ? 2 * (LAYOUT.spur.open + 0.4) : LAYOUT.grotto.s1 - LAYOUT.grotto.s0 + 1;
+      } else if (b.kind === "wall") {
+        const across = 2 * (sp.open + 0.4);
+        const colors = [0x524a59, 0x635367, 0x3e4655];
+        b.layers = []; b.cracks = [];
+        for (let i = 0; i < sp.wallLayers; i++) {
+          const layer = new THREE.Group(), cracks = new THREE.Group();
+          // +Z faces the approach; the rear slabs are revealed as the front ones break.
+          layer.position.z = (sp.wallLayers / 2 - i - 0.5) * sp.layerDepth;
+          add(layer, box(across, sp.top, sp.layerDepth - 0.02, colors[i]), 0, sp.top / 2, 0);
+          crackLines(cracks, across, sp.top, sp.layerDepth, 9, [7, 17, 29][i]);
+          layer.add(cracks); g.add(layer);
+          b.layers.push(layer); b.cracks.push(cracks);
+        }
+        group.add(put(g, b.s, b.l, -0.05));
+        refreshSpurWall();
+      } else if (b.kind === "grotto") {
+        const across = LAYOUT.grotto.s1 - LAYOUT.grotto.s0 + 1;
         const wall = add(g, box(across, 5, 1.2, 0x48434f), 0, 2.5, 0);
-        if (b.kind === "grotto") wall.rotation.y = Math.PI / 2;
+        wall.rotation.y = Math.PI / 2;
         const holder = new THREE.Group(); holder.rotation.y = wall.rotation.y; g.add(holder);
-        crackLines(holder, across, 5, 1.2, 9, b.kind === "wall" ? 7 : 11);
-        if (b.kind === "grotto") for (let k = 0; k < 6; k++) {
+        crackLines(holder, across, 5, 1.2, 9, 11);
+        for (let k = 0; k < 6; k++) {
           const v = add(holder, box(0.3, 0.14, 0.14, goldMat), (k - 2.5) * 0.9, 1 + (k % 3) * 1.1, 0.62);
           v.rotation.z = k * 0.7;
         }
@@ -716,6 +736,17 @@ const BasaltMines = (() => {
     faceObj(obj, up, to);
   }
 
+  function refreshSpurWall() {
+    const b = spurWall;
+    b.solid.s0 = wallFront + b.broken * sp.layerDepth;
+    b.solid.gone = b.broken === sp.wallLayers;
+    if (b.mesh) b.mesh.visible = !b.solid.gone;
+    b.layers.forEach((layer, i) => {
+      layer.visible = i >= b.broken;
+      b.cracks[i].visible = i === b.broken;        // only the exposed face needs glowing cracks
+    });
+  }
+
   function reset() {
     S.t = 0; S.splits = []; S.cp = 0; S.hints = {}; S.coins = 0;
     S.hasPower = false; S.thudT = 2.5; S.thudN = 0;
@@ -727,6 +758,7 @@ const BasaltMines = (() => {
     S.dk = { state: "holding", s: LAYOUT.dk.s, l: LAYOUT.dk.l };
     S.stones = []; S.monkeys = LAYOUT.monkeys.map(() => ({ t: 1.0, fled: false, fleeT: 0 }));
     for (const b of breakables) { b.solid.gone = false; if (b.mesh) b.mesh.visible = true; }
+    spurWall.broken = 0; refreshSpurWall();
     rubbleSolid.gone = false; if (S.rubbleMesh) S.rubbleMesh.visible = true;
     cartSolid.cs = LAYOUT.cart.s; cartSolid.cl = 0;
     dkSolid.cs = LAYOUT.dk.s; dkSolid.cl = 0;
@@ -1064,7 +1096,7 @@ const BasaltMines = (() => {
       if (to.dot(dir) < -0.2) return;
       best = to; bestD = d;
     };
-    for (const b of breakables) if (!b.solid.gone) consider(localPos(b.s, b.l, b.h), true);
+    for (const b of breakables) if (!b.solid.gone) consider(localPos(b.kind === "wall" ? b.solid.s0 : b.s, b.l, b.h), true);
     if (S.beetle && !S.beetle.dead) consider(localPos(S.beetle.s, S.beetle.l, 0.6), true);
     return best || dir;
   }
@@ -1079,9 +1111,15 @@ const BasaltMines = (() => {
       const near = b.kind === "wall" || b.kind === "grotto" ? distToWall(b, origin) : localPos(b.s, b.l, b.h).distanceTo(origin);
       if (near > 2.5) continue;
       hit++;
-      const wp = localPos(b.s, b.l, b.h).add(center);
+      const wp = localPos(b.kind === "wall" ? b.solid.s0 : b.s, b.l, b.h).add(center);
       if (power) {
-        b.solid.gone = true; b.mesh.visible = false;
+        if (b.kind === "wall") {
+          b.broken++; refreshSpurWall();             // only one slab per completed swing
+          const left = sp.wallLayers - b.broken;
+          ctx.toast(left === 0 ? "Wall open!" : `${b.broken}/${sp.wallLayers} layers broken · ${left} left`, 2200);
+        } else {
+          b.solid.gone = true; b.mesh.visible = false;
+        }
         ctx.Audio.effect("shatter", { pos: wp, force: 1, mass: 1.3 }); ctx.shake(0.25);
         Dust.impact(wp, up, fwd, 1.45, 0xc9bcb4);
         GameFx.debris(wp, 0x55505e, b.kind === "wall" || b.kind === "grotto" ? 18 : 12, 6, 1.3);          // chunks that fall and bounce
@@ -1136,7 +1174,7 @@ const BasaltMines = (() => {
   function distToWall(b, p) {
     // distance from a local point to the middle line of a cracked wall
     const c = coordsOf(p.clone().normalize()), h = p.length() - R;
-    if (b.kind === "wall") return Math.hypot(c.s - b.s, Math.max(0, Math.abs(c.l) - LAYOUT.spur.open), Math.max(0, h - 4));
+    if (b.kind === "wall") return Math.hypot(c.s - b.solid.s0, Math.max(0, Math.abs(c.l) - sp.open), Math.max(0, h - 4));
     const g = LAYOUT.grotto;
     return Math.hypot(c.l - b.l, Math.max(0, g.s0 - c.s, c.s - g.s1), Math.max(0, h - 4));
   }
@@ -1177,6 +1215,8 @@ const BasaltMines = (() => {
     const h = (k, cond, text, ms) => { if (cond) once(k, ctx, text, ms); };
     h("land", s < 6 && S.t > 1, "Boom, boom, boom... three thuds from inside the mountain!\nLuigi: \"Someone is knocking. I'll find a way in!\"", 7000);
     h("glove", s > 5 && s < 12 && !P.hasPower, "A glowing glove on the shrine. Grab it!");
+    h("spurWall", s > 27 && s < wallFront + 0.4 && P.hasPower && !spurWall.solid.gone,
+      "Three layers of cracked rock.\nOne Power Punch per layer: hold Punch, then let go.");
     h("valley", s > 35 && s < 40, "A basalt beetle. Its front is armoured.\nStep aside when it charges, so it misses.", 7000);
     h("grotto", s > 47 && s < 56 && l < -4, "Gold glints in the cracked wall on the left...");
     h("mine", s > 57 && s < 62, "Monkeys up on the beams roll stones down the track.\nWait in the alcoves with lanterns, then run to the next one.", 8000);
@@ -1312,6 +1352,10 @@ const BasaltMines = (() => {
     treeColliders() { const out = []; for (const b of treeGrid.values()) out.push(...b); return out; }, treeAt,
     coordsOf: (p) => coordsAt(p), worldPos, dirAt, query, terrainH, floorH,
     get beetle() { return S.beetle; },
+    get spurWall() {
+      return { front: spurWall.solid.s0, back: spurWall.solid.s1, broken: spurWall.broken,
+        gone: spurWall.solid.gone, visibleLayers: spurWall.layers.map(layer => layer.visible) };
+    },
     get breakables() { return breakables.map(b => ({ kind: b.kind, gone: !!b.solid.gone, s: b.s, l: b.l })); },
     get cart() { return Object.assign({}, S.cart); },
     get coins() { return S.coins; },
