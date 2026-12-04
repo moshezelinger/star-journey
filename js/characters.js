@@ -306,9 +306,11 @@ const Characters = (() => {
       c.startleT = Math.max(0, (c.startleT || 0) - dt);
       const elapsed = STARTLE - c.startleT;
       c.startleE = c.drive ? 0 : clamp(elapsed / 0.12, 0, 1) * clamp(c.startleT / 0.65, 0, 1);
+      if (c.sk) unstrike(c);          // take back last frame's cross, so the walk eases from its own pose
       if (c.walk) walk(c, dt, onStep && speed > 0.8 && Math.abs(vUp) < 2.6 ? onStep : null);
       if (c.tick) c.tick(time, dt, c);
       if (c.head) lookAtHero(c, dt);
+      if (c.walk && c.walk.strike && c.drive && c.drive.cross) strike(c, c.drive.cross);
     }
     for (const M of mounts) ride(M);
   }
@@ -424,7 +426,7 @@ const Characters = (() => {
       if (!A) return;
       let x = (i ? -s : s) * 0.9, z = 0;                          // against the leg on the same side
       if (air) { x = -0.6; z = (i ? 1 : -1) * 0.9; }              // +z lifts the right arm outward, -z the left
-      if (i === 1 && punch > 0 && !W.noPunch) { x = -1.55 * punch; z = -0.12 * punch; }
+      if (i === 1 && punch > 0 && !W.noPunch && !(W.strike && c.drive.cross)) { x = -1.55 * punch; z = -0.12 * punch; }
       const ch = (c.cheerE || 0) * (1 - surprise);
       if (ch > 0 && Math.abs(A.userData.restZ || 0) < 1.3) { x += (-2.7 + Math.sin(time * 12 + i) * 0.15 - x) * ch; z += ((i ? 1 : -1) * 0.3 - z) * ch; }
       const guard = Math.abs(A.userData.restZ || 0) < 1.3 ? surprise : 0;
@@ -456,6 +458,148 @@ const Characters = (() => {
       if (c.friend) W.bob.position.z = (W.bobBaseZ ??= W.bob.position.z) - 0.18 * surprise;
     }
   }
+  // ---------- the cross (the hero's punch, on a character built here) ----------
+  // index.html samples the hero's own cross (CROSS_POWER / CROSS_NORMAL: pelvis, chest, lean, sink,
+  // legs, wrist targets) and hands the values over in drive.cross; here they move the rigid parts:
+  // the body (W.bob) turns, leans, sinks and travels, the legs reach their shoes (a planar two-bone
+  // solve), and each arm reaches its wrist target, the elbow pointing at the pole. The hero's
+  // right hand is this character's +x arm (arms[1]), so every turn is mirrored. Units: the hero is
+  // 1.55 tall; W.strike.k scales his distances to this body. Rotations and offsets only.
+  const _sd = new V3(), _sp = new V3(), _su = new V3(), _sz = new V3(), _sx = new V3(), _sm = new THREE.Matrix4(), _sq = new THREE.Quaternion();
+  function save(c, o) { c.sk.push(o, o.position.clone(), o.quaternion.clone()); }
+  function unstrike(c) {
+    const a = c.sk;
+    for (let i = 0; i < a.length; i += 3) { a[i].position.copy(a[i + 1]); a[i].quaternion.copy(a[i + 2]); }
+    c.sk = null;
+  }
+  // aim the upper arm `sw` so the wrist lands at dir * dist from the shoulder (sw's parent frame),
+  // the elbow toward `pole`; l1, l2: upper arm and forearm; w blends from the current pose
+  function reachArm(sw, el, dir, dist, pole, l1, l2, w) {
+    const d = clamp(dist, Math.abs(l1 - l2) + 1e-3, (l1 + l2) * 0.995);
+    _sp.copy(pole).addScaledVector(dir, -pole.dot(dir));
+    if (_sp.lengthSq() < 1e-6) _sp.set(0, -1, 0);
+    _sp.normalize();
+    const cosA = clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1);
+    _su.copy(dir).multiplyScalar(cosA).addScaledVector(_sp, Math.sqrt(1 - cosA * cosA));   // shoulder -> elbow
+    _sz.copy(dir).addScaledVector(_su, -dir.dot(_su)).normalize();                         // the side the forearm folds to
+    _sd.copy(_su).negate();                                                                  // the arm hangs along local -y
+    _sx.crossVectors(_sd, _sz);
+    _sm.makeBasis(_sx, _sd, _sz);
+    _sq.setFromRotationMatrix(_sm);
+    sw.quaternion.slerp(_sq, w);
+    const bend = Math.PI - Math.acos(clamp((l1 * l1 + l2 * l2 - d * d) / (2 * l1 * l2), -1, 1));
+    el.rotation.x += (-bend - el.rotation.x) * w;                                          // -x folds the forearm to +z
+  }
+  // a leg in its hip's plane: the ankle to (z forward, y down from the hip), knee forward
+  function reachLeg(L, z, y, l1, l2, extra, w) {
+    const d = clamp(Math.hypot(z, y), 0.05, (l1 + l2) * 0.998);
+    const knee = Math.PI - Math.acos(clamp((l1 * l1 + l2 * l2 - d * d) / (2 * l1 * l2), -1, 1));
+    const a = Math.acos(clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1));
+    const hip = -(Math.atan2(z, y) + a) - extra;                                             // -x swings the thigh forward
+    L.hip.rotation.x += (hip - L.hip.rotation.x) * w;
+    if (L.knee) L.knee.rotation.x += (knee - L.knee.rotation.x) * w;
+  }
+  function strike(c, X) {
+    const W = c.walk, S = W.strike, bob = W.bob;
+    c.sk = [];
+    save(c, bob); if (S.chest) save(c, S.chest); W.legs.forEach(L => { if (L) { save(c, L.hip); if (L.knee) save(c, L.knee); } });
+    W.arms.forEach((A, i) => { if (A) { save(c, A); if (W.elbows[i]) save(c, W.elbows[i]); } });
+    if (c.head) save(c, c.head);
+    const w = X.ik, k = S.k, sc = bob.scale.y;              // k: hero units -> this body's (inner) units
+    const turn = X.pelvis + X.chest;                        // the shoulders' turn (the torso is one part)
+    // the body: mass back then forward, sinking, leaning into the punch, the shoulders turning
+    bob.position.z += X.travel * k * sc;
+    bob.position.x -= X.shift * k * sc;
+    bob.position.y += X.sink * k * sc;
+    const lean = X.lean * S.lean;                           // one rigid torso: it tips from the feet
+    // with a chest on its own pivot the hips turn first and the chest about 30 ms after them
+    bob.rotation.set(bob.rotation.x + lean, S.chest ? -X.pelvis : -turn, bob.rotation.z - X.side);
+    if (S.chest) S.chest.rotation.y = -X.chest;
+    // the legs turn with the pelvis, not with the chest
+    const legTurn = (S.chest ? X.pelvis : turn) - X.pelvis * 0.6;
+    const [lead, rear] = W.legs, hipY = lead.hip.position.y, [l1, l2] = S.leg;
+    if (X.grounded) {
+      // the shoes stay where they stood (the hero's leadStep / rearStep), the body sinks between
+      // them; the lean tips the whole body about the ground, so the hips come forward with it
+      const down = hipY * Math.cos(lean) - S.ankle - X.sink * k, ahead = hipY * Math.sin(lean) + X.travel * k;
+      reachLeg(lead, X.leadStep * k - ahead, down, l1, l2, lean, w);
+      reachLeg(rear, X.rearStep * k - ahead, down - S.heel * X.heel, l1, l2, lean, w);
+    } else {
+      lead.hip.rotation.x -= X.leadHip * 0.66 * w; rear.hip.rotation.x += -X.rearHip * 0.66 * w;
+      if (lead.knee) lead.knee.rotation.x += X.leadKnee * 0.66 * w;
+      if (rear.knee) rear.knee.rotation.x += X.rearKnee * 0.66 * w;
+    }
+    lead.hip.rotation.y += legTurn * w;
+    rear.hip.rotation.y += (legTurn - X.rearToe * (X.grounded ? 1 : 0)) * w;
+    // the eyes stay on the target
+    if (c.head) { c.head.rotation.y += turn * 0.82; c.head.rotation.x += X.tuck - lean * 0.7; }
+    // arms: the hero's wrist targets (forward, up, out) mirrored onto this body's sides;
+    // the punching hand rides the turning chest until it aims at the target
+    const [a1, a2] = S.arm, len = a1 + a2;
+    const R = W.arms[1], RE = W.elbows[1];
+    if (S.karate) { karate(c, X, turn, a1, a2); return; }
+    if (R && RE) {
+      const back = turn * (1 - X.ride);
+      _sd.set(X.rO, X.rU, X.rF).normalize().applyAxisAngle(Y_AXIS, back);
+      _sx.set(X.poleO, -1, X.poleF).normalize().applyAxisAngle(Y_AXIS, back);
+      reachArm(R, RE, _sd, X.reach * len, _sx, a1, a2, w);
+    }
+    const G = W.arms[0], GE = W.elbows[0];
+    if (G && GE) {
+      _sd.set(-X.lO, X.lU, X.lF).normalize().applyAxisAngle(Y_AXIS, turn);
+      _sx.set(-0.4, -1, -0.3).normalize().applyAxisAngle(Y_AXIS, turn);
+      reachArm(G, GE, _sd, X.lReach * len, _sx, a1, a2, w);
+    }
+  }
+  const Y_AXIS = new V3(0, 1, 0);
+
+  // The karate straight punch (choku-zuki / gyaku-zuki), for the brother: the punching fist waits
+  // at the hip palm up (supination), travels in a straight line to the target, and corkscrews in
+  // the last stretch so it lands palm down; the other hand pulls back to the hip the opposite way
+  // (hikite), its palm turning up. Keys: wrist from the shoulder (forward, up, out) in arm
+  // lengths, where the elbow points (forward, up, out), and the turn of the fist (0 palm up,
+  // 1 palm down). Times are the hero's (contact at 114 ms); t = 0 is the loaded pose.
+  const HIP = [0.02, -0.78, 0.1, -1, -0.25, 0.15], REACH = [0.98, 0.02, -0.12, 0, -1, 0.1];
+  const KARATE_PUNCH = [            // [time, F, U, O, poleF, poleU, poleO, ease]
+    [0, ...HIP], [0.04, ...HIP, "s"], [0.112, ...REACH, "in"], [0.17, ...REACH, "s"], [0.30, ...HIP, "s"], [0.38, ...HIP, "s"]];
+  const KARATE_TURN = [[0, 0], [0.04, 0], [0.085, 0.12], [0.112, 1], [0.17, 1], [0.27, 0], [0.38, 0]];
+  const KARATE_PULL = [             // the other hand: out in front while loading, to the hip at contact
+    [0, ...REACH], [0.04, ...REACH, "s"], [0.112, ...HIP, "in"], [0.17, ...HIP, "s"], [0.30, ...REACH, "s"], [0.38, ...HIP, "s"]];
+  const KARATE_PULL_TURN = [[0, 1], [0.04, 1], [0.112, 0], [0.17, 0], [0.30, 1], [0.38, 0]];
+  const _kv = [], _kw = new V3(), _kp = new V3(), _kt = new V3(), _kq = new THREE.Quaternion();
+  function sampleKeys(keys, t, into) {
+    let i = 1;
+    while (i < keys.length - 1 && t > keys[i][0]) i++;
+    const a = keys[i - 1], b = keys[i];
+    let k = clamp((t - a[0]) / (b[0] - a[0]), 0, 1);
+    k = b[b.length - 1] === "in" ? k * k * (2.2 - 1.2 * k) : k * k * (3 - 2 * k);   // "in": speeds up, stops dead at the target (kime)
+    const n = typeof b[b.length - 1] === "string" ? b.length - 2 : b.length - 1;
+    for (let j = 0; j < n; j++) into[j] = a[j + 1] + (b[j + 1] - a[j + 1]) * k;
+    return into;
+  }
+  // one arm: wrist and elbow from the keys, then the forearm turns about itself so the thumb
+  // (the hand's +z side) points where the fist's turn wants it: out (palm up) -> up -> in (palm down)
+  function karateArm(sw, el, keys, turnKeys, t, side, yaw, a1, a2, w) {
+    const v = sampleKeys(keys, t, _kv), len = a1 + a2;
+    _kw.set(v[2] * side, v[1], v[0]).applyAxisAngle(Y_AXIS, yaw);           // wrist (out is +x on the +x arm)
+    _kp.set(v[5] * side, v[4], v[3]).normalize().applyAxisAngle(Y_AXIS, yaw);
+    const dist = _kw.length() * len;
+    reachArm(sw, el, _kw.normalize(), dist, _kp, a1, a2, w);
+    const f = sampleKeys(turnKeys, t, _kv)[0] * Math.PI;
+    _kt.set(Math.cos(f) * side, Math.sin(f), 0).applyAxisAngle(Y_AXIS, yaw);  // the thumb, in the shoulder's frame
+    _kt.applyQuaternion(_kq.copy(sw.quaternion).invert());                     // into the upper arm
+    _kt.applyAxisAngle(_sx.set(1, 0, 0), -el.rotation.x);                      // undo the elbow's bend
+    const roll = Math.atan2(_kt.x, _kt.z);
+    el.rotation.y += (roll - el.rotation.y) * w;
+  }
+  function karate(c, X, turn, a1, a2) {
+    const W = c.walk, t = X.t, w = X.ik;
+    // the punching fist rides the chest until it leaves the hip, then holds the line to the target
+    const back = turn * (1 - X.ride);
+    if (W.arms[1] && W.elbows[1]) karateArm(W.arms[1], W.elbows[1], KARATE_PUNCH, KARATE_TURN, t, 1, back, a1, a2, w);
+    if (W.arms[0] && W.elbows[0]) karateArm(W.arms[0], W.elbows[0], KARATE_PULL, KARATE_PULL_TURN, t, -1, turn * 0.5, a1, a2, w);
+  }
+
   // A model rigged at load (js/models.js) moves like the characters built here. rig = { bones,
   // root }; o = the model's rig spec: o.walk names the bones of the walk cycle, o.rest turns
   // bones away from the file's pose (Yoshi's arms down from the T), o.tail and o.head sway and
@@ -532,25 +676,31 @@ const Characters = (() => {
         .build(knee);
       legs.push({ hip, knee });
     }
-    // torso, belt, scarf, satchel
-    part()
+    // torso, belt, scarf, satchel. The player's brother (no lantern, star 3) has his chest on its
+    // own pivot at the waist (`chest`), so a punch turns the hips first and the chest after them;
+    // the others keep one torso part (one draw call less)
+    const split = !o.lantern && !o.sit;
+    const chest = split ? group(inner, 0, 0.92, 0) : null, upper = split ? group(chest, 0, -0.92, 0) : inner;
+    const hips = (p) => p
       .ball(trousers, { at: [0, 0.86, 0], size: [0.19, 0.12, 0.14] })
+      .torus(0x5a3a22, { at: [0, 0.92, 0], rot: [Math.PI / 2, 0, 0], size: [0.18, 0.145, 0.18], tube: 0.16 })
+      .box(0xe0b040, { at: [0, 0.92, 0.15], size: [0.06, 0.045, 0.02] })
+      .ball(0x7a4a2a, { at: [0.2, 0.9, 0.08], size: [0.1, 0.085, 0.05], rot: [0, 0.6, 0] })
+      .ball(0x96613a, { at: [0.21, 0.94, 0.1], size: [0.1, 0.05, 0.045], rot: [0, 0.6, 0] });
+    const torso = (p) => p
       .ball(jacket, { at: [0, 1.1, 0], size: [0.215, 0.3, 0.16] })
       .ball(jacket, { at: [-0.18, 1.3, 0], size: 0.08 }).ball(jacket, { at: [0.18, 1.3, 0], size: 0.08 })
       .ball(0xf3ead2, { at: [0, 1.17, 0.115], size: [0.07, 0.15, 0.05] })
       .ball(0xe0b040, { at: [0, 1.06, 0.155], size: 0.016 }).ball(0xe0b040, { at: [0, 1.15, 0.16], size: 0.016 })
-      .torus(0x5a3a22, { at: [0, 0.92, 0], rot: [Math.PI / 2, 0, 0], size: [0.18, 0.145, 0.18], tube: 0.16 })
-      .box(0xe0b040, { at: [0, 0.92, 0.15], size: [0.06, 0.045, 0.02] })
       .box(0x7a4a2a, { at: [0.0, 1.13, 0.155], size: [0.035, 0.52, 0.02], rot: [0, 0, -0.62] })
-      .ball(0x7a4a2a, { at: [0.2, 0.9, 0.08], size: [0.1, 0.085, 0.05], rot: [0, 0.6, 0] })
-      .ball(0x96613a, { at: [0.21, 0.94, 0.1], size: [0.1, 0.05, 0.045], rot: [0, 0.6, 0] })
       .cyl(SKIN, { at: [0, 1.43, 0], size: [0.055, 0.1, 0.055] })
       .torus(0xe9892c, { at: [0, 1.4, 0], rot: [Math.PI / 2, 0, 0], size: 0.1, tube: 0.48 })
       .ball(0xe9892c, { at: [0.07, 1.29, 0.12], size: [0.045, 0.12, 0.025], rot: [0.2, 0, 0.25] })
-      .ball(0xd07420, { at: [0.12, 1.31, 0.1], size: [0.04, 0.09, 0.022], rot: [0.2, 0, 0.45] })
-      .build(inner);
+      .ball(0xd07420, { at: [0.12, 1.31, 0.1], size: [0.04, 0.09, 0.022], rot: [0.2, 0, 0.45] });
+    if (split) { hips(part()).build(inner); torso(part()).build(upper); }
+    else torso(hips(part())).build(inner);
     // head: long kind face, round nose, brown hair, knitted beanie
-    const head = group(inner, 0, 1.45, 0);
+    const head = group(upper, 0, 1.45, 0);
     part()
       .ball(SKIN, { at: [0, 0.17, 0], size: [0.24, 0.255, 0.23], seg: [20, 14] })
       .ball(0xf2b48c, { at: [0, 0.115, 0.235], size: [0.06, 0.055, 0.055], seg: [12, 8] })
@@ -577,7 +727,7 @@ const Characters = (() => {
     // arms: shoulder pivot (the level turns it: waving, pulling the lever) -> swing (the walk)
     const arms = [];
     for (const sx of [-1, 1]) {
-      const sh = group(inner, sx * 0.24, 1.31, 0);
+      const sh = group(upper, sx * 0.24, 1.31, 0);
       const sw = group(sh); sw.userData.restZ = sx * 0.1; sw.rotation.z = sw.userData.restZ;
       // upper arm on the shoulder, the forearm and hand on an elbow joint (it bends as the arm swings)
       part().limb([0, 0, 0], [sx * 0.02, -0.22, 0.01], 0.062, 0.057, jacket).build(sw);
@@ -619,7 +769,10 @@ const Characters = (() => {
     c.head = head;                     // it turns to look at the hero (look())
     addBlink(c, eyeG);
     c.walk = { legs, arms: [o.lantern ? null : arms[0].sw, arms[1].sw], elbows: [o.lantern ? null : arms[0].el, arms[1].el],
-      stride: 1.3, full: 4, amp: 0.65, bob: inner, bobBase: inner.position.y, bobAmt: 0.03 * k, lean: 0.13, dip: 0.09 * k };
+      stride: 1.3, full: 4, amp: 0.65, bob: inner, bobBase: inner.position.y, bobAmt: 0.03 * k, lean: 0.13, dip: 0.09 * k,
+      // the hero's cross (strike): his units to this body's, thigh and shin+boot, upper arm and
+      // forearm to the wrist, the ankle's height, how far the rear heel lifts the shoe
+      strike: { k: 1.3, leg: [0.34, 0.475], arm: [0.22, 0.27], ankle: 0.025, heel: 0.07, lean: 0.5, chest, karate: true } };
     if (o.sit) {                     // riding: hips on the origin, legs astride, both hands forward on the reins
       c.walk = null;
       inner.position.y = -0.84 * k;

@@ -1137,6 +1137,21 @@ function trackAt(keys, t) {
     + (-2*k3 + 3*k2)*b[1] + (k3 - k2)*h*attackTangent(keys,i,1);
   return clamp(v, Math.min(a[1],b[1]), Math.max(a[1],b[1]));
 }
+// The cross for a character built in code (Luigi on star 3, js/characters.js strike): the same
+// tracks and timing as the hero's, sampled into one object; null when he is not punching.
+const avatarCrossNow = {};
+function avatarCross() {
+  const striking = P.punchT > 0 && P.punchStyle !== "uppercut";
+  const charged = P.punchT <= 0 && P.hasPower ? easeAttack(P.charge / TUNE.power.charge) : 0;
+  if (!striking && charged <= 0) return null;
+  const t = striking ? clamp(P.punchDuration - P.punchT, 0, P.punchDuration) : 0;
+  const tracks = P.punchStyle === "power" || !striking ? CROSS_POWER : CROSS_NORMAL, w = striking ? 1 : charged;
+  const c = avatarCrossNow;
+  for (const k in tracks) { const r = CROSS_REST[k] || 0; c[k] = r + (trackAt(tracks[k], t) - r) * w; }
+  c.grounded = P.grounded && !P.climbing;
+  c.t = t;                                  // the brother's karate arms keep their own keys (js/characters.js)
+  return c;
+}
 // Rotate a bone about an axis given in the hero's own frame (player space).
 const _hq = new THREE.Quaternion(), _hp = new THREE.Quaternion(), _ha = new THREE.Vector3();
 const HERO_UP = new THREE.Vector3(0, 1, 0), HERO_FWD = new THREE.Vector3(0, 0, 1), HERO_LEFT = new THREE.Vector3(1, 0, 0);
@@ -2121,7 +2136,8 @@ function updateChargeGlow(dt) {
   if (hand) { hand.getWorldPosition(_fistAt); player.worldToLocal(_fistAt); }
   else _fistAt.set(-0.42, 0.95, 0.45);
   // The glow sits on the fist itself and stays small, so the coiled body reads.
-  chargeGlow.visible = k > 0.02;
+  const bare = !currentAvatar;             // a character built in code punches without the effects
+  chargeGlow.visible = bare && k > 0.02;
   chargeGlow.material.opacity = 0.12 + 0.30 * k;
   chargeGlow.scale.setScalar(0.32 + 0.42 * k + (ready ? 0.09 * Math.sin(clock.elapsedTime * 18) : 0));
   chargeGlow.position.copy(_fistAt);
@@ -2134,7 +2150,7 @@ function updateChargeGlow(dt) {
   const kStrike = upper ? (t - UPPERCUT_WINDUP) / 0.34 : (t - 0.05) / 0.22;
   const charging = P.punchT <= 0 && k > 0.08;
   const striking = P.punchStyle !== "normal" && kStrike >= 0 && kStrike < 1;
-  attackStreaks.visible = FX.punchStreaks && (charging || striking);
+  attackStreaks.visible = bare && FX.punchStreaks && (charging || striking);
   if (attackStreaks.visible && upper && striking) {
     attackStreaks.position.set(-0.31, 0.7 + kStrike * 1.05, 0.55);
     attackStreaks.rotation.set(-1.15, 0, kStrike * Math.PI * 4);
@@ -2155,7 +2171,9 @@ function updateChargeGlow(dt) {
   // contact: a short star burst at the knuckles (FX.punchFlash), bigger for the Power Punch
   const contactAt = upper ? UPPERCUT_WINDUP + 0.12 : PUNCH_TIME * 0.3;
   const f = (t - contactAt) / 0.09;
-  impactFlash.visible = FX.punchFlash && P.punchT > 0 && f >= 0 && f < 1;
+  const contactNow = P.punchT > 0 && f >= 0 && f < 1;
+  if (contactNow && f * 0.09 < dt + 1e-4 && P.punchStyle !== "normal") Audio.effect("punchSnap", { force: P.punchStyle === "normal" ? 0.55 : 1 });
+  impactFlash.visible = bare && FX.punchFlash && contactNow;
   if (impactFlash.visible) {
     const big = P.punchStyle === "normal" ? 0.55 : 1;
     _fistBack.set(0, upper ? 0.2 : 0.02, upper ? 0.04 : 0.3);   // the knuckles, past the wrist
@@ -2163,7 +2181,6 @@ function updateChargeGlow(dt) {
     impactFlash.quaternion.copy(player.getWorldQuaternion(impactFlash.quaternion).invert()).multiply(camera.quaternion);
     impactFlash.scale.setScalar(big * (0.10 + 0.22 * Math.sqrt(f)));
     impactFlash.material.opacity = (1 - f) * (1 - f) * 0.95;
-    if (f * 0.09 < dt + 1e-4 && P.punchStyle !== "normal") Audio.effect("punchSnap", { force: big });
   }
 }
 // One mesh: an eight-point burst, shown for 90 ms at the moment of contact.
@@ -2691,8 +2708,10 @@ function updatePlaying(dt) {
   }
   if (!P.grounded || !moving) P.stopArmed = false;
 
-  // a character built in code as the player's look (star 3): tell it about jumps and punches
-  if (currentAvatar) Characters.drive(currentAvatar, { air: !P.grounded, flutter: P.flutterT > 0, punch: P.punchT > 0 ? Math.sin(clamp(1 - P.punchT / P.punchDuration, 0, 1) * Math.PI) : 0 });
+  // a character built in code as the player's look (star 3): tell it about jumps and punches;
+  // the cross (quick, charged or held) is the hero's own, sampled here (avatarCross)
+  if (currentAvatar) Characters.drive(currentAvatar, { air: !P.grounded, flutter: P.flutterT > 0, punch: P.punchT > 0 ? Math.sin(clamp(1 - P.punchT / P.punchDuration, 0, 1) * Math.PI) : 0,
+    cross: avatarCross() });
 
   // punch timer; the hit resolves once, partway through the swing
   if (P.punchT > 0) {
