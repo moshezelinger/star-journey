@@ -1149,6 +1149,7 @@ function avatarCross() {
   const c = avatarCrossNow;
   for (const k in tracks) { const r = CROSS_REST[k] || 0; c[k] = r + (trackAt(tracks[k], t) - r) * w; }
   c.grounded = P.grounded && !P.climbing;
+  c.t = t;                                  // the brother's karate arms keep their own keys (js/characters.js)
   return c;
 }
 // Rotate a bone about an axis given in the hero's own frame (player space).
