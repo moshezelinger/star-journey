@@ -429,10 +429,7 @@ const InkSwamp = (() => {
     const seat = new THREE.Group(); seat.position.set(0, 0.95, -0.35); seat.scale.setScalar(0.82); seat.add(makeLuigiStand({ sit: true })); rider.add(seat);
     seat.model = withModel("luigi", seat, []);
     Characters.mount(seat, y);                 // the seat rises and falls with the dinosaur's steps
-    tongue = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1, 8), new THREE.MeshStandardMaterial({ color: 0xff5a8a, roughness: 0.4 }));
-    tongue.geometry.translate(0, 0.5, 0); tongue.geometry.rotateX(Math.PI / 2);
-    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), tongue.material); tip.position.z = 1; tongue.add(tip);
-    tongue.position.set(0, 1.45, 1.0); tongue.visible = false; rider.add(tongue);
+    tongue = Characters.tongue(y); rider.add(tongue.g);   // it comes out of the mouth, under the round nose
     S.held = new THREE.Group(); S.held.position.set(0, 1.5, 1.25); S.held.visible = false;
     add(S.held, new THREE.Mesh(new THREE.SphereGeometry(0.35, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), H.mat(0x60ffd0, { emissive: 0x20d0a0, emissiveIntensity: 1.2 })), 0, 0, 0);
     rider.add(S.held);
@@ -960,10 +957,8 @@ const InkSwamp = (() => {
 
   // ---- tongue drawing, the rider, hints, checkpoints ----
   function updateTongue(P) {
-    if (!S.mounted || P.punchT <= 0) { tongue.visible = false; return; }
-    const k = 1 - P.punchT / 0.38;
-    tongue.visible = true;
-    tongue.scale.set(1, 1, Math.max(0.05, TONGUE * Math.sin(k * Math.PI)));
+    if (!S.mounted || P.punchT <= 0) { tongue.set(0); return; }
+    tongue.set(TONGUE * Characters.tongueReach(1 - P.punchT / P.punchDuration));
   }
   function once(key, ctx, text, ms) { if (!S.hints[key]) { S.hints[key] = true; ctx.hint(text, ms || 6000); } }
   function updateHints(P, ctx, s, l) {

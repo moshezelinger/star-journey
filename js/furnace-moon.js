@@ -565,9 +565,7 @@ const FurnaceMoon = (() => {
     const ape = Characters.bigApe();
     ape.arms.forEach((a, i) => { a.rotation.z = (i ? -1 : 1) * 2.8; });
     friends.dk = mk("dk", ape.g);
-    S.tongue = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1, 8), new THREE.MeshStandardMaterial({ color: 0xff5a8a, roughness: 0.4 }));
-    S.tongue.geometry.translate(0, 0.5, 0); S.tongue.geometry.rotateX(Math.PI / 2);
-    S.tongue.position.set(0, 1.5, 0.8); S.tongue.visible = false; friends.yoshi.add(S.tongue);
+    S.tongue = Characters.tongue(friends.yoshi); friends.yoshi.add(S.tongue.g);   // it comes out of the mouth, under the round nose
   }
 
   function makeMaterials() {
@@ -663,7 +661,7 @@ const FurnaceMoon = (() => {
       // the friends stand together at the landing, looking into the crater
       const spots = { luigi: [2, -3], yoshi: [1, 3.2], toad: [3.5, 1.4], dk: [-1, -5.5] };
       for (const k in friends) { friends[k].visible = true; S.friendAt[k] = { s: spots[k][0], l: spots[k][1] }; placeFriend(k, 20, 0); }
-      S.tongue.visible = false;
+      S.tongue.set(0);
     }
   }
   function placeFriend(k, fs, fl) { const a = S.friendAt[k]; placeAt(friends[k], a.s, a.l, floorAt(a.s, a.l, 2), fs, fl); }
@@ -1537,7 +1535,7 @@ const FurnaceMoon = (() => {
     if (S.hanging) {                                    // everyone gathers at the edge for the end
       const spots = { luigi: [-3.5, -2.5], yoshi: [-4, 2.5], toad: [-5.5, 0.8], dk: [-6.5, -4.5] };
       for (const k in friends) walkFriend(k, L.edge.s + spots[k][0], spots[k][1], dt, 7, L.edge.s, 0);
-      S.tongue.visible = false;
+      S.tongue.set(0);
       return;
     }
     for (const k in friends) {
@@ -1567,10 +1565,10 @@ const FurnaceMoon = (() => {
           S.pullT += dt;
           const m = L.shrooms[L.fireShroom], a = S.friendAt.yoshi, k2 = S.pullT < 0.4 ? S.pullT / 0.4 : Math.max(0, 1 - (S.pullT - 0.4) / 0.5);
           const d = dist(a.s, a.l, m.s, m.l);
-          S.tongue.visible = true; S.tongue.scale.set(1, 1, Math.max(0.05, d * k2));
+          S.tongue.set(Math.max(0, d - 0.5) * k2);
           placeAt(friends.yoshi, a.s, a.l, terrainH(a.s, a.l), m.s, m.l);
           if (S.pullT > 0.4) { const kk = (S.pullT - 0.4) / 0.5; S.shroomMeshes[L.fireShroom].visible = false; S.fireShroom.visible = true; put(S.fireShroom, m.s + (b.s - m.s) * kk, m.l + (b.l - m.l) * kk, terrainH(b.s, b.l) + Math.sin(kk * Math.PI) * 1.5); }
-          if (S.pullT > 0.9) { S.pullT = 0; S.tongue.visible = false; S.delivered = true; put(S.fireShroom, b.s, b.l, terrainH(b.s, b.l)); ctx.Audio.collect(); split("delivered");
+          if (S.pullT > 0.9) { S.pullT = 0; S.tongue.set(0); S.delivered = true; put(S.fireShroom, b.s, b.l, terrainH(b.s, b.l)); ctx.Audio.collect(); split("delivered");
             ctx.toast("Yoshi pulled the fire mushroom over the lava!", 2600); ctx.hint("Eat the fire mushroom when you need it: fire can't hurt you for a while.", 6000); }
         }
       } else if (k === "dk") {
