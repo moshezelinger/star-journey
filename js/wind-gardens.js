@@ -130,11 +130,19 @@ const WindGardens = (() => {
   // extra wind strength right over the bridge gap, fading out by the flags that bracket it (s 92.5 / 106);
   // gustPulse times this so the gap swings between a strong gust and a calm window to jump in (issue: forced wait)
   function gustAt(s) { return band(s, LAYOUT.bridgeA[1] - 3, LAYOUT.bridgeB[0] + 3, 3) * gustPulse * TUNE.wind.gustBoost; }
-  function drift(pos, grounded, up) {
+  // single: still on the first jump (an air jump left). Over the gap only a double jump crosses
+  // (Moshe, 4.12.2026): during the first jump the wind there does not push along the bridge, only
+  // sideways; after the second jump it pushes in full, so a tailwind helps the crossing.
+  function drift(pos, grounded, up, single) {
     const c = coordsOf(_u.copy(pos).sub(center).normalize());
     if (c.s < LAYOUT.windS0 || c.s > LAYOUT.windS1) return new V3();
     const d = GameShared.projectTangent(wind.direction, up);
-    return d.multiplyScalar((wind.strength + gustAt(c.s)) * TUNE.wind.drift * (grounded ? 0.5 : 1));
+    d.multiplyScalar((wind.strength + gustAt(c.s)) * TUNE.wind.drift * (grounded ? 0.5 : 1));
+    if (single && !grounded && c.s > LAYOUT.bridgeA[1] - 0.5 && c.s < LAYOUT.bridgeB[0] + 0.5) {
+      const along = GameShared.projectTangent(T, up);
+      d.addScaledVector(along, -d.dot(along));
+    }
+    return d;
   }
 
   // The canyon gets its own fine mesh (the planet sphere is ~4 units per triangle, which turned

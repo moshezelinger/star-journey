@@ -15,31 +15,25 @@ const STEP = 1 / 60;
   const ev = (fn, arg) => page.evaluate(fn, arg);
   const frame = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
 
-  // The bridge gust ticks on the real clock (js/wind-gardens.js windAt), not on d.step's simulated
-  // dt, because dbgPause only stops updatePlayFrame -- the rAF loop keeps clock.getDelta() ticking.
-  // So waiting for a calm window means polling real time, with no d.step() (and so no drift) meanwhile.
-  async function waitForCalmGust(maxMs) {
-    const start = Date.now();
-    while (Date.now() - start < (maxMs || 9000)) {
-      const g = await ev(() => window.__dbg.WindGardens.debug.gustAtGap());
-      if (g <= 0.05) return;
-      await page.waitForTimeout(150);
-    }
-  }
-
+  // The bridge wind (strength, direction and gust) follows clock.elapsedTime, the real clock
+  // that only the rAF loop advances. Waiting for any calm moment left the base tailwind to chance:
+  // at some calm moments it carries a single jump 0.02 to 0.14 past the far edge, so the check
+  // failed now and then. Each run pins the clock to one calm moment (gust 0, average tailwind)
+  // and holds it there; d.step does not move it, and the run is one synchronous evaluate.
+  const CALM_T = 6.5;
   // ---------- the gap: single and double jump, both directions ----------
   // Runs toward the gap and jumps from the last plank. Returns where Mario ended up.
   async function gapRun(back, double) {
-    await ev(([back]) => {
+    await ev(([back, T]) => {
       const d = window.__dbg, wg = d.WindGardens.debug, L = wg.layout;
       const edge = back ? L.bridgeB[0] : L.bridgeA[1];
-      d.WindGardens.reset();
+      d.WindGardens.reset(); clock.elapsedTime = T;
       // checkpoint near the bridge so a fall comes back somewhere known
       d.place(back ? edge + 7 : edge - 7, 0, 0.8, back); d.step(40);
-    }, [back]);
+    }, [back, CALM_T]);
     // the gap gusts, then calms (issue: forced wait); cross in a calm window like a careful player would
-    await waitForCalmGust();
-    return ev(([back, double]) => {
+    return ev(([back, double, T]) => {
+      clock.elapsedTime = T;
       const d = window.__dbg, wg = d.WindGardens.debug, L = wg.layout;
       const edge = back ? L.bridgeB[0] : L.bridgeA[1];
       d.keys.KeyW = true;
@@ -58,8 +52,8 @@ const STEP = 1 / 60;
         if (landed) break;
       }
       d.keys.KeyW = false;
-      return { fell, landed, minH };
-    }, [back, double]);
+      return { fell, landed, minH, gust: wg.gustAtGap() };
+    }, [back, double, CALM_T]);
   }
   const L = await ev(() => window.__dbg.WindGardens.debug.layout);
   const farA = (r) => r.landed && !r.fell && r.landed.s >= L.bridgeB[0] && Math.abs(r.landed.h - L.plankTop) < 0.2;
@@ -72,6 +66,34 @@ const STEP = 1 / 60;
   c.ok("single jump backward falls into the canyon", r.fell || !farB(r), r);
   r = await gapRun(true, true);
   c.ok("double jump backward lands on the near planks", farB(r), r);
+  // Only a double jump crosses (Moshe, 4.12.2026), in any wind: a single jump is tried at every
+  // second of the 48 s wind cycle, both ways, gusts included. Before the fix a tailwind carried it
+  // over at 30 of 96 moments.
+  r = await ev(() => {
+    const d = window.__dbg, wg = d.WindGardens.debug, L = wg.layout, crossed = [];
+    for (const back of [false, true]) for (let T = 0; T < 48; T += 1) {
+      const edge = back ? L.bridgeB[0] : L.bridgeA[1];
+      d.WindGardens.reset(); clock.elapsedTime = T; d.place(back ? edge + 7 : edge - 7, 0, 0.8, back); d.step(40);
+      clock.elapsedTime = T; d.keys.KeyW = true;
+      let jumped = false, t = 0;
+      for (let i = 0; i < 300; i++) {
+        const c = wg.coordsOf(d.P.pos);
+        if (!jumped && (back ? c.s <= edge + .25 : c.s >= edge - .25)) { d.jump(); jumped = true; }
+        if (jumped) t += 1 / 60;
+        d.step(1);
+        const h = d.P.pos.distanceTo(d.active.center) - d.active.radius;
+        if (h < -5) break;
+        if (jumped && t > .2 && d.P.grounded) {
+          const s = wg.coordsOf(d.P.pos).s;
+          if ((back ? s <= L.bridgeA[1] : s >= L.bridgeB[0]) && Math.abs(h - L.plankTop) < .2) crossed.push({ back, T, s: +s.toFixed(2) });
+          break;
+        }
+      }
+      d.keys.KeyW = false;
+    }
+    return crossed;
+  });
+  c.ok("a single jump never crosses the gap, at any moment of the wind cycle (96 tries)", r.length === 0, r);
 
   // falling sends Mario back to the bridge checkpoint without health loss
   r = await ev(() => {

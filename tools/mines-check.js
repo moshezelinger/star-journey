@@ -294,15 +294,17 @@ const H = require("./harness");
   c.ok("the gate launches to the next planet", r === "PLANET_TRANSITION", r);
 
   // on the way out the young villain strikes: the hero lands painted (the opening of star 3)
-  let stages = new Set();
-  for (let i = 0; i < 120; i++) {
-    const t = await ev(() => ({ s: window.__dbg.state, tr: window.__dbg.transition, painted: window.__dbg.painted }));
-    if (t.tr) stages.add(t.tr.ambush);
-    if (t.state === "PLAYING") { r = t; break; }
-    await page.waitForTimeout(250);
-  }
-  r = await ev(() => ({ state: window.__dbg.state, planet: window.__dbg.active.name, painted: window.__dbg.painted }));
-  c.ok("the villain's paint hits the hero during the flight", r.state === "PLAYING" && r.painted === true && stages.has(3), Object.assign(r, { stages: [...stages] }));
+  // The flight is stepped here at 60 per second, as in drama-check: waiting in real time
+  // left a slow CI runner still mid-flight after 30 s (the check failed with every stage seen).
+  r = await ev(() => {
+    const d = window.__dbg, stages = new Set();
+    for (let i = 0; i < 60 * 120 && d.state === "PLANET_TRANSITION"; i++) {
+      updateTransition(1 / 60); Drama.tick(1 / 60);
+      if (d.transition) stages.add(d.transition.ambush);
+    }
+    return { state: d.state, planet: d.active.name, painted: d.painted, stages: [...stages] };
+  });
+  c.ok("the villain's paint hits the hero during the flight", r.state === "PLAYING" && r.painted === true && r.stages.includes(3), r);
 
   c.ok("no page errors", h.errors.length === 0, h.errors);
   const failed = c.report();
