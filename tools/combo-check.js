@@ -16,7 +16,7 @@ const H = require("./harness");
       window.comboQA = {
         key: type => window.dispatchEvent(new KeyboardEvent(type, { code: "KeyJ", key: "j", bubbles: true })),
         tap() { this.key("keydown"); d.step(1); this.key("keyup"); },
-        // open ground on star 1 (no crate, no enemy within reach)
+        // open ground on star 1 (no crate, no enemy and no training post within reach)
         stage(star = 0, power = false) {
           if (d.active !== d.planets[star]) window.goToStar(star);
           if (star === 0) d.WindGardens.reset();
@@ -142,6 +142,27 @@ const H = require("./harness");
       return { crate, air: d.SlowMo.debug.count - before };
     });
     c.ok("a crate or a blow into the air does not slow the game", r.crate.gone && r.crate.count === 0 && r.air === 0, r);
+
+    // the straw training post beside the crate takes the whole combo: a beat for the cross and the
+    // hook, the knockout for the kick that closes the chain; then it stands upright, facing the path
+    r = await page.evaluate(() => {
+      const d = window.__dbg, q = window.comboQA, wg = d.WindGardens.debug;
+      q.stage(); wg.enemies.goomba.dead = true;
+      d.place(24.4, -5, 0.05); d.step(30);
+      const post = wg.dummy, log = [];
+      let hits = 0, maxTilt = 0;
+      for (let i = 0; i < 70; i++) {
+        if (i === 0 || i === 12 || i === 34) q.tap(); else d.step(1);
+        maxTilt = Math.max(maxTilt, post.tilt.length());
+        if (post.hits !== hits) { hits = post.hits; log.push({ style: d.P.punchStyle, knockout: d.SlowMo.knockout, shot: !!d.SlowMo.shot() }); }
+      }
+      let real = 0; while (d.SlowMo.active && real < 200) { d.step(1); real++; }
+      d.step(240);
+      return { log, finals: post.finals, maxTilt: +maxTilt.toFixed(2), tiltAfter: +post.tilt.length().toFixed(3), spinAfter: +Math.abs(Math.sin(post.spin / 2)).toFixed(3) };
+    });
+    c.ok("the training post takes the cross and the hook with a beat and the closing kick with the knockout, then stands again",
+      r.log.map(x => x.style + (x.knockout ? "!" : "")).join() === "normal,hook,kick!" && r.log[2].shot && r.finals === 1
+      && r.maxTilt > 0.15 && r.tiltAfter < 0.02 && r.spinAfter < 0.01, r);
 
     // a blow that does not drop the opponent: the beetle's armour, a short beat only
     r = await page.evaluate(() => {

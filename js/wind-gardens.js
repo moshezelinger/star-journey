@@ -6,6 +6,7 @@
    positive to Mario's right):
      s -15..20   landing meadow, Luigi's lantern beam visible on the horizon
      s  22       punch crate        s  34  goomba (alone, flat ground)
+     s  26       straw training post (off the path, left): the combo
      s  40..46   double-jump pedestal
      s  50       winged koopa (alone, open meadow)
      s  57..66   training trench with a rescue net (3 units deep, walkable out)
@@ -29,6 +30,7 @@ const WindGardens = (() => {
     bridgeA: [76, 100 - TUNE.bridge.gap / 2], bridgeB: [100 + TUNE.bridge.gap / 2, 123], bridgeHalf: 2.8, plankTop: 0.35,
     pedestal: { s0: 40, s1: 46, half: 3.5, top: 3.4 },
     crate: { s: 22, l: 0 },
+    dummy: { s: 26, l: -5 },       // the straw post that takes the whole combo (issue #90)
     goomba: { s: 34, l: 7 }, koopa: { s: 50, l: -7 },
     lever: { s: 124, l: -9 },
     mill: { hubS: 129.5, hubH: 22, bladeLen: 20, towerS: 139.5, towerR: 6, towerH: 26 },
@@ -94,6 +96,7 @@ const WindGardens = (() => {
   addSolid({ s0: bal.s0, s1: bal.s1, l0: bal.l0, l1: bal.l1, bottom: bal.top - 1, top: bal.top });  // balcony floor
   const crateSolid = addSolid({ s0: LAYOUT.crate.s - 0.9, s1: LAYOUT.crate.s + 0.9, l0: -0.9, l1: 0.9, bottom: 0, top: 1.6 });
   addSolid({ s0: LAYOUT.lever.s - 0.4, s1: LAYOUT.lever.s + 0.4, l0: LAYOUT.lever.l - 0.4, l1: LAYOUT.lever.l + 0.4, bottom: 0, top: 1.0 });
+  addSolid({ cs: LAYOUT.dummy.s, cl: LAYOUT.dummy.l, r: 0.35, bottom: -1, top: 1.9 });
 
   const STEP = 0.65;
   function inFoot(o, s, l) {
@@ -217,7 +220,7 @@ const WindGardens = (() => {
   const colliders = [];  // meshes the camera must not hide Mario behind
   let group = null, planet = null, H = null, env = null;
   let flags = [], blades = [], ladderGlow = [], lever = null, luigi = null, cart = null, beam = null, lanternGlow = null;
-  let crateMesh = null, goomba = null, koopa = null, punchHint = null;
+  let crateMesh = null, goomba = null, koopa = null, punchHint = null, dummy = null, dummyBase = null;
 
   // Shared kit (issue #5): identical parts share one geometry, and parts of one plain colour share
   // one material. A material passed in, or one with options (glow, emissive), stays its own,
@@ -784,6 +787,25 @@ const WindGardens = (() => {
     add(crateMesh, box(0.14, 1.7, 1.9, 0x6a4a2a), 0, 0, 0);
     group.add(put(crateMesh, LAYOUT.crate.s, LAYOUT.crate.l, 0.8));
 
+    // a straw training post beside the crate (issue #90): every blow of the combo lands on it.
+    // One mesh with vertex colours (Characters.part), turned toward the path.
+    dummy = new THREE.Group(); dummy.name = "Training post";
+    const WOOD = 0x7a5532, STRAW = 0xd9b65c, ROPE = 0x8b5a2b, flat = [Math.PI / 2, 0, 0];
+    Characters.part()
+      .cyl(WOOD, { at: [0, 0.95, 0], size: [0.08, 1.9, 0.08], sides: 8 })
+      .cyl(STRAW, { at: [0, 1.08, 0], size: [0.3, 0.78, 0.3], taper: 0.88, sides: 12 })
+      .cyl(ROPE, { at: [0, 0.76, 0], size: [0.31, 0.06, 0.31], sides: 12 })
+      .cyl(ROPE, { at: [0, 1.38, 0], size: [0.28, 0.06, 0.28], sides: 12 })
+      .ball(0xe4cf96, { at: [0, 1.68, 0], size: 0.22 })
+      .limb([-0.5, 1.22, 0], [0.5, 1.22, 0], 0.05, 0.05, WOOD, { noEnds: true })
+      .ball(STRAW, { at: [-0.52, 1.22, 0], size: 0.1 }).ball(STRAW, { at: [0.52, 1.22, 0], size: 0.1 })
+      .cyl(0xc0392b, { at: [0, 1.08, 0.29], rot: flat, size: [0.13, 0.03, 0.13], sides: 14 })
+      .cyl(0xf3ead2, { at: [0, 1.08, 0.302], rot: flat, size: [0.06, 0.03, 0.06], sides: 10 })
+      .build(dummy);
+    group.add(put(dummy, LAYOUT.dummy.s, LAYOUT.dummy.l, terrainH(LAYOUT.dummy.s, LAYOUT.dummy.l)));
+    dummy.rotateY(Math.PI / 4);                 // its target faces the player coming up the path
+    dummyBase = dummy.quaternion.clone();
+
     const pedMesh = new THREE.Group();
     const pw = (ped.s1 - ped.s0), pd = ped.half * 2;
     if (FX.path) {
@@ -1056,7 +1078,7 @@ const WindGardens = (() => {
     koopa = makeKoopa(); group.add(koopa.g); group.add(koopa.shadow);
     koopa.model = withModel("paratroopa", koopa.body, [koopa.dazed]);
 
-    if (FX.merge) S.mergeInfo = mergeStatic([crateMesh, bladeRoot, lever.g, luigi.g, cart, goomba.g, koopa.g, koopa.shadow, tower, roof, balG, pedMesh, beam]);
+    if (FX.merge) S.mergeInfo = mergeStatic([crateMesh, dummy, bladeRoot, lever.g, luigi.g, cart, goomba.g, koopa.g, koopa.shadow, tower, roof, balG, pedMesh, beam]);
 
     if (FX.clouds) buildClouds(p, rand);
 
@@ -1153,6 +1175,7 @@ const WindGardens = (() => {
     S.puncherT = 0;
     brake.engaged = false;
     crateSolidReset();
+    S.dummy = { tilt: new V3(), tiltV: new V3(), spin: 0, spinV: 0, spinTo: 0, chain: 0, last: -9, hits: 0, finals: 0 };
     initEnemies();
     if (cart) { cart.visible = false; put(cart, LAYOUT.cart.s + 25, LAYOUT.cart.l, 0); }
     if (planet && planet.gate) planet.gate.holder.visible = false;
@@ -1253,6 +1276,21 @@ const WindGardens = (() => {
       Dust.land(w, up, surfaceAt(w), 9, 1.2);
     }
   }
+  // The straw post leans away from each blow on a damped spring and, after the kick that closes
+  // a full combo, spins two turns and settles facing the path again.
+  const _dq = new THREE.Quaternion(), _dq2 = new THREE.Quaternion(), _dA = new V3(), _dY = new V3(0, 1, 0);
+  function updateDummy(dt) {
+    const d = S.dummy; if (!dummy || !d) return;
+    const w = 11, damp = Math.exp(-2 * 0.22 * w * dt);
+    d.tiltV.addScaledVector(d.tilt, -w * w * dt).multiplyScalar(damp);
+    d.tilt.addScaledVector(d.tiltV, dt);
+    d.spinV = (d.spinV + (d.spinTo - d.spin) * 25 * dt) * Math.exp(-8 * dt);        // a stiff, well-damped spring
+    d.spin += d.spinV * dt;
+    if (Math.abs(d.spinTo - d.spin) < 1e-3 && Math.abs(d.spinV) < 1e-2) { d.spin = d.spinTo = d.spinTo % (Math.PI * 2); d.spinV = 0; }
+    const ang = d.tilt.length();
+    if (ang > 1e-5) _dq.setFromAxisAngle(_dA.crossVectors(_dY, d.tilt).divideScalar(ang), ang); else _dq.identity();
+    dummy.quaternion.copy(dummyBase).multiply(_dq).multiply(_dq2.setFromAxisAngle(_dY, d.spin));
+  }
   function defeat(e, mesh, P, up, punchDir) {
     e.dead = true; e.t = 0; e.state = "dead";
     if (punchDir) { e.fly = GameShared.projectTangent(punchDir, up).normalize(); e.landed = false; }
@@ -1351,6 +1389,7 @@ const WindGardens = (() => {
     if (S.koopa && !S.koopa.dead && koopa) consider(S.koopa.pos, S.koopa.h < 2.2);
     if (lever && S.blades.state === "spin" && !S.rescued) consider(lever.g.position, true);
     if (!crateSolid.gone && crateMesh) consider(crateMesh.position, true);
+    if (dummy) consider(dummy.position, true);
     return best || dir;
   }
 
@@ -1368,6 +1407,26 @@ const WindGardens = (() => {
         if (!env.cue("pop")) env.Audio.bossHit();
         GameFx.debris(cw, 0xc08a4c, 14, 5.5, 1.1);                                     // splinters and boards fall and bounce
         env.toast("Smash!", 900);
+      }
+    }
+    // the straw post: each blow of the combo lands; the kick that closes a full chain is a knockout
+    if (dummy) {
+      const dUp = dummy.position.clone().normalize();
+      const dw = dummy.getWorldPosition(new V3()).addScaledVector(dUp, 1.1);
+      if (dw.distanceTo(origin) < 2.3) {
+        const d = S.dummy, st = P.punchStyle, late = S.t - d.last > 1.2;
+        d.chain = st === "normal" ? 1 : st === "hook" && d.chain === 1 && !late ? 2 : st === "kick" && d.chain === 2 && !late ? 3 : 0;
+        d.last = S.t; d.hits++;
+        const final = d.chain === 3;
+        // lean away from the blow, in the post's own frame
+        const inv = dummy.parent.getWorldQuaternion(new THREE.Quaternion()).multiply(dummyBase).invert();
+        const lf = GameShared.projectTangent(fwd, dUp).applyQuaternion(inv); lf.y = 0;
+        if (lf.lengthSq() > 1e-6) d.tiltV.addScaledVector(lf.normalize(), st === "kick" ? 6 : st === "power" || st === "uppercut" ? 6 : st === "hook" ? 4.2 : 3.6);
+        if (final) { d.spinTo = d.spin + Math.PI * 4; d.finals++; d.chain = 0; env.Audio.bossHit(); }
+        Dust.impact(dw, dUp, fwd, final ? 1 : 0.7, 0xe8d39a);
+        GameFx.debris(dw, 0xd9b65c, final ? 10 : 4, final ? 4.5 : 3, 0.5);   // straw flies off
+        env.strike(dw, final);
+        hit++;
       }
     }
     // enemies
@@ -1569,6 +1628,8 @@ const WindGardens = (() => {
   function updateHints(P, ctx, s, l) {
     const once = (k, cond, text, ms) => { if (!S.hints[k] && cond) { S.hints[k] = true; ctx.hint(text, ms || 6500); } };
     once("punch", s > 14 && s < 30, ctx.isTouch ? "Tap Punch to smash the crate." : "Press J (or F) to punch the crate.");
+    once("combo", crateSolid.gone && Math.hypot(s - LAYOUT.dummy.s, l - LAYOUT.dummy.l) < 3.5,
+      ctx.isTouch ? "Tap Punch three times fast on the straw post: punch, hook, kick." : "Press J three times fast on the straw post: punch, hook, kick.");
     once("goomba", s > 28 && s < 40 && !S.goomba.dead, "A goomba! It charges in a straight line. Step aside, then punch it.");
     once("double", s > 36 && s < 48, "Jump, then jump again in the air to reach the stone.");
     once("koopa", s > 44 && s < 56 && !S.koopa.dead, "A koopa is watching. Its shadow shows where it will dive.");
@@ -1624,6 +1685,7 @@ const WindGardens = (() => {
     grassU.uTime.value = ctx.t; grassU.uWind.value = Math.min(1.6, wind.strength);
     updateLantern(ctx.t);
     if (!S.locked) { updateGoomba(dt, P, ctx); updateKoopa(dt, P, ctx); }
+    updateDummy(dt);
     updateMill(dt, P, ctx);
     updateRescue(dt, P, ctx);
     const u = tmpV.copy(P.pos).sub(center).normalize();
@@ -1741,6 +1803,8 @@ const WindGardens = (() => {
     coordsOf: (p) => coordsOf(p.clone().sub(center).normalize()),
     worldPos, query, dirAt,
     get enemies() { return { goomba: S.goomba, koopa: S.koopa }; },
+    get dummy() { return S.dummy; },
+    dummyMesh: () => dummy,
     mill: () => ({ angle: S.blades.angle, w: S.blades.w, state: S.blades.state, ladderOff: S.ladderOff, climbReady: S.climbReady }),
     setBladeAngle(a) { S.blades.angle = a; },
     models: () => ({ goomba: goomba && goomba.g, koopa: koopa && koopa.g, luigi: luigi && luigi.g }),
