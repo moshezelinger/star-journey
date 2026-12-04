@@ -960,42 +960,59 @@ const Characters = (() => {
         .cone(0xf3e6c8, { at: [sx * 0.12, 0.05, 0.22], rot: [1.57, 0, 0], size: [0.025, 0.06, 0.025] }));
       legs.push({ hip: L.sw });
     }
-    part()
+    // the body under a painter's apron: a flat front with paint splashes, straps over the
+    // shoulders to the back, a pocket with a spare brush; a ridge of little spikes down the back
+    const cream = 0xf3e6c8, apron = 0xf4ecd8;
+    const body = part()
       .ball(skin, { at: [0, 0.64, 0], size: [0.34, 0.37, 0.3] })
-      .ball(splash, { at: [0, 0.6, 0.15], size: [0.29, 0.31, 0.18], seg: [18, 12] })
-      .box(0xf4ecd8, { at: [-0.17, 0.88, 0.1], rot: [0.3, 0, 0.35], size: [0.06, 0.22, 0.03] })
-      .box(0xf4ecd8, { at: [0.17, 0.88, 0.1], rot: [0.3, 0, -0.35], size: [0.06, 0.22, 0.03] })
+      .ball(splash, { at: [0, 0.58, 0.16], size: [0.3, 0.32, 0.165], seg: [18, 12] })
+      .ball(0xe3d6b8, { at: [0.1, 0.47, 0.285], rot: [-0.45, 0.3, 0], size: [0.085, 0.065, 0.03], seg: [10, 6] })
+      .cyl(0x8a5a30, { at: [0.12, 0.54, 0.305], rot: [-0.35, 0, -0.25], size: [0.012, 0.15, 0.012] })
+      .ball(0x3fb3e0, { at: [0.14, 0.62, 0.33], size: [0.022, 0.035, 0.022] })
       .ball(0xe84a5f, { at: [0, 0.96, 0.2], size: [0.06, 0.04, 0.04] })
       .cone(0xe84a5f, { at: [-0.04, 0.9, 0.22], rot: [0.2, 0, 0.5], size: [0.03, 0.1, 0.02] })
-      .cone(0xe84a5f, { at: [0.04, 0.9, 0.22], rot: [0.2, 0, -0.5], size: [0.03, 0.1, 0.02] })
-      .build(inner);
+      .cone(0xe84a5f, { at: [0.04, 0.9, 0.22], rot: [0.2, 0, -0.5], size: [0.03, 0.1, 0.02] });
+    for (const sx of [-1, 1]) body.tube([[sx * 0.12, 0.8, 0.27], [sx * 0.17, 0.97, 0.14], [sx * 0.18, 1.0, -0.06], [sx * 0.14, 0.82, -0.26], [sx * 0.08, 0.6, -0.3]], 0.024, 0.024, apron, { noEnds: true, sides: 6 });
+    for (const [y, z, k] of [[0.9, -0.22, 0.9], [0.76, -0.285, 1], [0.6, -0.305, 1], [0.44, -0.27, 0.8]])
+      body.cone(cream, { at: [0, y, z], rot: [-1.25, 0, 0], size: [0.065 * k, 0.15 * k, 0.065 * k], sides: 6 });
+    body.build(inner);
     // the left arm swings with the walk; the right arm holds the brush and rises with it
     const armL = joint(inner, [-0.3, 0.86, 0], (p) => p
-      .limb([-0.3, 0.86, 0], [-0.42, 0.58, 0.08], 0.075, 0.065, skin).ball(skin, { at: [-0.44, 0.52, 0.1], size: 0.075 }));
+      .limb([-0.3, 0.86, 0], [-0.42, 0.58, 0.08], 0.075, 0.065, skin).ball(skin, { at: [-0.44, 0.52, 0.1], size: 0.075 })
+      .ball(skin, { at: [-0.49, 0.46, 0.13], size: 0.034 }).ball(skin, { at: [-0.45, 0.45, 0.16], size: 0.034 }).ball(skin, { at: [-0.41, 0.46, 0.15], size: 0.032 }));
     const armR = joint(inner, [0.3, 0.86, 0], (p) => p
-      .limb([0.3, 0.86, 0], [0.5, 0.98, 0.1], 0.075, 0.065, skin).ball(skin, { at: [0.54, 1.0, 0.1], size: 0.08 }));
+      .limb([0.3, 0.86, 0], [0.5, 0.98, 0.1], 0.075, 0.065, skin).ball(skin, { at: [0.54, 1.0, 0.1], size: 0.08 })
+      .ball(skin, { at: [0.56, 1.05, 0.165], size: 0.032 }).ball(skin, { at: [0.565, 1.0, 0.175], size: 0.034 }).ball(skin, { at: [0.56, 0.95, 0.165], size: 0.032 }));
     const grip = new V3(0.25, 0.14, 0.1);         // the brush's place in the right hand, in the arm's space
     const head = group(inner, 0, 1.12, 0.03);
     part()
       .ball(skin, { size: [0.31, 0.29, 0.29], seg: [20, 14] })
-      .ball(belly, { at: [0, -0.1, 0.2], size: [0.17, 0.11, 0.13] })
-      .torus(0x2a1a40, { at: [0, -0.1, 0.33], rot: [-0.2, 0, Math.PI], size: [0.1, 0.07, 0.1], tube: 0.18, arc: Math.PI })
-      .cone(0xffffff, { at: [0.05, -0.14, 0.33], rot: [Math.PI, 0, 0], size: [0.022, 0.05, 0.022] })
+      .ball(belly, { at: [0, -0.08, 0.2], size: [0.2, 0.13, 0.16] })
+      .ball(0x2a2050, { at: [-0.045, -0.01, 0.35], size: [0.018, 0.012, 0.012] })
+      .ball(0x2a2050, { at: [0.045, -0.01, 0.35], size: [0.018, 0.012, 0.012] })
+      .torus(0x2a1a40, { at: [0.01, -0.09, 0.335], rot: [-0.25, 0, Math.PI + 0.12], size: [0.12, 0.075, 0.1], tube: 0.2, arc: Math.PI })
+      .ball(0x3a1a3a, { at: [0.01, -0.135, 0.33], rot: [0, 0, 0.12], size: [0.085, 0.035, 0.03] })
+      .cone(0xffffff, { at: [-0.04, -0.125, 0.355], rot: [Math.PI, 0, 0], size: [0.02, 0.045, 0.02] })
+      .cone(0xffffff, { at: [0.055, -0.12, 0.35], rot: [Math.PI, 0, 0], size: [0.022, 0.05, 0.022] })
+      .cone(0xf3e6c8, { at: [0, 0.1, -0.27], rot: [-1.2, 0, 0], size: [0.045, 0.11, 0.045], sides: 6 })
+      .cone(0xf3e6c8, { at: [0, -0.07, -0.28], rot: [-1.35, 0, 0], size: [0.04, 0.09, 0.04], sides: 6 })
       .cone(0xf3e6c8, { at: [-0.17, 0.26, -0.03], rot: [0.2, 0, 0.5], size: [0.05, 0.16, 0.05] })
       .cone(0xf3e6c8, { at: [0.17, 0.26, -0.03], rot: [0.2, 0, -0.5], size: [0.05, 0.16, 0.05] })
-      .cone(skin, { at: [-0.31, 0.04, -0.02], rot: [0, 0, 1.25], size: [0.06, 0.16, 0.04] })
-      .cone(skin, { at: [0.31, 0.04, -0.02], rot: [0, 0, -1.25], size: [0.06, 0.16, 0.04] })
+      .cone(skin, { at: [-0.32, 0.06, -0.02], rot: [0, 0, 1.15], size: [0.08, 0.21, 0.04] })
+      .cone(skin, { at: [0.32, 0.06, -0.02], rot: [0, 0, -1.15], size: [0.08, 0.21, 0.04] })
       .ball(0xf07a2a, { at: [0.05, 0.25, -0.02], rot: [0, 0, -0.22], size: [0.33, 0.09, 0.32] })
       .cyl(0xd0601a, { at: [0.08, 0.34, -0.02], rot: [0, 0, -0.22], size: [0.025, 0.06, 0.025] })
-      .ball(0x8a7ae0, { at: [-0.18, -0.03, 0.2], size: [0.045, 0.028, 0.02], rot: [0, -0.6, 0] })
-      .ball(0x8a7ae0, { at: [0.18, -0.03, 0.2], size: [0.045, 0.028, 0.02], rot: [0, 0.6, 0] })
-      .ball(0x2a2050, { at: [-0.11, 0.2, 0.25], size: [0.07, 0.016, 0.018], rot: [0, -0.3, -0.4] })
-      .ball(0x2a2050, { at: [0.11, 0.2, 0.25], size: [0.07, 0.016, 0.018], rot: [0, 0.3, 0.4] })
+      .ball(0xb87ad8, { at: [-0.2, -0.04, 0.2], size: [0.05, 0.03, 0.02], rot: [0, -0.7, 0] })
+      .ball(0xb87ad8, { at: [0.2, -0.04, 0.2], size: [0.05, 0.03, 0.02], rot: [0, 0.7, 0] })
+      .ball(0x2a2050, { at: [-0.11, 0.2, 0.25], size: [0.08, 0.024, 0.024], rot: [0, -0.3, -0.5] })
+      .ball(0x2a2050, { at: [0.11, 0.2, 0.25], size: [0.08, 0.024, 0.024], rot: [0, 0.3, 0.5] })
       .build(head);
     const eyeG = eyes(head, { y: 0.08, z: 0.22, gap: 0.11, rx: 0.08, ry: 0.095, rz: 0.06, iris: 0xf2c230, yaw: 0.35, pupil: [0.26, 0.72] });
     const tail = group(inner, 0, 0.45, -0.26);
     part().tube([[0, 0, 0], [0, -0.1, -0.25], [0, 0.0, -0.5], [0, 0.25, -0.62]], 0.08, 0.035, skin, { noEnds: true })
       .ball(skin, { at: [0, 0, 0], size: 0.08 })
+      .cone(0xf3e6c8, { at: [0, -0.01, -0.24], rot: [-0.4, 0, 0], size: [0.035, 0.09, 0.035], sides: 6 })
+      .cone(0xf3e6c8, { at: [0, 0.06, -0.46], rot: [-0.6, 0, 0], size: [0.03, 0.08, 0.03], sides: 6 })
       .ball(0xb050ff, { at: [0, 0.3, -0.64], size: [0.07, 0.1, 0.07] })
       .build(tail);
     // the brush: the level raises it (rotation.x) and lights the tip (emissiveIntensity)

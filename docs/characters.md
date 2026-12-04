@@ -15,7 +15,7 @@ Moshe's decision (21.11.2026): the characters are improved with what the game al
 | Winged turtle | `wingedTurtle()` | star 1 | glossy shell with raised plates and a cream rim, aviator goggles, two-part beak, wings that fan out to the side; stars over its head while dazed | `g`, `body`, `wings[].w`, `shadow`, `ring`, `dazed` |
 | Basalt beetle | `basaltBeetle({ crackMat })` | star 2 | a dome of basalt columns (hexagon pattern), a front shield with a horn, glowing eyes, six legs in two tripods; stars while it is stuck | `g`, `body`, `back` (the glowing cracks), `dazed` |
 | Mine monkey | `mineMonkey()` | star 2 | round and brown, pale face and belly, big ears, a miner's helmet with a lamp, a curled tail, a stone overhead | `g`, `body`, `stone` |
-| Young villain | `youngVillain()` | star 2 and the flight to star 3 | a small blue-violet imp, orange beret, paint-splashed apron, little horns, a grin with one tooth, a tail dipped in paint | `g`, `brush`, `tip` |
+| Young villain | `youngVillain()` | star 2 and the flight to star 3 | a small blue-violet imp, orange beret, a painter's apron (paint splashes, straps over the shoulders, a pocket with a spare brush), little horns and pointed ears, a big muzzle with a crooked grin and two fangs, a ridge of spikes down the back and tail, three fingers on each hand, a tail dipped in paint | `g`, `brush`, `tip` |
 | Big ape | `bigApe()` | star 2 (`?models=code`) | dark fur, tan face and chest, yellow hard hat with a lamp, red neckerchief, huge hands | `g`, `arms[]` (the shoulders: pointing up, holding the beam, lowered when he walks; the walk swings an inner group) |
 | Dinosaur | `dinosaur()` | star 3 (`?models=code`) | teal with a cream belly, orange plates along the neck and tail, freckled snout, a leather saddle | the rider group, the tongue is the level's |
 | Mushroom friend | `mushroomFriend()` | star 3 (`?models=code`) | small, under a deep-blue cap with glowing cyan spots, moss-green poncho, a glowing mushroom in his hand | `g` |
@@ -25,6 +25,10 @@ Moshe's decision (21.11.2026): the characters are improved with what the game al
 Star 4 (`js/furnace-moon.js`) uses the same builders: the brother with his lit lantern, the young villain (with a paint splash on his head that covers his eyes when a ball comes back, `paint`), and the big ape, the dinosaur and the mushroom friend as the friends locked in the cages (their installed models by default, like on stars 2 and 3).
 
 The hero and Bowser keep their models. The big ape, the dinosaur, the mushroom friend and the swamp plant show the models already installed by default; `index.html?models=code` shows the code versions of all of them (the hero keeps his model).
+
+**The young villain, upgraded** (issue #88, 4.12.2026). From afar he read as a purple cat: a small white muzzle, a "apron" that looked like a spotted belly, a smooth back. Now a bigger muzzle with nostrils, a crooked grin with two fangs and blushing cheeks, thicker angry brows, longer pointed ears; the apron has straps that cross the shoulders to the back and a pocket with a spare brush; a ridge of cream spikes runs down the head, the back and the tail; three fingers on each hand, closed round the brush on the right. Sizes, the eyes, the brush grip and the parts the levels move (`g`, `brush`, `tip`, `head`, star 4's `paint`) did not change. Draw calls 12 → 12, triangles 4,758 → 5,792.
+
+![The young villain on star 2, before (left) and after (right)](frames/young-villain-before-after.jpg)
 
 ## How a character is built
 
@@ -111,7 +115,7 @@ Measured with `node tools/char-frames.js` (headless, software rendering; the num
 | Winged turtle | 29 → 9 | 3,586 → 5,516 | 306k → 313k |
 | Basalt beetle | 16 → 7 | 1,104 → 3,200 | 206k → 206k |
 | Mine monkey | 9 → 7 → 11 (limbs) | 1,116 → 3,944 | 185k → 190k (two monkeys: 77 → 85 draw calls) |
-| Young villain | 11 → 8 → 12 (limbs) | 1,216 → 4,758 | 186k → 189k |
+| Young villain | 11 → 8 → 12 (limbs) → 12 (issue #88) | 1,216 → 4,758 → 5,792 | 186k → 189k → 193k |
 | Ink squid | 11 → 4 | 752 → 4,712 | 302k → 310k |
 
 With `?models=code` (installed model → code version): big ape 1 → 7 draw calls and 704 → 8,700 triangles (9 draw calls with leg joints, same triangles), dinosaur 2 → 7 and 687 → 6,574 (11 and 6,786 with knees and arms), mushroom friend 1 → 3 (6 with limbs) and 14,458 → 3,654, swamp plant 15 → 5 and 794 → 4,378.
