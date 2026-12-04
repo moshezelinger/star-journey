@@ -33,6 +33,7 @@ const H = require("./harness");
       return { load: nearest(.035), hit: nearest(.114), recover: nearest(.27), finite: frames.every(f => Number.isFinite(f.elbowFlex)) };
     });
     c.ok("normal punch folds, extends near contact without locking, then refolds", normal.finite && normal.load.elbowFlex > .65 && normal.hit.elbowFlex > .07 && normal.hit.elbowFlex < .45 && normal.recover.elbowFlex > normal.hit.elbowFlex + .30 && normal.hit.clavReach > normal.load.clavReach, normal);
+    c.ok("normal punch lands a closed, palm-down fist with the hips and chest turned in", normal.hit.fist > 1.5 && normal.hit.palmDown > .7 && normal.hit.hipYaw > .08 && normal.hit.chestYaw > normal.hit.hipYaw, normal.hit);
     let r = await page.evaluate(() => {
       const d = window.__dbg, q = window.combatQA;
       q.stage(1); q.key("keydown");
@@ -40,18 +41,36 @@ const H = require("./harness");
       const charge = { ...d.punchVisual, t: d.P.punchT, q: d.P.charge };
       return charge;
     });
-    c.ok("charged hold leans back without firing a quick punch", r.pitch < -0.40 && r.t <= 0 && r.q >= 0.5 && r.streaks, r);
-    c.ok("charge moves the mass back over an asymmetrically compressed stance", r.shift < -0.22 && r.rearKnee > r.leadKnee + 0.35 && r.elbowFlex > 1.35, r);
+    // issue #85: the load is a turn about the body's axis, not a lean back
+    c.ok("charged hold coils pelvis and further the chest about the body axis, without firing", r.t <= 0 && r.q >= 0.5 && r.streaks && Math.abs(r.pitch) < .05 && r.hipYaw < -.45 && r.chestYaw < r.hipYaw - .4, r);
+    c.ok("charge lowers the mass over a bent rear leg with the fist closed and cocked back", r.height < -.1 && r.rearBend > r.leadBend + 0.25 && r.weightFront < .45 && r.fist > 1.5 && r.fistReach < -.1 && r.elbowFlex > 1.6 && r.rearToeDown < .25 && r.leadToeDown < .25, r);
     if (process.argv.includes("--shots")) await h.shot("combat-charged-lean");
+    const chain = await page.evaluate(() => {
+      // time of each joint's peak speed through the release, sampled at 240 Hz
+      const d = window.__dbg, q = window.combatQA, f = [], w = new THREE.Vector3();
+      q.key("keyup");
+      for (let i = 0; i < 34; i++) {
+        d.step(1, 1 / 240);
+        player.userData.bones.HandR_028.getWorldPosition(w);
+        f.push({ t: d.P.punchDuration - d.P.punchT, wrist: player.worldToLocal(w.clone()), ...d.punchVisual });
+      }
+      d.step(30);
+      const peak = get => { let best = 0, at = 0; for (let i = 2; i < f.length; i++) { const v = get(f[i], f[i - 2]) / (f[i].t - f[i - 2].t); if (v > best) { best = v; at = f[i].t; } } return +at.toFixed(4); };
+      const of = k => peak((a, b) => Math.abs(a[k] - b[k]));
+      return { hip: of("hipYaw"), chest: of("chestYaw"), shoulder: of("clavReach"), elbow: of("elbowFlex"), wrist: peak((a, b) => a.wrist.distanceTo(b.wrist)), style: d.P.punchStyle };
+    });
+    c.ok("release runs proximal to distal: hips, then chest and shoulder, then elbow, the fist fastest just before contact", chain.hip + .015 < chain.chest && chain.hip + .015 < chain.shoulder && chain.chest < chain.elbow && chain.shoulder < chain.elbow && chain.wrist > .075 && chain.wrist < .114, chain);
     r = await page.evaluate(() => {
       const d = window.__dbg, q = window.combatQA;
-      q.key("keyup"); d.step(9);
+      q.stage(1); q.key("keydown"); d.step(36);
+      q.key("keyup"); d.step(8);
       const value = { style: d.P.punchStyle, power: d.P.punchPower, hit: d.P.punchHit, ...d.punchVisual };
-      d.step(40); q.tap(); value.tap = d.P.punchStyle; value.tapPower = d.P.punchPower;
+      d.step(40); value.end = d.punchVisual; q.tap(); value.tap = d.P.punchStyle; value.tapPower = d.P.punchPower;
       return value;
     });
-    c.ok("release drives one long forward power strike with directional streaks", r.style === "power" && r.power && r.hit && r.pitch > 0.1 && r.streaks, r);
-    c.ok("strike transfers mass forward and keeps the off arm in counterbalance", r.shift > 0.12 && r.leadKnee > r.rearKnee + 0.22 && r.guard < -0.7 && r.elbowFlex > .08 && r.elbowFlex < .55, r);
+    c.ok("release drives one long forward power strike with directional streaks", r.style === "power" && r.power && r.hit && r.streaks && r.hipYaw > .15 && r.chestYaw > .35, r);
+    c.ok("contact: weight forward, rear heel up and turned in, elbow nearly straight, fist palm-down, guard up", r.weightFront > .55 && r.leadBend > r.rearBend + 0.15 && r.rearToeDown > .5 && r.rearToeIn > .1 && r.leadToeDown < .25 && r.elbowFlex > .08 && r.elbowFlex < .4 && r.palmDown > .85 && r.fist > 1.5 && r.guardFist > 1.5 && r.guardFlex > 1 && r.guardHigh > -.12, r);
+    c.ok("recovery returns the body and the open hand to the start pose", Math.abs(r.end.hipYaw) < .02 && Math.abs(r.end.chestYaw) < .02 && Math.abs(r.end.height) < .01 && r.end.fist < .05 && Math.abs(r.end.elbowFlex - .5) < .05, r.end);
     c.ok("quick tap with the glove stays normal", r.tap === "normal" && !r.tapPower, r);
     r = await page.evaluate(() => {
       const d = window.__dbg, q = window.combatQA, bm = d.BasaltMines.debug;
