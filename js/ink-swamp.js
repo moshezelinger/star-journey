@@ -43,7 +43,7 @@ const InkSwamp = (() => {
     river: { s0: 60, s1: 88, l0: 21, l1: 30 }, bridge: { s: 72, l0: 20, l1: 31 }, heroBank: { s: 72, l: 34 },
     huts: [{ l: -8 }, { l: 0 }, { l: 8 }], hutS: 102.5, leverS: 100.4, realHut: 2,
     rootCoins: [[106, -4, 3.2], [108, 3.5, 0.6], [110, -1, 3.6], [112, 5, 0.6], [114, -5, 0.6], [116, 2, 3.4], [118, -3, 0.6], [120, 4.5, 3.0]],
-    ferry: { s0: 124.2, s1: 147.6, l: 0, half: 2.4, fare: 10 },
+    ferry: { s0: 124.2, s1: 147.6, l: 0, halfWidth: 3.3, halfLength: 2.8, deckY: 0.4, fare: 10 },
     bed: { s: 152, l: 0 },
     trunks: [{ s: 158, l: -6 }, { s: 163, l: 6 }, { s: 169, l: -1 }],
     arena: { s: 163, l: 0 },
@@ -115,7 +115,8 @@ const InkSwamp = (() => {
   const hutSolids = LAYOUT.huts.map(h => addSolid({ cs: LAYOUT.hutS + 1.2, cl: h.l, r: 2.6, bottom: -1, top: 30 }));
   const bridgeSolid = addSolid({ s0: LAYOUT.bridge.s - 1.2, s1: LAYOUT.bridge.s + 1.2, l0: LAYOUT.bridge.l0, l1: LAYOUT.bridge.l1, bottom: -1, top: 0.35 });
   const fe = LAYOUT.ferry;
-  const raftSolid = addSolid({ s0: fe.s0 - 1.6, s1: fe.s0 + 1.6, l0: -fe.half, l1: fe.half, bottom: -3, top: 0.35 });
+  const raftSolid = addSolid({ s0: fe.s0 - fe.halfLength, s1: fe.s0 + fe.halfLength,
+    l0: fe.l - fe.halfWidth, l1: fe.l + fe.halfWidth, bottom: -0.9, top: fe.deckY });
 
   const STEP = 0.65;
   function inFoot(o, s, l) {
@@ -367,16 +368,7 @@ const InkSwamp = (() => {
     const rhG = new THREE.Group(); rhG.add(refl);
     group.add(put(rhG, 97.5, rh.l, -0.62));
     S.reflection = refl;
-    // the ferry: a raft with a coin box and a post
-    const raft = new THREE.Group();
-    for (let k = 0; k < 6; k++) add(raft, box(0.55, 0.35, 2 * fe.half, 0x8a6a40), -1.4 + k * 0.56, 0.15, 0).rotation.y = Math.PI / 2;
-    add(raft, box(0.6, 1.0, 0.6, 0x6a4a2a), 1.2, 0.85, 1.6);
-    add(raft, cyl(0.08, 0.08, 3, 6, 0x5a3a22), -1.2, 1.5, -1.8);
-    add(raft, box(1.2, 0.8, 0.05, 0xfff0d0), -1.2, 2.6, -1.8);
-    group.add(raft);
-    S.raft = raft;
-    // docks at both ends
-    for (const s of [fe.s0 - 2.4, fe.s1 + 2.2]) { const d = new THREE.Group(); add(d, box(2.4, 0.3, 4.6, 0x7a5a36), 0, 0.15, 0); group.add(put(d, s, 0, 0)); }
+    buildFerry();
     // the mushroom bed: big glowing mushrooms grow back after being picked
     S.bedShrooms = [];
     for (let k = 0; k < 5; k++) {
@@ -389,6 +381,47 @@ const InkSwamp = (() => {
     }
     // the trunks in the arena
     S.trunkMeshes = LAYOUT.trunks.map(t => { const g = new THREE.Group(); add(g, cyl(1.4, 1.8, 12, 10, 0x4a3828), 0, 6, 0); group.add(put(g, t.s, t.l, terrainH(t.s, t.l) - 0.2)); colliders.push(g); return g; });
+  }
+
+  function buildFerry() {
+    const raft = new THREE.Group();
+    const width = 2 * fe.halfWidth, length = 2 * fe.halfLength;
+    const boardCount = 8, spacing = length / boardCount;
+    for (let k = 0; k < boardCount; k++) {
+      const z = -fe.halfLength + (k + 0.5) * spacing;
+      add(raft, box(width, 0.28, spacing - 0.04, k % 2 ? 0x8a6a40 : 0xc89a5a), 0, fe.deckY - 0.14, z);
+    }
+    for (const x of [-2.65, -1.35, 0, 1.35, 2.65]) {
+      // Round log ends show above the ink, with two rope bands around each outer log.
+      add(raft, cyl(0.44, 0.44, length, 10, 0x5a3a22), x, -0.36, 0).rotation.x = Math.PI / 2;
+    }
+    for (const x of [-2.65, 2.65]) {
+      add(raft, box(0.28, 0.16, length - 0.12, 0x5a3a22), x, fe.deckY + 0.04, 0);
+      for (const z of [-1.9, 1.9]) {
+        add(raft, cyl(0.47, 0.47, 0.16, 10, 0xd7b17b), x, -0.36, z).rotation.x = Math.PI / 2;
+        add(raft, box(0.4, 0.14, 0.16, 0xd7b17b), x, fe.deckY + 0.16, z);
+      }
+    }
+    add(raft, box(0.62, 0.62, 0.55, 0x5a3a22), -2.65, fe.deckY + 0.31, 0);
+    add(raft, box(0.69, 0.09, 0.62, 0xc89a5a), -2.65, fe.deckY + 0.66, 0);
+    add(raft, box(0.24, 0.025, 0.065, 0x5a3a22), -2.65, fe.deckY + 0.72, 0);
+    add(raft, cyl(0.09, 0.11, 2.2, 8, 0x5a3a22), 2.65, fe.deckY + 1.1, -1.55);
+    add(raft, box(0.85, 0.48, 0.05, 0xd7b17b), 2.25, fe.deckY + 1.88, -1.55);
+    if (FX.merge) mergeStatic([], raft);
+    group.add(raft);
+    S.raft = raft;
+
+    // The docks meet the deck from raised, step-height approaches on both banks.
+    const dockLength = 2.4, dockHalfWidth = 2.3, dockY = 0.26;
+    const near = fe.s0 - fe.halfLength - dockLength / 2 + 0.12;
+    const far = fe.s1 + fe.halfLength + dockLength / 2 - 0.12;
+    for (const s of [near, far]) {
+      const dock = new THREE.Group();
+      add(dock, box(2 * dockHalfWidth, 0.3, dockLength, 0x7a5a36), 0, dockY - 0.15, 0);
+      group.add(put(dock, s, fe.l, 0));
+      addSolid({ s0: s - dockLength / 2, s1: s + dockLength / 2,
+        l0: fe.l - dockHalfWidth, l1: fe.l + dockHalfWidth, bottom: -0.15, top: dockY });
+    }
   }
 
   // ---- coins ----
@@ -473,10 +506,10 @@ const InkSwamp = (() => {
     const im = placeInstanced(g, footMat, list); im.userData.noCast = true;
   }
 
-  function mergeStatic(keepRoots) {
+  function mergeStatic(keepRoots, root = group) {
     const keep = new Set(keepRoots), byMat = new Map(), victims = [];
-    group.updateMatrixWorld(true);
-    const inv = new THREE.Matrix4().copy(group.matrixWorld).invert();
+    root.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
     const walk = (o) => {
       if (keep.has(o)) return;
       if (o.isMesh && !o.isInstancedMesh && mergeMats.has(o.material)) {
@@ -488,7 +521,7 @@ const InkSwamp = (() => {
       }
       for (const c of o.children.slice()) walk(c);
     };
-    for (const c of group.children.slice()) walk(c);
+    for (const c of root.children.slice()) walk(c);
     for (const v of victims) v.parent.remove(v);
     for (const [mat, geos] of byMat) {
       let n = 0; for (const g of geos) n += g.attributes.position.count;
@@ -496,7 +529,7 @@ const InkSwamp = (() => {
       let k = 0;
       for (const g of geos) { pos.set(g.attributes.position.array, k * 3); if (g.attributes.normal) nrm.set(g.attributes.normal.array, k * 3); k += g.attributes.position.count; g.dispose(); }
       const bg = new THREE.BufferGeometry(); bg.setAttribute("position", new THREE.BufferAttribute(pos, 3)); bg.setAttribute("normal", new THREE.BufferAttribute(nrm, 3)); bg.computeBoundingSphere();
-      group.add(new THREE.Mesh(bg, mat));
+      root.add(new THREE.Mesh(bg, mat));
     }
   }
 
@@ -525,13 +558,12 @@ const InkSwamp = (() => {
     S.squid = { state: "idle", t: 0, target: -1, dead: false, h: 1.0 };
     S.inked = LAYOUT.stones.map(() => 0);
     S.piranha = LAYOUT.piranhas.map(() => ({ state: "idle", t: 0, dead: false, bs: 0, bl: 0 }));
-    S.bridgeBroken = false; S.hutState = LAYOUT.huts.map(() => "closed"); S.toadFree = false; S.toadT = 0;
+    S.bridgeBroken = false; S.hutState = LAYOUT.huts.map(() => "closed"); S.toadFree = false; S.toadT = 0; S.toadSpoke = false;
     S.ferry = { state: "dock", s: fe.s0, paid: false };
     S.fight = { state: "off", t: 0, cured: 0, ts: 0, tl: 0, s: LAYOUT.arena.s + 6, l: 0, ds: 0, dl: 0 };
     S.rescued = false; S.rescueT = 0; S.rescueCount = 0; S.wrongHuts = 0;
     for (const s of stoneSolids) s.gone = false;
     bridgeSolid.gone = false;
-    raftSolid.s0 = fe.s0 - 1.6; raftSolid.s1 = fe.s0 + 1.6;
     for (const c of coins) { c.taken = false; c.holder.visible = true; }
     if (group) {
       S.bridgeMesh.visible = true;
@@ -658,7 +690,7 @@ const InkSwamp = (() => {
       }
       if (t > 3.6) { mario.visible = false; S.marioScene = "waiting"; }
     } else if (S.marioScene === "waiting") {
-      if (S.ferry.state === "arrived" && hs > 149) { S.marioScene = "fight"; S.fight.state = "prowl"; S.fight.t = 0; mario.visible = true; split("fight"); ctx.toast("Mario!", 1800);
+      if (S.ferry.state === "arrived" && hs > raftSolid.s1 && ctx.grounded) { S.marioScene = "fight"; S.fight.state = "prowl"; S.fight.t = 0; mario.visible = true; split("fight"); ctx.toast("Mario!", 1800);
         ctx.scene("swamp-standoff", {
           score: "danger", heading: "Under the spell", text: "Draw him toward a tree",
           color: "violet", duration: 1.3, pauseWorld: true,
@@ -924,19 +956,25 @@ const InkSwamp = (() => {
       S.toadSpoke = true;
       ctx.toast("Toad: \"You found me!\"", 2400);
       ctx.hint("Toad: \"I kept one glowing mushroom safe from the ink.\nIt cleans paint! Mario needs it, but he is too fast.\nThe old ferry crosses to the mushroom bed. It takes 10 coins.\"", 10000);
-    } else if (S.toadT > 3) { placeAt(toad, fe.s0 - 3, 3, 0.3, hs, hl); }   // he waits for you at the ferry dock
+    } else if (S.toadT > 3 && S.ferry.state === "dock") { placeAt(toad, fe.s0 - 3, 3, 0.3, hs, hl); }   // he waits for you at the ferry dock
   }
   function placeRaft() {
     const s = S.ferry.s;
-    put(S.raft, s, 0, -0.1);
-    raftSolid.s0 = s - 1.6; raftSolid.s1 = s + 1.6;
+    put(S.raft, s, fe.l, 0);
+    raftSolid.s0 = s - fe.halfLength; raftSolid.s1 = s + fe.halfLength;
   }
   function updateFerry(dt, P, ctx, hs, hl, hh) {
     const F = S.ferry;
-    const onRaft = Math.abs(hs - F.s) < 1.7 && Math.abs(hl) < fe.half && Math.abs(hh - raftSolid.top) < 0.4;
-    if (F.state === "dock" && onRaft) {
-      if (S.coins >= fe.fare && S.toadFree) {
-        F.state = "crossing"; env.P.coins -= fe.fare; ctx.toast("Clink! The ferry sets off.", 1800); ctx.Audio.gate(); env.refreshHud && env.refreshHud();
+    const onRaft = ctx.grounded && inFoot(raftSolid, hs, hl) && Math.abs(hh - raftSolid.top) < 0.1;
+    if (F.state === "dock" && onRaft && hs > F.s - 1) {
+      if (S.toadFree && (F.paid || S.coins >= fe.fare)) {
+        F.state = "crossing";
+        if (!F.paid) {
+          F.paid = true;
+          P.coins -= fe.fare;
+          env.refreshHud && env.refreshHud();
+        }
+        ctx.toast("The raft sets off!", 1800); ctx.Audio.gate();
         if (S.toadSpoke) { toad.visible = true; }
       } else if (!F.warned || F.warned < S.t - 4) {
         F.warned = S.t;
@@ -947,10 +985,8 @@ const InkSwamp = (() => {
       const prev = F.s;
       F.s = Math.min(fe.s1, F.s + 3.6 * dt);
       placeRaft();
-      if (onRaft || Math.abs(hs - prev) < 1.8 && Math.abs(hl) < fe.half + 0.5 && hh > -0.6) {   // carry the rider
-        P.pos.copy(worldPos(hs + (F.s - prev), hl, Math.max(hh, raftSolid.top)));
-      }
-      if (S.toadSpoke) placeAt(toad, F.s - 1.0, 1.2, 0.35, F.s + 3, 0);
+      if (onRaft) P.pos.copy(worldPos(hs + (F.s - prev), hl, raftSolid.top));
+      if (S.toadSpoke) placeAt(toad, F.s - 1.0, 1.8, fe.deckY, F.s + 3, fe.l);
       if (F.s >= fe.s1) { F.state = "arrived"; ctx.toast("The mushroom bed!", 1600); }
     }
   }
@@ -986,6 +1022,10 @@ const InkSwamp = (() => {
   }
   function respawn(P, hooks, hurtRestore) {
     const cp = LAYOUT.checkpoints[S.cp];
+    if (cp.s < fe.s0 && S.ferry.state !== "dock") {
+      Object.assign(S.ferry, { state: "dock", s: fe.s0 });
+      placeRaft();
+    }
     const pos = worldPos(cp.s, cp.l, terrainH(cp.s, cp.l) + 0.05);
     hooks.teleport(pos, GameShared.projectTangent(T, pos.clone().sub(center).normalize()));
     if (hurtRestore) hooks.restoreHealth();
@@ -1091,7 +1131,7 @@ const InkSwamp = (() => {
 
   function surfaceAt(pos) {
     const { s, l } = coordsAt(pos);
-    if (distOnBridge(s, l) || (Math.abs(l) < LAYOUT.ferry.half && s >= LAYOUT.ferry.s0 && s <= LAYOUT.ferry.s1)) return "wood";
+    if (distOnBridge(s, l) || inFoot(raftSolid, s, l)) return "wood";
     if (LAYOUT.stones.some(p => Math.hypot(s - p.s, l - p.l) < 1.3)) return "rock";
     return "mud";
   }
