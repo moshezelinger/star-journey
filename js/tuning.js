@@ -96,11 +96,13 @@ const TUNE = (() => {
 /* Visual effects that can be switched off one by one, to measure what each costs:
    index.html?fx=-canyon,-islands   (a leading minus turns that effect off).
    Names also include ripples, embers, debris, streaks, fireflies, trail, punchStreaks and punchFlash (the star burst at a punch's contact),
-   and slowmo (the fight's slow motion, camera cut and black bands when a blow lands on an opponent, js/slowmo.js).
+   and slowmo (the fight's slow motion, camera cut and black bands when a blow lands on an opponent, js/slowmo.js),
+   biomes (deserts, mountains and plains off the route on the three green stars, js/biomes.js) and volcano (the Furnace Moon volcano).
    Existing flags: clouds (Wind Gardens), bossSky (Furnace Moon battle sky), footprints, dust (soft dust under the feet, js/dust.js), day, cosmos, canyon, windmill, markers, islands, stones, path, shadows, sky, merge, grain, sceneryGrain, relief (the grain catches light and shade, js/grain.js), jungle (star 2 trees and ferns, star 3 trees, star 4 rocks), islands (star 1 islands, star 4 volcanoes and citadel). */
 const FX = (() => {
   const fx = { clouds: true, footprints: true, dust: true, day: true, cosmos: true, canyon: true, windmill: true, markers: true, islands: true, stones: true, path: true, shadows: true, sky: true, merge: true, grain: true, sceneryGrain: true, relief: true, jungle: true, drama: true, reactions: true,
-    ripples: true, embers: true, debris: true, streaks: true, fireflies: true, trail: true, punchStreaks: true, punchFlash: true, bossSky: true, slowmo: true };
+    ripples: true, embers: true, debris: true, streaks: true, fireflies: true, trail: true, punchStreaks: true, punchFlash: true, bossSky: true, slowmo: true,
+    biomes: true, volcano: true };
   try {
     const m = /[?&]fx=([^&]*)/.exec(location.search);
     if (m) decodeURIComponent(m[1]).split(",").forEach(k => { k = k.trim(); if (k[0] === "-" && k.slice(1) in fx) fx[k.slice(1)] = false; });

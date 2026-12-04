@@ -57,11 +57,13 @@ const BasaltMines = (() => {
 
   // ---- sphere frame ----
   let R = 150, center = new V3(), N = new V3(0, 1, 0), T = new V3(0, 0, 1), B = new V3(1, 0, 0);
+  let bio = null;   // deserts, mountains and plains off the route (js/biomes.js, issue #93)
   function configure(def) {
     R = def.radius; center = def.center.clone();
     N = def.spawnDir.clone().normalize();
     T = GameShared.projectTangent(new V3(0, 0, 1), N);
     B = new V3().crossVectors(T, N).normalize();
+    bio = typeof Biomes !== "undefined" ? Biomes.make("mines", { R, dirAt, coordsOf }) : null;
   }
   function dirAt(s, l, out) {
     const a = s / R, c = l / R, ca = Math.cos(c);
@@ -135,7 +137,9 @@ const BasaltMines = (() => {
       o = Math.max(o, band(s, g.s0, g.s1, 1) * band(l, g.l0, g.l1 + 0.6, 1));
     return o;
   }
-  function terrainH(s, l) {
+  // the ground of the route, then the land around it (zero inside the play belt)
+  function terrainH(s, l) { return routeH(s, l) + (bio ? bio.height(s, l) : 0); }
+  function routeH(s, l) {
     const base = mountain(s, l) + spur(s, l);
     const f = floorH(s);
     if (s < 43) return base;                // jungle and the spur: no carving
@@ -235,9 +239,10 @@ const BasaltMines = (() => {
   function smoothGround(geo, tint) {
     const pos = geo.attributes.position, col = geo.attributes.color, v = new V3(), c = new THREE.Color();
     const nrm = new Float32Array(pos.count * 3);
+    const n = new V3();
     for (let i = 0; i < pos.count; i++) {
       v.set(pos.getX(i), pos.getY(i), pos.getZ(i)).normalize();
-      v.toArray(nrm, i * 3);
+      (bio ? bio.normal(v, n) : v).toArray(nrm, i * 3);
       tint(v, c); col.setXYZ(i, c.r, c.g, c.b);
     }
     geo.setAttribute("normal", new THREE.BufferAttribute(nrm, 3));
@@ -1352,7 +1357,7 @@ const BasaltMines = (() => {
   const debug = {
     get state() { return S; }, layout: LAYOUT,
     treeColliders() { const out = []; for (const b of treeGrid.values()) out.push(...b); return out; }, treeAt,
-    coordsOf: (p) => coordsAt(p), worldPos, dirAt, query, terrainH, floorH,
+    coordsOf: (p) => coordsAt(p), worldPos, dirAt, query, terrainH, biome: () => bio, floorH,
     get beetle() { return S.beetle; },
     get spurWall() {
       return { front: spurWall.solid.s0, back: spurWall.solid.s1, broken: spurWall.broken,
@@ -1393,7 +1398,7 @@ const BasaltMines = (() => {
   function attach(e) { env = e; reset(); }
 
   return {
-    configure, shapeGround, smoothGround, wantsSmooth, exitDir, build, attach, reset, update, query, surfaceAt, acoustics, drift, constrain,
+    configure, shapeGround, smoothGround, wantsSmooth, exitDir, build, biome: () => bio, attach, reset, update, query, surfaceAt, acoustics, drift, constrain,
     punchHit, aim, scripted() {}, objective, hudText, makeVillain, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, dayAxis,
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),
     isLocked: () => false,
