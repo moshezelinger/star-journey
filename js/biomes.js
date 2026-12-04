@@ -336,7 +336,7 @@ const Biomes = (() => {
   // not on the exact height. The triangle under (s, l) is found in route coordinates; the height
   // is where the straight line from the star's centre through (s, l) meets that triangle's plane,
   // as a ray cast on the mesh would find it (on a steep foothill a mix of the corner heights
-  // misses the plane by 15 cm).
+  // misses the plane by 0.16 units).
   // pos: the shaped positions; S, L: each vertex's route coordinates; keep(i): does the triangle
   // whose first corner is vertex i count; dirAt(s, l, out): the unit direction of a spot. Returns
   // (s, l) => height above the base sphere, or null where no kept triangle lies (there the level

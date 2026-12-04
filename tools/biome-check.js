@@ -181,7 +181,7 @@ function landingCounts() {
   c.ok("Wind Gardens: no tree, flower or tuft on sand, rock or snow", r.bad === 0 && r.plants > 1000 && r.outsideBelt > 500, r);
 
   // 6. star 1: the hero walks on the dunes and up a foothill. The physics must stand him on the
-  // ground as drawn (terrainH against a ray cast on the planet mesh, within 5 cm), and his feet
+  // ground as drawn (terrainH against a ray cast on the planet mesh, within 0.05 units), and his feet
   // must neither sink below it nor float above the game's own grounding margin (0.12, index.html).
   r = await ev(() => {
     const d = window.__dbg, W = d.WindGardens.debug, p = d.planets[0];
