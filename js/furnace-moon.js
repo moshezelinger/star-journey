@@ -906,6 +906,7 @@ const FurnaceMoon = (() => {
     J.hp--; J.state = "hit"; J.t = 0;
     ctx.Audio.bossHit ? ctx.Audio.bossHit() : ctx.Audio.boom();
     ctx.shake(0.2);
+    ctx.strike(worldPos(J.s, J.l, J.h + 0.8), true);      // knocked off his feet: the fight slows down (issue #90)
     Dust.impact(worldPos(J.s, J.l, J.h + 1), up, fwd, 1.2);
     if (J.hp <= 0) {
       J.phase = "flee"; J.t = 0; J.fs = J.s; J.fl = J.l; J.fh = J.h; jr.paint.visible = false;

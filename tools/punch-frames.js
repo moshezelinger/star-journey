@@ -4,7 +4,8 @@
 // the lead side, top view (shows hip and chest rotation), and a close-up of
 // the fist. Each frame is one 2x2 sheet; a slow-motion GIF is built from them.
 //
-//   node tools/punch-frames.js [power|normal|uppercut] [label] [--gif] [--quick] [--feet] [--luigi]
+//   node tools/punch-frames.js [power|normal|uppercut|combo] [label] [--gif] [--quick] [--feet] [--luigi]
+// combo: three taps, the cross, the hook and the kick (issue #90).
 // --luigi: Luigi on foot on star 3 (the character built in code, js/characters.js strike).
 // --quick keeps every fourth frame; --feet puts a low camera on the shoes instead of the fist.
 //
@@ -15,8 +16,9 @@ const fs = require("fs");
 const path = require("path");
 const { execFileSync } = require("child_process");
 
-const style = ["power", "normal", "uppercut"].find(s => process.argv.includes(s)) || "power";
-const label = process.argv.slice(2).find(a => !a.startsWith("--") && !["power", "normal", "uppercut"].includes(a)) || "current";
+const STYLES = ["power", "normal", "uppercut", "combo"];
+const style = STYLES.find(s => process.argv.includes(s)) || "power";
+const label = process.argv.slice(2).find(a => !a.startsWith("--") && !STYLES.includes(a)) || "current";
 const SIZE = 720;
 
 (async () => {
@@ -106,11 +108,19 @@ im.save(sys.argv[2])`, raw, outPng, txt, process.argv.includes("--feet") ? "feet
       await p.evaluate(() => window.punchKey("keyup"));
     } else if (style === "normal") {
       await p.evaluate(() => { window.punchKey("keydown"); window.__dbg.step(1, 1 / 120); window.punchKey("keyup"); });
+    } else if (style === "combo") {
+      // the cross, then two taps while it runs: the hook and the kick take over in turn
+      await p.evaluate(() => { window.punchKey("keydown"); window.__dbg.step(1, 1 / 120); window.punchKey("keyup"); });
+      for (let i = 0; i < 112; i++) {
+        if (i === 10 || i === 40) await p.evaluate(() => { window.punchKey("keydown"); window.__dbg.step(1, 1 / 120); window.punchKey("keyup"); });
+        else await p.evaluate(() => window.__dbg.step(1, 1 / 120));
+        await frame();
+      }
     } else {
       await p.evaluate(() => { const d = window.__dbg, k = window.punchKey; k("keydown"); d.step(1); k("keyup"); d.step(4); k("keydown"); });
       await p.evaluate(() => window.punchKey("keyup"));
     }
-    const steps = style === "uppercut" ? 92 : 48;
+    const steps = style === "uppercut" ? 92 : style === "combo" ? 0 : 48;
     for (let i = 0; i < steps; i++) { await p.evaluate(() => window.__dbg.step(1, 1 / 120)); await frame(); }
     for (let i = 0; i < 4; i++) { await p.evaluate(() => window.__dbg.step(6)); await frame(); }
     if (process.argv.includes("--gif")) {

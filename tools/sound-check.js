@@ -32,7 +32,7 @@ const shots = process.argv.includes("--shots");
     const samples = await h.page.evaluate(async () => {
       const names = ["step", "land", "jump", "swish", "wall", "shatter", "hurt", "lever",
         "rail", "creak", "metalCrash", "fireWindup", "fire", "roar", "stomp", "stoneCrack", "rockRoll", "cartRoll", "mill",
-        "punchCharge", "punchReady", "punchRelease", "punchSnap"];
+        "punchCharge", "punchReady", "punchRelease", "punchSnap", "slowHit"];
       async function render(name, options, rolls) {
         const ctx = new OfflineAudioContext(2, 64000, 32000);
         const fx = GameSfx.create(ctx, GameSfx.output(ctx));

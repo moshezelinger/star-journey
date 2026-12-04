@@ -143,6 +143,13 @@ const GameSfx = (() => {
           grit(420 + 200 * force, 1900, 0.10 + 0.12 * force, 0.45 * force, 0, 1.1, 0.03);
           tone(170, 60, 0.12 + 0.16 * force, 0.18 * force, 0.01, "triangle", 0.02);
           break;
+        // the slow-motion knockout (issue #90): a deep, long impact, as if heard slowed down
+        case "slowHit":
+          tone(64, 26, 1.1, 0.42, 0, "sine", 0.004);
+          grit(560, 95, 0.95, 0.5, 0, 0.9, 0.004);
+          grit(2300, 520, 0.3, 0.26, 0.012, 1.2, 0.002);
+          tone(132, 70, 0.7, 0.12, 0.02, "triangle", 0.01);
+          break;
         case "punchSnap":
           grit(2600, 900, 0.07, 0.5 * force, 0, 1.4, 0.002);
           tone(92, 48, 0.16, 0.26 * force, 0, "sine", 0.003);

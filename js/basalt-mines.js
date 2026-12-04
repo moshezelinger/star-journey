@@ -1145,10 +1145,12 @@ const BasaltMines = (() => {
           env.cue("pop");
           ctx.Audio.bossHit(); ctx.shake(0.2);
           Dust.impact(bp.clone().add(center), up, fwd, 1.22);
+          ctx.strike(bp.clone().add(center), true);
           S.beetleCoins.forEach((c, k) => { c.s = e.s + Math.cos(k * 2.1) * 1.4; c.l = e.l + Math.sin(k * 2.1) * 1.4; put(c.holder, c.s, c.l, terrainH(c.s, c.l)); c.holder.visible = true; c.revealed = true; });
         } else {
           ctx.Audio.tone(1000, 0.08, "square", 0.12);
           Dust.impact(bp.clone().add(center), up, fwd, 0.8);
+          ctx.strike(bp.clone().add(center), false);
           if (e.state !== "stuck") { e.knock = power ? 3 : 1.5; }
           once("beetleArmour", ctx, e.state === "stuck" ? "Hold Punch to charge, then hit its cracked back!" : "Its front is armoured. Step aside so it misses and gets stuck.", 6500);
         }
