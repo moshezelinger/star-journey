@@ -24,7 +24,7 @@ const POSES = [
   await ev(() => {
     const d = window.__dbg, f = d.FurnaceMoon.debug;
     window.goToStar(3); d.step(200); f.skipToBowser(); d.place(86, 0, 0.2);
-    for (let i = 0; i < 900 && f.bowser.state !== "idle"; i++) { d.setInvuln(2); d.step(1); }
+    for (let i = 0; i < 1300 && f.bowser.state !== "idle"; i++) { d.setInvuln(2); d.step(1); }
     document.head.insertAdjacentHTML("beforeend", "<style>#hint,#toast{display:none!important}</style>");
   });
   const bufs = [];

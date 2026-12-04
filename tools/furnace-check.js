@@ -127,11 +127,37 @@ const H = require("./harness");
   r = await ev(() => {
     const d = window.__dbg, f = d.FurnaceMoon.debug;
     d.place(86, 0, 0.2);
-    for (let i = 0; i < 60 * 10 && f.cages.some(x => x === "none"); i++) d.step(1);
+    // watch the capture: when each cage becomes visible, and how high each friend flies
+    const shownAt = [null, null, null, null], peak = {}, models = f.models(), seenScene = new Set();
+    for (let i = 0; i < 60 * 16 && f.cages.some(x => x === "none"); i++) {
+      d.step(1); seenScene.add(Drama.id);
+      f.state.cageMeshes.forEach((m, j) => { if (m.g.visible && shownAt[j] === null) shownAt[j] = i; });
+      for (const k of ["luigi", "dk", "toad", "yoshi"]) {
+        const p = models[k].position, a = f.state.friendAt[k];
+        peak[k] = Math.max(peak[k] || 0, p.length() - 100 - f.terrainH(a.s, a.l));
+      }
+    }
     d.step(120);
-    return { cages: f.cages, bowser: f.bowser.state };
+    return { cages: f.cages, bowser: f.bowser.state, shownAt, peak, scenes: [...seenScene].filter(Boolean) };
   });
   c.ok("the villain lands and the four friends are caged", r.cages.every(x => x === "locked"), r);
+  c.ok("the capture scene throws each friend into the air and closes the cages one after another",
+    r.scenes.includes("boss-capture") && Object.values(r.peak).every(h => h > 3) &&
+    r.shownAt.every((t, i) => t !== null && (i === 0 || t - r.shownAt[i - 1] > 60)), r);
+
+  // a skip in the middle of the capture still locks everyone and starts the fight
+  r = await ev(() => {
+    const d = window.__dbg, f = d.FurnaceMoon.debug;
+    d.FurnaceMoon.reset(); f.skipToBowser(); d.place(86, 0, 0.2);
+    let i = 0;
+    for (; i < 60 * 16 && !(f.state.capture && f.state.capture.i === 1 && Drama.id === "boss-capture"); i++) d.step(1);
+    const mid = { i: f.state.capture && f.state.capture.i, scene: Drama.id };
+    Drama.dismiss(); d.step(2);
+    const after = { cages: f.cages, caged: f.state.caged, scene: Drama.id, capture: f.state.capture, solids: f.state.cageMeshes.every(m => m.g.visible && m.g.scale.y === 1) };
+    d.step(200);
+    return { mid, after, bowser: f.bowser.state };
+  });
+  c.ok("skipping the capture scene locks all four cages and the fight goes on", r.mid.i === 1 && r.after.caged && r.after.cages.every(x => x === "locked") && r.after.solids && !r.after.capture && r.bowser !== "capture", r);
   await shot("cages");
 
   // his model has a skeleton but no clips: the level poses it (no T-pose; the legs step as he walks)

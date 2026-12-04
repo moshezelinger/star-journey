@@ -257,7 +257,7 @@ async function openPaused(query) {
       f.skipToBowser();
       d.place(86, 0, .3);
       const seen = new Set();
-      for (let i = 0; i < 360; i++) { d.step(1); seen.add(Drama.id); }
+      for (let i = 0; i < 900; i++) { d.step(1); seen.add(Drama.id); }
       return { pillar, angle, seen: [...seen], cages: f.cages };
     });
     c.ok("pillar confrontation is framed before play resumes; boss landing leads to cages",
