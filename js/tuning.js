@@ -12,8 +12,12 @@
    ============================================================ */
 const TUNE_DEFAULTS = {
   bridge: {
-    gap: 10.5          // reload. Width of the broken bridge gap in world units (single jump reaches ~8.15,
-                        // the double jump needs most of its own ~12-13 unit reach to clear this)
+    // reload. Forward length of each of the three gaps, in world units. Measured against the
+    // double jump's own reach (no wind, straight run: ~10.3 at a quick second jump, up to ~14.7
+    // with a deliberately late one; see tools/wind-gap-check.js): each gap also needs a fixed
+    // lateral jump (3.2 units, or 6.4 for gap 2, which swings to the other side), so the combined
+    // distance is close to the straight numbers above and needs a confidently-timed double jump.
+    gap1: 10.3, gap2: 9.3, gap3: 10.3
   },
   mill: {
     stopWindowDeg: 22, // the ladder blade counts as "down" within this many degrees
@@ -35,8 +39,11 @@ const TUNE_DEFAULTS = {
   },
   wind: {
     drift: 0.65,       // sideways push on Mario per unit of wind strength (half on the ground)
-    gustBoost: 3.2,    // extra strength added only over the bridge gap during a gust (issue: forced wait);
-                        // now a fixed crosswind (not the ambient wind's own direction), so it reliably blocks
+    gustBoost: 8,      // extra strength added only over the bridge gaps during a gust (issue: forced wait);
+                        // a fixed crosswind (not the ambient wind's own direction), so it reliably blocks.
+                        // tools/wind-gap-check.js: at the old 3.2 a jump straight into the gust, aimed
+                        // and steered at the target the whole way, still landed every time measured; 8
+                        // is where it starts missing even a well-steered jump most of the time
     gustPeriod: 8,      // seconds per gust cycle at the bridge
     gustOn: 6           // seconds of each cycle spent gusting (most of it); only 2s of calm to jump in
   },

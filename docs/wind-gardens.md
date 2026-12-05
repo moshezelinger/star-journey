@@ -22,7 +22,7 @@ Desktop controls: `WASD` or arrows move, `Space` jumps (press again in the air),
 | 50 | Winged winged turtle, alone in an open meadow | Shadow telegraphs the dive; punch it while dazed |
 | 57..66 | Training trench, 3 deep, net floor | Safe place to miss; walk or jump out |
 | 66..78 | Wind path with cloth flags | Read the wind |
-| 76..123 | Bridge over a canyon ring with a 9 unit gap | Double jump mid-air to land on the far planks |
+| 76..123 | Bridge over a canyon ring, three gaps on four planks | Near-max double jump each, two of them diagonal, timed to a crosswind gust that blocks most of the cycle |
 | 124 | Red brake lever | Punch to stop the mill |
 | 129.5 | Four blades; only blade 0 has a ladder | Stop it pointing down (within 22°) |
 | 131..135, l 2..10 | Balcony with the brother | Landing here triggers the rescue once |
@@ -104,7 +104,8 @@ The punch pose moves the right shoulder bone (`PUNCH_ARM` in `index.html`); the 
 
 The scripts are in `tools/` (run `npm install` there once; they use the preinstalled Playwright Chromium and serve Three.js r128 from `tools/node_modules` because headless browsers often cannot reach the CDN):
 
-- `node tools/route-check.js` - gap single and double jump in both directions, fall and respawn, punch on crate, goomba and dazed koopa, ignored goomba hurts, koopa dive hurts unless sidestepped, wrong and right blade, brake slip, climb, rescue once, gate, launch. `--shots` adds climb and rescue screenshots.
+- `node tools/route-check.js` - a continuous double-jump crossing of all three bridge gaps, each waited out to the calm window; the same jump taken straight into an opposing gust goes astray; fall and respawn, punch on crate, goomba and dazed koopa, ignored goomba hurts, koopa dive hurts unless sidestepped, wrong and right blade, brake slip, climb, rescue once, gate, launch. `--shots` adds climb and rescue screenshots.
+- `node tools/wind-gap-check.js` - the statistical check behind the bridge's numbers: double-jump reach against second-jump timing, each gap's calm-window success rate over several real-time tries, and whether the tuned gust can beat a steered jump aimed straight at the wrong moment. Takes a couple of minutes (it samples real time); run by hand after retuning `TUNE.bridge.gap1/2/3` or `TUNE.wind.gustBoost`, not on every commit.
 - `node tools/camera-check.js` - camera above the real ground, the hero in frame and the distance limit at seven spots (net, trench exit and wall, bridge, canyon rim, far planks, meadow) at the pitch and zoom extremes, plus walking out of the trench at low pitch. `--shots` adds screenshots.
 - `node tools/frames.js` - the three #5 frames at morning, dusk and night, desktop and narrow landscape, into `tools/out` and `docs/frames/sheet-*.jpg`.
 - `node tools/perf-check.js` - frame cost of each effect by switching it off. Software rendering, so only the differences between rows mean anything.
@@ -113,7 +114,7 @@ The scripts are in `tools/` (run `npm install` there once; they use the preinsta
 
 All runs: headless Chromium with software rendering, driven through `__dbg.step`. Frame rate and load time were **not** measured (software rendering says nothing about a real GPU). Touch was only emulated (button positions and taps), never on a real device, and no child has played it.
 
-- Single jump falls into the canyon and respawns at the bridge checkpoint; double jump lands on the far planks.
+- A continuous run across all three gaps lands a near-max double jump on each far plank, two of them diagonal, waiting for the crosswind gust's calm window each time (`tools/wind-gap-check.js`: 15/15 over the three gaps). The same jump taken straight into an opposing gust missed 4/5 tries at the tuned `gustBoost`. Falling respawns at the bridge checkpoint with no health loss.
 - Wrong blade releases the brake after 3.2 s and allows a retry; correct blade starts the climb, rescue happens once, cart and gate appear, gate launches to the next planet.
 - Mushroom walker hurts when ignored and is defeated by a punch at 4.7 units; crate breaks; grounded winged turtle is defeated by a punch; standing still under the winged turtle's shadow costs a heart, sidestepping does not.
 - Pedestal cannot be climbed with a single jump and can with two.
@@ -121,5 +122,5 @@ All runs: headless Chromium with software rendering, driven through `__dbg.step`
 ## Open questions for Moshe
 
 - Blade stop window is ±22° around straight down at 0.65 rad/s. Is it easy enough for ages 7 to 8, or should the window widen?
-- Gap width of 9 units is tuned by calculation and automated runs, not by a child. It needs a play session.
+- The three gap widths and the gust strength are tuned by measurement and automated runs (`tools/wind-gap-check.js`), not by a child. It needs a play session, and the second and third gaps (the diagonal ones) are deliberately close to the edge of what the automated bot can land -- worth a close look for whether that reads as "hard" or "unfair" with a controller/touch stick instead of digital keys.
 - Real art (#5 touches) and a the brother GLB are still open.

@@ -19,7 +19,7 @@ const shots = process.argv.includes("--shots");
     const levels = await h.page.evaluate(() => {
       const d = window.__dbg;
       const targets = [
-        [d.WindGardens, [[2, 0, 0, "dirt"], [2, 7, 0, "grass"], [92, 0, 0.35, "wood"]]],
+        [d.WindGardens, [[2, 0, 0, "dirt"], [2, 7, 0, "grass"], [91, 3.2, 0.35, "wood"]]],
         [d.BasaltMines, [[8, 0, 0, "dirt"], [72, 0, 5, "rock"]]],
         [d.InkSwamp, [[3, 0, 0, "mud"], [46, 0, 0, "rock"], [72, 26, 0, "wood"]]],
         [d.FurnaceMoon, [[4, 0, 0, "ash"], [25, -9, 0.45, "rock"]]]

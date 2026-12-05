@@ -9,7 +9,7 @@ const H = require("./harness");
 
 const VIEWS = [
   { name: "landing", s: 0, l: 0, h: 0.3, settle: 40, lantern: true },
-  { name: "bridge-top", s: 92, l: 0, h: 0.8, settle: 60 },
+  { name: "bridge-top", s: 91, l: 3.2, h: 0.8, settle: 60 },
   { name: "brake-lever", s: 120.8, l: -9, h: 0.3, settle: 150 }
 ];
 const MOMENTS = ["morning", "dusk", "night"];

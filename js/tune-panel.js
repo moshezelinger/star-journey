@@ -13,7 +13,7 @@
    ============================================================ */
 const TunePanel = (() => {
   const META = {
-    bridge: { _title: "Bridge", gap: [7, 11, 0.25, "gap width (reload)"] },
+    bridge: { _title: "Bridge", gap1: [7, 12, 0.25, "gap 1 width (reload)"], gap2: [7, 12, 0.25, "gap 2 width (reload)"], gap3: [7, 12, 0.25, "gap 3 width (reload)"] },
     mill: { _title: "Windmill", stopWindowDeg: [8, 45, 1, "stop window ±deg"], bladeSpeed: [0.2, 1.5, 0.05, "blade speed rad/s"], brakeSlip: [1, 6, 0.1, "wrong-blade slip s"] },
     goomba: { _title: "Goomba", sightRange: [6, 24, 1, "sight range"], warnTime: [0.3, 2.5, 0.05, "warning s"], chargeTime: [0.5, 3, 0.1, "charge s"], chargeSpeed: [3, 14, 0.5, "charge speed"], recoverTime: [0.3, 3, 0.1, "dizzy s"] },
     koopa: { _title: "Winged koopa", trackTime: [0.5, 3, 0.1, "follows s"], telegraphTime: [0.2, 1.6, 0.05, "shadow flash s"], diveTime: [0.15, 0.8, 0.01, "dive s"], dazedTime: [0.5, 4, 0.1, "dazed s"] },
@@ -30,7 +30,8 @@ const TunePanel = (() => {
     day: { _title: "Day and night", length: [30, 900, 10, "full cycle s"], startPhase: [0, 1, 0.01, "start offset (restart)"], morningHold: [0, 0.9, 0.05, "linger in daylight"],
       nightDarkness: [0, 1, 0.05, "night darkness"], minAmbient: [0.1, 0.8, 0.02, "min ambient"] }
   };
-  let el = null, gear = null, info = null, perfEl = null, splitsEl = null, open = false, gapAtLoad = TUNE.bridge.gap;
+  let el = null, gear = null, info = null, perfEl = null, splitsEl = null, open = false,
+    gapAtLoad = [TUNE.bridge.gap1, TUNE.bridge.gap2, TUNE.bridge.gap3].join(",");
   const inputs = [];
 
   function fmt(v, step) { const d = step >= 1 ? 0 : step >= 0.1 ? 1 : 2; return Number(v).toFixed(d); }
@@ -94,7 +95,11 @@ const TunePanel = (() => {
       const b = e.target.closest("button"); if (!b) return;
       if (b.dataset.m && window.DayCycle) DayCycle.setMoment(b.dataset.m);
       if (b.dataset.star !== undefined && window.goToStar) window.goToStar(+b.dataset.star);
-      if (b.dataset.a === "save") { TUNE.save(); if (TUNE.bridge.gap !== gapAtLoad && confirm("The gap width needs a reload. Reload now?")) location.reload(); }
+      if (b.dataset.a === "save") {
+        TUNE.save();
+        const gapNow = [TUNE.bridge.gap1, TUNE.bridge.gap2, TUNE.bridge.gap3].join(",");
+        if (gapNow !== gapAtLoad && confirm("The gap width needs a reload. Reload now?")) location.reload();
+      }
       if (b.dataset.a === "defaults") { TUNE.clear(); for (const g in TUNE_DEFAULTS) Object.assign(TUNE[g], TUNE_DEFAULTS[g]); inputs.forEach(f => f()); }
       if (b.dataset.a === "copy") { const txt = JSON.stringify(TUNE, null, 2); try { navigator.clipboard.writeText(txt); b.textContent = "Copied"; } catch (err) { prompt("Values", txt); } }
       if (b.dataset.a === "close") toggle(false);
