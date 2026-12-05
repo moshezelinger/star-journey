@@ -244,12 +244,40 @@ const H = require("./harness");
     const d = window.__dbg, bm = d.BasaltMines.debug;
     return { strikes: [bm.rubble] };
   }));
+  // Measure actual posed GLB triangles, not only the stand-in driver angles.
+  const skinSamples = [];
+  const skinProbe = async () => ev(() => {
+    const dk = window.__dbg.BasaltMines.debug.models().dk;
+    dk.updateMatrixWorld(true);
+    let meshes=0, maxRatio=1, stretched=0, edges=0, invalid=0;
+    dk.traverse(m => {
+      if (!m.isSkinnedMesh) return;
+      meshes++;
+      const g=m.geometry, p=g.attributes.position, idx=g.index;
+      const rest=[], posed=[];
+      for(let i=0;i<p.count;i++){
+        const v=new THREE.Vector3().fromBufferAttribute(p,i);
+        rest.push(v.clone()); posed.push(m.boneTransform(i,v));
+      }
+      const n=idx?idx.count:p.count;
+      for(let i=0;i<n;i+=3) for(let j=0;j<3;j++){
+        const a=idx?idx.getX(i+j):i+j,b=idx?idx.getX(i+(j+1)%3):i+(j+1)%3;
+        const len=rest[a].distanceTo(rest[b]);
+        if(len<0.025)continue;
+        const ratio=posed[a].distanceTo(posed[b])/len;
+        if(!Number.isFinite(ratio)){invalid++;continue;}
+        edges++; maxRatio=Math.max(maxRatio,ratio); if(ratio>2.5)stretched++;
+      }
+    });
+    return {meshes,edges,maxRatio,stretched,invalid};
+  });
   for (let hit = 1; hit <= 3; hit++) {
     r.strikes.push(await ev(target => {
       const d = window.__dbg, bm = d.BasaltMines.debug;
       for (let i = 0; i < 60 * 12 && bm.rubble.hits < target; i++) d.step(1);
       return bm.rubble;
     }, hit));
+    skinSamples.push(await skinProbe());
     await shot("dk-hit-" + hit);
   }
   r = Object.assign(r, await ev(() => {
@@ -268,6 +296,7 @@ const H = require("./harness");
     r.strikes[2].arms[1] < -1.2 && r.strikes[2].arms[0] > -0.5 &&
     r.strikes[3].arms.every(a => a < -1.2), r.strikes);
   c.ok("Detached rocks remain moving at impact and elbows extend", r.strikes.slice(1).every(x => x.moving >= 3 && x.elbows.some(a => a < 0.25)), r.strikes);
+  if (!process.argv.includes("--code-models")) c.ok("DK GLB has finite posed geometry and no extreme triangle stretching", skinSamples.every(x => x.meshes > 0 && x.edges > 0 && x.invalid === 0 && x.maxRatio < 5), skinSamples);
   c.ok("DK clears the rubble and walks out", r.rubbleGone && (r.dk === "walk" || r.dk === "waiting"), r);
 
   r = await ev(() => {
