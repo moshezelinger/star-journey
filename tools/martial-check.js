@@ -1,0 +1,196 @@
+"use strict";
+// Exercises the special coin and both five-move chains through game inputs.
+// Run with --shots to capture a profile of each contact from the game.
+const H = require("./harness");
+
+const expected = {
+  ember: ["Reverse punch", "High roundhouse", "Turning back kick", "Jump switch kick", "Palm strike"],
+  cyclone: ["Ginga feint", "Low sweep", "Rising crescent", "Aerial corkscrew", "Recovery cross"],
+};
+
+async function openFurnace(options) {
+  const game = await H.open({ play: false, ...options });
+  try {
+    await game.page.waitForFunction(() => window.__dbg?.ready, null, { timeout: 45000 });
+    await game.page.evaluate(() => { window.__dbg.pause = true; goToStar(3); });
+    return game;
+  } catch (error) {
+    await game.close();
+    throw error;
+  }
+}
+
+async function collectCoin(page) {
+  return page.evaluate(() => {
+    const d = window.__dbg, f = d.FurnaceMoon.debug, coin = f.layout.martialCoin;
+    d.place(coin.s, coin.l, f.terrainH(coin.s, coin.l));
+    d.step(8);
+    return d.FurnaceMoon.abilities().martial;
+  });
+}
+
+(async () => {
+  const c = H.checker("Furnace Moon martial combos");
+  const h = await openFurnace({ query: "?q=low&fx=-slowmo", viewport: { width: 840, height: 480 } });
+  try {
+    const { page } = h;
+    await page.evaluate(() => {
+      const d = window.__dbg;
+      d.step(2);
+      window.martialStage = () => {
+        const f = d.FurnaceMoon.debug;
+        d.place(58, -.8, f.terrainH(58, -.8));
+        d.step(20);
+      };
+      window.martialKey = code => document.body.dispatchEvent(new KeyboardEvent("keydown", { code, bubbles: true }));
+      window.martialStage();
+    });
+    const locked = await page.evaluate(() => {
+      martialKey("KeyX"); __dbg.step(3);
+      return martial === null && document.querySelector("#martialKeys").hidden;
+    });
+    c.ok("both combos are locked on arrival", locked);
+
+    const ordinary = await page.evaluate(() => {
+      const f = __dbg.FurnaceMoon.debug, [s, l] = f.layout.shoreCoins[0];
+      __dbg.place(s, l, f.terrainH(s, l)); __dbg.step(2);
+      return [f.coins, P.coins, __dbg.FurnaceMoon.abilities().martial];
+    });
+    c.ok("a regular coin still counts toward the shrine", ordinary.join() === "1,1,false", ordinary);
+
+    c.ok("the glowing coin unlocks both combos", await collectCoin(page));
+    const reward = await page.evaluate(() => {
+      const f = __dbg.FurnaceMoon.debug;
+      __dbg.step(6);
+      return [f.coins, P.coins, f.splits.filter(s => s.name === "martial").length, document.querySelector("#martialKeys").hidden];
+    });
+    c.ok("one unlock, with shrine currency and the controls intact", reward.join() === "1,1,1,false", reward);
+
+    for (const [name, code] of [["ember", "KeyX"], ["cyclone", "KeyC"]]) {
+      await page.evaluate(code => {
+        window.martialStage(); martialKey(code); __dbg.step(1);
+        const hit = FurnaceMoon.punchHit;
+        window.martialHits = [];
+        FurnaceMoon.punchHit = (p, fwd, up, contact) => {
+          if (contact) window.martialHits.push({ name: martial.move.name, finite: contact.toArray().every(Number.isFinite), reach: contact.distanceTo(p.pos) });
+          return hit(p, fwd, up, contact);
+        };
+        window.restoreMartialHit = () => { FurnaceMoon.punchHit = hit; };
+      }, code);
+      const show = process.argv.includes("--shots");
+      const r = await page.evaluate(() => {
+        const samples = [], phases = [];
+        const start = P.pos.clone(), floor = start.distanceTo(active.center);
+        const airborne = [];
+        const shoe = new THREE.Vector3();
+        let footRange = 0, firstShoe;
+        for (let i = 0; martial && i < 300; i++) {
+          const { move, time, hit } = martial;
+          if (phases[phases.length - 1] !== move.name) phases.push(move.name);
+          if (!P.grounded) airborne.push({ height: P.pos.distanceTo(active.center) - floor, extraJump: P.airJumps, dashed: P.dashed });
+          if (move.name === "Reverse punch" && time >= .13 && time <= .23) {
+            const support = player.userData.bones.FootL_05.getWorldPosition(shoe);
+            firstShoe ||= support.clone();
+            footRange = Math.max(footRange, firstShoe.distanceTo(support));
+          }
+          const featuredPose = move.limb ? hit : time >= .24;
+          if (featuredPose && !samples.some(sample => sample.name === move.name)) samples.push({ name: move.name, frame: i });
+          __dbg.step(1);
+        }
+        window.restoreMartialHit();
+        return {
+          phases, samples, contacts: window.martialHits, footRange, airborne,
+          finalGround: P.grounded, ended: martial === null, range: P.pos.distanceTo(start),
+        };
+      });
+      c.ok(name + " plays all five moves in order", r.phases.join() === expected[name].join() && r.ended, r.phases);
+      const count = name === "ember" ? 5 : 4;
+      c.ok(name + " checks each strike once at a valid limb position",
+        r.contacts.length === count && r.contacts.every(hit => hit.finite && hit.reach > .16 && hit.reach < 1.45), r.contacts);
+      const peak = Math.max(...r.airborne.map(a => a.height));
+      c.ok(name + " launches and lands using level gravity, with no extra jumps or dash",
+        r.finalGround && peak > .35 && peak < 1.1 && r.airborne.every(a => a.extraJump === 0 && a.dashed) && r.range < 1.2, { peak, range: r.range });
+      if (name === "ember") c.ok("the lead shoe stays planted through the reverse punch", r.footRange < .034, r.footRange);
+
+      if (show) {
+        let last = 0;
+        await page.evaluate(code => { window.martialStage(); martialKey(code); __dbg.step(1); hintOff(); }, code);
+        for (const sample of r.samples) {
+          await page.evaluate(n => {
+            __dbg.step(n);
+            const at = P.pos.clone().addScaledVector(P.up, .64);
+            camera.position.copy(at).addScaledVector(P.face, 2.3)
+              .addScaledVector(new THREE.Vector3().crossVectors(P.up, P.face), 3.6).addScaledVector(P.up, .67);
+            camera.up.copy(P.up); camera.lookAt(at);
+            renderer.render(scene, camera);
+          }, sample.frame - last);
+          await h.shot("martial-" + name + "-" + r.phases.indexOf(sample.name));
+          last = sample.frame;
+        }
+      }
+    }
+
+    const encounter = await page.evaluate(() => {
+      const f = FurnaceMoon.debug;
+      const boss = f.state.jr;
+      const { s, l } = f.layout.jrLand;
+      Object.assign(boss, { phase: "pillar", state: "blind", t: 1.1, hp: 3 });
+      __dbg.place(s - 1.4, l, f.terrainH(s - 1.4, l));
+      __dbg.step(8);
+      const away = P.pos.clone().addScaledVector(P.face, -2);
+      FurnaceMoon.punchHit(P, P.face, P.up, away);
+      const missesBehind = boss.hp === 3;
+      martialKey("KeyX");
+      __dbg.step(24);
+      return { missesBehind, hitsVulnerable: boss.hp === 2 };
+    });
+    c.ok("a distant limb misses and the real combo can hit a vulnerable fighter", Object.values(encounter).every(Boolean), encounter);
+
+    const result = await page.evaluate(() => {
+      martialStage(); martialKey("KeyX"); __dbg.step(7);
+      __dbg.jump(); __dbg.step(1);
+      const canceled = martial === null && !P.grounded;
+      __dbg.FurnaceMoon.respawn(P, wgEnv, false);
+      const afterRespawn = FurnaceMoon.abilities().martial;
+      __dbg.goTo(2); martialKey("KeyC"); __dbg.step(1);
+      const onlyFurnace = martial === null && document.querySelector("#martialKeys").hidden;
+      __dbg.goTo(3);
+      FurnaceMoon.reset({ newJourney: true });
+      updateHud();
+      return { canceled, afterRespawn, onlyFurnace, reset: !FurnaceMoon.abilities().martial };
+    });
+    c.ok("jump takes control back, the unlock survives respawn, and a new journey resets it", Object.values(result).every(Boolean), result);
+    c.ok("desktop has no page errors", !h.errors.length, h.errors);
+  } finally {
+    await h.close();
+  }
+
+  const touch = await openFurnace({ query: "?q=low", viewport: { width: 740, height: 360 }, context: { hasTouch: true, isMobile: true } });
+  try {
+    await collectCoin(touch.page);
+    const r = await touch.page.evaluate(() => {
+      const f = FurnaceMoon.debug;
+      const buttons = document.querySelector("#martialButtons");
+      const start = name => {
+        __dbg.place(58, -.8, f.terrainH(58, -.8)); __dbg.step(20);
+        const target = buttons.querySelector('[data-martial="' + name + '"]');
+        const finger = new Touch({ identifier: 1, target, clientX: 660, clientY: 170 });
+        target.dispatchEvent(new TouchEvent("touchstart", { changedTouches: [finger], bubbles: true, cancelable: true }));
+        __dbg.step(2);
+        const moves = [];
+        for (let i = 0; martial && i < 300; i++) {
+          if (moves[moves.length - 1] !== martial.move.name) moves.push(martial.move.name);
+          __dbg.step(1);
+        }
+        return moves;
+      };
+      return { visible: buttons.offsetHeight >= 44, ember: start("ember"), cyclone: start("cyclone") };
+    });
+    c.ok("both touch buttons are visible and play their complete five-move chains",
+      r.visible && r.ember.join() === expected.ember.join() && r.cyclone.join() === expected.cyclone.join(), r);
+    c.ok("touch has no page errors", !touch.errors.length, touch.errors);
+  } finally {
+    await touch.close();
+  }
+  process.exitCode = c.report() ? 1 : 0;
+})().catch(error => { console.error(error); process.exitCode = 1; });
