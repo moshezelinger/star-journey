@@ -1445,7 +1445,7 @@ const WindGardens = (() => {
         Dust.impact(cw, up, fwd, 1.3, 0xe7d4b7);
         if (!env.cue("pop")) env.Audio.bossHit();
         GameFx.debris(cw, 0xc08a4c, 14, 5.5, 1.1);                                     // splinters and boards fall and bounce
-        env.toast("Smash!", 900);
+        env.toast("קראק!", 900);
       }
     }
     // the straw post: each blow of the combo lands; the kick that closes a full chain is a knockout
@@ -1513,16 +1513,16 @@ const WindGardens = (() => {
         if (d <= TUNE.mill.stopWindowDeg) {
           S.climbReady = true;
           ladderRungMaterial.emissiveIntensity = 1.4;
-          ctx.hint("The ladder blade stopped. Walk up to its glowing end.", 6000);
+          ctx.hint("הלהב עם הסולם נעצר. התקרבו לקצה הזוהר שלו.", 6000);
           const look = worldPos(mill.hubS, 0, Math.max(2, mill.hubH - 4.5));
           if (!ctx.scene("ladder", {
-            score: "solve", heading: "Windmill", text: "The ladder is lined up",
+            score: "solve", heading: "תחנת הרוח", text: "הסולם במקום",
             duration: 1.25, frame: () => ({ pos: worldPos(mill.hubS - 13, -6, 7), look })
           })) ctx.Audio.gate();
         } else {
           ctx.cue("wrong");
-          ctx.toast("Wrong blade!", 1600);
-          ctx.hint("Only the blade with the glowing ladder reaches Luigi.\nThe brake will slip. Try again at the lever.", 5000);
+          ctx.toast("זה הלהב הלא נכון!", 1600);
+          ctx.hint("רק הלהב עם הסולם הזוהר מגיע ללואיג׳י.\nהבלם ישתחרר ותוכלו לנסות שוב עם הידית.", 5000);
         }
       }
     } else if (b.state === "stopped" && !S.climbReady) {
@@ -1625,10 +1625,10 @@ const WindGardens = (() => {
     if (S.rescued) return;
     S.rescued = true; S.rescueT = 0; S.rescueCount = (S.rescueCount || 0) + 1;
     split("rescue");
-    hooks.toast("Luigi!", 2400);
-    hooks.hint("You found Luigi! Something with the letters DK rolled in below.", 7000);
+    hooks.toast("לואיג׳י!", 2400);
+    hooks.hint("מצאתם את לואיג׳י! למטה התגלגלה עגלה ועליה האותיות DK.", 7000);
     if (!hooks.scene("brother-found", {
-      score: "reunion", heading: "Above the windmill", text: "The lantern led you here",
+      score: "reunion", heading: "מעל תחנת הרוח", text: "הפנס הוביל אתכם לכאן",
       duration: 1.55, frame: () => cameraShot(P)
     })) env.Audio.victory();
     else Characters.cheer();
@@ -1670,8 +1670,8 @@ const WindGardens = (() => {
     }
     if (t > 5.4 && planet.gate && !planet.gate.holder.visible) {
       ctx.revealGate();
-      ctx.toast("Luigi joins the journey!", 2600);
-      ctx.hint("Follow the DK cart's light to the gate.", 6000);
+      ctx.toast("לואיג׳י מצטרף למסע!", 2600);
+      ctx.hint("עקבו אחרי האור של עגלת DK עד לשער.", 6000);
     }
   }
 
@@ -1710,19 +1710,19 @@ const WindGardens = (() => {
   // ---- hints: shown once, when Mario first gets near ----
   function updateHints(P, ctx, s, l) {
     const once = (k, cond, text, ms) => { if (!S.hints[k] && cond) { S.hints[k] = true; ctx.hint(text, ms || 6500); } };
-    once("punch", s > 14 && s < 30, ctx.isTouch ? "Tap Punch to smash the crate." : "Press J (or F) to punch the crate.");
+    once("punch", s > 14 && s < 30, ctx.isTouch ? "לחצו על אגרוף כדי לשבור את הארגז." : "לחצו על J או F כדי לתת אגרוף לארגז.");
     once("combo", crateSolid.gone && Math.hypot(s - LAYOUT.dummy.s, l - LAYOUT.dummy.l) < 3.5,
-      ctx.isTouch ? "Tap Punch three times fast on the straw post: punch, hook, kick." : "Press J three times fast on the straw post: punch, hook, kick.");
-    once("goomba", s > 28 && s < 40 && !S.goomba.dead, "A goomba! It charges in a straight line. Step aside, then punch it.");
-    once("double", s > 36 && s < 48, "Jump, then jump again in the air to reach the stone.");
-    once("koopa", s > 44 && s < 56 && !S.koopa.dead, "A koopa is watching. Its shadow shows where it will dive.");
-    once("trench", s > 52 && s < 64, "Don't worry about the gap. The net will catch you.");
-    once("wind", s > 62 && s < 76, "The flags show the wind. It pushes you sideways when you jump.");
+      ctx.isTouch ? "מול עמוד הקש, לחצו שלוש פעמים מהר על אגרוף: ישרה, מכת וו ובעיטה." : "מול עמוד הקש, לחצו שלוש פעמים מהר על J: ישרה, מכת וו ובעיטה.");
+    once("goomba", s > 28 && s < 40 && !S.goomba.dead, "גומבה מתקרב בקו ישר. זוזו הצידה ואז תנו לו אגרוף.");
+    once("double", s > 36 && s < 48, "קפצו ושוב קפצו באוויר כדי להגיע לאבן.");
+    once("koopa", s > 44 && s < 56 && !S.koopa.dead, "קופה אורב לכם. הצל שלו מראה איפה הוא יצלול.");
+    once("trench", s > 52 && s < 64, "אפשר לקפוץ מעל הפער. אם תיפלו, הרשת תתפוס אתכם.");
+    once("wind", s > 62 && s < 76, "הדגלים מראים לאן נושבת הרוח. בקפיצה היא תדחוף אתכם הצידה.");
     const nearGap = s > LAYOUT.bridgeA[1] - 7 && s < LAYOUT.bridgeB[0] + 7 && Math.abs(l) < bridgeHalf + 1;
     once("bridge", nearGap, FX.markers
-      ? "The wind over the gap gusts hard, then calms. Watch the flags, and jump when they settle."
-      : "The wind over the gap gusts hard, then calms. Watch the flags, and jump when they settle.");
-    once("lever", s > 120 && s < 130, "Punch the red lever to stop the windmill. Stop the blade with the glowing ladder.", 8000);
+      ? "מעל הפער יש משבי רוח חזקים. חכו שהדגלים יירגעו ואז קפצו."
+      : "מעל הפער יש משבי רוח חזקים. חכו שהדגלים יירגעו ואז קפצו.");
+    once("lever", s > 120 && s < 130, "תנו אגרוף לידית האדומה כדי לעצור את תחנת הרוח. כוונו ללהב עם הסולם הזוהר.", 8000);
   }
 
   // ---- main update ----
@@ -1778,7 +1778,7 @@ const WindGardens = (() => {
     checkBalcony(P, ctx);
     // fell into the canyon: back to the last checkpoint, no penalty
     if (ctx.heightOf(P) < LAYOUT.fallRespawn && !S.locked) {
-      ctx.toast("Whoa! Back to the flag.", 1400);
+      ctx.toast("אופס! בחזרה לדגל.", 1400);
       respawn(P, ctx, false);
     }
   }
@@ -1881,9 +1881,9 @@ const WindGardens = (() => {
   function dayAxis() { const a = dirAt(70, 0), b = dirAt(71, 0); return { up: a, forward: b.sub(a) }; }   // the sun turns over s = 70
   function hudText() { return "💡 " + objective(); }
   function objective() {
-    if (S.rescued) return S.rescueT > 5.4 ? "Luigi is safe! Enter the gate" : "Luigi is safe!";
-    if (S.climbReady) return "Climb the ladder to Luigi";
-    return "Find Luigi's lantern";
+    if (S.rescued) return S.rescueT > 5.4 ? "לואיג׳י ניצל! היכנסו לשער" : "לואיג׳י ניצל!";
+    if (S.climbReady) return "טפסו בסולם אל לואיג׳י";
+    return "מצאו את הפנס של לואיג׳י";
   }
 
   // ---- debug / test access ----

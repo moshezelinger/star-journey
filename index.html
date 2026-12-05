@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>Little Star Journey</title>
+<title>מסע בין כוכבים</title>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700&family=Nunito:wght@400;700&display=swap" rel="stylesheet">
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
@@ -55,7 +55,7 @@
   /* HUD */
   #hud { position:fixed; inset:0; z-index:10; pointer-events:none; display:none; }
   #hud.on { display:block; }
-  #hearts {
+  #hearts { direction:ltr;
     position:absolute; top:calc(48px + env(safe-area-inset-top)); left:16px;
     font-size:22px; letter-spacing:2px; text-shadow:0 2px 10px rgba(0,0,0,.8);
     display:none;
@@ -194,13 +194,13 @@
   .say {
     position:absolute; left:0; top:0; max-width:min(380px, 72vw); padding:9px 15px 10px;
     background:#fffdf3; color:#1e1a30; border:3px solid #1e1a30; border-radius:18px;
-    font-family:'Baloo 2', cursive; font-weight:500; font-size:clamp(16px, 2.4vw, 21px); line-height:1.25;
+    font-family:system-ui, sans-serif; font-weight:500; font-size:clamp(16px, 2.4vw, 21px); line-height:1.25;
     box-shadow:0 5px 0 rgba(0,0,0,.28); opacity:0; transition:opacity .18s ease; will-change:transform;
   }
   .say.on { opacity:1; }
   .say.off { opacity:0; transition:opacity .22s ease; }
   .say .who {
-    position:absolute; top:-15px; left:12px; padding:0 10px; border-radius:10px; background:var(--c);
+    position:absolute; top:-15px; inset-inline-start:12px; padding:0 10px; border-radius:10px; background:var(--c);
     border:2px solid #1e1a30; color:#fff; font-size:13px; font-weight:700; letter-spacing:.5px; line-height:22px; white-space:nowrap;
   }
   .say .rest { visibility:hidden; }
@@ -244,29 +244,29 @@ body.story-scene #storyCueCard { padding-left: 160px; padding-right: 160px; }   
 </head>
 <body>
 
-<div id="rotate">Rotate your phone for the best experience.</div>
+<div id="rotate">סובבו את הטלפון לרוחב כדי לשחק בנוחות.</div>
 
 <!-- Menu -->
 <div class="screen" id="menu">
   <div class="journey-hero">
     <div class="lantern-signal" aria-hidden="true"><i></i><i></i><i></i></div>
-    <h1>Little Star <span>Journey</span></h1>
-    <p class="tagline">Collect the lost starlight.</p>
-    <button class="pill" id="playBtn"><span class="play-arrow" aria-hidden="true"></span>Play</button>
+    <h1>מסע בין <span>כוכבים</span></h1>
+    <p class="tagline">אספו את אור הכוכבים שאבד.</p>
+    <button class="pill" id="playBtn"><span class="play-arrow" aria-hidden="true"></span>למשחק</button>
   </div>
-  <nav class="journey-route" aria-label="Choose a world">
-    <h2>Journey map</h2>
+  <nav class="journey-route" aria-label="בחירת עולם">
+    <h2>מפת המסע</h2>
     <div id="starPick"></div>
   </nav>
   <div class="journey-links">
-    <button class="ghost" id="soundBtn">Sound: On</button>
+    <button class="ghost" id="soundBtn">צליל: פעיל</button>
     <details name="menu-info">
-      <summary>Controls</summary>
-      <p id="legend">Touch: left stick to move, Jump to jump, Punch to strike.<br>Keyboard: WASD or arrows to move, Space to jump twice, J or F to punch, drag to look.<br>Tap Punch three times in a row for a combo: punch, hook, kick. With the glove, hold Punch and release for a Power Punch. With the fire mushroom active, double-tap Punch for a Fire Uppercut.</p>
+      <summary>מקשי משחק</summary>
+      <p id="legend">במגע: זוזו עם הג׳ויסטיק השמאלי והשתמשו בכפתורי הקפיצה והאגרוף.<br>במקלדת: WASD או החצים לתנועה, מקש רווח לקפיצה (ושוב באוויר), J או F לאגרוף. גררו כדי לסובב את המצלמה.<br>לחצו שלוש פעמים ברצף כדי לשלב אגרוף ישר, מכת וו ובעיטה. עם הכפפה, החזיקו ושחררו לאגרוף עוצמה. כשפטריית האש פעילה, לחצו פעמיים מהר למכת אש עולה.</p>
     </details>
     <details name="menu-info">
-      <summary>Credits</summary>
-      <p id="credits">Music: "The Lantern Signal", "The Three-Knock Trail", "Glowing Mushroom", "The Volcanic Path" and "The Volcano's Call" by mosheze86, made with Suno.<br>Bowser model: "<a href="https://sketchfab.com/3d-models/bowser-super-mario-bros1-d02c1fa828364677b890ea8b2d408b97" target="_blank" rel="noopener">Bowser Super Mario Bros.1</a>" by <a href="https://sketchfab.com/Vandacvi" target="_blank" rel="noopener">Vandacvi</a>, CC-BY-4.0.<br>Mario model: "<a href="https://sketchfab.com/3d-models/mario-movie-super-mario-movie-13d05e3c76a148568decf1e8f25888f8" target="_blank" rel="noopener">Mario Movie (Super Mario Movie)</a>" by <a href="https://sketchfab.com/guinavarro.al" target="_blank" rel="noopener">Guilherme Navarro</a>, CC-BY-4.0.<br>Unofficial fan project. Mario, Luigi, Bowser and related characters belong to Nintendo.</p>
+      <summary>קרדיטים</summary>
+      <p id="credits">מוזיקה מאת mosheze86, נוצרה ב־Suno: <bdi dir="ltr">“The Lantern Signal”, “The Three-Knock Trail”, “Glowing Mushroom”, “The Volcanic Path” &amp; “The Volcano’s Call”</bdi>.<br>הדגם של באוזר: "<a href="https://sketchfab.com/3d-models/bowser-super-mario-bros1-d02c1fa828364677b890ea8b2d408b97" target="_blank" rel="noopener">Bowser Super Mario Bros.1</a>" מאת <a href="https://sketchfab.com/Vandacvi" target="_blank" rel="noopener">Vandacvi</a>, CC-BY-4.0.<br>הדגם של מריו: "<a href="https://sketchfab.com/3d-models/mario-movie-super-mario-movie-13d05e3c76a148568decf1e8f25888f8" target="_blank" rel="noopener">Mario Movie (Super Mario Movie)</a>" מאת <a href="https://sketchfab.com/guinavarro.al" target="_blank" rel="noopener">Guilherme Navarro</a>, CC-BY-4.0.<br>פרויקט מעריצים בלתי רשמי. מריו, לואיג׳י, באוזר והדמויות הקשורות שייכים לנינטנדו.</p>
     </details>
   </div>
 </div>
@@ -274,24 +274,24 @@ body.story-scene #storyCueCard { padding-left: 160px; padding-right: 160px; }   
 <!-- Victory -->
 <div class="screen hidden" id="victory">
   <div class="medal">🌟</div>
-  <h2>Everyone is home!</h2>
-  <p class="tagline">Thanks for playing</p>
+  <h2>כולם חזרו הביתה!</h2>
+  <p class="tagline">תודה ששיחקתם</p>
   <p id="timeText" class="tagline"></p>
   <div class="row">
-    <button class="pill" id="againBtn">Play Again</button>
-    <button class="ghost" id="menuBtn">Main Menu</button>
+    <button class="pill" id="againBtn">שחקו שוב</button>
+    <button class="ghost" id="menuBtn">לתפריט הראשי</button>
   </div>
 </div>
 
 <!-- HUD -->
 <div id="hud">
-  <div id="planetName"><span id="planetTitle">Wind Gardens</span><span id="planetRegion"></span></div>
+  <div id="planetName"><span id="planetTitle">גני הרוח</span><span id="planetRegion"></span></div>
   <div id="hearts"></div>
   <button id="hudSound">🔊</button>
-  <aside id="guidance" aria-label="Stage guidance">
+  <aside id="guidance" aria-label="הנחיות לשלב">
     <div id="guidanceGoal">
       <div id="shards">⭐ 0 / 5</div>
-      <button type="button" id="hintOk" aria-label="Dismiss hint" title="Dismiss hint (Enter)">×</button>
+      <button type="button" id="hintOk" aria-label="סגירת רמז" title="סגירת רמז (Enter)">×</button>
     </div>
     <div id="hint" role="status"><div id="hintSay"></div><div id="hintText"></div></div>
     <div id="toast" role="status"></div>
@@ -299,24 +299,24 @@ body.story-scene #storyCueCard { padding-left: 160px; padding-right: 160px; }   
   <div class="flight-status">
     <strong id="flightRoute"></strong>
     <span id="flightSector"></span>
-    <progress id="flightProgress" max="1" value="0" aria-label="Flight progress"></progress>
+    <progress id="flightProgress" max="1" value="0" aria-label="התקדמות בטיסה"></progress>
   </div>
   <div id="stickBase"></div>
   <div id="stickKnob"></div>
-  <div id="jumpBtn">Jump</div>
-  <div id="punchBtn">Punch</div>
-  <button id="camReset" title="Reset camera">&#10227;</button>
-  <div id="controlsHint">WASD move &middot; Space jump (twice in air)<br>J / F punch (x3 combo) &middot; drag look &middot; wheel zoom &middot; R reset camera</div>
+  <div id="jumpBtn">קפיצה</div>
+  <div id="punchBtn">אגרוף</div>
+  <button id="camReset" title="איפוס מצלמה">&#10227;</button>
+  <div id="controlsHint">תנועה: WASD · קפיצה: מקש רווח (ושוב באוויר)<br>אגרוף: J או F (3 לחיצות לשילוב) · סיבוב מצלמה: גרירה · תקריב: גלגלת · איפוס מצלמה: R</div>
 </div>
 <div id="fade"></div>
-<button type="button" id="skip" title="Skip the scene (Escape)">Skip scene &#9197;</button>
-<button type="button" id="storyNext" title="Next (Space, Enter or tap)">Next &#9654;</button>
+<button type="button" id="skip" title="דילוג על הסצנה (Esc)">דילוג על הסצנה</button>
+<button type="button" id="storyNext" title="המשך (רווח, Enter או נגיעה)">המשך</button>
 <div id="storyCueFlash" aria-hidden="true"></div>
 <div id="storyCue">
   <div id="storyCueCard" aria-live="polite">
     <span id="storyCueLabel"></span><span id="storyCueTitle"></span>
   </div>
-  <button type="button" id="storyCueSkip" title="Skip scene (Escape)" hidden>Tap to skip</button>
+  <button type="button" id="storyCueSkip" title="דילוג על הסצנה (Esc)" hidden>דילוג</button>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -548,19 +548,19 @@ function mat(color, opts) {
 // ---------- planets ----------
 const PLANET_DEFS = [
   {
-    name: "Wind Gardens", center: new THREE.Vector3(0, 0, 0), radius: 22 * WORLD_SCALE, gravity: 24, detail: 60,
+    name: "Wind Gardens", label: "גני הרוח", center: new THREE.Vector3(0, 0, 0), radius: 22 * WORLD_SCALE, gravity: 24, detail: 60,
     ground: 0x76c862, low: 0x58ad54, key: 220, theme: "wind", hearts: true, spawnDir: new THREE.Vector3(0, 1, 0.2)
   },
   {
-    name: "Basalt Mines", center: new THREE.Vector3(74, 16, -46).multiplyScalar(WORLD_SCALE), radius: 15 * WORLD_SCALE, gravity: 24, detail: 42,
+    name: "Basalt Mines", label: "מכרות הבזלת", center: new THREE.Vector3(74, 16, -46).multiplyScalar(WORLD_SCALE), radius: 15 * WORLD_SCALE, gravity: 24, detail: 42,
     ground: 0x3f9a3a, low: 0x2c6e30, key: 233, theme: "mines", hearts: true, spawnDir: new THREE.Vector3(-0.3, 1, 0.3)
   },
   {
-    name: "Ink Swamp", center: new THREE.Vector3(6, 52, -122).multiplyScalar(WORLD_SCALE), radius: 14 * WORLD_SCALE, gravity: 24, detail: 40,
+    name: "Ink Swamp", label: "ביצת הדיו", center: new THREE.Vector3(6, 52, -122).multiplyScalar(WORLD_SCALE), radius: 14 * WORLD_SCALE, gravity: 24, detail: 40,
     ground: 0x4f7a4a, low: 0x2f4f3a, key: 208, theme: "swamp", hearts: true, spawnDir: new THREE.Vector3(0.2, 1, 0.4)
   },
   {
-    name: "Furnace Moon", center: new THREE.Vector3(84, 6, -196).multiplyScalar(WORLD_SCALE), radius: 10 * WORLD_SCALE, gravity: 24, detail: 36,
+    name: "Furnace Moon", label: "ירח הכבשן", center: new THREE.Vector3(84, 6, -196).multiplyScalar(WORLD_SCALE), radius: 10 * WORLD_SCALE, gravity: 24, detail: 36,
     ground: 0x5a4a46, low: 0x2e2626, key: 147, theme: "furnace", hearts: true, spawnDir: new THREE.Vector3(0.45, 0.8, 0.4)
   }
 ];
@@ -695,7 +695,7 @@ function buildPlanet(def, index) {
   group.add(glow);
 
   const p = {
-    def: def, name: def.name, center: def.center.clone(), radius: def.radius,
+    def: def, name: def.name, label: def.label, center: def.center.clone(), radius: def.radius,
     gravity: def.gravity, group: group, glow: glow, shards: [], springs: [], spinners: [],
     gate: null, exitDir: null, collected: 0, total: 0
   };
@@ -1644,7 +1644,7 @@ const ui = {
 // quotes a character (Toad: "...") goes into the same box. A plain cheer ("Smash!") still fades.
 let toastTimer = null;
 function toast(msg, ms) {
-  if (msg.includes('"')) {
+  if (/["״]/.test(msg)) {
     ui.hintSay.textContent = msg; ui.hintSay.classList.add("on");
     if (!ui.hint.classList.contains("show")) ui.hintText.textContent = "";
     ui.hint.classList.add("show");
@@ -1676,11 +1676,11 @@ function updateHud() {
   } else {
     ui.shards.textContent = "⭐ " + active.collected + " / " + active.total;
   }
-  ui.planetTitle.textContent = active.name;
+  ui.planetTitle.textContent = active.label;
   ui.planetRegion.textContent = cosmos ? Cosmos.sectors[activeIndex].name : "";
 }
 function updateSoundLabels() {
-  ui.soundBtn.textContent = "Sound: " + (Audio.on ? "On" : "Off");
+  ui.soundBtn.textContent = Audio.on ? "צליל: פעיל" : "צליל: כבוי";
   ui.hudSound.textContent = Audio.on ? "🔊" : "🔇";
 }
 
@@ -1860,7 +1860,7 @@ function injuryScene(kind, fatal, finish) {
   const repeat = seenFall.has(activeIndex);
   if (fatal) seenFall.add(activeIndex);
   const duration = kind === "water" ? 3 : kind === "sting" ? 1.8 : kind === "fire" ? 2 : fatal ? (repeat ? 1.3 : 2.4) : .95;
-  const texts = { impact: "Knocked down!", sting: "Ouch — a sting!", water: "Splash!", fire: "Too hot!" };
+  const texts = { impact: "נפלת!", sting: "אוי, עקיצה!", water: "ספלאש!", fire: "בחזרה לדגל האחרון" };
   const done = () => {
     HeroReaction.clear();
     P.vel.set(0, 0, 0);
@@ -1868,7 +1868,7 @@ function injuryScene(kind, fatal, finish) {
   };
   const frame = k => heroFrame(4.5, 2 + k * 1.4, 1.8 - k * 2);
   if (!playScene(fatal ? "fall" : "hurt", { heading: texts[kind],
-    text: fatal ? "Back to the last flag" : "Up you get!", color: kind === "water" ? "blue" : "warm",
+    text: fatal ? "קדימה, לקום!" : "Up you get!", color: kind === "water" ? "blue" : "warm",
     score: fatal ? (repeat ? "fallShort" : "fall") : "none", duration,
     pauseWorld: true, frame: fatal ? frame : null,
     start() { HeroReaction.begin(kind, fatal); }, progress: k => HeroReaction.pose(k), finish: done })) done();
@@ -1882,7 +1882,7 @@ function hurtWind(away, kind = "impact") {
   const fatal = P.health <= 0;
   injuryScene(kind, fatal, () => {
     if (fatal) {
-      toast("Back to the last flag.", 1600);
+      toast("בחזרה לדגל האחרון.", 1600);
       levelOf(active).respawn(P, wgEnv, true);
     }
     P.invuln = 1.2;
@@ -2014,7 +2014,7 @@ function heroFrame(back, height, side) {
 function celebrateAbility(name, color, sparkColor) {
   let approach;
   return playScene("power", {
-    heading: "New ability", text: name, color, duration: 1.8, pauseWorld: true,
+    heading: "יכולת חדשה", text: name, color, duration: 1.8, pauseWorld: true,
     start() {
       approach = projectTangent(camera.position.clone().sub(P.pos), P.up);
       if (approach.lengthSq() < .5) approach.copy(camDir).negate();
@@ -2078,7 +2078,7 @@ function revealGate(legacySound = true) {
     gate.beam.position.y = gate.beam.geometry.parameters.height * gate.beam.scale.y / 2;
   };
   if (!playScene("gate", {
-    heading: "Route unlocked", text: "The gate to " + planets[activeIndex + 1].name,
+    heading: "הדרך נפתחה", text: "השער אל " + planets[activeIndex + 1].label,
     color: "blue", flash: true, duration: 1.6, frame,
     start() {
       camShotKind = null;
@@ -2163,7 +2163,7 @@ function updateVictory(dt) {
 }
 function showVictory() {
   const secs = Math.round(finishTime / 1000);
-  ui.timeText.textContent = "Journey time: " + Math.floor(secs / 60) + "m " + (secs % 60) + "s";
+  ui.timeText.textContent = "זמן המסע: " + Math.floor(secs / 60) + " דק׳ ו־" + (secs % 60) + " שנ׳";
   ui.victory.classList.remove("hidden");
   ui.hud.classList.remove("on");
 }
@@ -2305,8 +2305,8 @@ function enterPlay() {
   applySky();
   ui.hud.classList.add("on");
   hint(isTouch
-    ? "Left stick to move. Tap Jump twice for a double jump.\nTap Punch to smash."
-    : "WASD to move. Space to jump, then Space again in midair.\nJ or F to punch.", 8000);
+    ? "זוזו בעזרת הג׳ויסטיק השמאלי. לחצו פעמיים על קפיצה כדי לקפוץ שוב באוויר.\nלחצו על אגרוף כדי לשבור ארגזים."
+    : "לתנועה: WASD. לקפיצה: מקש רווח, ושוב באוויר לקפיצה כפולה.\nלאגרוף: J או F.", 8000);
 }
 
 // Quick jump to any star (for play-testing): the menu row, the tuning panel, or Shift+1..4 in the game.
@@ -2330,7 +2330,7 @@ function goToStar(i) {
   applySky();
   updateHud();
   fadeFlash();
-  toast("Star " + (i + 1) + ": " + planets[i].name, 1800);
+  toast("כוכב " + (i + 1) + ": " + planets[i].label, 1800);
 }
 window.goToStar = goToStar;
 const starPick = document.getElementById("starPick");
@@ -2339,7 +2339,7 @@ planets.forEach((planet, i) => {
   button.type = "button";
   button.dataset.star = i;
   button.innerHTML = '<span class="world-orb" aria-hidden="true"></span><span class="world-label"><strong></strong><small></small></span>';
-  button.querySelector("strong").textContent = planet.name;
+  button.querySelector("strong").textContent = planet.label;
   button.querySelector("small").textContent = Cosmos.sectors[i].name;
   button.addEventListener("click", () => { Audio.init(); Audio.click(); goToStar(i); });
   starPick.appendChild(button);
@@ -2410,10 +2410,10 @@ function startTransition(nextIndex) {
     ambush: active.def.theme === "mines" && !P.painted ? { stage: 0 } : null   // the young villain strikes on the way
   };
   if (route) {
-    ui.flightRoute.textContent = active.name + " → " + target.name;
+    ui.flightRoute.textContent = "טיסה מ־" + active.label + " אל " + target.label;
     ui.flightSector.textContent = route.name;
     ui.flightProgress.value = 0;
-  } else hint("Launching to " + target.name, 2600);
+  } else hint("ממריאים אל " + target.label, 2600);
 }
 
 function collectShard(s) {
@@ -2429,10 +2429,10 @@ function collectShard(s) {
   if (active.collected >= active.total) {
     if (active.gate) {
       revealGate();
-      toast("A gate of light opened!");
-      hint("Find the glowing ring and step inside.", 5000);
+      toast("נפתח שער של אור!");
+      hint("מצאו את הטבעת הזוהרת והיכנסו אליה.", 5000);
     } else if (active.grand) {
-      toast("The Grand Star awaits.");
+      toast("הכוכב הגדול מחכה לכם.");
     }
   }
 }
@@ -3471,10 +3471,10 @@ function updateTransition(dt) {
     state = S.PLAYING;
     hintOff();                                    // a hint from the last star does not follow the hero
     if (!levelOf(active)?.arrival?.(wgEnv) && !playScene("arrival", {
-      score: active.def.theme, heading: "Star " + (tr.next + 1), text: active.name, color: "blue",
+      score: active.def.theme, heading: "כוכב " + (tr.next + 1), text: active.label, color: "blue",
       duration: 1.45, pauseWorld: true, frame: k => heroFrame(7, 4 - 2.4 * k, 3 - 2.5 * k)
-    })) toast("Welcome to " + active.name);
-    if (active.springs.length) hint("The purple pads bounce you high.\nFollow the beams of light to the shards.", 6000);
+    })) toast("ברוכים הבאים אל " + active.label);
+    if (active.springs.length) hint("המשטחים הסגולים מקפיצים גבוה.\nעקבו אחרי אלומות האור כדי למצוא את רסיסי הכוכב.", 6000);
     Particles.spawn(P.pos, 0xffffff, 24, 4);
   }
 }
@@ -3514,7 +3514,7 @@ function updateAmbush(tr, k, pos, dt) {
   if (a.stage === 0) {
     a.stage = 1; villain.g.visible = true;
     if (!Drama.sound("danger", Audio)) Audio.roar();
-    toast("Bowser Jr. is charging his brush!", 2000);
+    toast("באוזר ג׳וניור מכין את המכחול למתקפה!", 2000);
   }
   if (a.stage === 1 && k >= 0.465) {
     a.stage = 2;
@@ -3533,7 +3533,7 @@ function updateAmbush(tr, k, pos, dt) {
       Particles.spawn(target, 0xb050ff, 40, 4);
       Audio.boom();
       if (!Drama.sound("curse", Audio)) Audio.hurt();
-      toast("The paint is sticking to Mario!", 2700);
+      toast("הצבע נדבק למריו!", 2700);
     }
   }
 }

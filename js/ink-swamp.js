@@ -805,10 +805,10 @@ const InkSwamp = (() => {
   const _fistAt = new THREE.Vector3();
 
   const INTRO = { inspect: 2.6, turn: 5.2, run: 7.65, duration: 10.2 };
-  const introCaption = t => t < INTRO.inspect ? "Luigi: Mario! Bowser Jr.'s paint hit you!"
-    : t < INTRO.turn ? "Mario: It won't come off… Luigi, stay back!"
-    : t < INTRO.run ? "Mario: Who are you? Stay away!"
-    : "Luigi: He didn't know me. I'll follow his tracks.";
+  const introCaption = t => t < INTRO.inspect ? "לואיג׳י: מריו! הצבע של באוזר ג׳וניור פגע בך!"
+    : t < INTRO.turn ? "מריו: הצבע לא יורד… לואיג׳י, תתרחק!"
+    : t < INTRO.run ? "מריו: מי אתה? אל תתקרב!"
+    : "לואיג׳י: הוא לא זיהה אותי. אעקוב אחרי העקבות שלו.";
 
   function resetIntroPose() {
     luigiFoot.rotation.x = 0;
@@ -833,7 +833,7 @@ const InkSwamp = (() => {
     const face = worldPos(3, 2.5, height);
     const portrait = ctx.viewAspect() < 1;
     const started = ctx.scene("swamp-curse", {
-      score: "curse", heading: "Star 3 · Ink Swamp", text: introCaption(0), caption: introCaption,
+      score: "curse", heading: "כוכב 3 · ביצת הדיו", text: introCaption(0), caption: introCaption,
       color: "violet", duration: INTRO.duration, pauseWorld: true,
       start() {
         ctx.facePlayer(face);
@@ -920,10 +920,10 @@ const InkSwamp = (() => {
         ctx.Audio.boom(); ctx.shake(0.25);
         ctx.Particles.spawn(worldPos(LAYOUT.bridge.s, 26, 0.5), 0x8a6a40, 30, 5);
         GameFx.debris(worldPos(LAYOUT.bridge.s, 26, 0.8), 0x8a6a40, 16, 6, 1.2);
-        ctx.toast("Mario smashed the bridge!", 2200);
-        ctx.hint("That's his power punch... He doesn't know you.\nKeep following, Luigi.", 6000);
+        ctx.toast("מריו ריסק את הגשר!", 2200);
+        ctx.hint("זה אגרוף העוצמה שלו… הוא לא מזהה אותך.\nתמשיך לעקוב אחריו, לואיג׳י.", 6000);
         ctx.scene("bridge-break", {
-          score: "danger", heading: "The bridge is down", text: "Find another way across",
+          score: "danger", heading: "הגשר קרס", text: "מצאו דרך אחרת לעבור",
           color: "violet", duration: 1.3,
           frame: () => ({ pos: worldPos(bk.s - 6, bk.l - 5, 4), look: worldPos(bk.s, bk.l - 2, 1) })
         });
@@ -933,13 +933,13 @@ const InkSwamp = (() => {
       if (S.ferry.state === "arrived" && hs > raftSolid.s1 && ctx.grounded) {
         S.marioScene = "fight"; S.fight.state = "prowl"; S.fight.t = 0;
         S.mistClearingAt = S.t;
-        mario.visible = true; split("fight"); ctx.toast("Mario!", 1800);
+        mario.visible = true; split("fight"); ctx.toast("מריו!", 1800);
         ctx.scene("swamp-standoff", {
-          score: "danger", heading: "Under the spell", text: "Draw him toward a tree",
+          score: "danger", heading: "תחת הכישוף", text: "משכו אותו אל אחד העצים",
           color: "violet", duration: 1.3, pauseWorld: true,
           frame: () => ctx.subjectFrame(worldPos(S.fight.s, S.fight.l, terrainH(S.fight.s, S.fight.l) + 1.1))
         });
-        ctx.hint("Stand in front of a tree trunk. When Mario charges, jump aside!\nThen give him a glowing mushroom (tongue the mushroom bed first).", 9000); }
+        ctx.hint("עמדו לפני גזע עץ. כשמריו מסתער, קפצו הצידה!\nתפסו פטרייה זוהרת מהערוגה בעזרת הלשון של יושי ותנו אותה למריו.", 9000); }
     }
     tintMario(S.rescued ? 0 : 3 - S.fight.cured);
   }
@@ -974,8 +974,8 @@ const InkSwamp = (() => {
           f.state = "stuck"; f.t = 0; f.trunk = trunk;
           ctx.Audio.effect("wall", { pos: worldPos(trunk.s, trunk.l, 1.2), force: 1.3, surface: "wood" }); ctx.shake(0.3);
           ctx.Particles.spawn(worldPos(trunk.s, trunk.l, 1.2), 0x8a6a40, 24, 4);
-          once("stuck", ctx, S.holding ? "His fist is stuck! Bring him the mushroom, quick!" : "His fist is stuck! Get a glowing mushroom from the bed with the tongue.");
-        } else { f.state = "stumble"; f.t = 0; once("noTrunk", ctx, "He missed, but nothing stopped him.\nStand right in front of a trunk, then jump aside."); }
+          once("stuck", ctx, S.holding ? "האגרוף שלו נתקע! מהר, תנו לו את הפטרייה!" : "האגרוף שלו נתקע! תפסו פטרייה זוהרת מהערוגה בעזרת הלשון של יושי.");
+        } else { f.state = "stumble"; f.t = 0; once("noTrunk", ctx, "הוא פספס והמשיך הלאה.\nעמדו ממש מול גזע וקפצו הצידה כשהוא מסתער."); }
       }
     } else if (f.state === "stuck") {
       placeAt(mario, f.s, f.l, terrainH(f.s, f.l), f.trunk.s, f.trunk.l);
@@ -997,14 +997,14 @@ const InkSwamp = (() => {
     if (f.cured >= 3) { startRescue(ctx); return; }
     f.state = "cured";
     ctx.cue("heal");
-    ctx.toast(f.cured === 1 ? "The paint is coming off!" : "Almost! His red cap shows again!", 2000);
+    ctx.toast(f.cured === 1 ? "הצבע מתחיל לרדת!" : "כמעט! כבר רואים שוב את הכובע האדום שלו!", 2000);
   }
   function startRescue(ctx) {
     S.rescued = true; S.rescueT = 0; S.rescueCount++; S.fight.state = "done"; S.marioScene = "rescued";
     env.P.painted = false;
     split("rescue");
     if (!ctx.scene("spell-lifted", {
-      score: "reunion", heading: "The spell lifts", text: "He recognizes his brother",
+      score: "reunion", heading: "הכישוף מתפוגג", text: "מריו מזהה את אחיו",
       color: "green", flash: true, duration: 2.1, slow: [0.5, 0.35],
       frame: k => {
         const f = S.fight;
@@ -1019,8 +1019,8 @@ const InkSwamp = (() => {
       }
     })) ctx.Audio.victory();
     else Characters.cheer();
-    ctx.toast("Mario: \"Luigi?! It's you!\"", 3000);
-    ctx.hint("Mario remembers his brother and takes his hand.\nThe gate is open!", 7000);
+    ctx.toast("מריו: ״לואיג׳י?! זה אתה!״", 3000);
+    ctx.hint("מריו מזהה את אחיו ולוקח את ידו.\nהשער פתוח!", 7000);
     ctx.revealGate(false);
   }
 
@@ -1055,7 +1055,7 @@ const InkSwamp = (() => {
         S.inkBlob.visible = false; q.state = "idle"; q.t = 0;
         S.inked[q.target] = 3.5; stoneSolids[q.target].gone = true;
         ctx.Particles.spawn(worldPos(st.s, st.l, 0.4), 0x2a2040, 16, 3);
-        once("ink", ctx, "The squid inked the stone and it sank!\nWait until it comes back up, or catch the squid with the tongue.");
+        once("ink", ctx, "הדיונון כיסה את האבן בדיו והיא שקעה!\nחכו שהיא תצוף שוב או תפסו את הדיונון בלשון של יושי.");
       }
     }
   }
@@ -1071,7 +1071,7 @@ const InkSwamp = (() => {
       placeAt(pl.g, pp.s, pp.l, base, hs, hl);
       if (st.state === "idle") {
         pl.stem.rotation.x = Math.sin(S.t * 2 + i) * 0.12;
-        if (d < 4.6 && hh - base < 2.5) { st.state = "bend"; st.t = 0; once("piranha", ctx, "Its stem bends back... it's about to bite! Step away."); }
+        if (d < 4.6 && hh - base < 2.5) { st.state = "bend"; st.t = 0; once("piranha", ctx, "הגבעול מתכופף לאחור… הצמח עומד לנשוך! התרחקו."); }
       } else if (st.state === "bend") {                    // the telegraph
         pl.stem.rotation.x = -0.75 * smooth(0, 0.7, st.t);
         if (st.t > 0.7) { st.state = "bite"; st.t = 0; st.bs = hs; st.bl = hl; ctx.Audio.tone(500, 0.12, "square", 0.12); }
@@ -1080,7 +1080,7 @@ const InkSwamp = (() => {
         if (st.t > 0.18 && !st.hit) {
           st.hit = true;
           if (d < 2.6 && hh - base < 2) ctx.hurt(GameShared.projectTangent(localPos(hs, hl, 0).sub(localPos(pp.s, pp.l, 0)), dirAt(hs, hl)), "sting");
-          else once("piranhaMiss", ctx, "It missed and its head is stuck in the ground! Tongue it now.");
+          else once("piranhaMiss", ctx, "הוא פספס והראש שלו נתקע באדמה! עכשיו תפסו אותו בלשון של יושי.");
         }
         if (st.t > 0.3) { st.state = "stuck"; st.t = 0; st.hit = false; }
       } else if (st.state === "stuck") {
@@ -1135,12 +1135,12 @@ const InkSwamp = (() => {
     for (const c of coins) if (!c.taken) cands.push({ d: reach(localPos(c.s, c.l, c.h + 1), 2.6), go: () => takeCoin(c, ctx) });
     S.huts.forEach((h, i) => { if (S.hutState[i] === "closed") cands.push({ d: reach(localPos(LAYOUT.leverS, LAYOUT.huts[i].l, 1.4), 1.6), go: () => pullLever(i, ctx) }); });
     S.bedShrooms.forEach(b => { if (!b.taken && !S.holding) cands.push({ d: reach(localPos(b.s, b.l, terrainH(b.s, b.l) + 0.6), 1.6), go: () => pickShroom(b, ctx) }); });
-    if (!S.squid.dead) cands.push({ d: reach(localPos(LAYOUT.squid.s, LAYOUT.squid.l, 1.4), 1.8), go: () => { S.squid.dead = true; S.squid.t = 0; if (!ctx.cue("pop")) ctx.Audio.collect(); ctx.toast("Gulp! The squid is gone.", 1500); } });
+    if (!S.squid.dead) cands.push({ d: reach(localPos(LAYOUT.squid.s, LAYOUT.squid.l, 1.4), 1.8), go: () => { S.squid.dead = true; S.squid.t = 0; if (!ctx.cue("pop")) ctx.Audio.collect(); ctx.toast("גלופ! יושי בלע את הדיונון.", 1500); } });
     LAYOUT.piranhas.forEach((pp, i) => {
       const st = S.piranha[i]; if (st.dead) return;
       cands.push({ d: reach(localPos(pp.s, pp.l, 0.6), 1.8), go: () => {
         if (st.state === "stuck") { st.dead = true; st.t = 0; if (!ctx.cue("pop")) ctx.Audio.collect(); ctx.Particles.spawn(worldPos(pp.s, pp.l, 0.6), 0x3a9a3a, 16, 3); }
-        else { ctx.Audio.tone(900, 0.08, "square", 0.1); once("piranhaTongue", ctx, "Not now! Wait until it bites and misses."); }
+        else { ctx.Audio.tone(900, 0.08, "square", 0.1); once("piranhaTongue", ctx, "חכו עד שהוא ינסה לנשוך ויפספס."); }
       } });
     });
     const f = S.fight;
@@ -1154,7 +1154,7 @@ const InkSwamp = (() => {
     env.P.coins = (env.P.coins || 0) + 1;
     ctx.Audio.collect();
     ctx.Particles.spawn(worldPos(c.s, c.l, c.h + 1), 0xffd84a, 8, 2.5);
-    if (env.P.coins % 10 === 0 && env.P.health < 3) { env.P.health++; ctx.cue("heart"); ctx.toast("10 coins: a heart back!", 1600); }
+    if (env.P.coins % 10 === 0 && env.P.health < 3) { env.P.health++; ctx.cue("heart"); ctx.toast("10 מטבעות החזירו לכם לב!", 1600); }
     env.refreshHud && env.refreshHud();
   }
   function pullLever(i, ctx) {
@@ -1164,25 +1164,25 @@ const InkSwamp = (() => {
     if (h.real) {
       S.hutState[i] = "open"; S.toadFree = true; S.toadT = 0;
       if (!ctx.scene("true-hut", {
-        score: "solve", heading: "The reflection was real", text: "The hut opens",
+        score: "solve", heading: "ההשתקפות הובילה לבקתה האמיתית", text: "הבקתה נפתחת",
         color: "green", duration: 1.25,
         frame: () => ctx.subjectFrame(worldPos(LAYOUT.hutS + 1, LAYOUT.huts[i].l, 1.5), 5.4, 1.5, -1.8)
       })) ctx.Audio.gate();
-      ctx.toast("The door opens!", 1800);
+      ctx.toast("הדלת נפתחת!", 1800);
       split("toad");
     } else {                                    // a painted fake: the paint runs off and the trunk is bare
       S.hutState[i] = "fake"; S.wrongHuts++;
       if (!ctx.cue("wrong")) ctx.Audio.tone(300, 0.3, "sawtooth", 0.1, 120);
       ctx.Particles.spawn(worldPos(LAYOUT.hutS + 1.2, LAYOUT.huts[i].l, 2.5), 0x9a40ff, 26, 4);
       h.g.children.forEach(c => { if (c.position.z > 2) c.visible = false; });
-      ctx.toast("Only paint! A fake hut.", 1800);
-      ctx.hint("Look at the water: only the real hut's light is reflected in the pond.", 6500);
+      ctx.toast("הבקתה הזאת עשויה מצבע!", 1800);
+      ctx.hint("הסתכלו על המים: רק האור של הבקתה האמיתית משתקף בבריכה.", 6500);
     }
   }
   function pickShroom(b, ctx) {
     b.taken = true; b.t = 0; b.g.visible = false; S.holding = true; S.held.visible = true;
     ctx.Audio.collect();
-    once("held", ctx, "Yoshi holds a glowing mushroom. Wait for Mario's fist to get stuck, then bring it to him.");
+    once("held", ctx, "יושי מחזיק פטרייה זוהרת. חכו שהאגרוף של מריו ייתקע ואז תנו לו אותה.");
   }
 
   // ---- mounting, Toad, the ferry ----
@@ -1192,11 +1192,11 @@ const InkSwamp = (() => {
     yoshiNpc.position.addScaledVector(yoshiNpc.position.clone().normalize(), Math.abs(Math.sin(S.t * 3)) * 0.12);
     if (Math.hypot(hs - LAYOUT.yoshi.s, hl - LAYOUT.yoshi.l) < 2.2) {
       S.mounted = true; yoshiNpc.visible = false;
-      if (!ctx.celebrateAbility("Yoshi Ride", "green", 0x9df4cb)) ctx.Audio.victory();
+      if (!ctx.celebrateAbility("רכיבה על יושי", "green", 0x9df4cb)) ctx.Audio.victory();
       split("yoshi");
-      ctx.toast("Yoshi lets Luigi ride!", 2400);
-      ctx.hint(ctx.isTouch ? "Jump, then tap Jump again and hold it to flutter.\nThe Punch button is Yoshi's tongue: it grabs coins, levers and more."
-        : "Space to jump, press it again in the air and hold to flutter.\nJ or F: Yoshi's tongue. It grabs coins, levers and more.", 9000);
+      ctx.toast("לואיג׳י יכול לרכוב על יושי!", 2400);
+      ctx.hint(ctx.isTouch ? "קפצו, לחצו שוב על קפיצה והחזיקו כדי לרחף.\nכפתור האגרוף מפעיל את הלשון של יושי. אפשר לתפוס איתה מטבעות ולהפעיל ידיות."
+        : "קפצו עם מקש הרווח. לחצו שוב באוויר והחזיקו כדי לרחף.\nJ או F מפעילים את הלשון של יושי, שתופסת מטבעות ומפעילה ידיות.", 9000);
     }
   }
   function updateToad(dt, ctx, hs, hl) {
@@ -1206,8 +1206,8 @@ const InkSwamp = (() => {
     if (S.toadT < 2.5) { toad.visible = true; const k = smooth(0, 2.5, S.toadT); const s = LAYOUT.hutS - 0.6 - 2.4 * k; placeAt(toad, s, rh.l, terrainH(s, rh.l), hs, hl); }
     else if (!S.toadSpoke) {
       S.toadSpoke = true;
-      ctx.toast("Toad: \"You found me!\"", 2400);
-      ctx.hint("Toad: \"I kept one glowing mushroom safe from the ink.\nIt cleans paint! Mario needs it, but he is too fast.\nThe old ferry crosses to the mushroom bed. It takes 10 coins.\"", 10000);
+      ctx.toast("טואד: ״מצאתם אותי!״", 2400);
+      ctx.hint("טואד: ״שמרתי פטרייה זוהרת אחת הרחק מהדיו.\nהיא מסירה צבע! מריו צריך אותה, אבל הוא מהיר מדי.\nהרפסודה הישנה מגיעה לערוגת הפטריות. ההפלגה עולה 10 מטבעות.״", 10000);
     } else if (S.toadT > 3 && S.ferry.state === "dock") { placeAt(toad, fe.s0 - 3, 3, 0.3, hs, hl); }   // he waits for you at the ferry dock
   }
   function placeRaft() {
@@ -1226,11 +1226,11 @@ const InkSwamp = (() => {
           P.coins -= fe.fare;
           env.refreshHud && env.refreshHud();
         }
-        ctx.toast("The raft sets off!", 1800); ctx.Audio.gate();
+        ctx.toast("הרפסודה יוצאת לדרך!", 1800); ctx.Audio.gate();
         if (S.toadSpoke) { toad.visible = true; }
       } else if (!F.warned || F.warned < S.t - 4) {
         F.warned = S.t;
-        ctx.hint(S.toadFree ? "The ferry needs 10 coins from the swamp. You have " + S.coins + "." : "The ferry won't move. Maybe someone in the huts knows how it works.", 4000);
+        ctx.hint(S.toadFree ? "ההפלגה עולה 10 מטבעות מהביצה. אספתם " + S.coins + "." : "הרפסודה לא זזה. אולי מישהו בבקתות יודע להפעיל אותה.", 4000);
       }
     }
     if (F.state === "crossing") {
@@ -1239,7 +1239,7 @@ const InkSwamp = (() => {
       placeRaft();
       if (onRaft) P.pos.copy(worldPos(hs + (F.s - prev), hl, raftSolid.top));
       if (S.toadSpoke) placeAt(toad, F.s - 1.0, 1.8, fe.deckY, F.s + 3, fe.l);
-      if (F.s >= fe.s1) { F.state = "arrived"; ctx.toast("The mushroom bed!", 1600); }
+      if (F.s >= fe.s1) { F.state = "arrived"; ctx.toast("הגענו לערוגת הפטריות!", 1600); }
     }
   }
   function updateBed(dt, ctx) {
@@ -1263,12 +1263,12 @@ const InkSwamp = (() => {
   function once(key, ctx, text, ms) { if (!S.hints[key]) { S.hints[key] = true; ctx.hint(text, ms || 6000); } }
   function updateHints(P, ctx, s, l) {
     const h = (k, cond, text, ms) => { if (cond) once(k, ctx, text, ms); };
-    h("land", S.marioScene === "away" && s < 6, "You are Luigi now. Follow Mario's purple footprints.", 8000);
-    h("yoshi", s > 4 && !S.mounted, "Someone is sniffing Mario's trail... Walk up to Yoshi!");
-    h("roots", S.mounted && s > 12 && s < 25, "Coins behind the hollow roots! Stick out Yoshi's tongue to grab them.");
-    h("pool", S.mounted && s > 22 && s < 28, "A wide paint pool. Jump, press jump again and hold it to flutter across!", 7000);
-    h("pond", s > 86 && s < 93, "Three huts beyond the pond... but which one is real?\nLook at the reflections in the water.", 8000);
-    h("roots2", S.toadFree && s > 103 && s < 110, "Tongue the coins between the roots: the ferry needs 10.");
+    h("land", S.marioScene === "away" && s < 6, "עכשיו אתם משחקים בתור לואיג׳י. עקבו אחרי העקבות הסגולים של מריו.", 8000);
+    h("yoshi", s > 4 && !S.mounted, "מישהו מרחרח את העקבות של מריו… גשו אל יושי!");
+    h("roots", S.mounted && s > 12 && s < 25, "יש מטבעות מאחורי השורשים החלולים! תפסו אותם בלשון של יושי.");
+    h("pool", S.mounted && s > 22 && s < 28, "בריכת צבע רחבה. קפצו, לחצו שוב על קפיצה והחזיקו כדי לרחף לצד השני!", 7000);
+    h("pond", s > 86 && s < 93, "מעבר לבריכה יש שלוש בקתות… איזו מהן אמיתית?\nחפשו את ההשתקפויות במים.", 8000);
+    h("roots2", S.toadFree && s > 103 && s < 110, "תפסו את המטבעות בין השורשים בלשון של יושי. להפלגה צריך 10.");
   }
   function split(name) { if (S.splits.some(x => x.name === name)) return; const prev = S.splits.length ? S.splits[S.splits.length - 1].t : 0; S.splits.push({ name, t: S.t, seg: S.t - prev }); }
   function checkpointUpdate(P, ctx, s, l, hh) {
@@ -1364,12 +1364,12 @@ const InkSwamp = (() => {
   function abilities() { return S.mounted ? { flutter: true, tongue: true } : { flutter: false, tongue: false }; }
 
   function objective() {
-    if (S.rescued) return "Enter the gate";
-    if (S.marioScene === "fight") return "Give Mario the mushrooms (" + S.fight.cured + "/3)";
-    if (S.ferry.state !== "dock") return "Cross to the mushroom bed";
-    if (S.toadFree) return "Coins for the ferry (" + S.coins + "/10)";
-    if (!S.mounted) return "Follow Mario's trail";
-    return "Follow the purple footprints";
+    if (S.rescued) return "היכנסו לשער";
+    if (S.marioScene === "fight") return "תנו למריו פטריות (" + S.fight.cured + "/3)";
+    if (S.ferry.state !== "dock") return "חצו אל ערוגת הפטריות";
+    if (S.toadFree) return "מטבעות להפלגה (" + S.coins + "/10)";
+    if (!S.mounted) return "עקבו אחרי מריו";
+    return "עקבו אחרי העקבות הסגולים";
   }
   function hudText() { const n = (env && env.P && env.P.coins) || 0; return "🦖 " + objective() + (n ? "   🪙 " + n : ""); }
 

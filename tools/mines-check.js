@@ -110,13 +110,13 @@ const H = require("./harness");
     return { original, blocked, hint, quick, jumpsBefore, hits, reset: bm.spurWall, resetBlocked };
   });
   c.ok("the wall starts with three visible slabs, triple thickness, and a three-punch hint",
-    r.original.visibleLayers.join() === "true,true,true" && Math.abs(r.original.back - r.original.front - 3.6) < 0.001 && r.hint.includes("Three layers"), r);
+    r.original.visibleLayers.join() === "true,true,true" && Math.abs(r.original.back - r.original.front - 3.6) < 0.001 && r.hint.includes("שלוש שכבות"), r);
   c.ok("walking and a quick punch leave every layer intact", r.blocked <= r.original.front && r.quick.broken === 0, r);
   c.ok("a double jump cannot bypass the intact or partly broken wall",
     r.jumpsBefore.every(s => s <= r.original.front) && r.hits.slice(0, 2).every(h => h.jumps.every(s => s <= h.wall.front)), r);
   c.ok("each charged punch on release peels one visible slab and reports the progress", r.hits.every((h, i) =>
     h.held === i && h.wall.broken === i + 1 && h.wall.visibleLayers.every((visible, j) => visible === (j > i)) &&
-    (i === 2 ? h.feedback === "Wall open!" : h.feedback.includes(`${i + 1}/3`))), r);
+    (i === 2 ? h.feedback === "נפתח מעבר בקיר!" : h.feedback.includes(`${i + 1} מתוך 3`))), r);
   c.ok("the first two hits leave a solid barrier and only the third opens the passage",
     r.hits.slice(0, 2).every((h, i) => !h.wall.gone && h.reached <= h.wall.front &&
       Math.abs(h.wall.front - r.original.front - (i + 1) * 1.2) < 0.001) &&

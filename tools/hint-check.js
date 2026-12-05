@@ -9,7 +9,8 @@ const vis = (page) => page.evaluate(() => {
   const h = document.getElementById("hint"), s = document.getElementById("hintSay"), t = document.getElementById("toast");
   const goal = document.getElementById("shards");
   const rect = h.getBoundingClientRect();
-  return { hint: h.classList.contains("show"), text: document.getElementById("hintText").textContent, say: s.classList.contains("on") ? s.textContent : "",
+  const rtl = document.documentElement.lang === "he" && getComputedStyle(h).direction === "rtl";
+  return { rtl, hint: h.classList.contains("show"), text: document.getElementById("hintText").textContent, say: s.classList.contains("on") ? s.textContent : "",
     toast: t.classList.contains("show"), toastLeft: t.getBoundingClientRect().left, size: parseFloat(getComputedStyle(h).fontSize),
     rect: rect.toJSON(), W: innerWidth, goal: goal.textContent, goalLeft: goal.getBoundingClientRect().left,
     hit: document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)?.tagName };
@@ -23,7 +24,7 @@ const vis = (page) => page.evaluate(() => {
     const c = H.checker("hints stay until OK (desktop)");
     await page.evaluate(() => { window.__dbg.pause = false; });
     let v = await vis(page);
-    c.ok("the controls hint shows on entering star 1", v.hint && /WASD/.test(v.text), v.text);
+    c.ok("the controls hint shows on entering star 1", v.hint && v.rtl && /לקפיצה/.test(v.text) && /WASD/.test(v.text), v.text);
     c.ok("hint text is at least 19px", v.size >= 19, v.size);
     c.ok("the goal and hint stay on the right edge", v.goalLeft > v.W * .64 && v.rect.left > v.W * .64, v.rect);
     c.ok("the hint lets camera drags reach the canvas", v.hit === "CANVAS", v.hit);
@@ -44,13 +45,13 @@ const vis = (page) => page.evaluate(() => {
     await page.waitForTimeout(500);
     c.ok("Enter closes it", !(await vis(page)).hint);
 
-    await page.evaluate(() => toast('Toad: "You found me!"', 2400));
+    await page.evaluate(() => toast('טואד: ״מצאתם אותי!״', 2400));
     await page.waitForTimeout(3500);
     v = await vis(page);
-    c.ok("a quoted line stays in the hint box", v.hint && v.say === 'Toad: "You found me!"' && !v.toast, v);
-    await page.evaluate(() => hint("The old ferry crosses to the mushroom bed.", 6000));
+    c.ok("a quoted line stays in the hint box", v.hint && v.say === 'טואד: ״מצאתם אותי!״' && !v.toast, v);
+    await page.evaluate(() => hint("הרפסודה מגיעה לערוגת הפטריות.", 6000));
     v = await vis(page);
-    c.ok("a hint after it keeps the quoted line above", v.say && /ferry/.test(v.text), v);
+    c.ok("a hint after it keeps the quoted line above", v.say && /הרפסודה/.test(v.text), v);
     await page.click("#hintOk");
     await page.waitForTimeout(500);
     v = await vis(page);
@@ -66,7 +67,7 @@ const vis = (page) => page.evaluate(() => {
     c.ok("a plain cheer shows at the right edge", v.toast && v.toastLeft > v.W * .64);
     await page.waitForTimeout(1500);
     c.ok("and fades by itself", !(await vis(page)).toast);
-    const goals = [/lantern/i, /thuds/i, /trail/i, /crater/i];
+    const goals = [/פנס/, /חבטות/, /מריו/, /מכתש/];
     await page.evaluate(() => { window.__dbg.pause = true; });
     for (let i = 0; i < goals.length; i++) {
       await page.evaluate(i => { goToStar(i); hint("Current route hint."); }, i);
@@ -89,7 +90,7 @@ const vis = (page) => page.evaluate(() => {
     await page.evaluate(() => {
       window.__dbg.pause = true;
       goToStar(2);
-      hint("Stand in front of a tree trunk. When Mario charges, jump aside!\nThen give him a glowing mushroom (tongue the mushroom bed first).");
+      hint("עמדו לפני גזע עץ. כשמריו מסתער, קפצו הצידה!\nתפסו פטרייה זוהרת מהערוגה בעזרת הלשון של יושי ותנו אותה למריו.");
     });
     v = await vis(page);
     const controls = await page.evaluate(() => {

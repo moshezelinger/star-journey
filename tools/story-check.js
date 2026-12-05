@@ -204,7 +204,7 @@ const H = require("./harness");
   await shot("9-pullback");
   await at(20);
   r = await ev(() => ({ state: window.__dbg.state, shown: !document.getElementById("victory").classList.contains("hidden"), title: document.querySelector("#victory h2").textContent }));
-  c.ok("the homecoming ends on the victory screen", r.state === "VICTORY" && r.shown && /home/i.test(r.title), r);
+  c.ok("the homecoming ends on the victory screen", r.state === "VICTORY" && r.shown && r.title === "כולם חזרו הביתה!", r);
   await shot("10-victory");
   await ev(() => document.getElementById("menuBtn").click());
   r = await ev(() => ({ state: window.__dbg.state, home: window.__dbg.Story.debug.cast.brother.parent.visible }));
