@@ -1,9 +1,9 @@
 "use strict";
-// Frames of Yoshi's tongue on the Ink Swamp (star 3): the rider faces a coin behind a
-// hollow root and sticks out the tongue. Each frame is a 2x2 sheet: profile, three-quarter
+// Frames of Yoshi's tongue on the Ink Swamp (star 3): the rider faces a low coin five steps
+// ahead (or, with --root, one behind a hollow root) and sticks out the tongue. Each frame is a 2x2 sheet: profile, three-quarter
 // front, a close-up of the snout, and the player's own camera.
 //
-//   node tools/tongue-frames.js [label] [--open]
+//   node tools/tongue-frames.js [label] [--root] [--code]
 //   --code: the dinosaur built in code instead of the installed model
 // Output: tools/out/tongue-frames/<label>/tongue-NN.png and a contact sheet sheet.png
 const H = require("./harness");
@@ -23,7 +23,7 @@ const SIZE = 720;
     const p = h.page;
     await p.evaluate(() => { window.goToStar(3); });
     await p.waitForFunction(() => window.__dbg.ready);
-    await p.evaluate(o => { window.__open = o; }, process.argv.includes("--open"));
+    await p.evaluate(o => { window.__root = o; }, process.argv.includes("--root"));
     const info = await p.evaluate(() => {
       const d = window.__dbg; d.goTo(2); d.step(30);
       const sw = d.InkSwamp.debug;
@@ -32,9 +32,10 @@ const SIZE = 720;
       d.place(5.5, -3, 0.2); d.keys.KeyW = true; d.step(40); d.keys.KeyW = false;
       for (let i = 0; i < 110 && Drama.locked; i++) d.step(1);
       const L = sw.layout, root = L.roots[1];
-      const OPEN = window.__open, l0 = OPEN ? -4 : 3.2, l1 = OPEN ? -12 : 9.1;   // --open: an empty stretch of mud, for clean frames
-      d.place(root.s, l0, 0.2); d.step(10);
-      const a = sw.worldPos(root.s, l0, 0.2), b = sw.worldPos(root.s, l1, 0.2);
+      // default: a low coin in the open (s 108, l 3.5) five steps ahead; --root: the coin behind a hollow root
+      const ROOT = window.__root, s0 = ROOT ? root.s : 108, l0 = ROOT ? 3.2 : -1.5, l1 = ROOT ? 9.1 : 3.5;
+      d.place(s0, l0, 0.2); d.step(10);
+      const a = sw.worldPos(s0, l0, 0.2), b = sw.worldPos(s0, l1, 0.2);
       d.P.face.copy(b.sub(a)).normalize(); d.camDir.copy(d.P.face); d.step(4);
       window.__dbg.pause = true;
       hint("", 1);
@@ -45,15 +46,15 @@ const SIZE = 720;
       const right = new THREE.Vector3().crossVectors(face, up).normalize();
       window.tongueFrame = () => {
         const cam = camera, W = renderer.domElement.clientWidth, Hh = renderer.domElement.clientHeight, w = W / 2, hh = Hh / 2;
-        const head = d.P.pos.clone().addScaledVector(up, 1.35).addScaledVector(face, 2.6);
+        const head = d.P.pos.clone().addScaledVector(up, 1.2).addScaledVector(face, 2.4);
         const snout = d.P.pos.clone().addScaledVector(up, 1.2).addScaledVector(face, 0.9);
         const fov = cam.fov, aspect = cam.aspect, cp = cam.position.clone(), cu = cam.up.clone(), cq = cam.quaternion.clone();
         cam.aspect = w / hh;
         renderer.setScissorTest(true);
         const views = [
-          [0, hh, () => cam.position.copy(head).addScaledVector(right, -7).addScaledVector(up, 0.6), head, 45],
-          [w, hh, () => cam.position.copy(head).addScaledVector(face, 5).addScaledVector(right, -3.5).addScaledVector(up, 1.6), head, 45],
-          [0, 0, () => cam.position.copy(snout).addScaledVector(right, -2.2).addScaledVector(face, 0.3).addScaledVector(up, 0.2), snout, 40],
+          [0, hh, () => cam.position.copy(head).addScaledVector(right, -6.5).addScaledVector(up, 0.5), head, 50],
+          [w, hh, () => cam.position.copy(head).addScaledVector(face, 4.5).addScaledVector(right, -3).addScaledVector(up, 1.2), head, 50],
+          [0, 0, () => cam.position.copy(snout).addScaledVector(right, -2.4).addScaledVector(face, 0.4).addScaledVector(up, 0.2), snout, 40],
           [w, 0, () => { cam.position.copy(cp); }, null, fov]
         ];
         updatePlanetDetail();

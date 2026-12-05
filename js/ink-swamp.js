@@ -417,7 +417,7 @@ const InkSwamp = (() => {
   // the characters themselves are built in js/characters.js (original designs)
   function makeLuigiStand(o) { return Characters.brother(Object.assign({ height: 1.8, lantern: false }, o || {})).g; }
   function makeYoshiStand() { return Characters.dinosaur().g; }
-  let luigiFoot = null, rider = null, tongue = null, yoshiNpc = null, toad = null, mario = null, squid = null, piranhas = [];
+  let luigiFoot = null, rider = null, tongue = null, tongueCoin = null, yoshiNpc = null, toad = null, mario = null, squid = null, piranhas = [];
   let mb = null, mRest = null, mPrev = null, mPhase = 0, mMove = 0, mFist = 0;   // the painted hero's pose (poseMario)
   function buildCharacters() {
     // Luigi on foot (the player before the dinosaur comes)
@@ -430,6 +430,8 @@ const InkSwamp = (() => {
     seat.model = withModel("luigi", seat, []);
     Characters.mount(seat, y);                 // the seat rises and falls with the dinosaur's steps
     tongue = Characters.tongue(y); rider.add(tongue.g);   // it comes out of the mouth, under the round nose
+    tongueCoin = new THREE.Mesh(kitGeometry("coin", () => { const g = new THREE.CylinderGeometry(0.42, 0.42, 0.1, 16); g.rotateX(Math.PI / 2); return g; }), coinMat);
+    tongueCoin.scale.setScalar(0.6); tongueCoin.position.z = 0.12; tongueCoin.visible = false; tongue.tip.add(tongueCoin);
     S.held = new THREE.Group(); S.held.position.set(0, 1.5, 1.25); S.held.visible = false;
     add(S.held, new THREE.Mesh(new THREE.SphereGeometry(0.35, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), H.mat(0x60ffd0, { emissive: 0x20d0a0, emissiveIntensity: 1.2 })), 0, 0, 0);
     rider.add(S.held);
@@ -836,15 +838,24 @@ const InkSwamp = (() => {
   }
   function punchHit(P, fwd, up) {
     if (!S.mounted) return 0;
+    const cands = targets(P, fwd);
+    if (cands.length && isFinite(cands[0].d)) { cands[0].go(); return 1; }
+    return 0;
+  }
+  // what the tongue can grab along fwd, the closest first (d: distance from the mouth)
+  function targets(P, fwd) {
     const ctx = env, m = mouth(P);
     // everything within reach along the tongue: the closest thing it touches is what it grabs
+    let lastP = null;
     const reach = (local, r) => {
+      lastP = local;
       const v = local.clone().sub(m), along = v.dot(fwd);
       if (along < 0 || along > TONGUE) return Infinity;
       const off = v.clone().addScaledVector(fwd, -along).length();
       return off < (r || 1.4) ? along : Infinity;
     };
-    const cands = [];
+    const cands = [], push = cands.push.bind(cands);
+    cands.push = (c) => { c.p = lastP; return push(c); };   // each one keeps where it is (p), for the tongue to aim at
     for (const c of coins) if (!c.taken) cands.push({ d: reach(localPos(c.s, c.l, c.h + 1), 2.6), go: () => takeCoin(c, ctx) });
     S.huts.forEach((h, i) => { if (S.hutState[i] === "closed") cands.push({ d: reach(localPos(LAYOUT.leverS, LAYOUT.huts[i].l, 1.4), 1.6), go: () => pullLever(i, ctx) }); });
     S.bedShrooms.forEach(b => { if (!b.taken && !S.holding) cands.push({ d: reach(localPos(b.s, b.l, terrainH(b.s, b.l) + 0.6), 1.6), go: () => pickShroom(b, ctx) }); });
@@ -859,11 +870,11 @@ const InkSwamp = (() => {
     const f = S.fight;
     if (S.holding && f.state === "stuck") cands.push({ d: reach(localPos(f.s, f.l, 1.2), 1.8), go: () => feedMario(ctx) });
     cands.sort((a, b) => a.d - b.d);
-    if (cands.length && isFinite(cands[0].d)) { cands[0].go(); return 1; }
-    return 0;
+    return cands;
   }
   function takeCoin(c, ctx) {
     c.taken = true; c.holder.visible = false; S.coins++;
+    if (S.lick) S.lick.carry = true;           // the coin rides back into the mouth on the tip
     env.P.coins = (env.P.coins || 0) + 1;
     ctx.Audio.collect();
     ctx.Particles.spawn(worldPos(c.s, c.l, c.h + 1), 0xffd84a, 8, 2.5);
@@ -957,8 +968,17 @@ const InkSwamp = (() => {
 
   // ---- tongue drawing, the rider, hints, checkpoints ----
   function updateTongue(P) {
-    if (!S.mounted || P.punchT <= 0) { tongue.set(0); return; }
-    tongue.set(TONGUE * Characters.tongueReach(1 - P.punchT / P.punchDuration));
+    if (!S.mounted || P.punchT <= 0) { tongue.set(0); S.lick = null; tongueCoin.visible = false; return; }
+    if (!S.lick) {
+      // it reaches as far as the thing it will grab, not through it, and points straight at it
+      // even while the body is still turning toward it
+      const t = targets(P, P.punchDir)[0], hit = t && isFinite(t.d);
+      S.lick = { len: hit ? Math.min(TONGUE, Math.max(1.2, t.d - 0.2)) : TONGUE, carry: false,
+        at: hit ? t.p.clone().add(center) : mouth(P).add(center).addScaledVector(P.punchDir, TONGUE) };
+    }
+    tongue.set(S.lick.len * Characters.tongueReach(1 - P.punchT / P.punchDuration));
+    if (tongue.g.visible) { rider.updateMatrixWorld(true); tongue.g.lookAt(S.lick.at); }
+    tongueCoin.visible = S.lick.carry;
   }
   function once(key, ctx, text, ms) { if (!S.hints[key]) { S.hints[key] = true; ctx.hint(text, ms || 6000); } }
   function updateHints(P, ctx, s, l) {
