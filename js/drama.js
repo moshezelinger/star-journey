@@ -153,6 +153,10 @@ const Drama = (() => {
     if (current) {
       current.time += dt;
       skip.hidden = current.time < SKIP_DELAY;
+      if (current.caption) {
+        const text = current.caption(current.time);
+        if (title.textContent !== text) title.textContent = text;
+      }
       if (current.progress) current.progress(Math.min(1, current.time / current.duration));
       if (current.time >= current.duration || current.complete?.()) end(false);
     }
@@ -195,7 +199,7 @@ const Drama = (() => {
     get lastCue() { return lastCue; },
     get shot() {
       if (!current || !current.frame) return null;
-      const shot = current.frame(motion.matches ? .5 : current.time / current.duration);
+      const shot = current.frame(motion.matches ? .5 : current.time / current.duration, current.time, motion.matches);
       return shot && { ...shot, kind: "story-" + current.id };
     },
     get ducking() { return !!phrase && phrase.ctx.currentTime < phrase.end; }

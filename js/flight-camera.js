@@ -104,10 +104,10 @@ const FlightCamera = (() => {
       camera.up.set(0, 1, 0).applyQuaternion(camera.quaternion);
       focus.copy(position).addScaledVector(camera.up, 0.9);
       // Let the attacker share the shot without overriding the camera rotation.
-      const shoulder = ambush && !reducedMotion
-        ? -1.15 * MathUtils.smoothstep(progress, 0.28, 0.38) * (1 - MathUtils.smoothstep(progress, 0.54, 0.66))
+      const close = ambush && !reducedMotion
+        ? MathUtils.smoothstep(progress, 0.24, 0.39) * (1 - MathUtils.smoothstep(progress, 0.53, 0.69))
         : 0;
-      offset.set(shoulder, 0, 13.5).applyQuaternion(camera.quaternion);
+      offset.set(-0.9 * close, 0, 13.5 - 6 * close).applyQuaternion(camera.quaternion);
       camera.position.copy(focus).add(offset);
     };
   }
