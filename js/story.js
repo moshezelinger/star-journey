@@ -64,7 +64,7 @@ const Story = (() => {
   const FLUNG = [                     // [who, star index, launch time in the opening, colour]
     ["toad", 2, 15.0, 0x60e0ff], ["dino", 2, 15.5, 0x70ff90], ["ape", 1, 16.0, 0xffb040], ["brother", 0, 16.5, 0x60ff80], ["hero", 0, 17.1, 0xff5050]
   ];
-  const INTRO_END = 22.4, ENDING_END = 16;
+  const APPROACH = 21.1, TOUCHDOWN = 22.4, INTRO_END = 29.5, ENDING_END = 16;
   // The pace (issue #31, Moshe 1.12: "too fast, and the captions too; slower, so there is time to
   // read; there was no narration"). Every time in the scene code below is in script seconds, as
   // it was; the scene clock runs through PACE, a map from real seconds to script seconds that
@@ -72,9 +72,9 @@ const Story = (() => {
   // so that each line is typed and then stays up for 1.2 s + 0.06 s a letter before the next
   // one, and no line starts while the narrator speaks (tools/story-check.js checks both).
   // [script, real] pairs: the village 0-15 s, the young villain 15-24.7, the whirl 24.7-30,
-  // the friends flung one by one 30-38, the hero's flight 38-47.
+  // the friends flung one by one 30-38, the hero's flight 38-47, the meadow 47-54.1.
   const PACE = {
-    intro: [[0, 0], [6.5, 9], [9, 15], [12, 24.7], [15, 30], [16, 33.6], [16.5, 36], [17.1, 38], [22.4, 47]],
+    intro: [[0, 0], [6.5, 9], [9, 15], [12, 24.7], [15, 30], [16, 33.6], [16.5, 36], [17.1, 38], [TOUCHDOWN, 47], [INTRO_END, 47 + INTRO_END - TOUCHDOWN]],
     ending: [[0, 0], [6.6, 14.5], [8.6, 16.8], [12, 31.9], [16, 38.6]]
   };
   function scriptAt(kind, real) {
@@ -215,7 +215,10 @@ const Story = (() => {
   // how far the clock may run: up to the next beat, or the end of the scene, while a beat waits for Next
   function limit() {
     if (!run.gate || run.gate.acked) return Infinity;
-    return run.beat < run.beats.length ? run.beats[run.beat].at : PACE[run.kind][PACE[run.kind].length - 1][1] - 0.01;
+    if (run.beat < run.beats.length) return run.beats[run.beat].at;
+    // Finish the last narration before the landing, leaving the meadow free of captions.
+    const pace = PACE[run.kind];
+    return pace[pace.length - (run.kind === "intro" ? 2 : 1)][1] - .01;
   }
 
 
@@ -545,7 +548,9 @@ const Story = (() => {
     run = null;
     Dialogue.clear();
     if (G) G.visible = false;
-    env.playerRig.position.y = 0;
+    WindGardens.arrivalDetail(1);
+    env.playerRig.position.set(0, 0, 0);
+    env.playerRig.rotation.set(0, 0, 0);
   }
   function once(key, fn) { if (!run.said[key]) { run.said[key] = true; fn(); } }
 
@@ -570,6 +575,86 @@ const Story = (() => {
     if (k >= 1) { cam.position.copy(pos); camLook.copy(look); }
     else { cam.position.lerp(pos, k); camLook.lerp(look, k); }
     cam.lookAt(camLook);
+  }
+
+  const meadow = (s, l, h) => WindGardens.worldPos(s, l, h);
+  const arrivalHeight = 38, arrivalStart = -17, impactSpot = -1.5;
+  function windFlight(f, planet, launch) {
+    // Leave the village on the existing arc. From well outside Wind Gardens,
+    // turn around its centre at altitude before descending along the meadow.
+    const turn = 0.23;
+    const edge = bezier(f.from, f.mid, f.end, turn, new V3()).sub(planet.center);
+    const approach = meadow(arrivalStart, 0, 0).sub(planet.center).normalize();
+    const edgeRadius = edge.length();
+    edge.normalize();
+    const axis = new V3().crossVectors(edge, approach).normalize();
+    const angle = edge.angleTo(approach);
+    const turnTime = Math.sqrt(turn / 2);
+    const approachTime = (APPROACH - launch) / f.dur;
+    return (t, k, out) => {
+      if (t >= APPROACH) {
+        const d = clamp((t - APPROACH) / (TOUCHDOWN - APPROACH), 0, 1);
+        return out.copy(meadow(lerp(arrivalStart, impactSpot, d), 0, arrivalHeight * (1 - d * d)));
+      }
+      if (k < turnTime) return bezier(f.from, f.mid, f.end, 2 * k * k, out);
+      const d = smooth(turnTime, approachTime, k);
+      return out.copy(edge).applyAxisAngle(axis, d * angle)
+        .multiplyScalar(lerp(edgeRadius, planet.radius + arrivalHeight, d)).add(planet.center);
+    };
+  }
+
+  function meadowCamera(t, landing, reduced) {
+    const recover = smooth(1.7, 3.7, t);
+    const reveal = smooth(3.7, 4.75, t);
+    const settle = smooth(6.08, INTRO_END - TOUCHDOWN, t);
+    const mill = WindGardens.windmillView();
+    // Cut along his line of sight past the foreground rise. This lets the
+    // real mill and its sails read clearly while the ravine still shows the distance.
+    if (t >= 4.75 && t < 6.08) return { pos: meadow(56, 1.5, 15), look: mill };
+    // The low side view keeps the body in frame. Swing behind his shoulder
+    // as he stands, so his gaze leads the player to the sails on the horizon.
+    const crane = reduced ? (t >= 3.85 ? 1 : 0) : reveal;
+    const pos = meadow(lerp(-2.5, -11.5, crane), lerp(4.4, 2.4, crane),
+      lerp(lerp(1.35, 2.9, recover), 9.5, crane));
+    const look = landing.clone().addScaledVector(env.P.up, lerp(.42, 1.3, recover))
+      .lerp(mill, .085 * crane);
+    const follow = env.landingFollow();
+    pos.lerp(follow.pos, settle); look.lerp(follow.look, settle);
+    return { pos, look };
+  }
+
+  function recoverAtLanding(t, dt) {
+    const P = env.P, rig = env.playerRig, reduced = env.reducedMotion();
+    const slide = 1 - Math.pow(1 - clamp(t / .48, 0, 1), 3);
+    const landing = meadow(lerp(impactSpot, 0, slide), 0, 0);
+    const up = P.up.copy(landing).sub(env.planets[0].center).normalize();
+    const forward = meadow(2, 0, 0).sub(landing);
+    const lookAround = .58 * smooth(1.25, 1.9, t) - 1.2 * smooth(1.9, 2.55, t) + .62 * smooth(2.55, 3.65, t);
+    const scanBody = smooth(2.25, 3.05, t);
+    hero().position.copy(landing); P.pos.copy(landing);
+    orient(hero(), up, forward.applyAxisAngle(up, lookAround * scanBody));
+    poseHero(dt, up, false);
+
+    const fall = smooth(0, .36, t), prop = smooth(1.3, 1.95, t), kneel = smooth(2.45, 3.2, t);
+    const stand = smooth(3.25, 3.85, t);
+    rig.rotation.x = -1.53 * fall + .38 * prop + 1.58 * kneel - .43 * stand;
+    rig.position.y = .28 * fall - .10 * prop * (1 - kneel) - .47 * kneel + .19 * stand;
+    const crouch = fall * .24 + kneel * .82 - stand * 1.06;
+    const { bones, restRot } = hero().userData;
+    if (bones.Head_011) {
+      bones.Head_011.rotation.x = restRot.Head_011.x + lookAround * (1 - scanBody);
+      bones.Head_011.rotation.z = restRot.Head_011.z + .26 * prop * (1 - kneel);
+    }
+    if (bones.LegL_03) bones.LegL_03.rotation.z -= crouch * .65;
+    if (bones.LegR_06) bones.LegR_06.rotation.z += crouch * .36;
+    if (bones.KneeL_04) bones.KneeL_04.rotation.z += crouch;
+    if (bones.KneeR_07) bones.KneeR_07.rotation.z -= crouch * .8;
+    if (bones.ArmR_026) bones.ArmR_026.rotation.x -= .65 * prop * (1 - stand);
+
+    once("touchdown", () => env.touchdown(landing, up));
+    const frame = meadowCamera(t, landing, reduced);
+    env.camera.up.copy(up);
+    camTo(frame.pos, frame.look, 1);
   }
 
   // ---------------- the opening ----------------
@@ -618,19 +703,20 @@ const Story = (() => {
       let f = run.fly[who];
       if (t >= at && !f) {
         const s = SPOTS[who], from = surf(s.x, s.z, 0), target = env.planets[star];
-        const end = who === "hero" ? target.center.clone().addScaledVector(target.def.spawnDir.clone().normalize(), target.radius)
+        const end = who === "hero" ? meadow(impactSpot, 0, 0)
           : target.center.clone().addScaledVector(C.clone().sub(target.center).normalize(), target.radius);
-        f = run.fly[who] = { from, mid: from.clone().addScaledVector(UP, 45).addScaledVector(end.clone().sub(from).normalize(), 40), end, dur: who === "hero" ? 5.2 : 7, prev: from.clone(), endUp: end.clone().sub(target.center).normalize() };
+        f = run.fly[who] = { from, mid: from.clone().addScaledVector(UP, 45).addScaledVector(end.clone().sub(from).normalize(), 40), end, dur: who === "hero" ? TOUCHDOWN - at : 7, prev: from.clone() };
+        if (who === "hero") f.route = windFlight(f, target, at);
         env.Particles.spawn(from.clone().addScaledVector(UP, 1), col, 30, 5);
         env.Particles.spawn(from.clone().addScaledVector(UP, 1), 0xb050ff, 24, 4);
         A.boom();
         comets[who].g.visible = true; comets[who].last.copy(from);
       }
       if (!f) continue;
+      if (f.route && t >= TOUCHDOWN) { comets[who].g.visible = false; continue; }
       const k = clamp((t - at) / f.dur, 0, 1);
-      const e = who === "hero" ? (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2) : k * k * (1.6 - 0.6 * k);
-      const pos = bezier(f.from, f.mid, f.end, e, new V3());
-      const up = who === "hero" ? UP.clone().lerp(f.endUp, smooth(0.3, 1, k)).normalize() : UP;
+      const pos = f.route ? f.route(t, k, new V3()) : bezier(f.from, f.mid, f.end, k * k * (1.6 - .6 * k), new V3());
+      const up = f.route ? UP.clone().lerp(pos.clone().sub(env.planets[0].center).normalize(), smooth(.38, .9, k)).normalize() : UP;
       flyCharacter(obj, pos, f.prev, up);
       placeComet(comets[who], pos.clone().addScaledVector(up, 0.8), cam, dt);
       comets[who].g.visible = k < 0.97;
@@ -645,6 +731,15 @@ const Story = (() => {
       camTo(surf(lerp(4.5, 2, k), lerp(9.6, 18, k), lerp(2.3, 12, k)), surf(0, -3, lerp(3.3, 16, k)), Math.min(1, dt * 3));
     }
     const hf = run.fly.hero;
+    if (t >= APPROACH) once("arrival-sky", () => {
+      WindGardens.arrivalDetail(.6);
+      env.arrivalSky();
+    });
+    if (t >= TOUCHDOWN) {
+      recoverAtLanding(Math.min(t, INTRO_END) - TOUCHDOWN, dt);
+      if (t >= INTRO_END) finish();
+      return;
+    }
     if (hf && t >= 17.6) {
       once("follow", () => {
         for (const k of ["brother", "ape", "dino", "toad"]) cast[k].visible = false;    // far away now: only their shooting stars
@@ -654,16 +749,21 @@ const Story = (() => {
       if (dir.lengthSq() > 1e-6) {
         dir.normalize();
         run.camDir = run.camDir ? run.camDir.lerp(dir, Math.min(1, dt * 4)).normalize() : dir.clone();
-        camTo(hero().position.clone().addScaledVector(run.camDir, -11).addScaledVector(hf.up, 3.5), hero().position, 1);
+        const pos = hero().position.clone().addScaledVector(run.camDir, -11).addScaledVector(hf.up, 3.5);
+        const look = hero().position.clone().addScaledVector(hf.up, .8);
+        const blend = smooth(22, TOUCHDOWN, t);
+        if (blend > 0) {
+          const frame = meadowCamera(0, hero().position, env.reducedMotion());
+          pos.lerp(frame.pos, blend); look.lerp(frame.look, blend);
+        }
         cam.up.copy(hf.up);
+        camTo(pos, look, 1);
       }
     }
     // the hero's pose: standing, then in the air from the moment he is flung
     const heroUp = hf ? hf.up : UP;
     poseHero(dt, heroUp, !!hf);
     env.P.pos.copy(hero().position);
-    if (t >= INTRO_END - 0.3) once("fade", () => env.fade());     // black over the landing; play starts under it
-    if (t >= INTRO_END) finish();
   }
 
   // ---------------- the homecoming ----------------
@@ -745,7 +845,7 @@ const Story = (() => {
     poseHero(dt, UP, false);
   }
 
-  function finish() {
+  function finish(skipped = false) {
     if (!run || run.done) return;
     run.done = true;
     Dialogue.clear();
@@ -760,7 +860,7 @@ const Story = (() => {
       env.playerRig.position.y = 0;
       rainbow.tubes.forEach(tb => tb.geometry.setDrawRange(0, Infinity));
     }
-    env.onEnd(run.kind);
+    env.onEnd(run.kind, skipped);
   }
 
   function update(dt) {
@@ -779,7 +879,7 @@ const Story = (() => {
     if (run && !run.done) { run.dt = dt; beats(); }
   }
   // a tap or a key: straight to the end of the scene (not in its first moment, so the tap on Play does not skip it)
-  function skip(force) { if (run && !run.done && (force || run.real > 0.3)) { Voices.stop(); env.showNext(false); finish(); } }
+  function skip(force) { if (run && !run.done && (force || run.real > 0.3)) { Voices.stop(); env.showNext(false); finish(true); } }
 
   return {
     attach(e) { env = e; },
@@ -787,6 +887,8 @@ const Story = (() => {
     get playing() { return !!run && !run.done; },
     get speaking() { return Voices.busy; },                 // index.html lowers the music under a voice
     get waiting() { return !!run && !run.done && run.waiting; },
+    get windArrival() { return !!run && run.kind === "intro" && run.t >= APPROACH; },
+    get arrivalSpace() { return 1 - smooth(APPROACH, TOUCHDOWN, run.t); },
     next, unlockSpeech() { Voices.unlock(); },
     // the friends look at the hero's head while he stands with them (index.html passes it to Characters.look)
     lookPoint(out) { return out.copy(env.P.pos).addScaledVector(UP, 1.3); },

@@ -794,8 +794,7 @@ PLANET_DEFS.forEach(buildPlanet);
 // Full detail on the ground and near the endpoints of a space flight.
 function updatePlanetDetail() {
   for (const p of planets) {
-    // the story scenes (js/story.js) show the stars without their detail; the opening ends in a fade
-    // to black, and Wind Gardens' detail comes back under it as play starts
+    // Show the landing meadow during the last stretch of the opening flight.
     const story = state === S.STORY || (state === S.VICTORY && Story.kind);
     let near = p === active || P.pos.distanceTo(p.center) - p.radius < p.radius * 1.5 ||
       (state === S.TRANSITION && transition && planets[transition.next] === p);
@@ -806,7 +805,7 @@ function updatePlanetDetail() {
       // the next star shows its trees and buildings while it stands whole ahead (issue #51)
       if (p === planets[transition.next] && P.pos.distanceTo(p.center) < p.radius * 3.2) near = true;
     }
-    if (story) near = false;
+    if (story) near = p === planets[0] && Story.windArrival;
     if (p.clouds && cosmos) p.clouds.visible = state !== S.MENU;
     if (p.detail.visible !== near) p.detail.visible = near;
   }
@@ -1993,15 +1992,18 @@ function beginStory(kind) {
   Story.start(kind);
   applySky();
 }
-function endStory(kind) {
+function endStory(kind, skipped) {
   ui.skip.classList.remove("on");
   document.body.classList.remove("story-scene");
   if (kind === "intro") {
     clearStory();
     Story.stop();
     landOnPlanet(0);
+    P.face.copy(camDir);
+    poseHero(0, P.up);
     startTime = performance.now();
-    fadeFlash();
+    if (skipped) fadeFlash();
+    else camFollow.copy(camera.position);
     enterPlay();
   } else {
     state = S.VICTORY;           // the homecoming holds its last shot (updateVictory)
@@ -2013,8 +2015,18 @@ Dialogue.attach({ Audio, camera });
 ui.skip.addEventListener("click", e => { e.stopPropagation(); if (state === S.STORY) Story.skip(true); });
 ui.storyNext.addEventListener("click", e => { e.stopPropagation(); if (state === S.STORY) Story.next(); });
 Story.attach({
-  scene, camera, planets, player, playerRig, P, Audio, Particles, toast, hint, fade: fadeFlash,
+  scene, camera, planets, player, playerRig, P, Audio, Particles, toast, hint,
   poseHero(dt, up) { poseHero(dt, up); },
+  reducedMotion: () => reduceMotion.matches,
+  arrivalSky: applySky,
+  landingFollow() {
+    return heroFrame(camZoom * Math.cos(camPitch), camZoom * Math.sin(camPitch) - 1, 0);
+  },
+  touchdown(pos, up) {
+    const surface = WindGardens.surfaceAt(pos);
+    Audio.land({ surface, mass: 1, force: 1 });
+    Dust.land(pos, up, surface, 16, 1);
+  },
   // the narrator's line in the story card (js/drama.js), without its music phrase: the narrator's voice is the sound
   card(o) { return Drama.play("narration", Audio, Object.assign({}, o, { score: "none", flash: false })); },
   cardOff() { Drama.clear(); },
@@ -2062,7 +2074,7 @@ function landOnPlanet(index, dirOverride) {
 
 // Each world has a day-night cycle; the opening screen shows it from space.
 function applySky() {
-  DayCycle.setEnabled(!!levelOf(active) && state !== S.MENU && state !== S.STORY && !Story.kind);
+  DayCycle.setEnabled(Story.windArrival || (!!levelOf(active) && state !== S.MENU && state !== S.STORY && !Story.kind));
 }
 function resetGame() {
   clearStory();
@@ -3305,7 +3317,8 @@ function animate() {
   updatePlanetDetail();
   const flying = !!(cosmos && state === S.TRANSITION && transition && transition.route);
   // space after the first 0.5 to 2 s; the next star's sky as the hero enters its air (issue #51)
-  const space = flying ? THREE.MathUtils.smoothstep(transition.t, 0.5, 2) * (1 - (transition.air || 0)) : 0;
+  const space = flying ? THREE.MathUtils.smoothstep(transition.t, 0.5, 2) * (1 - (transition.air || 0))
+    : Story.windArrival ? Story.arrivalSpace : 0;
   ui.hud.classList.toggle("in-flight", flying);
   const skyPlanet = flying && transition.arrivalSky ? planets[transition.next] : active;
   const spaceSun = cosmos && (flying || state === S.MENU) ? Cosmos.sun : null;

@@ -528,6 +528,12 @@ const WindGardens = (() => {
     return g;
   }
   const grassU = { uTime: { value: 0 }, uWind: { value: 1 } };
+  const grassBatches = [];
+  function arrivalDetail(density) {
+    // The low landing camera sees both batches at once. Use the same
+    // distributed instances with a smaller draw during this shot.
+    for (const { mesh, count } of grassBatches) mesh.count = Math.round(count * density);
+  }
   let grassM = null;
   function grassMat() {
     if (grassM) return grassM;
@@ -769,6 +775,7 @@ const WindGardens = (() => {
         n++;
       }
       meshes.forEach(m => { m.count = n; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; });
+      if (def === parts.tuft) for (const mesh of meshes) grassBatches.push({ mesh, count: n });
     }
     scatterNear(parts.tree, 260, -60, 230, 0, 1.3, 4.2);
     scatterNear(parts.flower, Math.round(900 * Math.max(0.6, QUALITY.grass)), -40, 200, 0, 1.0, 1.6, null, 90, { bias: 1.4 });
@@ -1888,6 +1895,7 @@ const WindGardens = (() => {
 
   return {
     configure, shapeGround, smoothGround, wantsSmooth, dayAxis, hudText, exitDir, build, attach, reset, update, query, surfaceAt, drift, constrain,
+    worldPos, windmillView: () => worldPos(mill.hubS, 0, mill.hubH + 6), arrivalDetail,
     punchHit, aim, scripted, climbContact, objective, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus,
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),
     isLocked: () => S.locked,
