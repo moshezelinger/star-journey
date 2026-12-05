@@ -461,15 +461,66 @@ const Cosmos = (() => {
       { center: SECTORS[2].landmark.clone().add(new V3(-220, 115, -120)), size: [660, 490], tile: 2, roll: -0.46, tint: 0x9caeff },
       { center: SUN, size: [460, 460], tile: 4, mode: 2 }
     ], map, { order: -14 });
+    nearby.name = "cosmos-nearby-landmarks";
     const hole = billboards([
       { center: SECTORS[3].landmark, size: [232, 232], tile: 5, roll: -0.29 }
     ], map, { additive: false, order: -13 });
     hole.name = "cosmos-black-hole";
     const belt = asteroidBelt(rand);
+    // Reuse the same batches for a composed title view. World-space landmarks
+    // are restored on leaving the menu, so flight routes keep their bearings.
+    const positions = nearby.geometry.attributes.position;
+    const corners = nearby.geometry.attributes.corner;
+    const modes = nearby.geometry.attributes.mode;
+    const worldPositions = positions.array.slice(), worldCorners = corners.array.slice();
+    const beltPosition = belt.position.clone(), beltRotation = belt.quaternion.clone();
+    const menuPoint = new V3(), menuRotation = new THREE.Quaternion();
+    const beltTilt = new THREE.Euler();
+    let wasMenu = false;
+    function layoutMenu(camera, time, inMenu) {
+      if (!inMenu) {
+        if (wasMenu) {
+          positions.array.set(worldPositions); corners.array.set(worldCorners);
+          modes.array.fill(1, 0, 6);
+          positions.needsUpdate = corners.needsUpdate = modes.needsUpdate = true;
+          belt.position.copy(beltPosition); belt.quaternion.copy(beltRotation); belt.scale.setScalar(1);
+        }
+        wasMenu = false;
+        return;
+      }
+      const portrait = camera.aspect < 0.9, distance = 300;
+      const height = 2 * distance * Math.tan(camera.fov * Math.PI / 360);
+      const width = height * camera.aspect, unit = Math.min(width, height);
+      // x/y are fractions of the screen; the two nebula tiles share one cloud.
+      const layout = portrait
+        ? [[.66,.30,.66,.21,.30], [.24,.40,.80,.53,.31], [.20,.41,.65,.48,-.46]]
+        : [[.55,.13,.55,.17,.30], [.82,.22,.65,.43,.31], [.78,.24,.55,.41,-.46]];
+      for (let i = 0; i < layout.length; i++) {
+        const [x,y,w,h,roll] = layout[i];
+        menuPoint.set((x-.5)*width, (.5-y)*height, -distance).applyQuaternion(camera.quaternion).add(camera.position);
+        for (let j = 0; j < 6; j++) {
+          const vertex = i * 6 + j;
+          positions.setXYZ(vertex, menuPoint.x, menuPoint.y, menuPoint.z);
+          corners.setXYZ(vertex, Math.sign(worldCorners[vertex*3])*w*unit/2,
+            Math.sign(worldCorners[vertex*3+1])*h*unit/2, roll);
+        }
+      }
+      // In the title composition the tail has an intentional screen direction.
+      modes.array.fill(0, 0, 6);
+      positions.needsUpdate = corners.needsUpdate = modes.needsUpdate = true;
+      menuPoint.set(((portrait ? .72 : .48)-.5)*width, (.5-(portrait ? .59 : .57))*height, -distance);
+      belt.position.copy(menuPoint.applyQuaternion(camera.quaternion).add(camera.position));
+      beltTilt.set(.9, time*.027, -.48);
+      menuRotation.setFromEuler(beltTilt);
+      belt.quaternion.copy(camera.quaternion).multiply(menuRotation);
+      belt.scale.setScalar(unit * (portrait ? .53 : .38) / 400);
+      wasMenu = true;
+    }
     scene.add(band, far, stars, nearby, hole, belt);
     return {
       stars,
-      update(camera, time, pixels, space, sunDiscVisible, bossSky = false) {
+      update(camera, time, pixels, space, sunDiscVisible, bossSky = false, inMenu = false) {
+        layoutMenu(camera, time, inMenu);
         const darkness = stars.material.opacity / 0.9;
         stars.position.copy(camera.position);
         band.position.copy(camera.position);
@@ -478,15 +529,15 @@ const Cosmos = (() => {
         stars.material.uniforms.pixels.value = pixels;
         band.visible = far.visible = darkness > 0.01;
         band.material.uniforms.strength.value = 0.82 * darkness;
-        far.material.uniforms.strength.value = darkness;
+        far.material.uniforms.strength.value = darkness * (inMenu ? .35 : 1);
         nearby.material.uniforms.strength.value = mix(0.13, 1, darkness);
         nearby.material.uniforms.space.value = space;
-        nearby.material.uniforms.sunStrength.value = sunDiscVisible ? space : darkness;
+        nearby.material.uniforms.sunStrength.value = (sunDiscVisible ? space : darkness) * (inMenu ? .4 : 1);
         hole.material.uniforms.bossView.value = bossSky ? 1 : 0;
         hole.material.uniforms.strength.value = bossSky ? 1 : mix(0.12, 1, darkness);
         hole.material.uniforms.space.value = space;
         belt.material.opacity = mix(0.18, 1, darkness);
-        belt.rotation.y = time * 0.027;
+        if (!inMenu) belt.rotation.y = time * 0.027;
       }
     };
   }

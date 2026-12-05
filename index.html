@@ -3213,6 +3213,7 @@ function updateMenuCamera(dt) {
     const portrait = camera.aspect < 0.9;
     const drift = Math.sin(menuAngle) * 0.035;
     camera.position.set(510 + 660 * drift, portrait ? 485 : 360, 495 - 620 * drift);
+    if (portrait) camera.position.multiplyScalar(1.35);
     const right = new THREE.Vector3(0.70, 0, -0.71);
     const aim = right.multiplyScalar(portrait ? -4 : -160 * Math.min(camera.aspect, 2.15));
     if (portrait) aim.y = 16;
@@ -3311,7 +3312,7 @@ function animate() {
   const spaceSun = cosmos && (flying || state === S.MENU) ? Cosmos.sun : null;
   const bossSky = FX.bossSky && state === S.PLAYING && levelOf(active) === FurnaceMoon && FurnaceMoon.bossSky();
   DayCycle.apply(camera, P.pos, skyPlanet.center, space, spaceSun, bossSky);
-  if (cosmos) cosmos.update(camera, t, renderer.getPixelRatio(), space, sunDisc.visible, bossSky);
+  if (cosmos) cosmos.update(camera, t, renderer.getPixelRatio(), space, sunDisc.visible, bossSky, state === S.MENU);
   updateHeroShadow();
   heroNightGlow();
   TunePanel.update();
