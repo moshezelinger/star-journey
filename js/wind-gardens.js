@@ -546,6 +546,12 @@ const WindGardens = (() => {
     return g;
   }
   const grassU = { uTime: { value: 0 }, uWind: { value: 1 } };
+  const grassBatches = [];
+  function arrivalDetail(density) {
+    // The low landing camera sees both batches at once. Use the same
+    // distributed instances with a smaller draw during this shot.
+    for (const { mesh, count } of grassBatches) mesh.count = Math.round(count * density);
+  }
   let grassM = null;
   function grassMat() {
     if (grassM) return grassM;
@@ -791,6 +797,7 @@ const WindGardens = (() => {
         n++;
       }
       meshes.forEach(m => { m.count = placed; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; });
+      if (def === parts.tuft) for (const mesh of meshes) grassBatches.push({ mesh, count: placed });
     }
     scatterNear(parts.tree, 260, -60, 230, 0, 1.3, 4.2);
     scatterNear(parts.flower, Math.round(900 * Math.max(0.6, QUALITY.grass)), -40, 200, 0, 1.0, 1.6, null, 90, { bias: 1.4 });
@@ -1488,6 +1495,12 @@ const WindGardens = (() => {
   }
 
   // ---- windmill ----
+  function advanceMill(dt) {
+    const b = S.blades;
+    b.angle += b.w * dt;
+    for (const bl of blades) bl.g.rotation.z = -(b.angle + bl.index * Math.PI / 2);
+  }
+
   function updateMill(dt, P, ctx) {
     const b = S.blades;
     if (b.state === "spin") { b.w += (TUNE.mill.bladeSpeed - b.w) * Math.min(1, dt * 1.2); }
@@ -1516,9 +1529,8 @@ const WindGardens = (() => {
       b.heldT += dt;
       if (b.heldT > TUNE.mill.brakeSlip) { b.state = "spin"; brake.engaged = false; b.w = 0.1; ctx.Audio.tone(300, 0.3, "sawtooth", 0.08, 160); }
     }
-    b.angle += b.w * dt;
+    advanceMill(dt);
     ctx.Audio.moveLoop("mill", Math.abs(b.w) / Math.max(0.1, TUNE.mill.bladeSpeed), worldPos(mill.hubS - 3, 0, 6));
-    for (const bl of blades) bl.g.rotation.z = -(b.angle + bl.index * Math.PI / 2);
     // lever pose follows the shared brake state
     const target = brake.engaged ? 0.75 : -0.5;
     lever.angle += (target - lever.angle) * Math.min(1, dt * 10);
@@ -1912,6 +1924,7 @@ const WindGardens = (() => {
 
   return {
     configure, shapeGround, smoothGround, wantsSmooth, dayAxis, hudText, exitDir, build, attach, reset, update, query, surfaceAt, drift, constrain,
+    worldPos, windmillView: () => worldPos(mill.hubS, 0, mill.hubH + 6), arrivalDetail, advanceMill,
     punchHit, aim, scripted, climbContact, objective, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, biome: () => bio,
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),
     isLocked: () => S.locked,

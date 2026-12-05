@@ -105,8 +105,45 @@ const H = require("./harness");
   c.ok("the camera follows the hero on his way to Wind Gardens", r.fromHome > 200 && r.toWind > 0, r);
   await shot("6-flight");
 
-  costs.landing = await at(22.25);
+  r = await ev(() => {
+    const d = window.__dbg, p = d.planets[0];
+    let clearance = Infinity, cameraClearance = Infinity;
+    for (let i = 0; i < 60 * 15 && !d.P.grounded && d.state === "STORY"; i++) {
+      if (d.Story.waiting) d.Story.next();
+      d.step(1);
+      if (!d.P.grounded) {
+        clearance = Math.min(clearance, d.P.pos.distanceTo(p.center) - p.radius);
+        cameraClearance = Math.min(cameraClearance, (d.camera.position.distanceTo(p.center) - p.radius));
+      }
+    }
+    return { clearance, cameraClearance, grounded: d.P.grounded, state: d.state,
+      contact: d.P.pos.distanceTo(p.center) - p.radius };
+  });
+  c.ok("flight and camera stay outside Wind Gardens until contact",
+    r.clearance > 0 && r.cameraClearance > 0 && r.grounded && r.state === "STORY" && Math.abs(r.contact) < .02, r);
+  costs.landing = await at(23.2);
+  r = await ev(() => ({ pitch: playerRig.rotation.x, visible: planets[0].detail.visible,
+    hud: document.getElementById("hud").classList.contains("on") }));
+  c.ok("the hero lies in the detailed meadow before the HUD returns", r.pitch < -1.4 && r.visible && !r.hud, r);
   await shot("6b-landing");
+  await at(24.35);
+  const firstHeadTurn = await ev(() => player.userData.bones.Head_011.rotation.x - player.userData.restRot.Head_011.x);
+  await at(24.95);
+  const secondHeadTurn = await ev(() => player.userData.bones.Head_011.rotation.x - player.userData.restRot.Head_011.x);
+  c.ok("the hero looks both ways while recovering", firstHeadTurn > .3 && secondHeadTurn < -.2, { firstHeadTurn, secondHeadTurn });
+  costs.reveal = await at(27.25);
+  r = await ev(() => {
+    const target = WindGardens.windmillView();
+    const mill = target.clone().project(camera);
+    const ray = new THREE.Vector3();
+    const clear = Array.from({ length: 16 }, (_, i) => WindGardens.cameraFloor(
+      ray.lerpVectors(camera.position, target, i / 16)
+    )).every(({ h, floor }) => h > floor);
+    return { pitch: playerRig.rotation.x, clear, mill: { x: mill.x, y: mill.y, z: mill.z } };
+  });
+  c.ok("the hero gets upright and the camera frames the windmill", Math.abs(r.pitch) < .02 && r.clear &&
+    Math.abs(r.mill.x) < .8 && Math.abs(r.mill.y) < .75 && Math.abs(r.mill.z) < 1, r);
+  await shot("6c-windmill");
   await at(30);
   r = await ev(() => { const d = window.__dbg, p0 = d.planets[0]; const spawn = p0.center.clone().addScaledVector(p0.def.spawnDir.clone().normalize(), p0.radius);
     return { state: d.state, star: d.active.name, off: +d.P.pos.distanceTo(spawn).toFixed(2), home: d.Story.debug.cast.brother.parent.visible,
@@ -115,6 +152,14 @@ const H = require("./harness");
   c.ok("the Home Star is hidden again, the HUD is back", !r.home && r.hud && !r.skip, r);
   r = await bubble();
   c.ok("no bubble is left once play starts", !r.line, r.line);
+
+  await ev(() => startGame());
+  await at(23.2);
+  await page.keyboard.press("Escape");
+  r = await ev(() => ({ state: __dbg.state, pitch: playerRig.rotation.x,
+    off: __dbg.P.pos.distanceTo(WindGardens.worldPos(0, 0, 0)) }));
+  c.ok("skipping while the hero is down restores the standing pose and control", r.state === "PLAYING" &&
+    Math.abs(r.pitch) < .02 && r.off < .02, r);
 
   // skip with a key in the middle
   await ev(() => { startGame(); });
