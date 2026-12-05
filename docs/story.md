@@ -17,6 +17,15 @@ A small planet (radius 40) at (-579, -117, 375), built only for the scenes and h
 - **Six Toad houses**: "Mushroom House" by nickheitzman (CC-BY-4.0), simplified to 6.3k triangles with textures at 256 px (1.3 MB). The file is loaded once and the six houses are instances of it, so they cost 17 draw calls together, not 102.
 - Both are registered in `js/models.js` (`castle`, `toadhouse`) and loaded like the characters. Their stand-ins are built in code (a castle with red roofs and a pink window, and a big mushroom with a door), shown with `?models=code` or if a file fails to load.
 
+### Giant mushrooms and branching pipes (Moshe, 5.12.2026)
+
+"Give the Home Star its own very different topography too: giant mushrooms and giant branching pipes the characters can walk through. It could become a future map, if I choose to, later on." Both are built in code, in the far side's open ground, away from the village, the path, the castle and the Toad houses:
+
+- **Giant mushrooms**: the same three-height loop (above) rarely scales one up about 4x (roughly 5 to 13 units tall), only away from the village. On today's seed that gives two or three towering mushrooms among the ordinary ones.
+- **Giant branching pipes**: a warp-pipe trunk per structure, rooted in the ground, splitting into two or three tilted branches, each ending in a wider flared mouth, open at both ends (no caps) so a character could walk through one. Three of them, placed with a short retry search so each always lands clear of the other scenery. Merged into the same scenery mesh: no extra draw calls (+408 triangles total, measured with `tools/story-check.js`, well inside the 350k budget).
+
+Nothing walks through them today — the Home Star has no route or collision, only the opening and the homecoming fly past it. This is topography only, kept as a start if a future star is ever built here.
+
 The scenes have their own copies of the brother, the big ape, the dinosaur, the mushroom friend and the young villain (`js/characters.js`, with the installed models where there are some, like the levels). The hero is the player's own model, moved by the scene and posed by `poseHero` in `index.html`.
 
 ## The opening (about 47 seconds, plus the reader's pauses)

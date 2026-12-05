@@ -440,10 +440,47 @@ const Story = (() => {
     for (let i = 0; i < 700 && placed.length < 150; i++) {
       const near = i < 350, a = mrand() * Math.PI * 2, r = near ? 3.5 + mrand() * 12 : 15 + mrand() * 45;
       const x = Math.cos(a) * r, z = Math.sin(a) * r - (near ? 2 : 0);
-      const H = BODY * [0.5, 1, 2][Math.floor(mrand() * 3)] * (0.9 + mrand() * 0.2);
+      let H = BODY * [0.5, 1, 2][Math.floor(mrand() * 3)] * (0.9 + mrand() * 0.2);
+      if (!near && mrand() < 0.1) H *= 4.2;              // rare giants, only on the far side (Moshe 5.12)
       if (!clear(x, z, H)) continue;
       mushroom(x, z, H, CAPS[Math.floor(mrand() * CAPS.length)], mrand() * 6);
     }
+    // giant branching pipes, the far side's own landmark (Moshe 5.12): a trunk that splits into
+    // two or three mouths, each wide enough for a character to walk through — unused today, kept
+    // as topography a future map on this star could build on
+    const pipeQuat = new THREE.Quaternion(), pipeDir = new V3(), pipeMid = new V3(), pipeTip = new V3(), AXIS_Y = new V3(0, 1, 0);
+    const pipePiece = (geo, color, ox, oy, oz, quat, x, z) => {
+      stand(tmp, x, z, 0, x, z + 1);
+      const g = geo.index ? geo.toNonIndexed() : geo.clone();
+      const local = new THREE.Matrix4().compose(new V3(ox, oy, oz), quat, new V3(1, 1, 1));
+      tmp.updateMatrix();
+      g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(tmp.matrix, local));
+      out.push(vcolor(g, color));
+    };
+    const PIPE = 0x3fa33a, PIPE_RIM = 0x2a7a2a;
+    function branchPipe(x, z, trunkH, rTrunk, branches) {
+      pipePiece(new THREE.CylinderGeometry(rTrunk, rTrunk * 1.15, trunkH, 12, 1, true), PIPE, 0, trunkH / 2, 0, new THREE.Quaternion(), x, z);
+      for (const [tilt, az, len, rBranch] of branches) {
+        pipeDir.set(Math.sin(tilt) * Math.cos(az), Math.cos(tilt), Math.sin(tilt) * Math.sin(az));
+        pipeQuat.setFromUnitVectors(AXIS_Y, pipeDir);
+        pipeMid.set(0, trunkH, 0).addScaledVector(pipeDir, len / 2);
+        pipePiece(new THREE.CylinderGeometry(rBranch, rBranch, len, 12, 1, true), PIPE, pipeMid.x, pipeMid.y, pipeMid.z, pipeQuat, x, z);
+        pipeTip.set(0, trunkH, 0).addScaledVector(pipeDir, len);
+        const rimLen = rBranch * 0.9;
+        pipeMid.copy(pipeTip).addScaledVector(pipeDir, rimLen / 2);
+        pipePiece(new THREE.CylinderGeometry(rBranch * 1.35, rBranch, rimLen, 12, 1, true), PIPE_RIM, pipeMid.x, pipeMid.y, pipeMid.z, pipeQuat, x, z);
+      }
+    }
+    // nudge away from its nearest mushroom or tree if needed, so the pipe always finds room
+    function placePipe(cx, cz, trunkH, rTrunk, branches) {
+      for (let k = 0; k < 16; k++) {
+        const jx = cx + (k ? (mrand() - 0.5) * 2 * k : 0), jz = cz + (k ? (mrand() - 0.5) * 2 * k : 0);
+        if (clear(jx, jz, 9)) { branchPipe(jx, jz, trunkH, rTrunk, branches); return; }
+      }
+    }
+    placePipe(18, -20, 3.4, 1.3, [[Math.PI * 0.32, 0.4, 3.8, 1.15], [Math.PI * 0.3, 3.6, 3.4, 1.1]]);
+    placePipe(-22, 10, 3.0, 1.25, [[Math.PI * 0.3, 1.1, 3.6, 1.1], [Math.PI * 0.32, 4.4, 3.2, 1.05], [Math.PI * 0.28, 2.7, 3.0, 1.0]]);
+    placePipe(28, 14, 3.2, 1.2, [[Math.PI * 0.3, 0.2, 3.5, 1.1], [Math.PI * 0.3, 3.0, 3.3, 1.05]]);
     const m =new THREE.Mesh(mergeGeos(parts), new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85 }));
     G.add(m);
     const mat = m.material;
