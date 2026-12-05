@@ -49,6 +49,9 @@ async function open(opts) {
   // Layout checks use the game's CSS fallback fonts when Google Fonts is unreachable.
   await context.route("https://fonts.googleapis.com/**", r => r.fulfill({ contentType: "text/css", body: "" }));
   if (opts.init) await context.addInitScript(opts.init);   // runs before the game's scripts
+  // a fake clock (Playwright's): time flows as usual until the script pauses it and moves it on
+  // itself (clock.runFor), so a video can be captured frame by frame at the game's real pace
+  if (opts.clock) await context.clock.install(opts.clock === true ? {} : opts.clock);
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));

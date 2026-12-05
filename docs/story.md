@@ -129,6 +129,8 @@ In both scenes the characters act, not only stand: the speaker talks with his ha
 
 ![Gestures in the scenes: the hero's open arms, the start at the young villain, the whirl, waving on the rainbow, "Can I stay too?", "Welcome home"](frames/gestures.jpg)
 
+**The video** `docs/video/gestures.mp4` (silent, 960x540, 30 fps): the opening, the flight out of star 2 with the ambush through the game's camera and then again from a camera close to the hero (labelled on screen, the game's camera is too far to see his arms), and the homecoming. `node tools/gesture-video.js` captures it from the game on Playwright's fake clock (`H.open({ clock: true })`), so each frame is 1/30 s of the game however slowly the software renderer draws it; Next is pressed 0.8 s after each line has been read. About 15 minutes; `--quick` films the first 12 s of each part.
+
 ## Controls and state
 
 - `index.html` adds the state `S.STORY`. A tap, Space, Enter or the right arrow is Next; Escape or the Skip scene button skips to the end of the scene.
