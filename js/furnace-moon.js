@@ -197,12 +197,15 @@ const FurnaceMoon = (() => {
   // ============================================================
   const S = {};
   let ledgeSeen = false;
-  // The 720 kick that ends the fight (real seconds from the dash; js/furnace-moon.js beatBowser):
-  // the hero leaps (launch), turns twice in slow motion (until slow), snaps the last turn and the
-  // leg out (until impact), the impact holds for a beat (freeze), Bowser flies over the arena into
-  // the lava chasm (fly) and sinks (end). The world runs at `slowScale` until `slow`.
-  const KICK = { launch: .32, slow: 2.75, impact: 2.92, freeze: .14, fly: 1.55, plunge: 0, end: 6.3, slowScale: .14,
-    turnSlow: .8, lift: 2.6, rise: .25, gap: 3.2, at: 134.6, splashDepth: -3 };
+  // The 720 kick that ends the fight (real seconds from the dash; beatBowser). As the kick is taught:
+  // the hero settles in front of him (settle), coils on the ground with his weight back (coil),
+  // plants and pivots on the ball of his foot, part of the turn still on the ground (plant), throws
+  // his arms and lead knee up and leaves the ground (launch), turns tucked in slow motion (until
+  // slow), opens and snaps the last turn and the kick out (until impact). The impact holds (freeze),
+  // Bowser flies over the arena into the lava chasm (fly) and sinks (end). The world runs at
+  // `slowScale` until `slow`. The pose clock (CINE in index.html) follows: see kickHero.
+  const KICK = { settle: .25, coil: 1.15, plant: 1.45, launch: 1.72, slow: 3.45, impact: 3.6, freeze: .14, fly: 1.55, end: 7.0,
+    slowScale: .14, coilTurn: -.4, groundTurn: .95, airTurn: .82, lift: 2.6, rise: .2, gap: 3.2, at: 134.6, splashDepth: -3 };
   KICK.plunge = KICK.impact + KICK.freeze + KICK.fly;
   const bossFallDuration = KICK.end, fallStart = KICK.plunge;
   const colliders = [];
@@ -1655,6 +1658,7 @@ const FurnaceMoon = (() => {
     split("beaten");
     // the 720 kick: where the two of them are when it starts, and the line of the kick (toward the chasm)
     S.kick = makeKick(ctx.P);
+    S.shieldT = 0;                                                // the fight is over: the fire shield would hide the kick
     ctx.Audio.effect("swish", { force: 0.7, duration: 0.5 });
     ctx.toast("Bowser is beaten!", 2600);
     let cheered = false;
@@ -1681,31 +1685,48 @@ const FurnaceMoon = (() => {
   }
   const lerp = THREE.MathUtils.lerp;
   function fwdAt(s, l) { return GameShared.projectTangent(localPos(s + 0.5, l, 0).sub(localPos(s - 0.5, l, 0)), dirAt(s, l)).normalize(); }
-  // how far round the hero has turned (0..1 of 720 degrees): a quick start, two slow turns, then the snap
+  // how far round the hero has turned (radians): wound back in the coil, part of the turn on the
+  // planted foot, the tucked turns in slow motion, then the snap accelerating into his head (4 pi)
   function kickTurn(t) {
-    if (t < KICK.launch) return 0.1 * smooth(0, KICK.launch, t);
-    if (t < KICK.slow) return 0.1 + (KICK.turnSlow - 0.1) * (t - KICK.launch) / (KICK.slow - KICK.launch);
-    const u = clamp((t - KICK.slow) / (KICK.impact - KICK.slow), 0, 1);
-    return KICK.turnSlow + (1 - KICK.turnSlow) * u * u;           // accelerating into his head
+    const K = KICK, full = Math.PI * 4;
+    if (t < K.settle) return 0;
+    if (t < K.coil) return K.coilTurn * smooth(K.settle, K.coil, t);
+    if (t < K.plant) return lerp(K.coilTurn, K.groundTurn, smooth(K.coil, K.plant, t));
+    const air = full * K.airTurn, slowLen = K.slow - K.plant;
+    // launch and the slow turns: a quicker start as he leaves the floor (speed 1.6 down to 0.4 of the mean)
+    const slowAt = u => (1.6 * u - 0.6 * u * u) / 1.0;
+    if (t < K.slow) return lerp(K.groundTurn, air, slowAt((t - K.plant) / slowLen));
+    // the snap starts at the speed the slow turns ended with and accelerates into his head
+    const v = (air - K.groundTurn) * 0.4 / slowLen, snapLen = K.impact - K.slow;
+    const w = clamp(v * snapLen / (full - air), 0, 1), u = clamp((t - K.slow) / snapLen, 0, 1);
+    return air + (full - air) * u * (w + (1 - w) * u);
   }
-  // the hero: { s, l, h, kick (seconds into the kick tracks), spin, tilt, trail }
+  // the hero: { s, l, h, pose (the clock of CINE), spin, tilt, trail, grounded }
   function kickHero(t) {
-    const K = S.kick, top = K.kh + KICK.lift;
-    const a = smooth(0, KICK.launch, t);
+    const K = S.kick, ground = K.kh, top = ground + KICK.lift;
+    const a = smooth(0, KICK.settle, t);
     let s = lerp(K.from.s, K.ks, a), l = lerp(K.from.l, K.kl, a);
-    let h = lerp(K.from.h, top, 1 - (1 - a) * (1 - a)) + KICK.rise * smooth(KICK.launch, KICK.slow, t);
-    let kick = 0.03 + 0.08 * smooth(0, KICK.slow, t);                         // the knee comes up and stays chambered
-    if (t >= KICK.slow) kick = 0.11 + 0.06 * smooth(KICK.slow, KICK.impact, t);   // the shoe whips out
+    let h = lerp(K.from.h, ground, a), pose = 0;
+    if (t >= KICK.settle) pose = .35 * smooth(KICK.settle, KICK.coil, t);
+    if (t >= KICK.coil) pose = lerp(.35, .58, (t - KICK.coil) / (KICK.plant - KICK.coil));
+    if (t >= KICK.plant) {
+      const u = clamp((t - KICK.plant) / (KICK.launch - KICK.plant), 0, 1);
+      pose = lerp(.58, .75, u);
+      h = lerp(ground, top, 1 - (1 - u) * (1 - u));                // pushed off: fast up, slowing at the top
+    }
+    if (t >= KICK.launch) { pose = lerp(.75, 1.0, smooth(KICK.launch, KICK.slow, t)); h = top + KICK.rise * smooth(KICK.launch, KICK.slow, t); }
+    if (t >= KICK.slow) pose = lerp(1.0, 1.10, smooth(KICK.slow, KICK.impact, t));
     const after = t - KICK.impact - KICK.freeze;
-    if (t >= KICK.impact && after <= 0) kick = 0.17;                         // held on his head
-    if (after > 0) {                                                         // the drop back to the ground
+    if (t >= KICK.impact) pose = 1.10;                               // held on his head
+    if (after > 0) {                                                 // the drop back to the ground, onto the kicking leg
       const u = clamp(after / 0.55, 0, 1);
-      kick = 0.17 + (0.56 - 0.17) * smooth(0, 0.9, after);
+      pose = after < 0.55 ? lerp(1.10, 1.45, u) : lerp(1.45, 1.6, clamp((after - .55) / .3, 0, 1));
       s = lerp(K.ks, K.land.s, smooth(0, 1, u)); l = K.kl;
       h = lerp(top + KICK.rise, terrainH(K.land.s, K.land.l), u * u);
     }
-    return { s, l, h, kick, spin: Math.PI * 4 * kickTurn(t), tilt: -0.18 * smooth(0, KICK.launch, t) * (1 - smooth(0, 0.5, after)),
-      trail: t > KICK.launch * 0.5 && t < KICK.impact + 0.05, grounded: after > 0.55 };
+    const tilt = -0.22 * smooth(KICK.plant, KICK.launch, t) * (1 - smooth(0, 0.5, after));
+    return { s, l, h, pose, spin: kickTurn(t), tilt,
+      trail: t > KICK.launch - 0.08 && t < KICK.impact + 0.05, grounded: t < KICK.plant || after > 0.55 };
   }
   // Bowser after the blow: an arc over the arena, turning over backwards, into the lava; then he sinks
   function kickBowser(t) {
@@ -1727,9 +1748,12 @@ const FurnaceMoon = (() => {
     const shake = (amp, f) => side.clone().multiplyScalar(amp * Math.sin(t * f)).addScaledVector(up, amp * 0.7 * Math.cos(t * f * 1.3));
     if (t < KICK.impact + 0.45) {
       // the camera stands low beside the line of the kick and turns slowly round, a little closer each moment
-      const focus = worldPos((K.ks + K.bs) / 2 - 0.25, K.kl, K.kh + KICK.lift + 0.55);
+      // the focus rises with him: his chest in the coil, the height of the kick once he is up
+      const focus = worldPos((K.ks + K.bs) / 2 - 0.6 * (1 - smooth(KICK.plant, KICK.launch, t)), K.kl,
+        K.kh + lerp(1.3, KICK.lift + 0.55, smooth(KICK.coil, KICK.launch + 0.3, t)));
       const k = smooth(0, KICK.impact, t), hit = smooth(KICK.impact, KICK.impact + 0.08, t);
-      const ang = 1.08 + 0.62 * k, distance = 6.6 - 1.4 * k - 0.9 * hit;
+      // close on the coil, wider as he leaves the ground, then closing in on the kick
+      const ang = 1.08 + 0.62 * k, distance = 4.4 + 1.9 * smooth(KICK.coil, KICK.launch + 0.2, t) - 1.2 * smooth(KICK.launch, KICK.impact, t) - 0.9 * hit;
       const dir = fwd.clone().multiplyScalar(-Math.cos(ang)).addScaledVector(side, Math.sin(ang));
       const ground = worldPos((K.ks + K.bs) / 2, K.kl, K.kh + 0.35);
       const pos = ground.addScaledVector(dir, distance);
@@ -1762,8 +1786,8 @@ const FurnaceMoon = (() => {
     const t = Math.max(0, K.real);
     // the hero
     const hero = kickHero(t), hp = worldPos(hero.s, hero.l, hero.h), hu = dirAt(hero.s, hero.l);
-    P.cine = Object.assign(P.cine || {}, { pos: hp, up: hu, face: fwdAt(hero.s, hero.l), kick: hero.kick, spin: hero.spin, tilt: hero.tilt, trail: hero.trail, grounded: hero.grounded });
-    const turns = Math.floor(kickTurn(t) * 4);                     // a whoosh every half turn
+    P.cine = Object.assign(P.cine || {}, { pos: hp, up: hu, face: fwdAt(hero.s, hero.l), pose: hero.pose, spin: hero.spin, tilt: hero.tilt, trail: hero.trail, grounded: hero.grounded });
+    const turns = Math.floor(Math.max(0, kickTurn(t)) / Math.PI);   // a whoosh every half turn
     if (turns > K.swishes && t < KICK.impact) { K.swishes = turns; ctx.Audio.effect("swish", { force: 0.35 + 0.15 * turns, duration: 0.45 }); }
     if (!K.snapped && t >= KICK.slow) { K.snapped = true; ctx.Audio.effect("punchRelease"); }
     // Bowser
@@ -1997,6 +2021,7 @@ const FurnaceMoon = (() => {
   function objective() {
     if (S.won || S.saved) return "Home together!";
     if (S.hanging) return "Reach out to the young villain";
+    if (S.beaten) return "The final blow";
     if (S.final) return S.shieldT > 0 ? "Dash into Bowser after his slam" : (S.delivered ? "Eat the fire mushroom" : "Get past the ring of fire");
     if (S.caged) return "Free your friends (" + Object.keys(S.freed).length + "/4)";
     if (S.capture) return "Bowser is trapping your friends!";

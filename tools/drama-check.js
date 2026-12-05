@@ -363,7 +363,7 @@ async function openPaused(query) {
     if (shots) await h.shot("drama-boss-impact");
 
     const spin = await finale.evaluate(({ d, f, models, angle, step }) => {
-      step(66);                                          // about 1.5 s in: the slow turns
+      step(126);                                         // about 2.5 s in: the slow turns in the air
       const hero = d.P.pos.clone(), up = d.P.up.clone();
       const camH = camera.position.distanceTo(active.center) - active.radius;
       const heroH = hero.distanceTo(active.center) - active.radius;

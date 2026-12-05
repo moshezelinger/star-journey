@@ -1240,15 +1240,87 @@ const COMBO_KICK = {
   fist:   [[0,1],[.45,1],[.56,0]],
   lFist:  [[0,1],[.45,1],[.56,0]]
 };
-// The 720 kick at the end of star 4 (P.cine, cineHero): the combo kick with the shoe higher and
-// further out, a head-high roundhouse. Contact at .17, like the combo kick.
-const CINE_KICK = Object.assign({}, COMBO_KICK, {
-  kF:     [[0,0],[.06,.10],[.11,.22],[.17,.62],[.24,.30],[.34,.10],[.44,0],[.56,0]],
-  kU:     [[0,0],[.06,.35],[.11,.62],[.17,.86],[.24,.62],[.34,.25],[.44,0],[.56,0]],
-  lean:   [[0,.10],[.08,-.10],[.17,-.45],[.26,-.35],[.40,-.05],[.56,0]],
-  side:   [[0,.08],[.08,-.10],[.17,-.55],[.26,-.40],[.40,-.08],[.56,0]]
-});
-const CINE_KICK_END = 0.56;
+// The 720 kick at the end of star 4 (P.cine, cineHero, poseCine). Keys over a pose clock `p` that
+// the level drives (it holds p through the slow turns). Following how the kick is taught: a coil on
+// the ground (weight back, hips and arms wound the other way, knees bent), a plant on the ball of
+// the foot, a launch with the arms and the lead knee thrown up and around, a tight tuck of both legs
+// in the air, the kicking leg opening at the very end, and a landing on the kicking leg.
+// Feet: absolute targets in the hero's own frame (rest ankles at x +-.118, y .166, z -.018; hips at
+// y .561, legs .395 long). Arms: a direction from the shoulder and a reach (as in poseCross).
+//   p  0 ready   .35 coiled   .50 planted   .62 launch   .75 tucked   1.0 chamber   1.10 contact   1.45 landed   1.6 standing
+const CINE = {
+  sink:  [[0,-.04],[.35,-.16],[.50,-.21],[.58,-.08],[.62,0],[1.10,0],[1.36,0],[1.45,-.15],[1.6,-.04]],
+  pelvis:[[0,0],[.35,-.75],[.50,-.55],[.62,.2],[.75,.3],[1.0,.2],[1.10,.6],[1.3,.3],[1.6,0]],
+  chest: [[0,0],[.35,-.55],[.50,-.2],[.62,.35],[.75,.2],[1.0,-.1],[1.10,-.45],[1.3,-.1],[1.6,0]],
+  lean:  [[0,.05],[.35,.38],[.50,.30],[.62,-.05],[.75,.30],[1.0,.10],[1.10,-.40],[1.3,0],[1.45,.22],[1.6,.04]],
+  side:  [[0,0],[.35,.10],[.62,0],[1.0,-.15],[1.10,-.55],[1.3,-.15],[1.6,0]],
+  // the lead (left) foot: planted, pushes off, drives its knee up, tucks, drops, lands second
+  lX: [[0,.13],[.35,.15],[.62,.12],[.75,.10],[1.0,.12],[1.10,.14],[1.36,.13],[1.45,.14],[1.6,.13]],
+  lY: [[0,.166],[.50,.166],[.62,.10],[.70,.40],[.75,.47],[1.0,.45],[1.10,.22],[1.36,.24],[1.45,.166],[1.6,.166]],
+  lZ: [[0,.06],[.35,.10],[.50,.10],[.62,0],[.70,.12],[.75,.10],[1.0,.08],[1.10,-.04],[1.36,.02],[1.45,.08],[1.6,.06]],
+  // the kicking (right) foot: back and loaded, ball of the foot, tucked, chambered high and out, whipped forward, under him to land
+  rX: [[0,-.12],[.35,-.14],[.62,-.12],[.75,-.10],[1.0,-.30],[1.10,-.08],[1.25,-.12],[1.6,-.12]],
+  rY: [[0,.166],[.50,.166],[.62,.08],[.75,.46],[1.0,.50],[1.10,.74],[1.25,.36],[1.36,.12],[1.45,.166],[1.6,.166]],
+  rZ: [[0,-.12],[.35,-.16],[.50,-.12],[.62,-.10],[.75,.04],[1.0,-.02],[1.10,.46],[1.25,.04],[1.45,-.04],[1.6,-.06]],
+  // where the knees point: forward when tucked, out to the side in the chamber
+  lKneeO: [[0,.25],[.75,.10],[1.6,.25]],
+  rKneeO: [[0,-.25],[.75,-.10],[1.0,-1.5],[1.10,-.4],[1.3,-.25],[1.6,-.25]],
+  rKneeU: [[0,0],[.75,.3],[1.0,.7],[1.10,.2],[1.3,0]],
+  // the shoes: flat on the ground, on the ball at the plant, pointed in the air
+  lToe: [[0,0],[.45,0],[.55,.9],[.62,1.0],[.75,.6],[1.36,.6],[1.45,0]],
+  rToe: [[0,0],[.40,.5],[.55,1.0],[.75,.7],[1.0,.9],[1.10,1.35],[1.30,.7],[1.40,0]],
+  // arms: swung back to the right in the coil, thrown up and round at the launch, pulled in to
+  // the chest in the tuck (the turn speeds up), out wide at contact for balance
+  rF: [[0,.55],[.35,-.55],[.50,-.3],[.62,.3],[.75,.9],[1.0,.9],[1.10,-.2],[1.3,.2],[1.6,.55]],
+  rU: [[0,.2],[.35,-.3],[.50,.1],[.62,1.0],[.75,-.2],[1.0,-.1],[1.10,.15],[1.3,-.3],[1.6,.2]],
+  rO: [[0,.15],[.35,.85],[.50,.6],[.62,-.1],[.75,-.25],[1.0,-.1],[1.10,1.0],[1.3,.5],[1.6,.15]],
+  reach: [[0,.6],[.35,.95],[.62,.95],[.75,.5],[1.0,.5],[1.10,.97],[1.3,.8],[1.6,.6]],
+  lF: [[0,.7],[.35,.5],[.50,.2],[.62,.2],[.75,.9],[1.0,.9],[1.10,.3],[1.3,.4],[1.6,.7]],
+  lU: [[0,.2],[.35,-.1],[.50,.3],[.62,1.0],[.75,-.2],[1.0,-.1],[1.10,.25],[1.3,-.2],[1.6,.2]],
+  lO: [[0,-.2],[.35,-.75],[.50,-.3],[.62,.4],[.75,-.25],[1.0,-.1],[1.10,.95],[1.3,.5],[1.6,-.2]],
+  lReach: [[0,.6],[.35,.85],[.62,.95],[.75,.5],[1.0,.5],[1.10,.97],[1.3,.8],[1.6,.6]],
+  fist: [[0,1],[1.6,1]]
+};
+const CINE_END = 1.6;
+const cineNow = {};
+function poseCine(b, rest, p) {
+  const c = cineNow;
+  for (const k in CINE) c[k] = trackAt(CINE[k], clamp(p, 0, CINE_END));
+  playerRig.position.y += c.sink;
+  turnBone(b.Skl_Root_01, HERO_UP, c.pelvis);
+  player.updateMatrixWorld(true);
+  player.getWorldQuaternion(_cq);
+  // the legs: two-bone IK to the shoe targets, knees by their poles
+  _cT.set(c.lX, c.lY, c.lZ).applyMatrix4(player.matrixWorld);
+  _cP.set(c.lKneeO, .25, 1).normalize().applyQuaternion(_cq);
+  solveArm(b.LegL_03, b.KneeL_04, b.FootL_05, _cT, _cP, 1);
+  _cT.set(c.rX, c.rY, c.rZ).applyMatrix4(player.matrixWorld);
+  _cP.set(c.rKneeO, c.rKneeU, 1).normalize().applyQuaternion(_cq);
+  solveArm(b.LegR_06, b.KneeR_07, b.FootR_08, _cT, _cP, 1);
+  aimFoot(b.FootL_05, 0, c.lToe, 1);
+  aimFoot(b.FootR_08, 0, c.rToe, 1);
+  turnBone(b.Spine1_09, HERO_LEFT, c.lean);
+  turnBone(b.Spine1_09, HERO_FWD, c.side);
+  turnBone(b.Spine2_010, HERO_UP, c.chest);
+  // the eyes stay on the target as long as the neck allows (spotting)
+  turnBone(b.Head_011, HERO_UP, -clamp((c.pelvis + c.chest) * .8, -.9, .9));
+  turnBone(b.Head_011, HERO_LEFT, -c.lean * .6);
+  const L = .30;
+  if (b.ArmR_026) {
+    b.ArmR_026.getWorldPosition(_cS);
+    _cT.set(-c.rO, c.rU, c.rF).normalize().multiplyScalar(c.reach * L).applyQuaternion(_cq).add(_cS);
+    _cP.set(-.4, -1, -.5).normalize().applyQuaternion(_cq);
+    solveArm(b.ArmR_026, b.ElbowR_027, b.HandR_028, _cT, _cP, 1);
+  }
+  if (b.ArmL_018) {
+    b.ArmL_018.getWorldPosition(_cS);
+    _cT.set(c.lO, c.lU, c.lF).normalize().multiplyScalar(c.lReach * L).applyQuaternion(_cq).add(_cS);
+    _cP.set(.4, -1, -.5).normalize().applyQuaternion(_cq);
+    solveArm(b.ArmL_018, b.ElbowL_019, b.HandL_020, _cT, _cP, 1);
+  }
+  curlHand(b, rest, "R", c.fist);
+  curlHand(b, rest, "L", c.fist);
+}
 // Every channel any strike uses: a strike that leaves one out holds it at rest.
 const CROSS_CHANNELS = [...new Set([CROSS_POWER, CROSS_NORMAL, COMBO_HOOK, COMBO_KICK].flatMap(t => Object.keys(t)))];
 // Durations, contact times and the moment a queued next blow takes over (after contact).
@@ -2559,7 +2631,7 @@ function poseHero(dt, up) {
       // the cross: quick or charged, one kinematic chain (CROSS_POWER)
       const stance = grounded ? 1 : .66;
       const full = !activeStrike && P.charge >= TUNE.power.charge;
-      const tracks = !activeStrike || power ? CROSS_POWER : P.punchStyle === "hook" ? COMBO_HOOK : P.punchStyle === "kick" ? (P.cine ? CINE_KICK : COMBO_KICK) : CROSS_NORMAL;
+      const tracks = !activeStrike || power ? CROSS_POWER : P.punchStyle === "hook" ? COMBO_HOOK : P.punchStyle === "kick" ? COMBO_KICK : CROSS_NORMAL;
       const carry = activeStrike && comboCarry.on ? 1 - easeAttack(elapsed / COMBO_BLEND) : 0;
       poseCross(b, rest, tracks, elapsed, activeStrike ? 1 : charged, stance,
         full ? Math.sin(clock.elapsedTime * 71) : 0, grounded, carry);
@@ -2628,9 +2700,9 @@ function poseHero(dt, up) {
 }
 
 // A level drives the hero through a scripted moment (star 4's 720 kick): it sets P.cine each frame
-// with where he is (pos, up, face), how far into the kick he is (kick: seconds into CINE_KICK, contact at .17),
-// how far the whole body has turned (spin, radians about his up), a lean (tilt) and whether the
-// kicking shoe leaves the fire ribbon (trail). The level clears P.cine to hand control back.
+// with where he is (pos, up, face), where he is in the kick (pose: the clock of CINE), how far the
+// whole body has turned (spin, radians about his up), a lean (tilt) and whether the kicking shoe
+// leaves the fire ribbon (trail). The level clears P.cine to hand control back.
 const _cineFoot = new THREE.Vector3();
 function cineHero(dt) {
   const c = P.cine;
@@ -2639,13 +2711,20 @@ function cineHero(dt) {
   if (c.face) P.face.copy(c.face);
   player.position.copy(P.pos);
   orientPlayer(P.up, P.face, 1);
-  player.updateMatrixWorld(true);
-  const keep = [P.punchT, P.punchDuration, P.punchStyle, P.grounded, P.charge, comboCarry.on];
-  const end = CINE_KICK_END;
-  P.punchStyle = "kick"; P.punchDuration = end; P.punchT = Math.max(1e-4, end - clamp(c.kick || 0, 0, end));
-  P.grounded = !!c.grounded; P.charge = 0; comboCarry.on = false;
-  poseHero(dt, P.up);
-  [P.punchT, P.punchDuration, P.punchStyle, P.grounded, P.charge, comboCarry.on] = keep;
+  const keep = [P.punchT, P.grounded, P.charge];
+  P.punchT = 0; P.grounded = true; P.charge = 0;
+  poseHero(dt, P.up);                                   // resets the rig; the pose below replaces it
+  [P.punchT, P.grounded, P.charge] = keep;
+  if (player.userData.ready) {
+    const b = player.userData.bones, rest = player.userData.restRot;
+    for (const n of HERO_POSED) if (b[n]) b[n].rotation.copy(rest[n]);
+    for (const n of ["ShoulderL_017", "ShoulderR_025", "ArmL_018", "ArmR_026"]) if (b[n]) b[n].rotation.copy(rest[n]);
+    playerRig.position.set(0, 0, 0); playerRig.rotation.set(0, 0, 0);
+    // the collarbones as when standing (the walk code lifts them back up from the loader's drop)
+    if (b.ShoulderL_017) b.ShoulderL_017.rotation.y -= 0.8;
+    if (b.ShoulderR_025) b.ShoulderR_025.rotation.y += 0.8;
+    poseCine(b, rest, c.pose || 0);
+  }
   playerRig.rotation.x += c.tilt || 0;
   playerRig.rotation.y += c.spin || 0;
   player.updateMatrixWorld(true);

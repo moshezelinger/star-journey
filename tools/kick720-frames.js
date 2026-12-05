@@ -8,7 +8,7 @@ const H = require("./harness");
 const path = require("path");
 const sharp = require("sharp");
 
-const TIMES = [0.15, 0.6, 1.3, 2.0, 2.6, 2.85, 2.95, 3.25, 3.6, 4.1, 4.65, 4.85, 5.4];
+const TIMES = [0.3, 0.8, 1.15, 1.35, 1.55, 1.75, 2.3, 3.0, 3.5, 3.62, 3.9, 4.3, 5.3, 5.6, 6.2];
 
 (async () => {
   const h = await H.open({ query: "?q=high", viewport: { width: 960, height: 540 }, play: false });
