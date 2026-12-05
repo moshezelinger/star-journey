@@ -55,12 +55,6 @@
   /* HUD */
   #hud { position:fixed; inset:0; z-index:10; pointer-events:none; display:none; }
   #hud.on { display:block; }
-  #shards {
-    position:absolute; top:calc(14px + env(safe-area-inset-top)); left:16px;
-    font-family:'Baloo 2', cursive; font-size:22px; color:#fff2c0;
-    text-shadow:0 2px 10px rgba(0,0,0,.8);
-  }
-  #shards.boss { color:#ff9b7a; }
   #hearts {
     position:absolute; top:calc(48px + env(safe-area-inset-top)); left:16px;
     font-size:22px; letter-spacing:2px; text-shadow:0 2px 10px rgba(0,0,0,.8);
@@ -77,37 +71,64 @@
     pointer-events:auto; font-size:20px; padding:6px 12px; border-radius:14px;
     background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.2); cursor:pointer;
   }
-  /* a hint stays until its OK button (or Enter) is pressed, so it can be read at any pace */
-  #hint {
-    position:absolute; bottom:24%; left:50%; transform:translateX(-50%);
-    width:max-content; max-width:min(92vw, 720px); box-sizing:border-box; text-align:center;
-    font-size:clamp(19px, 4.6vw, 24px); font-weight:600; color:#f4f6ff; background:rgba(12,10,28,.8);
-    padding:14px 20px 12px; border-radius:16px; border:1px solid rgba(255,255,255,.22); backdrop-filter:blur(6px);
-    text-shadow:0 1px 2px rgba(0,0,0,.6);
-    opacity:0; visibility:hidden; transition:opacity .4s ease, visibility 0s linear .4s; white-space:pre-line; line-height:1.5;
+  /* Guidance stays in the upper-right HUD. Only the dismiss button takes input. */
+  #guidance {
+    position:absolute; top:calc(90px + env(safe-area-inset-top));
+    right:max(12px, env(safe-area-inset-right)); width:min(300px, 33vw);
+    display:grid; gap:6px; color:#f4f6ff;
   }
-  #hint.show { opacity:1; visibility:visible; pointer-events:auto; transition:opacity .4s ease; }
+  body:not(.desktop) #guidance { top:calc(54px + env(safe-area-inset-top)); }
+  #guidanceGoal, #hint, #toast {
+    border:1px solid rgba(198,210,255,.28); border-radius:10px;
+    background:rgba(12,14,31,.92); padding:8px 12px;
+    overflow-wrap:anywhere;
+  }
+  #guidanceGoal { display:flex; align-items:center; justify-content:space-between; gap:4px; padding-block:0; }
+  #shards { padding-block:8px; font-size:16px; font-weight:700; line-height:1.28; color:#fff2c0; }
+  #shards.boss { color:#ff9b7a; }
+  #hint {
+    display:none; font-size:19px; line-height:1.35; white-space:pre-line;
+    border-inline-start:3px solid #a9c9ff;
+  }
+  #hint.show { display:block; }
   #hintSay { display:none; color:#ffe9a0; margin-bottom:6px; }
   #hintSay.on { display:block; }
   #hintOk {
-    display:block; margin:12px auto 0; min-width:96px; min-height:44px; padding:6px 24px;
-    font-family:'Baloo 2', cursive; font-size:20px; font-weight:700; border:none; border-radius:999px; cursor:pointer;
-    color:#2b1a45; background:linear-gradient(180deg,#ffe9a8,#ffc04d); box-shadow:0 4px 0 #c4802a;
+    display:none; flex:none; width:44px; height:44px; margin-inline-end:-8px;
+    border:0; border-radius:8px; background:transparent; color:#e1e9ff;
+    font:inherit; font-size:24px; cursor:pointer;
   }
-  #hintOk:active { transform:translateY(3px); box-shadow:0 1px 0 #c4802a; }
-  /* a landscape phone: the box goes up under the hearts, OK beside the text, so the hero and the buttons stay clear */
-  @media (max-height: 500px) {
-    #hint { bottom:auto; top:calc(74px + env(safe-area-inset-top)); max-width:min(78vw, 640px);
-      font-size:17px; line-height:1.4; padding:8px 10px 8px 16px; display:flex; align-items:center; gap:12px; text-align:left; }
-    #hintBody { flex:1; }
-    #hintOk { margin:0; flex:none; min-height:40px; font-size:18px; padding:4px 18px; }
-  }
+  #guidance:has(#hint.show) #hintOk { display:block; pointer-events:auto; }
+  #hintOk:hover, #hintOk:focus-visible { background:rgba(198,210,255,.15); }
   #toast {
-    position:absolute; top:22%; left:50%; transform:translateX(-50%);
-    font-family:'Baloo 2', cursive; font-size:clamp(20px,6vw,30px); color:#ffe9a0;
-    text-shadow:0 0 18px rgba(255,190,90,.6); opacity:0; transition:opacity .4s ease;
+    font-size:15px; line-height:1.3; font-weight:700; color:#ffe9a0;
+    opacity:0; visibility:hidden; transition:opacity .2s ease, visibility .2s;
   }
-  #toast.show { opacity:1; }
+  #toast.show { opacity:1; visibility:visible; }
+  @media (max-width: 800px), (max-height: 500px) {
+    #guidance { gap:4px; width:min(250px, 34vw); }
+    #guidanceGoal, #hint, #toast { padding-inline:8px; }
+    #shards, #hint, #toast { font-size:14px; }
+    #hint { padding-block:6px; line-height:1.28; }
+    #hintSay { margin-bottom:4px; }
+    #hintOk { margin-inline-end:-6px; }
+    body:not(.desktop) #toast {
+      position:fixed; width:min(220px, 32vw);
+      top:calc(82px + env(safe-area-inset-top)); left:max(12px, env(safe-area-inset-left));
+    }
+  }
+  @media (max-height: 340px) {
+    #shards, #hint, #toast { font-size:13px; }
+    body:not(.desktop) #guidance {
+      top:calc(82px + env(safe-area-inset-top)); left:max(12px, env(safe-area-inset-left)); right:auto;
+    }
+    body:not(.desktop) #toast {
+      top:calc(54px + env(safe-area-inset-top)); right:max(12px, env(safe-area-inset-right)); left:auto;
+    }
+  }
+  @media (orientation: portrait) and (max-width: 600px) {
+    #guidance { width:46vw; }
+  }
 
   /* Touch controls */
   #stickBase {
@@ -205,9 +226,10 @@
 #fightBars i:first-child { top: 0; transform-origin: top; }
 #fightBars i:last-child { bottom: 0; transform-origin: bottom; }
 #storyCue.active { visibility: visible; }
-body.story-playing #hint, body.story-playing #toast, body.story-playing #controlsHint,
+body.story-playing #guidance, #hud.in-flight :is(#guidanceGoal, #hint) { display:none; }
+body.story-playing #controlsHint,
 body.story-playing #jumpBtn, body.story-playing #punchBtn, body.story-playing #camReset { visibility: hidden; }
-body.story-playing #hearts, body.story-playing #shards, body.story-playing #planetName { opacity: .38; }
+body.story-playing #hearts, body.story-playing #planetName { opacity: .38; }
 #storyCue::before, #storyCue::after { content: ""; position: absolute; left: 0; right: 0; height: var(--cue-band); background: #090b16; }
 #storyCue::before { top: 0; }
 #storyCue::after { bottom: 0; }
@@ -264,11 +286,16 @@ body.story-scene #storyCueCard { padding-left: 160px; padding-right: 160px; }   
 <!-- HUD -->
 <div id="hud">
   <div id="planetName"><span id="planetTitle">Wind Gardens</span><span id="planetRegion"></span></div>
-  <div id="shards">⭐ 0 / 5</div>
   <div id="hearts"></div>
   <button id="hudSound">🔊</button>
-  <div id="hint"><div id="hintBody"><div id="hintSay"></div><div id="hintText"></div></div><button type="button" id="hintOk" title="OK (Enter)">OK &#10003;</button></div>
-  <div id="toast"></div>
+  <aside id="guidance" aria-label="Stage guidance">
+    <div id="guidanceGoal">
+      <div id="shards">⭐ 0 / 5</div>
+      <button type="button" id="hintOk" aria-label="Dismiss hint" title="Dismiss hint (Enter)">×</button>
+    </div>
+    <div id="hint" role="status"><div id="hintSay"></div><div id="hintText"></div></div>
+    <div id="toast" role="status"></div>
+  </aside>
   <div class="flight-status">
     <strong id="flightRoute"></strong>
     <span id="flightSector"></span>
@@ -1671,7 +1698,8 @@ window.addEventListener("keydown", e => {
     if (!e.repeat && ["Space", "KeyJ", "KeyF", "KeyK", "Escape"].includes(e.code)) Drama.dismiss();
     return;
   }
-  if ((e.code === "Enter" || e.code === "NumpadEnter") && ui.hint.classList.contains("show")) { e.preventDefault(); hintOff(); return; }
+  if ((e.code === "Enter" || e.code === "NumpadEnter") && ui.hintOk.getClientRects().length &&
+      (!e.target.closest?.("button") || e.target === ui.hintOk)) { e.preventDefault(); hintOff(); return; }
   keys[e.code] = true;
   if (e.code === "Space") { e.preventDefault(); if (!e.repeat) { jumpQueued = true; jumpHeld = true; } }
   if (["KeyJ", "KeyF", "KeyK"].includes(e.code) && !e.repeat && state === S.PLAYING) pressPunch(e.code);
@@ -2196,8 +2224,8 @@ function enterPlay() {
   applySky();
   ui.hud.classList.add("on");
   hint(isTouch
-    ? "Left stick: move. Jump: tap, and tap again in the air.\nPunch button: smash. Find Luigi's lantern!"
-    : "WASD: move. Space: jump, and again in the air.\nJ or F: punch. Find Luigi's lantern!", 8000);
+    ? "Left stick to move. Tap Jump twice for a double jump.\nTap Punch to smash."
+    : "WASD to move. Space to jump, then Space again in midair.\nJ or F to punch.", 8000);
 }
 
 // Quick jump to any star (for play-testing): the menu row, the tuning panel, or Shift+1..4 in the game.
