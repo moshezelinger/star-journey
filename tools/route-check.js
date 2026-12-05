@@ -200,10 +200,41 @@ const STEP = 1 / 60;
   });
   c.ok("walking to the ladder starts the climb", r.locked, r);
   c.ok("climb uses the fixed climb framing", r.shot === "climb", r);
+  r = await ev(() => {
+    const d = window.__dbg, level = d.WindGardens, wg = level.debug;
+    const bones = player.userData.bones;
+    const limbs = ["HandL_020", "HandR_028", "FootL_05", "FootR_08"];
+    const previous = [];
+    const planted = [0, 0, 0, 0], moving = [0, 0, 0, 0];
+    let miss = 0, slip = 0, maxSwinging = 0;
+    for (let f = 0; f < 48 && level.isLocked(); f++) {
+      d.step(1);
+      const climb = wg.state.climb;
+      if (!climb || climb.weight < 1) continue;
+      let swinging = 0;
+      for (const [i, name] of limbs.entries()) {
+        const target = new THREE.Vector3();
+        const swing = level.climbContact(climb, i % 2 ? -1 : 1, i < 2, target);
+        const actual = bones[name].getWorldPosition(new THREE.Vector3());
+        if (swing > 0) { moving[i]++; swinging++; }
+        else {
+          planted[i]++;
+          miss = Math.max(miss, actual.distanceTo(target));
+          const last = previous[i];
+          if (last && last.target.distanceToSquared(target) < 1e-8) slip = Math.max(slip, actual.distanceTo(last.actual));
+        }
+        previous[i] = swing > 0 ? null : { target, actual };
+      }
+      maxSwinging = Math.max(maxSwinging, swinging);
+    }
+    return { planted, moving, miss, slip, maxSwinging };
+  });
+  c.ok("the hands and feet hold their rung while the hero rises", r.planted.every(n => n > 0) && r.miss < 0.035 && r.slip < 0.025, r);
+  c.ok("all four limbs release and reach, one at a time", r.moving.every(n => n > 0) && r.maxSwinging === 1, r);
   if (shots) { await ev(() => window.__dbg.step(5)); await frame(); await h.shot("route-climb-low"); await ev(() => window.__dbg.step(45)); await frame(); await h.shot("route-climb-mid"); }
   r = await ev(() => {
     const d = window.__dbg, wg = d.WindGardens.debug;
-    let peak = 0; for (let i = 0; i < 60 * 3; i++) { d.step(1); }
+    for (let i = 0; d.WindGardens.isLocked() && i < 60 * 20; i++) d.step(1);
     return { rescued: wg.state.rescued, count: wg.rescueCount, shot: (wg.cameraShot(d.P) || {}).kind, cam: d.cam, floor: d.camFloor };
   });
   c.ok("climb ends in the rescue", r.rescued && r.count === 1, r);

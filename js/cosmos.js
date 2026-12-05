@@ -318,10 +318,113 @@ const Cosmos = (() => {
     return mesh;
   }
 
+
+  // Local coordinates keep the texture attached to the spinning rocks. The belt
+  // remains one instanced draw, and uses the existing sun instead of another light.
+  function asteroidSurface(material) {
+    material.extensions = Object.assign({}, material.extensions, { derivatives: true });
+    material.customProgramCacheKey = () => "cosmos-asteroid-rock-v1";
+    material.onBeforeCompile = shader => {
+      shader.uniforms.asteroidSun = { value: SUN };
+      shader.vertexShader = shader.vertexShader.replace("#include <common>", `
+        #include <common>
+        uniform vec3 asteroidSun;
+        varying vec3 vAsteroidLocal;
+        varying vec3 vAsteroidLight;
+        varying float vAsteroidSeed;
+      `).replace("#include <project_vertex>", `
+        vAsteroidLocal = transformed;
+        mat4 asteroidTransform = modelMatrix;
+        vAsteroidSeed = 0.0;
+        #ifdef USE_INSTANCING
+          asteroidTransform = modelMatrix * instanceMatrix;
+          vAsteroidSeed = fract(dot(instanceMatrix[3].xyz, vec3(0.137, 0.219, 0.173)));
+        #endif
+        vec3 asteroidLight = normalize(asteroidSun - asteroidTransform[3].xyz);
+        vAsteroidLight = vec3(
+          dot(asteroidLight, normalize(asteroidTransform[0].xyz)),
+          dot(asteroidLight, normalize(asteroidTransform[1].xyz)),
+          dot(asteroidLight, normalize(asteroidTransform[2].xyz)));
+        #include <project_vertex>
+      `);
+      shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `
+        #include <common>
+        varying vec3 vAsteroidLocal;
+        varying vec3 vAsteroidLight;
+        varying float vAsteroidSeed;
+        float asteroidHash(vec3 p) {
+          p = fract(p * 0.1031);
+          p += dot(p, p.yzx + 33.33);
+          return fract((p.x + p.y) * p.z);
+        }
+        float asteroidNoise(vec3 p) {
+          vec3 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(mix(asteroidHash(i), asteroidHash(i+vec3(1,0,0)), f.x),
+                mix(asteroidHash(i+vec3(0,1,0)), asteroidHash(i+vec3(1,1,0)), f.x), f.y),
+            mix(mix(asteroidHash(i+vec3(0,0,1)), asteroidHash(i+vec3(1,0,1)), f.x),
+                mix(asteroidHash(i+vec3(0,1,1)), asteroidHash(i+vec3(1,1,1)), f.x), f.y), f.z);
+        }
+        // Dark basin, sunlit inner wall and broken raised rim, without extra meshes.
+        float asteroidCrater(vec3 p, vec3 center, float radius, vec3 lightDir, float pixel) {
+          vec3 delta = p - normalize(center);
+          float d = length(delta) / radius;
+          float edge = max(0.05, pixel / radius);
+          float basin = 1.0 - smoothstep(0.65-edge, 0.90+edge, d);
+          float rim = smoothstep(0.73-edge, 0.93, d) * (1.0-smoothstep(1.01, 1.20+edge, d));
+          float wall = dot(delta, lightDir) / max(length(delta), 0.001);
+          float visible = 1.0 - smoothstep(0.25, 0.75, pixel/radius);
+          return visible * (-0.28*basin - 0.22*wall*rim + 0.11*rim);
+        }
+      `).replace("#include <color_fragment>", `
+        #include <color_fragment>
+        vec3 rockP = normalize(vAsteroidLocal);
+        vec3 rockL = normalize(vAsteroidLight);
+        float rockPixel = max(length(dFdx(rockP)), length(dFdy(rockP)));
+        vec3 rockSeed = vec3(vAsteroidSeed * 29.0);
+        float coarse = asteroidNoise(rockP * 4.5 + rockSeed);
+        float mediumFade = 1.0-smoothstep(0.20, 0.65, rockPixel*14.0);
+        float fineFade = 1.0-smoothstep(0.20, 0.65, rockPixel*43.0);
+        float grit = 0.0;
+        if (mediumFade > 0.0) grit += (asteroidNoise(rockP*14.0+rockSeed)-0.5)*0.45*mediumFade;
+        if (fineFade > 0.0) grit += (asteroidNoise(rockP*43.0+rockSeed)-0.5)*0.30*fineFade;
+        float craters = asteroidCrater(rockP, vec3(0.8,0.5,0.4), 0.36, rockL, rockPixel)
+          + asteroidCrater(rockP, vec3(-0.8,0.4,0.3), 0.27, rockL, rockPixel)
+          + asteroidCrater(rockP, vec3(0.2,-0.9,0.5), 0.30, rockL, rockPixel)
+          + asteroidCrater(rockP, vec3(0.2,0.4,-1.0), 0.40, rockL, rockPixel)
+          + asteroidCrater(rockP, vec3(-0.5,-0.6,-0.6), 0.20, rockL, rockPixel);
+        float sunlight = 0.34 + 0.85*max(0.0, dot(rockP, rockL));
+        float stone = max(0.35, 0.93 + (coarse-0.5)*0.52 + grit + craters);
+        diffuseColor.rgb *= sunlight * stone;
+        diffuseColor.rgb *= mix(vec3(0.88,0.94,1.03), vec3(1.09,1.02,0.91), coarse);
+      `);
+    };
+    return material;
+  }
+
+  function asteroidGeometry() {
+    if (!FX.asteroidTexture) return new THREE.IcosahedronGeometry(1, 0);
+    const geo = new THREE.IcosahedronGeometry(1, QUALITY.name === "low" ? 0 : 1);
+    const pos = geo.attributes.position;
+    // Equal source positions get equal displacement, so duplicated face vertices
+    // cannot split along a seam. Instance rotations and scaling vary the outline.
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      const radius = 0.93 + 0.12*Math.sin(5*x + 3*y - 2*z) + 0.08*Math.cos(4*z - 3*x + y);
+      pos.setXYZ(i, x*radius, y*radius, z*radius);
+    }
+    pos.needsUpdate = true;
+    geo.computeBoundingSphere();
+    return geo;
+  }
+
   function asteroidBelt(rand) {
     const material = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, fog: false });
     const count = QUALITY.name === "low" ? 53 : 112;
-    const mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), material, count);
+    if (FX.asteroidTexture) asteroidSurface(material);
+    const mesh = new THREE.InstancedMesh(asteroidGeometry(), material, count);
+    mesh.name = "cosmos-asteroid-belt";
     const rock = new THREE.Object3D(), color = new THREE.Color();
     for (let i = 0; i < count; i++) {
       const theta = rand() * TAU, r = 45 + Math.pow(rand(), 0.64) * 153;
@@ -358,15 +461,66 @@ const Cosmos = (() => {
       { center: SECTORS[2].landmark.clone().add(new V3(-220, 115, -120)), size: [660, 490], tile: 2, roll: -0.46, tint: 0x9caeff },
       { center: SUN, size: [460, 460], tile: 4, mode: 2 }
     ], map, { order: -14 });
+    nearby.name = "cosmos-nearby-landmarks";
     const hole = billboards([
       { center: SECTORS[3].landmark, size: [232, 232], tile: 5, roll: -0.29 }
     ], map, { additive: false, order: -13 });
     hole.name = "cosmos-black-hole";
     const belt = asteroidBelt(rand);
+    // Reuse the same batches for a composed title view. World-space landmarks
+    // are restored on leaving the menu, so flight routes keep their bearings.
+    const positions = nearby.geometry.attributes.position;
+    const corners = nearby.geometry.attributes.corner;
+    const modes = nearby.geometry.attributes.mode;
+    const worldPositions = positions.array.slice(), worldCorners = corners.array.slice();
+    const beltPosition = belt.position.clone(), beltRotation = belt.quaternion.clone();
+    const menuPoint = new V3(), menuRotation = new THREE.Quaternion();
+    const beltTilt = new THREE.Euler();
+    let wasMenu = false;
+    function layoutMenu(camera, time, inMenu) {
+      if (!inMenu) {
+        if (wasMenu) {
+          positions.array.set(worldPositions); corners.array.set(worldCorners);
+          modes.array.fill(1, 0, 6);
+          positions.needsUpdate = corners.needsUpdate = modes.needsUpdate = true;
+          belt.position.copy(beltPosition); belt.quaternion.copy(beltRotation); belt.scale.setScalar(1);
+        }
+        wasMenu = false;
+        return;
+      }
+      const portrait = camera.aspect < 0.9, distance = 300;
+      const height = 2 * distance * Math.tan(camera.fov * Math.PI / 360);
+      const width = height * camera.aspect, unit = Math.min(width, height);
+      // x/y are fractions of the screen; the two nebula tiles share one cloud.
+      const layout = portrait
+        ? [[.66,.30,.66,.21,.30], [.24,.40,.80,.53,.31], [.20,.41,.65,.48,-.46]]
+        : [[.55,.13,.55,.17,.30], [.82,.22,.65,.43,.31], [.78,.24,.55,.41,-.46]];
+      for (let i = 0; i < layout.length; i++) {
+        const [x,y,w,h,roll] = layout[i];
+        menuPoint.set((x-.5)*width, (.5-y)*height, -distance).applyQuaternion(camera.quaternion).add(camera.position);
+        for (let j = 0; j < 6; j++) {
+          const vertex = i * 6 + j;
+          positions.setXYZ(vertex, menuPoint.x, menuPoint.y, menuPoint.z);
+          corners.setXYZ(vertex, Math.sign(worldCorners[vertex*3])*w*unit/2,
+            Math.sign(worldCorners[vertex*3+1])*h*unit/2, roll);
+        }
+      }
+      // In the title composition the tail has an intentional screen direction.
+      modes.array.fill(0, 0, 6);
+      positions.needsUpdate = corners.needsUpdate = modes.needsUpdate = true;
+      menuPoint.set(((portrait ? .72 : .48)-.5)*width, (.5-(portrait ? .59 : .57))*height, -distance);
+      belt.position.copy(menuPoint.applyQuaternion(camera.quaternion).add(camera.position));
+      beltTilt.set(.9, time*.027, -.48);
+      menuRotation.setFromEuler(beltTilt);
+      belt.quaternion.copy(camera.quaternion).multiply(menuRotation);
+      belt.scale.setScalar(unit * (portrait ? .53 : .38) / 400);
+      wasMenu = true;
+    }
     scene.add(band, far, stars, nearby, hole, belt);
     return {
       stars,
-      update(camera, time, pixels, space, sunDiscVisible, bossSky = false) {
+      update(camera, time, pixels, space, sunDiscVisible, bossSky = false, inMenu = false) {
+        layoutMenu(camera, time, inMenu);
         const darkness = stars.material.opacity / 0.9;
         stars.position.copy(camera.position);
         band.position.copy(camera.position);
@@ -375,15 +529,15 @@ const Cosmos = (() => {
         stars.material.uniforms.pixels.value = pixels;
         band.visible = far.visible = darkness > 0.01;
         band.material.uniforms.strength.value = 0.82 * darkness;
-        far.material.uniforms.strength.value = darkness;
+        far.material.uniforms.strength.value = darkness * (inMenu ? .35 : 1);
         nearby.material.uniforms.strength.value = mix(0.13, 1, darkness);
         nearby.material.uniforms.space.value = space;
-        nearby.material.uniforms.sunStrength.value = sunDiscVisible ? space : darkness;
+        nearby.material.uniforms.sunStrength.value = (sunDiscVisible ? space : darkness) * (inMenu ? .4 : 1);
         hole.material.uniforms.bossView.value = bossSky ? 1 : 0;
         hole.material.uniforms.strength.value = bossSky ? 1 : mix(0.12, 1, darkness);
         hole.material.uniforms.space.value = space;
         belt.material.opacity = mix(0.18, 1, darkness);
-        belt.rotation.y = time * 0.027;
+        if (!inMenu) belt.rotation.y = time * 0.027;
       }
     };
   }

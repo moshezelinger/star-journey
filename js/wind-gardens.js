@@ -91,6 +91,13 @@ const WindGardens = (() => {
   const ped = LAYOUT.pedestal;
   addSolid({ s0: ped.s0, s1: ped.s1, l0: -ped.half, l1: ped.half, bottom: 0, top: ped.top });
   const mill = LAYOUT.mill, bal = LAYOUT.balcony;
+  // Rung dimensions, in the blade's own frame. Its +Y points down when stopped.
+  const RUNG_SPACING = 0.32, RUNG_BOTTOM = mill.bladeLen - 0.32, RUNG_DEPTH = 0.34;
+  const RUNG_COUNT = 1 + Math.floor((RUNG_BOTTOM - 1.65) / RUNG_SPACING);
+  const MOUNT_TIME = 0.48, HOP_TIME = 0.95, RUNG_TIME = 0.25;
+  const CLIMB_STEPS = RUNG_COUNT - 4;
+  const CLIMB_TIME = MOUNT_TIME + CLIMB_STEPS * RUNG_TIME;
+  const rungY = index => RUNG_BOTTOM - index * RUNG_SPACING;
   const LUIGI_SPOT = { s: bal.s1 - 1.0, l: 7.5 };   // deep in the balcony, clear of the tower (see balconyLanding)
   addSolid({ cs: mill.towerS, cl: 0, r: mill.towerR, bottom: -1, top: 60 });                        // tower
   addSolid({ s0: bal.s0, s1: bal.s1, l0: bal.l0, l1: bal.l1, bottom: bal.top - 1, top: bal.top });  // balcony floor
@@ -219,7 +226,7 @@ const WindGardens = (() => {
   const S = {}; // runtime state, rebuilt by reset()
   const colliders = [];  // meshes the camera must not hide Mario behind
   let group = null, planet = null, H = null, env = null;
-  let flags = [], blades = [], ladderGlow = [], lever = null, luigi = null, cart = null, beam = null, lanternGlow = null;
+  let flags = [], blades = [], ladderRungMaterial = null, lever = null, luigi = null, cart = null, beam = null, lanternGlow = null;
   let crateMesh = null, goomba = null, koopa = null, punchHint = null, dummy = null, dummyBase = null;
 
   // Shared kit (issue #5): identical parts share one geometry, and parts of one plain colour share
@@ -275,15 +282,18 @@ const WindGardens = (() => {
     const L = mill.bladeLen;
     const g = new THREE.Group();
     const wood = 0x8a5a3b;
-    add(g, box(0.55, L, 0.4, wood), 0, L / 2, 0);                       // spar
+    add(g, box(0.55, L, 0.4, wood), 0, L / 2, isLadder ? -0.12 : 0);                       // spar
     if (isLadder) {
       const railM = 0x9b6a42;
-      add(g, box(0.18, L, 0.3, railM), -0.9, L / 2, 0.05);
-      add(g, box(0.18, L, 0.3, railM), 0.9, L / 2, 0.05);
-      for (let y = 1.5; y < L - 0.5; y += 1.4) {
-        const rung = add(g, box(1.9, 0.2, 0.3, 0xffd36a, { emissive: 0xffa020, emissiveIntensity: 0.35 }), 0, y, 0.08);
-        ladderGlow.push(rung);
-      }
+      add(g, box(0.14, L, 0.58, railM), -0.55, L / 2, 0.11);
+      add(g, box(0.14, L, 0.58, railM), 0.55, L / 2, 0.11);
+      const rung = box(1.15, 0.09, 0.19, 0xffd36a, { emissive: 0xffa020, emissiveIntensity: 0.35 });
+      const rungs = new THREE.InstancedMesh(rung.geometry, rung.material, RUNG_COUNT);
+      const transform = new THREE.Matrix4();
+      for (let i = 0; i < RUNG_COUNT; i++) rungs.setMatrixAt(i, transform.makeTranslation(0, rungY(i), RUNG_DEPTH));
+      rungs.frustumCulled = false; // r128 culls using only the source geometry
+      g.add(rungs);
+      ladderRungMaterial = rungs.material;
       if (FX.windmill) {               // a red pennant at the tip: the one blade without a sail
         const geo = new THREE.PlaneGeometry(1.8, 0.8, 6, 1); geo.translate(0.9, 0, 0);
         const pen = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xe8402e, emissive: 0x501008, side: THREE.DoubleSide, roughness: 0.8 }));
@@ -1180,7 +1190,7 @@ const WindGardens = (() => {
     if (cart) { cart.visible = false; put(cart, LAYOUT.cart.s + 25, LAYOUT.cart.l, 0); }
     if (planet && planet.gate) planet.gate.holder.visible = false;
     if (luigi) { luigi.g.quaternion.copy(luigi.base); put(luigi.g, LUIGI_SPOT.s, LUIGI_SPOT.l, bal.top); luigi.g.visible = true; luigi.g.scale.setScalar(1.15); }
-    ladderGlow.forEach(r => { r.material.emissiveIntensity = 0.35; });
+    ladderRungMaterial.emissiveIntensity = 0.35;
   }
   function crateSolidReset() { crateSolid.gone = false; if (crateMesh) crateMesh.visible = true; }
 
@@ -1467,7 +1477,7 @@ const WindGardens = (() => {
         S.ladderOff = d;
         if (d <= TUNE.mill.stopWindowDeg) {
           S.climbReady = true;
-          ladderGlow.forEach(r => { r.material.emissiveIntensity = 1.4; });
+          ladderRungMaterial.emissiveIntensity = 1.4;
           ctx.hint("The ladder blade stopped. Walk up to its glowing end.", 6000);
           const look = worldPos(mill.hubS, 0, Math.max(2, mill.hubH - 4.5));
           if (!ctx.scene("ladder", {
@@ -1495,11 +1505,20 @@ const WindGardens = (() => {
     // climb trigger: walk to the lower end of the ladder blade
     if (S.climbReady && !S.locked && !S.rescued) {
       const th = b.angle;
-      const tipL = mill.bladeLen * Math.sin(th), tipH = mill.hubH + mill.bladeLen * Math.cos(th);
+      const tipL = mill.bladeLen * Math.sin(th);
       const base = worldPos(mill.hubS - 0.6, tipL, 0);
       if (P.pos.distanceTo(base) < 3.4 && ctx.heightOf(P) < 3) {
         S.locked = true;
-        S.climb = { t: 0, dur: 2.8, tipL, tipH };
+        ladderRungMaterial.emissiveIntensity = 0.55;
+        const blade = blades[0].g;
+        blade.updateWorldMatrix(true, false);
+        const from = P.pos.clone(), mount = new V3(0, rungY(0) + 0.015, 0.60).applyMatrix4(blade.matrixWorld);
+        S.climb = {
+          t: 0, blade, from, mount, fromUp: P.up.clone(), fromFace: P.face.clone(),
+          up: new V3(0, -1, 0).transformDirection(blade.matrixWorld),
+          forward: new V3(0, 0, -1).transformDirection(blade.matrixWorld),
+          progress: 0, weight: 0
+        };
         ctx.hint("", 1);
       }
     }
@@ -1508,34 +1527,64 @@ const WindGardens = (() => {
   // Mario lands near the open (blade) end of the balcony, Luigi stands deeper in; seen from
   // the +l end both stay visible side by side instead of one hiding the other.
   function balconyLanding() { return { s: bal.s0 + 0.9, l: bal.l0 + 1.4 }; }
-  function climbPoint(c, k) {
-    // 0..0.7 up the ladder blade; 0.7..1 hop onto the balcony
-    const hubL = 0, hubH = mill.hubH;
-    const e = smooth(0, 1, k);
-    if (k < 0.7) {
-      const u = k / 0.7;
-      return { s: mill.hubS - 0.6, l: c.tipL * (1 - u) + hubL * u, h: c.tipH * (1 - u) + (hubH - 0.2) * u };
-    }
-    const u = smooth(0, 1, (k - 0.7) / 0.3), hop = Math.sin(u * Math.PI) * 1.6;
-    const land = balconyLanding(), bs = land.s, bl = land.l;
-    return { s: mill.hubS - 0.6 + (bs - mill.hubS + 0.6) * u, l: hubL + (bl - hubL) * u, h: hubH - 0.2 + (bal.top - hubH + 0.2) * u + hop };
-  }
+  const climbStart = new V3();
   function scripted(dt, P, hooks) {
-    const c = S.climb; if (!c) { S.locked = false; return; }
+    const c = S.climb;
+    if (!c) { S.locked = false; return null; }
     c.t += dt;
-    const k = clamp(c.t / c.dur, 0, 1);
-    const p = climbPoint(c, k);
-    const wp = worldPos(p.s, p.l, p.h);
-    P.pos.copy(wp); P.vel.set(0, 0, 0);
-    const up = wp.clone().sub(center).normalize();
-    P.up.copy(up);
-    P.face.copy(GameShared.projectTangent(T, up));
-    P.grounded = true; P.airJumps = 1;
-    P.climbing = k < 0.7;
-    if (k >= 1) {
-      S.locked = false; S.climb = null; P.climbing = false;
-      startRescue(P, hooks);
+    const mount = smooth(0, MOUNT_TIME, c.t);
+    const elapsed = clamp(c.t - MOUNT_TIME, 0, CLIMB_STEPS * RUNG_TIME);
+    c.progress = elapsed / RUNG_TIME;
+    const hop = clamp((c.t - CLIMB_TIME) / HOP_TIME, 0, 1);
+    c.weight = smooth(0.18, MOUNT_TIME, c.t) * (1 - smooth(0, 0.24, hop));
+    const sway = 0.023 * Math.sin(c.progress * Math.PI);
+    const lift = 0.016 * (1 - Math.cos(c.progress * Math.PI * 2));
+    climbStart.copy(c.mount).addScaledVector(c.up, c.progress * RUNG_SPACING + lift);
+    climbStart.addScaledVector(tmpV.set(1, 0, 0).transformDirection(c.blade.matrixWorld), sway);
+
+    if (hop > 0) {
+      const land = balconyLanding(), landing = worldPos(land.s, land.l, bal.top);
+      // Rise past the last rung before moving across the blade and onto the balcony.
+      const across = smooth(0.15, 0.95, hop);
+      const rise = smooth(0, 0.64, hop);
+      P.pos.lerpVectors(climbStart, landing, across);
+      const up = tmpV.copy(P.pos).sub(center).normalize();
+      const riseHeight = landing.distanceTo(center) - climbStart.distanceTo(center);
+      P.pos.addScaledVector(up, riseHeight * (rise - across) + 0.95 * Math.sin(Math.PI * hop));
+      P.up.copy(c.up).lerp(up, smooth(0, 0.65, hop)).normalize();
+      const landingHeading = tmpV.subVectors(landing, climbStart);
+      landingHeading.addScaledVector(P.up, -landingHeading.dot(P.up)).normalize();
+      P.face.copy(c.forward).lerp(landingHeading, smooth(0, 0.65, hop)).normalize();
+    } else {
+      // A short upward arc mounts the tilted blade from wherever the player approached it.
+      P.pos.lerpVectors(c.from, climbStart, mount).addScaledVector(c.fromUp, 0.35 * Math.sin(Math.PI * mount));
+      P.up.copy(c.fromUp).lerp(c.up, mount).normalize();
+      P.face.copy(c.fromFace).lerp(c.forward, mount).normalize();
     }
+    P.vel.set(0, 0, 0);
+    P.grounded = hop === 0 || hop === 1;
+    P.airJumps = 1;
+    P.climbing = hop === 0 || c.weight > 0;
+    if (hop === 1) {
+      S.locked = false; S.climb = null;
+      startRescue(P, hooks);
+      return null;
+    }
+    return c.weight > 0 ? c : null;
+  }
+
+  // Hold on an actual rung until the next reach. Only one limb swings at a time.
+  function climbContact(climb, side, hand, out) {
+    const phase = (climb.progress + (side > 0 ? 0 : 1) + (hand ? 0.25 : 0.75)) / 2;
+    const step = Math.floor(phase);
+    const move = smooth(0.75, 1, phase - step);
+    const rung = 2 * (step + move) + (hand ? 3 : 1) - (side > 0 ? 0 : 1);
+    const lift = 4 * move * (1 - move);
+    const x = side * ((hand ? 0.255 : 0.215) + 0.035 * lift);
+    const y = rungY(rung) - (hand ? 0.034 : 0.15 + 0.045 * lift);
+    const z = RUNG_DEPTH + (hand ? 0.135 : 0.145) + (hand ? 0.045 : 0.065) * lift;
+    out.set(x, y, z).applyMatrix4(climb.blade.matrixWorld);
+    return lift;
   }
 
   function startRescue(P, hooks) {
@@ -1772,20 +1821,26 @@ const WindGardens = (() => {
   // tower can come between camera and Mario. Rescue: from the open end of the balcony,
   // on the tower side of the blade plane, looking back across Mario to Luigi.
   function cameraShot(P) {
-    const ph = P.pos.distanceTo(center) - R;
-    if (S.locked && S.climb) {
-      const k = clamp(S.climb.t / S.climb.dur, 0, 1);
-      if (k < 0.7) {
-        const camH = clamp(ph + 2.5, 4, bal.top + 3);
-        return { pos: worldPos(mill.hubS - 13, -7, camH), look: P.pos.clone().addScaledVector(P.up, 0.9), kind: "climb" };
-      }
+    const c = S.climb;
+    if (!c && !(S.rescued && S.rescueT < 5.6 && onBalcony(P))) return null;
+    let follow, heroLook;
+    if (c) {
+      const side = new V3(1, 0, 0).transformDirection(c.blade.matrixWorld);
+      follow = P.pos.clone().addScaledVector(c.forward, -4.2).addScaledVector(side, -3.8).addScaledVector(c.up, 1.15);
+      heroLook = P.pos.clone().addScaledVector(c.up, 0.81);
+      if (c.t < CLIMB_TIME) return { pos: follow, look: heroLook, kind: "climb" };
     }
-    if ((S.locked && S.climb) || (S.rescued && S.rescueT < 5.6 && onBalcony(P))) {
-      const land = balconyLanding();
-      return { pos: worldPos(bal.s0 + 0.4, bal.l1 + 6, bal.top + 4.8),
-        look: worldPos(land.s + (LUIGI_SPOT.s - land.s) * 0.4, land.l + (LUIGI_SPOT.l - land.l) * 0.4, bal.top + 1.0), kind: "rescue" };
-    }
-    return null;
+
+    const land = balconyLanding();
+    const pos = worldPos(bal.s0 + 0.4, bal.l1 + 6, bal.top + 4.8);
+    const look = worldPos(land.s + (LUIGI_SPOT.s - land.s) * 0.4, land.l + (LUIGI_SPOT.l - land.l) * 0.4, bal.top + 1);
+    if (!c) return { pos, look, kind: "rescue" };
+
+    // Stay on the outside of the blades while circling to the balcony view.
+    const t = smooth(CLIMB_TIME, CLIMB_TIME + HOP_TIME, c.t);
+    const wide = worldPos(mill.hubS - 8, bal.l1 + 6, bal.top + 4.8);
+    follow.lerp(wide, smooth(0, 0.7, t)).lerp(pos, smooth(0.55, 1, t));
+    return { pos: follow, look: heroLook.lerp(look, t), kind: "rescue" };
   }
 
   function wantsSmooth() { return FX.path && FX.canyon; }
@@ -1833,7 +1888,7 @@ const WindGardens = (() => {
 
   return {
     configure, shapeGround, smoothGround, wantsSmooth, dayAxis, hudText, exitDir, build, attach, reset, update, query, surfaceAt, drift, constrain,
-    punchHit, aim, scripted, objective, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus,
+    punchHit, aim, scripted, climbContact, objective, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus,
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),
     isLocked: () => S.locked,
     get layout() { return LAYOUT; }
