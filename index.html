@@ -325,6 +325,7 @@ body.story-scene #storyCueCard { padding-left: 160px; padding-right: 160px; }   
 <script src="js/tuning.js"></script>
 <script src="js/grain.js"></script>
 <script src="js/biomes.js"></script>
+<script src="js/swamp-fog.js"></script>
 <script src="js/day-cycle.js"></script>
 <script src="js/cosmos.js"></script>
 <script src="js/flight-camera.js"></script>
@@ -567,6 +568,7 @@ const PLANET_DEFS = [
 // Star levels: each theme with its own module answers the same hooks (terrain, physics, punch, camera, HUD).
 const LEVELS = { wind: WindGardens, mines: BasaltMines, swamp: InkSwamp, furnace: FurnaceMoon };
 function levelOf(p) { return (p && LEVELS[p.def.theme]) || null; }
+SwampFog.install(PLANET_DEFS.find(def => def.theme === "swamp"));
 
 const planets = [];
 const UP_Y = new THREE.Vector3(0, 1, 0);
@@ -3616,7 +3618,8 @@ function animate() {
   const skyPlanet = flying && transition.arrivalSky ? planets[transition.next] : active;
   const spaceSun = cosmos && (flying || state === S.MENU) ? Cosmos.sun : null;
   const bossSky = FX.bossSky && state === S.PLAYING && levelOf(active) === FurnaceMoon && FurnaceMoon.bossSky();
-  DayCycle.apply(camera, P.pos, skyPlanet.center, space, spaceSun, bossSky);
+  const swampFog = FX.swampMist && state === S.PLAYING && levelOf(active) === InkSwamp ? InkSwamp.fogDensity() : 0;
+  DayCycle.apply(camera, P.pos, skyPlanet.center, space, spaceSun, bossSky, swampFog);
   if (cosmos) cosmos.update(camera, t, renderer.getPixelRatio(), space, sunDisc.visible, bossSky, state === S.MENU);
   updateHeroShadow();
   heroNightGlow();
