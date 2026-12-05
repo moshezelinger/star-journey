@@ -855,7 +855,7 @@ const FurnaceMoon = (() => {
     if (env.P.coins % 10 === 0 && env.P.health < 3) { env.P.health++; ctx.cue("heart"); ctx.toast("10 מטבעות החזירו לכם לב!", 1600); }
     if (c.tag === "slab" && S.slabCoins >= LAYOUT.dashCost && !S.hasDash) {
       S.hasDash = true; env.P.coins = Math.max(0, env.P.coins - LAYOUT.dashCost);
-      if (!ctx.celebrateAbility("Dash", "violet", 0xc99bff)) ctx.Audio.gate();
+      if (!ctx.celebrateAbility("זינוק", "violet", 0xc99bff)) ctx.Audio.gate();
       split("dash");
       ctx.toast("9 מטבעות פתחו את יכולת הזינוק!", 2400);
       ctx.hint(ctx.isTouch ? "לחצו על קפיצה, שוב באוויר, ואז בפעם השלישית כדי שמריו יזנק קדימה!" : "לחצו על מקש הרווח, שוב באוויר, ואז בפעם השלישית כדי שמריו יזנק קדימה!", 8000);

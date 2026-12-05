@@ -125,20 +125,20 @@ async function openPaused(query) {
       };
       d.goTo(1);
       d.place(9, 0, .08); d.step(1);
-      inspect("Power Punch", P.hasPower);
+      inspect("אגרוף עוצמה", P.hasPower);
 
       d.goTo(2);
       const sw = d.InkSwamp.debug;
       sw.skipIntro();
       d.place(sw.layout.yoshi.s, sw.layout.yoshi.l, .2); d.step(1);
-      inspect("Yoshi Ride", sw.mounted);
+      inspect("רכיבה על יושי", sw.mounted);
       d.InkSwamp.reset();
 
       d.goTo(3);
       d.place(L.slope.s1 + 2, 0, .5); d.step(1);
       f.state.coins = L.shrine.cost;
       d.place(L.shrine.s, L.shrine.l - 1.6, .3); d.step(1);
-      inspect("Deflect Punch", f.hasDeflect);
+      inspect("אגרוף הדיפה", f.hasDeflect);
 
       f.state.slabCoins = L.dashCost - 1;
       const slab = L.slabs[0];
@@ -149,7 +149,7 @@ async function openPaused(query) {
       f.state.dkT = .9;
       d.step(1);
       d.place(slab.s, slab.l + .6, .3); d.step(1);
-      inspect("Dash", f.hasDash);
+      inspect("זינוק", f.hasDash);
 
       f.state.delivered = true;
       d.place(L.bank.s, L.bank.l, .3); d.step(1);
