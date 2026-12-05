@@ -299,10 +299,20 @@ const Story = (() => {
     return out;
   }
 
+  // hills and valleys on the far side, away from the village (0 inside r=16, full past r=24):
+  // its own topography, next to the mushrooms and pipes (Moshe 6.12)
+  function terrainH(x, z) {
+    const r = Math.hypot(x, z), k = smooth(16, 24, r);
+    if (k <= 0) return 0;
+    const hill = Math.sin(x * 0.15 + 1.3) * Math.cos(z * 0.13 - 0.6) + 0.5 * Math.sin(x * 0.07 - z * 0.09 + 2.1);
+    return k * hill * 1.6;
+  }
+
   function buildGround() {
     const geo = new THREE.SphereGeometry(R, 72, 48);
     const p = geo.attributes.position, n = p.count, col = new Float32Array(n * 3);
-    const grass = new THREE.Color(0x6cc35a), deep = new THREE.Color(0x4a9a48), sand = new THREE.Color(0xe2c88e), c = new THREE.Color(), d = new V3();
+    const grass = new THREE.Color(0x6cc35a), deep = new THREE.Color(0x4a9a48), sand = new THREE.Color(0xe2c88e);
+    const rock = new THREE.Color(0xa08654), marsh = new THREE.Color(0x2a6e82), c = new THREE.Color(), d = new V3();
     for (let i = 0; i < n; i++) {
       d.fromBufferAttribute(p, i).normalize();
       const patch = 0.5 + 0.5 * Math.sin(d.x * 9.1) * Math.sin(d.y * 7.3 + 1.2) * Math.sin(d.z * 8.2 + 0.4);
@@ -310,7 +320,12 @@ const Story = (() => {
       // a sandy path from the front of the village to the door
       const x = d.dot(SIDE) * R, z = d.dot(FRONT) * R, near = d.dot(UP);
       if (near > 0.8 && Math.abs(x) < 1.1 + 0.08 * Math.max(0, z) && z > -4.2 && z < 9) c.lerp(sand, 0.85);
+      // the far side's hills (rocky) and valleys (marsh), so the star is not only green
+      const bump = terrainH(x, z);
+      if (bump > 0.12) c.lerp(rock, clamp((bump - 0.12) / 1.3, 0, 1) * 0.9);
+      else if (bump < -0.12) c.lerp(marsh, clamp((-bump - 0.12) / 1.3, 0, 1) * 0.85);
       col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+      p.setXYZ(i, d.x * (R + bump), d.y * (R + bump), d.z * (R + bump));
     }
     geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
     const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 }));
@@ -323,7 +338,7 @@ const Story = (() => {
     let out = parts;
     // piece(geometry, colour, x, z, h, fx, fz, local offset, local rotation y, scale)
     const piece = (geo, color, x, z, h, ox, oy, oz, ry, s) => {
-      stand(tmp, x, z, 0, x, z + 1);
+      stand(tmp, x, z, terrainH(x, z), x, z + 1);
       const g = geo.index ? geo.toNonIndexed() : geo.clone();
       const local = new THREE.Matrix4().compose(new V3(ox || 0, (oy || 0) + (h || 0), oz || 0), new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), ry || 0), new V3(1, 1, 1).multiplyScalar(s || 1));
       tmp.updateMatrix();
@@ -441,16 +456,20 @@ const Story = (() => {
       const near = i < 350, a = mrand() * Math.PI * 2, r = near ? 3.5 + mrand() * 12 : 15 + mrand() * 45;
       const x = Math.cos(a) * r, z = Math.sin(a) * r - (near ? 2 : 0);
       let H = BODY * [0.5, 1, 2][Math.floor(mrand() * 3)] * (0.9 + mrand() * 0.2);
-      if (!near && mrand() < 0.1) H *= 4.2;              // rare giants, only on the far side (Moshe 5.12)
+      if (!near && mrand() < 0.1) H *= 3.15;             // rare giants, only on the far side (Moshe 5.12, shrunk a quarter 6.12)
       if (!clear(x, z, H)) continue;
       mushroom(x, z, H, CAPS[Math.floor(mrand() * CAPS.length)], mrand() * 6);
     }
-    // giant branching pipes, the far side's own landmark (Moshe 5.12): a trunk that splits into
-    // two or three mouths, each wide enough for a character to walk through — unused today, kept
-    // as topography a future map on this star could build on
+    // giant pipes, the far side's own landmark (Moshe 5.12): branching trunks and winding tunnels,
+    // every mouth open (no caps) so a character could walk through — unused today, kept as
+    // topography a future map on this star could build on. Inner radius is Mario's own half-width
+    // (0.45, the clearance index.html gives him elsewhere, e.g. camPullIn), not a giant's girth.
+    // More of them than mushrooms alone would read as a landmark, scattered in among the mushrooms
+    // on the far side's hills and valleys (6.12).
+    const PIPE_R = 0.46;
     const pipeQuat = new THREE.Quaternion(), pipeDir = new V3(), pipeMid = new V3(), pipeTip = new V3(), AXIS_Y = new V3(0, 1, 0);
     const pipePiece = (geo, color, ox, oy, oz, quat, x, z) => {
-      stand(tmp, x, z, 0, x, z + 1);
+      stand(tmp, x, z, terrainH(x, z), x, z + 1);
       const g = geo.index ? geo.toNonIndexed() : geo.clone();
       const local = new THREE.Matrix4().compose(new V3(ox, oy, oz), quat, new V3(1, 1, 1));
       tmp.updateMatrix();
@@ -458,29 +477,47 @@ const Story = (() => {
       out.push(vcolor(g, color));
     };
     const PIPE = 0x3fa33a, PIPE_RIM = 0x2a7a2a;
-    function branchPipe(x, z, trunkH, rTrunk, branches) {
-      pipePiece(new THREE.CylinderGeometry(rTrunk, rTrunk * 1.15, trunkH, 12, 1, true), PIPE, 0, trunkH / 2, 0, new THREE.Quaternion(), x, z);
-      for (const [tilt, az, len, rBranch] of branches) {
+    const pipeRim = (x, z, center, dir) => {               // a short flared mouth at an open end
+      pipeQuat.setFromUnitVectors(AXIS_Y, dir);
+      const rimLen = PIPE_R * 0.9;
+      pipeMid.copy(center).addScaledVector(dir, rimLen / 2);
+      pipePiece(new THREE.CylinderGeometry(PIPE_R * 1.3, PIPE_R, rimLen, 10, 1, true), PIPE_RIM, pipeMid.x, pipeMid.y, pipeMid.z, pipeQuat, x, z);
+    };
+    function branchPipe(x, z, trunkH, branches) {
+      pipePiece(new THREE.CylinderGeometry(PIPE_R, PIPE_R * 1.3, trunkH, 10, 1, true), PIPE, 0, trunkH / 2, 0, new THREE.Quaternion(), x, z);
+      for (const [tilt, az, len] of branches) {
         pipeDir.set(Math.sin(tilt) * Math.cos(az), Math.cos(tilt), Math.sin(tilt) * Math.sin(az));
         pipeQuat.setFromUnitVectors(AXIS_Y, pipeDir);
         pipeMid.set(0, trunkH, 0).addScaledVector(pipeDir, len / 2);
-        pipePiece(new THREE.CylinderGeometry(rBranch, rBranch, len, 12, 1, true), PIPE, pipeMid.x, pipeMid.y, pipeMid.z, pipeQuat, x, z);
+        pipePiece(new THREE.CylinderGeometry(PIPE_R, PIPE_R, len, 10, 1, true), PIPE, pipeMid.x, pipeMid.y, pipeMid.z, pipeQuat, x, z);
         pipeTip.set(0, trunkH, 0).addScaledVector(pipeDir, len);
-        const rimLen = rBranch * 0.9;
-        pipeMid.copy(pipeTip).addScaledVector(pipeDir, rimLen / 2);
-        pipePiece(new THREE.CylinderGeometry(rBranch * 1.35, rBranch, rimLen, 12, 1, true), PIPE_RIM, pipeMid.x, pipeMid.y, pipeMid.z, pipeQuat, x, z);
+        pipeRim(x, z, pipeTip, pipeDir);
       }
     }
-    // nudge away from its nearest mushroom or tree if needed, so the pipe always finds room
-    function placePipe(cx, cz, trunkH, rTrunk, branches) {
-      for (let k = 0; k < 16; k++) {
-        const jx = cx + (k ? (mrand() - 0.5) * 2 * k : 0), jz = cz + (k ? (mrand() - 0.5) * 2 * k : 0);
-        if (clear(jx, jz, 9)) { branchPipe(jx, jz, trunkH, rTrunk, branches); return; }
-      }
+    function windingPipe(x, z, mirror, s) {                 // a winding tunnel that dips back into the ground
+      const pts = [
+        new V3(-mirror * 2.3 * s, 0.05, -2.7 * s), new V3(-mirror * 1.2 * s, 1.5 * s, -1.2 * s),
+        new V3(0, 2.1 * s, 0.2 * s),
+        new V3(mirror * 1.2 * s, 1.4 * s, 1.5 * s), new V3(mirror * 2.3 * s, 0.05, 2.9 * s)
+      ];
+      const curve = new THREE.CatmullRomCurve3(pts);
+      pipePiece(new THREE.TubeGeometry(curve, 28, PIPE_R, 10, false), PIPE, 0, 0, 0, new THREE.Quaternion(), x, z);
+      pipeRim(x, z, pts[0], curve.getTangentAt(0).multiplyScalar(-1));
+      pipeRim(x, z, pts[4], curve.getTangentAt(1));
     }
-    placePipe(18, -20, 3.4, 1.3, [[Math.PI * 0.32, 0.4, 3.8, 1.15], [Math.PI * 0.3, 3.6, 3.4, 1.1]]);
-    placePipe(-22, 10, 3.0, 1.25, [[Math.PI * 0.3, 1.1, 3.6, 1.1], [Math.PI * 0.32, 4.4, 3.2, 1.05], [Math.PI * 0.28, 2.7, 3.0, 1.0]]);
-    placePipe(28, 14, 3.2, 1.2, [[Math.PI * 0.3, 0.2, 3.5, 1.1], [Math.PI * 0.3, 3.0, 3.3, 1.05]]);
+    let pseed = 71; const prand = () => { pseed = (pseed * 16807) % 2147483647; return pseed / 2147483647; };
+    const pipePlaced = [];
+    for (let i = 0, pipes = 0; i < 400 && pipes < 9; i++) {
+      const a = prand() * Math.PI * 2, rr = 17 + prand() * 40, x = Math.cos(a) * rr, z = Math.sin(a) * rr;
+      if (!clear(x, z, 4.5) || pipePlaced.some(([px, pz]) => Math.hypot(x - px, z - pz) < 7)) continue;
+      if (prand() < 0.5) {
+        const n = prand() < 0.6 ? 2 : 3, trunkH = 2.3 + prand() * 1.6, branches = [];
+        for (let k = 0; k < n; k++) branches.push([Math.PI * (0.22 + prand() * 0.12), (k / n) * Math.PI * 2 + prand(), 2.4 + prand() * 1.6]);
+        branchPipe(x, z, trunkH, branches);
+      } else windingPipe(x, z, prand() < 0.5 ? 1 : -1, 0.85 + prand() * 0.3);
+      pipePlaced.push([x, z]);
+      pipes++;
+    }
     const m =new THREE.Mesh(mergeGeos(parts), new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85 }));
     G.add(m);
     const mat = m.material;
