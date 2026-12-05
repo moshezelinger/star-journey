@@ -1,0 +1,35 @@
+name: Verify DK rubble strikes
+on:
+  push:
+    branches: [dk-rubble-three-strikes]
+  pull_request:
+    paths: ['js/basalt-mines.js', 'tools/mines-check.js', '.github/workflows/verify-dk-rubble.yml']
+permissions:
+  contents: read
+jobs:
+  mines:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [installed, code]
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --prefix tools --no-audit --no-fund
+      - run: cd tools && npx playwright install --with-deps chromium
+      - name: Check syntax and mine route with impact frames
+        run: |
+          node --check js/basalt-mines.js
+          node --check tools/mines-check.js
+          if [ "${{ matrix.model }}" = code ]; then
+            node tools/mines-check.js --shots --code-models
+          else
+            node tools/mines-check.js --shots
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dk-rubble-${{ matrix.model }}
+          path: tools/out/mines-*.png
+          retention-days: 14
