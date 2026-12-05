@@ -157,19 +157,31 @@ const H = require("./harness");
   c.ok("the reflected hut's lever frees the mushroom friend", r.real === "open" && r.toad, r);
   await shot("toad");
 
-  // the ferry: it needs 10 coins from the swamp
+  // Walk aboard from the near dock, ride near the wider edge, and walk off at the far bank.
   r = await ev(() => {
-    const d = window.__dbg, sw = d.InkSwamp.debug, L = sw.layout, f = L.ferry;
-    d.place(f.s0, 0, 0.45); d.step(60);
+    const d = window.__dbg, sw = d.InkSwamp.debug, f = sw.layout.ferry;
+    const riderS = () => sw.coordsOf(d.P.pos).s;
+    d.place(f.s0 - f.halfLength - 2, 0, 0.3);
+    d.keys.KeyW = true;
+    for (let i = 0; i < 120 && riderS() < f.s0 - 0.7; i++) d.step(1);
+    d.keys.KeyW = false;
+    d.step(10);
+    const boarded = riderS() > f.s0 - 1 && d.P.grounded &&
+      Math.abs(d.P.pos.distanceTo(d.active.center) - d.active.radius - f.deckY) < 0.1;
     const without = sw.ferry.state;
-    sw.state.coins = Math.max(sw.state.coins, 10); d.P.coins = Math.max(d.P.coins, 10);
-    d.place(f.s0 + 0.5, 0, 0.45); d.step(2);
-    let maxS = 0;
-    for (let i = 0; i < 60 * 9; i++) { d.step(1); maxS = Math.max(maxS, sw.coordsOf(d.P.pos).s); if (sw.ferry.state === "arrived") break; }
-    return { without, state: sw.ferry.state, rider: maxS };
+    sw.state.coins = f.fare; d.P.coins = f.fare;
+    const offset = f.halfWidth - 0.45;
+    d.place(f.s0 + 0.5, offset, f.deckY);
+    d.step(60 * 8);
+    const state = sw.ferry.state, rider = riderS(), paid = d.P.coins;
+    const stayedOnDeck = d.P.grounded && Math.abs(sw.coordsOf(d.P.pos).l - offset) < 0.15;
+    d.keys.KeyW = true; d.step(60); d.keys.KeyW = false;
+    const disembarked = d.P.grounded && riderS() > f.s1 + f.halfLength && sw.checkpoint === "bed";
+    return { boarded, without, state, rider, paid, stayedOnDeck, disembarked };
   });
-  c.ok("without 10 coins the ferry stays", r.without === "dock", r);
-  c.ok("with 10 coins the ferry carries Yoshi across", r.state === "arrived" && r.rider > 145, r);
+  c.ok("Yoshi walks aboard and the raft waits without enough coins", r.boarded && r.without === "dock", r);
+  c.ok("the raft takes 10 coins and carries Yoshi on its wider deck", r.state === "arrived" && r.rider > 145 && r.paid === 0 && r.stayedOnDeck, r);
+  c.ok("Yoshi walks off the raft to the mushroom bed checkpoint", r.disembarked, r);
 
   // the fight: dodge in front of a trunk, feed a mushroom while his fist is stuck; three times
   r = await ev(() => {
