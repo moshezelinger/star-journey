@@ -13,7 +13,7 @@ Furnace Moon replaces the old "Bowser's Star Garden" as the fourth and last star
 | 58..80 | Fight 1. He stands on a pillar, swings his brush (the warning) and rolls a ball down the slope. A punch just before it arrives sends it back; the paint covers his eyes, he stumbles down, and a punch hits him. Three hits | Wait for the swing, then deflect |
 | 81 | A paint wall, gone once he flees to his father | |
 | 86..124 | Fight 2. The villain lands, breaks the rim and locks the four friends in basalt cages around the arena. See below | |
-| 130 | The crater edge. The young villain hangs there after his father falls; the hero reaches out (Punch next to him). He gets his brush back and paints a rainbow road home. Victory screen | |
+| 130 | The crater edge. The young villain hangs there after his father falls into the lava of the chasm (the 720 kick); the hero reaches out (Punch next to him). He gets his brush back and paints a rainbow road home. Victory screen | |
 
 Checkpoints: `landing` 0, `shore` 44, `arena` 59, `crater` 86. Falling into lava returns to the last one, without losing a heart. Hearts at zero also return there, and everything already done in the fight stays done.
 
@@ -33,6 +33,14 @@ Checkpoints: `landing` 0, `shore` 44, `arena` 59, `crater` 86. Falling into lava
   - The dinosaur pulls the marked mushroom over the lava with his tongue (once it is marked) and leaves it on the near bank. It grows back 4 s after being eaten.
   - The big ape lifts three stone slabs. 9 coins under them unlock the **dash**.
 - **The last round** (all four free): a ring of fire surrounds him. It hurts without the fire mushroom (20 s of protection). He only slams now, and pants for 2.4 s after each slam (dizzy stars). Only a dash into him during that pause beats him; walking into him does not. A dash counts until the hero lands, so one that ran out of speed just before reaching him still hits.
+- **The 720 kick** (the final blow): the dash that beats him starts a scene (`boss-falls`, 6.3 s, timing in `KICK` in `js/furnace-moon.js`, real seconds):
+  - 0 to 0.32: the hero leaps from where the dash hit to 3.2 units in front of him, 2.6 high, at his head's height.
+  - 0.32 to 2.75: two slow turns (80% of the 720) with the knee up, the world at 0.14 of its speed (`slow` of the scene). The dash ribbon follows the kicking shoe. A whoosh every half turn.
+  - 2.75 to 2.92: the last turn snaps round faster and faster and the shoe whips out (`CINE_KICK` in `index.html`, the combo kick higher and further out). The world returns to full speed.
+  - 2.92: the shoe lands on his head. The impact holds for 0.14 s: a white flash, a shake, sparks and chips, his roar.
+  - 3.06 to 4.61: he flies over the arena in an arc 8.5 high, turning over backwards about his middle, into the lava of the chasm (`s` 134.6), and sinks with a splash of lava and chips. Then the young villain hangs on the edge as before.
+  - The shots (`kickFrame`): low beside the line of the kick, looking up, turning slowly round and coming closer, with a jolt at the hit; then low beside his flight; then down in the chasm just above the lava, looking along it. Each shot is a hard cut (`cut: true`, a new option of a scene's frame in `index.html`).
+  - The hero is moved and posed by the level through `P.cine` (`cineHero` in `index.html`): where he is, how far into the kick, how far he has turned. No new meshes: the ribbon is the dash's, the splash is `Particles` and `GameFx.debris`. Draw calls 24 to 36, triangles 118 to 157 thousand (`node tools/kick720-frames.js --sheet`, `docs/frames/kick720-sheet.jpg`).
 
 ## Music
 

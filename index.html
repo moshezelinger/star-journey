@@ -982,7 +982,9 @@ const P = {
   flutterT: 0,       // star 3: the dinosaur's flutter time left
   dashT: 0, dashed: false,   // star 4: the dash out of a double jump (time left, used in this jump)
   coins: 0,          // coins carry across the stars (abilities in stars 3 and 4)
-  painted: false     // hit by the young villain's paint on the way from star 2 (the opening of star 3)
+  painted: false,    // hit by the young villain's paint on the way from star 2 (the opening of star 3)
+  // a level's scripted moment (star 4's 720 kick): { pos, up, face, kick, spin, tilt, trail }; see cineHero
+  cine: null
 };
 const PUNCH_TIME = 0.38;
 const UPPERCUT_TIME = 0.74, UPPERCUT_WINDUP = 0.15, FIRE_TAP_WINDOW = 0.24;
@@ -1238,6 +1240,15 @@ const COMBO_KICK = {
   fist:   [[0,1],[.45,1],[.56,0]],
   lFist:  [[0,1],[.45,1],[.56,0]]
 };
+// The 720 kick at the end of star 4 (P.cine, cineHero): the combo kick with the shoe higher and
+// further out, a head-high roundhouse. Contact at .17, like the combo kick.
+const CINE_KICK = Object.assign({}, COMBO_KICK, {
+  kF:     [[0,0],[.06,.10],[.11,.22],[.17,.62],[.24,.30],[.34,.10],[.44,0],[.56,0]],
+  kU:     [[0,0],[.06,.35],[.11,.62],[.17,.86],[.24,.62],[.34,.25],[.44,0],[.56,0]],
+  lean:   [[0,.10],[.08,-.10],[.17,-.45],[.26,-.35],[.40,-.05],[.56,0]],
+  side:   [[0,.08],[.08,-.10],[.17,-.55],[.26,-.40],[.40,-.08],[.56,0]]
+});
+const CINE_KICK_END = 0.56;
 // Every channel any strike uses: a strike that leaves one out holds it at rest.
 const CROSS_CHANNELS = [...new Set([CROSS_POWER, CROSS_NORMAL, COMBO_HOOK, COMBO_KICK].flatMap(t => Object.keys(t)))];
 // Durations, contact times and the moment a queued next blow takes over (after contact).
@@ -2048,7 +2059,7 @@ function landOnPlanet(index, dirOverride) {
   P.vel.set(0, 0, 0);
   P.up.copy(dir);
   P.grounded = true;
-  P.airJumps = 1; P.punchT = 0; P.climbing = false;
+  P.airJumps = 1; P.punchT = 0; P.climbing = false; P.cine = null;
   resetPunchInput();
   camDir.copy(projectTangent(new THREE.Vector3(0, 0, 1), P.up));
   camUp.copy(P.up);
@@ -2548,7 +2559,7 @@ function poseHero(dt, up) {
       // the cross: quick or charged, one kinematic chain (CROSS_POWER)
       const stance = grounded ? 1 : .66;
       const full = !activeStrike && P.charge >= TUNE.power.charge;
-      const tracks = !activeStrike || power ? CROSS_POWER : P.punchStyle === "hook" ? COMBO_HOOK : P.punchStyle === "kick" ? COMBO_KICK : CROSS_NORMAL;
+      const tracks = !activeStrike || power ? CROSS_POWER : P.punchStyle === "hook" ? COMBO_HOOK : P.punchStyle === "kick" ? (P.cine ? CINE_KICK : COMBO_KICK) : CROSS_NORMAL;
       const carry = activeStrike && comboCarry.on ? 1 - easeAttack(elapsed / COMBO_BLEND) : 0;
       poseCross(b, rest, tracks, elapsed, activeStrike ? 1 : charged, stance,
         full ? Math.sin(clock.elapsedTime * 71) : 0, grounded, carry);
@@ -2616,15 +2627,43 @@ function poseHero(dt, up) {
   }
 }
 
+// A level drives the hero through a scripted moment (star 4's 720 kick): it sets P.cine each frame
+// with where he is (pos, up, face), how far into the kick he is (kick: seconds into CINE_KICK, contact at .17),
+// how far the whole body has turned (spin, radians about his up), a lean (tilt) and whether the
+// kicking shoe leaves the fire ribbon (trail). The level clears P.cine to hand control back.
+const _cineFoot = new THREE.Vector3();
+function cineHero(dt) {
+  const c = P.cine;
+  if (c.up) P.up.copy(c.up);
+  P.pos.copy(c.pos); P.vel.set(0, 0, 0);
+  if (c.face) P.face.copy(c.face);
+  player.position.copy(P.pos);
+  orientPlayer(P.up, P.face, 1);
+  player.updateMatrixWorld(true);
+  const keep = [P.punchT, P.punchDuration, P.punchStyle, P.grounded, P.charge, comboCarry.on];
+  const end = CINE_KICK_END;
+  P.punchStyle = "kick"; P.punchDuration = end; P.punchT = Math.max(1e-4, end - clamp(c.kick || 0, 0, end));
+  P.grounded = !!c.grounded; P.charge = 0; comboCarry.on = false;
+  poseHero(dt, P.up);
+  [P.punchT, P.punchDuration, P.punchStyle, P.grounded, P.charge, comboCarry.on] = keep;
+  playerRig.rotation.x += c.tilt || 0;
+  playerRig.rotation.y += c.spin || 0;
+  player.updateMatrixWorld(true);
+  const foot = player.userData.ready && player.userData.bones.FootR_08;
+  if (foot) foot.getWorldPosition(_cineFoot); else _cineFoot.copy(P.pos).addScaledVector(P.up, 0.9);
+  GameFx.trail(_cineFoot, !!c.trail, dt);
+}
+
 // ---------- main loop ----------
 let wallContact = false;
 const listenerRight = new THREE.Vector3();
 const _chest = new THREE.Vector3();
 function updatePlaying(dt) {
-  if (Drama.locked) {
+  if (Drama.locked || P.cine) {
     jumpQueued = false; resetPunchInput();
     const level = levelOf(active);
     if (level && !Drama.pauseWorld) level.update(dt, wgFrame());
+    if (P.cine) cineHero(dt);
     return;
   }
   // camera yaw from input
@@ -3029,8 +3068,9 @@ function updateCameraFollow(dt, extra) {
   const shot = Drama.shot || (state === S.PLAYING ? SlowMo.shot() : null) || ((levelOf(active) && state === S.PLAYING) ? levelOf(active).cameraShot(P) : null);
   // the slow-motion knockout (issue #90) cuts in quickly and hands back quickly, keeping the controls' direction
   if (shot) camShotFast = shot.kind === "combat";
+  if (shot && shot.cut) camShotW = 1;          // a hard cut: no blend from the follow camera, no easing between shots
   if (shot) {
-    const rate = camShotKind && shot.kind.startsWith("story-") ? Math.min(1, dt * 8) : 1;
+    const rate = camShotKind && shot.kind.startsWith("story-") && !shot.cut ? Math.min(1, dt * 8) : 1;
     const lookRate = camShotKind && shot.lookRate ? Math.min(1, dt * shot.lookRate) : rate;
     camShotPos.lerp(shot.pos, rate); camShotLook.lerp(shot.look, lookRate);
     camShotClearance.lerp(shot.clearanceLook || shot.look, rate);

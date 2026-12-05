@@ -359,33 +359,38 @@ async function openPaused(query) {
       return { once, hit, slow };
     });
     c.ok("returning to the star in the same journey skips the ledge scene", impact.once, impact);
-    c.ok("the final dash starts the boss sequence at quarter speed", impact.hit && Math.abs(impact.slow - .25) < .01, impact);
+    c.ok("the final dash starts the 720 kick with the world at a seventh of its speed", impact.hit && Math.abs(impact.slow - .14) < .01, impact);
     if (shots) await h.shot("drama-boss-impact");
 
-    const stumble = await finale.evaluate(({ f, models, angle, step }) => {
-      step(66);
-      const feet = models.bowser.getWorldPosition(new THREE.Vector3());
-      const { s, l } = f.coordsOf(feet);
-      return { t: f.state.beatenT, side: Math.abs(f.coordsOf(camera.position).l - l), aim: angle(feet.addScaledVector(f.dirAt(s, l), 2.8)) };
+    const spin = await finale.evaluate(({ d, f, models, angle, step }) => {
+      step(66);                                          // about 1.5 s in: the slow turns
+      const hero = d.P.pos.clone(), up = d.P.up.clone();
+      const camH = camera.position.distanceTo(active.center) - active.radius;
+      const heroH = hero.distanceTo(active.center) - active.radius;
+      const side = Math.abs(f.coordsOf(camera.position).l - f.coordsOf(hero).l);
+      return { cine: !!d.P.cine, spin: +(d.P.cine && d.P.cine.spin || 0).toFixed(2), below: +(heroH - camH).toFixed(2), side: +side.toFixed(2),
+        aim: +angle(hero.addScaledVector(up, 0.8)).toFixed(1), slow: +Drama.timeScale().toFixed(2) };
     });
-    c.ok("the side shot follows the stumbling boss", stumble.side > 6 && stumble.aim < 20, stumble);
-    if (shots) await h.shot("drama-boss-stumble");
+    c.ok("the slow turns are seen from low and from the side", spin.cine && spin.spin > 3 && spin.spin < 4 * Math.PI && spin.below > 1.2 && spin.side > 3 && spin.aim < 25 && spin.slow < .2, spin);
+    if (shots) await h.shot("drama-boss-spin");
 
     const drop = await finale.evaluate(({ f, E, models, angle, step }) => {
-      step(52);
+      let n = 0;
+      while (Drama.lastCue !== "bossFall" && n < 400) { step(1); n++; }
+      step(20);
       const feet = models.bowser.getWorldPosition(new THREE.Vector3());
       const { s, l } = f.coordsOf(feet);
       const depth = f.terrainH(E.s - .5, E.l) - (feet.distanceTo(active.center) - active.radius);
-      const aim = angle(feet.addScaledVector(f.dirAt(s, l), 2.8));
-      return { depth, aim, falling: Drama.id === "boss-falls" && Drama.lastCue === "bossFall", cameraS: f.coordsOf(camera.position).s, edge: E.s };
+      const aim = angle(feet.addScaledVector(f.dirAt(s, l), 2));
+      return { frames: n, depth, aim, falling: Drama.id === "boss-falls" && Drama.lastCue === "bossFall", cameraS: f.coordsOf(camera.position).s, s, edge: E.s };
     });
-    c.ok("the camera tracks the boss below the edge from the chasm side",
-      drop.falling && drop.depth > .3 && drop.aim < 25 && drop.cameraS > drop.edge, drop);
+    c.ok("he lands in the lava of the chasm, seen from low in the chasm",
+      drop.falling && drop.depth > 3 && drop.s > drop.edge + 1 && drop.aim < 30 && drop.cameraS > drop.edge, drop);
     if (shots) await h.shot("drama-boss-drop");
 
     const end = await finale.evaluate(({ d, f, E, cost, step }) => {
-      let frames = 144, firstAfter = null;
-      while (Drama.locked && frames < 390) {
+      let frames = 0, firstAfter = null;
+      while (Drama.locked && frames < 600) {
         step(1); frames++;
         if (firstAfter === null && Drama.id !== "boss-falls") firstAfter = Drama.id || "unlocked";
       }
@@ -394,8 +399,8 @@ async function openPaused(query) {
       d.keys.KeyW = true; d.step(12); d.keys.KeyW = false;
       return { frames, firstAfter, hanging: f.hanging, canMove: d.P.pos.distanceTo(feet) > .15, cost };
     });
-    c.ok("the hanging scene follows immediately and hands control back by 6.5 s",
-      end.firstAfter === "at-the-edge" && end.hanging && end.canMove && end.frames < 390, end);
+    c.ok("the hanging scene follows immediately and hands control back by 9 s",
+      end.firstAfter === "at-the-edge" && end.hanging && end.canMove && end.frames < 540, end);
     c.ok("the cinematic frames stay within 350 calls and 350k triangles",
       end.cost.calls <= 350 && end.cost.triangles <= 350000, end.cost);
     await finale.dispose();

@@ -197,8 +197,14 @@ const FurnaceMoon = (() => {
   // ============================================================
   const S = {};
   let ledgeSeen = false;
-  const impactDuration = .8, fallStart = 1.48; // cut to the gap just before the descent
-  const bossFallDuration = 3.6, dropProgress = .7;
+  // The 720 kick that ends the fight (real seconds from the dash; js/furnace-moon.js beatBowser):
+  // the hero leaps (launch), turns twice in slow motion (until slow), snaps the last turn and the
+  // leg out (until impact), the impact holds for a beat (freeze), Bowser flies over the arena into
+  // the lava chasm (fly) and sinks (end). The world runs at `slowScale` until `slow`.
+  const KICK = { launch: .32, slow: 2.75, impact: 2.92, freeze: .14, fly: 1.55, plunge: 0, end: 6.3, slowScale: .14,
+    turnSlow: .8, lift: 2.6, rise: .25, gap: 3.2, at: 134.6, splashDepth: -3 };
+  KICK.plunge = KICK.impact + KICK.freeze + KICK.fly;
+  const bossFallDuration = KICK.end, fallStart = KICK.plunge;
   const colliders = [];
   let group = null, planet = null, H = null, env = null;
   const kitGeo = new Map(), kitMat = new Map(), mergeMats = new Set();
@@ -635,7 +641,7 @@ const FurnaceMoon = (() => {
     S.freed = {}; S.friendT = {}; S.friendAt = {};
     S.lit = false; S.marked = false; S.delivered = false; S.shroomBack = 0; S.shroomTaken = false;
     S.slabsUp = 0; S.dkT = 0;
-    S.shieldT = 0; S.final = false; S.beaten = false; S.beatenT = 0;
+    S.shieldT = 0; S.final = false; S.beaten = false; S.beatenT = 0; S.kick = null; if (env && env.P) env.P.cine = null;
     S.hanging = false; S.saved = false; S.savedT = 0; S.won = false;
     S.introT = -1; S.capture = null;
     for (const b of bridgeSolids) b.gone = false;
@@ -1426,7 +1432,7 @@ const FurnaceMoon = (() => {
     want.arm += 0.04 * Math.sin(S.t * 2.2);                 // he breathes
     want.brow = -0.12 - 0.07 * Bw.rage;                       // he frowns harder with every friend set free
     let lift = null;                                          // a leg raised for a stomp: [side, amount]
-    if (S.beaten) {
+    if (S.beaten && (!S.kick || S.kick.hit)) {
       Object.assign(want, { arm: 0.5 + 0.4 * Math.sin(S.beatenT * 14), fwd: 0.4 * Math.sin(S.beatenT * 11), elbow: 0, elbowUp: 0.4, head: -0.3, mouth: 0.5, fist: -0.2, brow: 0.45, lean: -0.3 });
     } else if (st === "land") {
       Object.assign(want, { arm: 0.7, elbow: -0.2, elbowUp: 0.4, mouth: 0.35, legs: -0.4, knees: 0.8 * Math.sin(smooth(0, 1.2, t) * Math.PI), fist: 1 });
@@ -1643,67 +1649,153 @@ const FurnaceMoon = (() => {
   function beatBowser(ctx) {
     clearAttackMarks();
     S.hazard = null;
-    S.dizzy.visible = false;
     S.beaten = true; S.beatenT = 0; S.wave = null; S.waveMesh.visible = false; S.fireRing.visible = false;
     S.flames.forEach(f => { f.visible = false; });
-    bowser.inner.scale.set(1, 1, 1); bowser.inner.position.y = 0; bowser.inner.rotation.z = 0;
+    bowser.inner.scale.set(1, 1, 1); bowser.inner.position.set(0, 0, 0); bowser.inner.rotation.set(0, 0, 0);
     split("beaten");
-    ctx.Audio.boom(); ctx.Audio.roar(); ctx.shake(0.9);
-    ctx.Particles.spawn(worldPos(S.bowser.s, S.bowser.l, 2), 0xffe060, 60, 8);
+    // the 720 kick: where the two of them are when it starts, and the line of the kick (toward the chasm)
+    S.kick = makeKick(ctx.P);
+    ctx.Audio.effect("swish", { force: 0.7, duration: 0.5 });
     ctx.toast("Bowser is beaten!", 2600);
-    let cheered = false, playedFall = false;
-    ctx.scene("boss-falls", {
-      score: "win", heading: "The final blow", text: "The crater gives way",
-      color: "gold", flash: "white", duration: bossFallDuration, slow: [impactDuration, .25],
-      // updateBeaten uses game time. Advance to the next scene as soon as it sets hanging.
+    let cheered = false;
+    const played = ctx.scene("boss-falls", {
+      score: "win", heading: "The final blow", text: "A 720 kick",
+      color: "gold", duration: bossFallDuration, slow: [KICK.slow, KICK.slowScale],
+      // updateBeaten keeps the clock (real seconds) and ends the scene once he has sunk
       complete: () => S.hanging,
       progress(k) {
-        if (!cheered && k * bossFallDuration >= impactDuration) {
-          cheered = true;
-          Characters.cheer();
-        }
-        if (!playedFall && S.beatenT >= fallStart) {
-          playedFall = true;
-          ctx.cue("bossFall");
-        }
+        if (S.kick) S.kick.real = k * bossFallDuration;
+        if (!cheered && S.kick && S.kick.hit) { cheered = true; Characters.cheer(); }
       },
-      frame: k => bossFallFrame(k * bossFallDuration)
+      frame: k => kickFrame(k * bossFallDuration)
     });
+    S.kick.scene = !!played;
     env.refreshHud && env.refreshHud();
   }
-  function bossFallFrame(t) {
-    const E = LAYOUT.edge;
-    const feet = bowser.getWorldPosition(new V3());
-    const { s, l } = coordsAt(feet);
-    const look = feet.addScaledVector(dirAt(s, l), 2.8);
-    if (t < impactDuration) {
-      const angle = -.8 + 1.3 * t / impactDuration;
-      return { pos: worldPos(s - 6 * Math.cos(angle), l - 6 * Math.sin(angle), 4.4), look };
+
+  // ---- the 720 kick: one clock (real seconds since the dash) sets everyone's place ----
+  function makeKick(P) {
+    const Bw = S.bowser, from = coordsAt(P.pos), ks = Bw.s - KICK.gap, kl = Bw.l;
+    return { real: -1, scene: false, from: { s: from.s, l: from.l, h: heightAt(P.pos) }, bs: Bw.s, bl: Bw.l, bh: terrainH(Bw.s, Bw.l),
+      ks, kl, kh: terrainH(ks, kl), land: { s: ks - 0.7, l: kl }, hit: false, plunged: false, swishes: 0, snapped: false };
+  }
+  const lerp = THREE.MathUtils.lerp;
+  function fwdAt(s, l) { return GameShared.projectTangent(localPos(s + 0.5, l, 0).sub(localPos(s - 0.5, l, 0)), dirAt(s, l)).normalize(); }
+  // how far round the hero has turned (0..1 of 720 degrees): a quick start, two slow turns, then the snap
+  function kickTurn(t) {
+    if (t < KICK.launch) return 0.1 * smooth(0, KICK.launch, t);
+    if (t < KICK.slow) return 0.1 + (KICK.turnSlow - 0.1) * (t - KICK.launch) / (KICK.slow - KICK.launch);
+    const u = clamp((t - KICK.slow) / (KICK.impact - KICK.slow), 0, 1);
+    return KICK.turnSlow + (1 - KICK.turnSlow) * u * u;           // accelerating into his head
+  }
+  // the hero: { s, l, h, kick (seconds into the kick tracks), spin, tilt, trail }
+  function kickHero(t) {
+    const K = S.kick, top = K.kh + KICK.lift;
+    const a = smooth(0, KICK.launch, t);
+    let s = lerp(K.from.s, K.ks, a), l = lerp(K.from.l, K.kl, a);
+    let h = lerp(K.from.h, top, 1 - (1 - a) * (1 - a)) + KICK.rise * smooth(KICK.launch, KICK.slow, t);
+    let kick = 0.03 + 0.08 * smooth(0, KICK.slow, t);                         // the knee comes up and stays chambered
+    if (t >= KICK.slow) kick = 0.11 + 0.06 * smooth(KICK.slow, KICK.impact, t);   // the shoe whips out
+    const after = t - KICK.impact - KICK.freeze;
+    if (t >= KICK.impact && after <= 0) kick = 0.17;                         // held on his head
+    if (after > 0) {                                                         // the drop back to the ground
+      const u = clamp(after / 0.55, 0, 1);
+      kick = 0.17 + (0.56 - 0.17) * smooth(0, 0.9, after);
+      s = lerp(K.ks, K.land.s, smooth(0, 1, u)); l = K.kl;
+      h = lerp(top + KICK.rise, terrainH(K.land.s, K.land.l), u * u);
     }
-    if (S.beatenT < fallStart) {
-      return { pos: worldPos(s - 1.6, l - 8.8, 5.1), look };
+    return { s, l, h, kick, spin: Math.PI * 4 * kickTurn(t), tilt: -0.18 * smooth(0, KICK.launch, t) * (1 - smooth(0, 0.5, after)),
+      trail: t > KICK.launch * 0.5 && t < KICK.impact + 0.05, grounded: after > 0.55 };
+  }
+  // Bowser after the blow: an arc over the arena, turning over backwards, into the lava; then he sinks
+  function kickBowser(t) {
+    const K = S.kick, after = t - KICK.impact - KICK.freeze;
+    if (t < KICK.impact) return { s: K.bs, l: K.bl, h: K.bh, tumble: 0 };
+    if (after <= 0) return { s: K.bs, l: K.bl, h: K.bh, tumble: -0.35 * smooth(0, KICK.freeze, t - KICK.impact) };
+    const u = clamp(after / KICK.fly, 0, 1), endL = K.bl * 0.4;
+    const s = lerp(K.bs, KICK.at, u), l = lerp(K.bl, endL, u);
+    let h = lerp(K.bh, KICK.splashDepth - 0.6, u * u) + 4 * 8.5 * u * (1 - u);
+    const sink = t - KICK.plunge;
+    if (sink > 0) h = KICK.splashDepth - 0.6 - 7 * smooth(0, 1.2, sink);
+    return { s, l, h, tumble: -0.35 - 5.4 * u - 1.2 * smooth(0, 1, Math.max(0, sink)) };
+  }
+  // the shots: low and from the side, looking up at the kick; then beside his flight; then at the lava
+  function kickFrame(t) {
+    const K = S.kick;
+    if (!K) return null;
+    const fwd = fwdAt(K.bs, K.bl), up = dirAt(K.bs, K.bl), side = new V3().crossVectors(up, fwd).normalize();
+    const shake = (amp, f) => side.clone().multiplyScalar(amp * Math.sin(t * f)).addScaledVector(up, amp * 0.7 * Math.cos(t * f * 1.3));
+    if (t < KICK.impact + 0.45) {
+      // the camera stands low beside the line of the kick and turns slowly round, a little closer each moment
+      const focus = worldPos((K.ks + K.bs) / 2 - 0.25, K.kl, K.kh + KICK.lift + 0.55);
+      const k = smooth(0, KICK.impact, t), hit = smooth(KICK.impact, KICK.impact + 0.08, t);
+      const ang = 1.08 + 0.62 * k, distance = 6.6 - 1.4 * k - 0.9 * hit;
+      const dir = fwd.clone().multiplyScalar(-Math.cos(ang)).addScaledVector(side, Math.sin(ang));
+      const ground = worldPos((K.ks + K.bs) / 2, K.kl, K.kh + 0.35);
+      const pos = ground.addScaledVector(dir, distance);
+      const jolt = (1 - smooth(KICK.impact, KICK.impact + 0.4, t)) * hit;
+      return { pos: pos.add(shake(0.22 * jolt, 47)), look: focus, cut: true };
     }
-    return {
-      pos: worldPos(E.s + 6.5, E.l - 4.2, 5),
-      look, lookRate: 24,
-      clearanceLook: worldPos(s, l, 1)
-    };
+    const b = kickBowser(t), body = worldPos(b.s, b.l, b.h + 2);
+    if (t < KICK.plunge - 0.3) {
+      // beside his flight, low, trailing a little behind him
+      const pos = worldPos(b.s - 5, b.l + 12.5, terrainH(b.s - 5, b.l + 12.5) + 0.6);
+      return { pos, look: body, cut: true };
+    }
+    // down in the chasm at the level of the lava, from the side
+    const lava = worldPos(KICK.at, K.bl * 0.4, KICK.splashDepth + 2.6);
+    const sink = Math.max(0, t - KICK.plunge), jolt = Math.max(0, 1 - sink / 0.5) * (sink > 0 ? 1 : 0);
+    const pos = worldPos(KICK.at - 1.2, K.bl * 0.4 + 12, 0.15);   // the camera floor counts the lava as -0.7; a 12-unit chord sags 0.18
+    // the clearance is tested from just above the lava: the sinking body is below the camera's floor
+    return { pos: pos.add(shake(0.3 * jolt, 39)), look: lava.lerp(body, 0.35 * (1 - smooth(0, 0.6, sink))), cut: true,
+      clearanceLook: worldPos(KICK.at, K.bl * 0.4, 0.4) };
   }
 
   function updateBeaten(dt, ctx, hs, hl) {
     if (!S.beaten || S.hanging) return;
     S.beatenT += dt;
-    const Bw = S.bowser, k = smooth(0, 2.5, S.beatenT), E = LAYOUT.edge;
-    // he stumbles back to the edge and tumbles into the chasm; the rim crumbles under his son
-    // At the start of the descent his model must already be over the gap.
-    const lip = E.s + 1.3;
-    const s = k < dropProgress ? THREE.MathUtils.lerp(Bw.s, lip, k / dropProgress)
-      : THREE.MathUtils.lerp(lip, E.s + 4, (k - dropProgress) / (1 - dropProgress));
-    const h = terrainH(Bw.s, Bw.l) * (1 - k) - 14 * smooth(dropProgress, 1, k);
-    placeAt(bowser, s, Bw.l * (1 - k), h, hs, hl);
-    bowser.inner.rotation.x = -0.6 * k;
-    if (S.beatenT > 2.8) {
-      bowser.visible = false; S.hanging = true; S.jr.phase = "hang"; S.jr.t = 0;
+    const E = LAYOUT.edge, P = ctx.P;
+    if (!S.kick) S.kick = makeKick(P);                         // beaten without the dash (a debug shortcut): no scene, game clock
+    const K = S.kick;
+    // the scene's real clock; without a scene (?fx=-drama) the game clock
+    if (!K.scene) K.real = (K.real < 0 ? 0 : K.real) + dt;
+    const t = Math.max(0, K.real);
+    // the hero
+    const hero = kickHero(t), hp = worldPos(hero.s, hero.l, hero.h), hu = dirAt(hero.s, hero.l);
+    P.cine = Object.assign(P.cine || {}, { pos: hp, up: hu, face: fwdAt(hero.s, hero.l), kick: hero.kick, spin: hero.spin, tilt: hero.tilt, trail: hero.trail, grounded: hero.grounded });
+    const turns = Math.floor(kickTurn(t) * 4);                     // a whoosh every half turn
+    if (turns > K.swishes && t < KICK.impact) { K.swishes = turns; ctx.Audio.effect("swish", { force: 0.35 + 0.15 * turns, duration: 0.45 }); }
+    if (!K.snapped && t >= KICK.slow) { K.snapped = true; ctx.Audio.effect("punchRelease"); }
+    // Bowser
+    const b = kickBowser(t);
+    S.dizzy.visible = !K.hit;
+    if (!K.hit && t >= KICK.impact) {
+      K.hit = true;
+      const head = worldPos(K.bs, K.bl, K.bh + 3.4);
+      ctx.Audio.effect("slowHit"); ctx.Audio.boom(); ctx.Audio.roar(); ctx.shake(1);
+      Drama.pulse("white", 0.45);
+      ctx.Particles.spawn(head, 0xfff0a0, 70, 9);
+      GameFx.debris(head, 0xffd060, 14, 7, 0.6);
+    }
+    placeAt(bowser, b.s, b.l, b.h, K.ks - 10, K.kl);              // he keeps facing the hero's side as he flies
+    // turning over backwards about his middle, not his feet
+    const c = 2.2, a = b.tumble;
+    bowser.inner.rotation.set(a, 0, 0.25 * Math.sin(a * 0.7));
+    bowser.inner.position.set(0, c - c * Math.cos(a), -c * Math.sin(a));
+    if (!K.plunged && t >= KICK.plunge) {
+      K.plunged = true;
+      const splash = worldPos(KICK.at, K.bl * 0.4, KICK.splashDepth + 0.3);
+      ctx.Audio.boom(); ctx.shake(0.7); ctx.cue("bossFall");
+      ctx.Particles.spawn(splash, 0xff7a1a, 90, 11);
+      ctx.Particles.spawn(splash, 0xffd25a, 40, 6);
+      GameFx.debris(splash, 0xff5a14, 26, 9, 1.1);
+    }
+    if (t >= KICK.end - 0.05) {
+      // he is gone; the hero stands where he landed, and the young villain hangs at the edge
+      bowser.visible = false; bowser.inner.position.set(0, 0, 0); bowser.inner.rotation.set(0, 0, 0);
+      P.cine = null; P.grounded = true; P.vel.set(0, 0, 0);
+      S.kick = null;
+      S.hanging = true; S.jr.phase = "hang"; S.jr.t = 0;
       jr.g.visible = true; jr.paint.visible = false;
       ctx.Audio.boom(); ctx.shake(0.4);
       ctx.toast("The young villain is slipping off the edge!", 2600);
