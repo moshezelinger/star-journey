@@ -621,7 +621,7 @@ const Characters = (() => {
     const follow = [];
     if (o.follow && standIn) standIn.traverse(s => {
       const f = s.userData.drives && o.follow[s.userData.drives];
-      if (f) follow.push({ src: s, bone: bones[s.userData.drives], z0: f.z0, rest: (o.rest && o.rest[s.userData.drives]) || [0, 0, 0] });
+      if (f) follow.push({ src: s, bone: bones[s.userData.drives], z0: f.z0, direct: f.direct, sign: f.sign || 1, rest: (o.rest && o.rest[s.userData.drives]) || [0, 0, 0] });
     });
     if (o.breathe) { c.breathe = bones[o.breathe]; c.breatheAmt = o.breatheAmt || 0.015; }     // the chest rises and falls
     const tail = o.tail && bones[o.tail], head = o.head && bones[o.head];
@@ -635,8 +635,17 @@ const Characters = (() => {
       if (head) head.rotation.x = Math.sin(t * 1.1 + c.seed) * 0.04 * (1 - k) + Math.sin(c.phase * 2) * 0.05 * k;
       // the level raises the stand-in's arms (holding the beam): the model's arms go with them
       for (const F of follow) {
-        F.bone.userData.restZ = F.rest[2] + F.src.rotation.z - F.z0;
-        F.bone.userData.restX = F.rest[0] + F.src.rotation.x;
+        if (F.direct) {
+          F.bone.rotation.x = F.rest[0] + F.sign * F.src.rotation.x;
+          F.bone.rotation.z = F.rest[2] + F.src.rotation.z;
+        } else {
+          F.bone.userData.restZ = F.rest[2] + F.src.rotation.z - F.z0;
+          F.bone.userData.restX = F.rest[0] + F.src.rotation.x;
+          if (F.src.userData.rescuePose) {
+            F.bone.rotation.x = F.bone.userData.restX;
+            F.bone.rotation.z = F.bone.userData.restZ;
+          }
+        }
       }
     };
     return c;
@@ -1284,16 +1293,19 @@ const Characters = (() => {
       .ball(0xfff2b0, { at: [0, 0.58, 0.61], rot: [-0.4, 0, 0], size: [0.08, 0.08, 0.03], kind: "lit" })
       .build(head);
     const eyeG = eyes(head, { y: 0.17, z: 0.56, gap: 0.16, rx: 0.095, ry: 0.11, rz: 0.06, iris: 0x5a3010, yaw: 0.3 });
-    const arms = [], swings = [];
+    const arms = [], swings = [], elbows = [];
     for (const sx of [-1, 1]) {
       // the level turns the shoulder (a: holding the beam, lowering the arms); the walk cycle
       // swings the inner group (sw) with the steps, so the two never fight
       const a = group(g, sx * 0.95, 2.1, 0), sw = group(a);
-      part()
-        .limb([0, 0, 0], [0, 1.25, 0], 0.3, 0.26, furC)
-        .ball(face, { at: [0, 1.5, 0.02], size: [0.36, 0.33, 0.33] })
-        .ball(0xc8946a, { at: [0, 1.75, 0.05], size: [0.3, 0.1, 0.26] })
-        .build(sw);
+      part().limb([0, 0, 0], [0, 0.78, 0], 0.34, 0.28, furC)
+        .ball(furC, { at: [0, 0.78, 0], size: 0.28 }).build(sw);
+      const elbow = group(sw, 0, 0.78, 0);
+      elbow.userData.drives = sx < 0 ? "elbowL" : "elbowR";
+      part().limb([0, 0, 0], [0, 0.49, 0], 0.28, 0.26, furC)
+        .ball(face, { at: [0, 0.72, 0.02], size: [0.36, 0.33, 0.33] })
+        .ball(0xc8946a, { at: [0, 0.97, 0.05], size: [0.3, 0.1, 0.26] }).build(elbow);
+      elbows.push(elbow);
       a.rotation.z = sx * -0.35;
       a.userData.drives = sx < 0 ? "armL" : "armR";       // an installed model's arm bones follow it
       arms.push(a); swings.push(sw);
@@ -1315,7 +1327,7 @@ const Characters = (() => {
         sw.rotation.x += ((i ? s : -s) + recoil - sw.rotation.x) * Math.min(1, dt * 12);
       });
     };
-    return { g, arms, head };
+    return { g, arms, elbows, head };
   }
 
   // ============================================================
