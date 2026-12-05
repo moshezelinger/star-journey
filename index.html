@@ -297,6 +297,7 @@ body.story-scene #storyCueCard { padding-left: 160px; padding-right: 160px; }   
 <script src="js/shared.js"></script>
 <script src="js/tuning.js"></script>
 <script src="js/grain.js"></script>
+<script src="js/biomes.js"></script>
 <script src="js/day-cycle.js"></script>
 <script src="js/cosmos.js"></script>
 <script src="js/flight-camera.js"></script>
@@ -615,11 +616,11 @@ function groundTint(def, index, rand) {
     return c.copy(hi).lerp(lo, t * 0.75);
   };
 }
-function paintGround(geo, def, index) {
+function paintGround(geo, def, index, bio) {
   const pos = geo.attributes.position;
   const colors = new Float32Array(pos.count * 3);
   const rand = rng(500 + index * 13);                  // same sequence as before: 3 phases, then the jitter
-  const tint = groundTint(def, index, rand), c = new THREE.Color();
+  const tint = biomeTint(groundTint(def, index, rand), bio), c = new THREE.Color();
   const v = new THREE.Vector3();
   for (let i = 0; i < pos.count; i += 3) {
     v.set(0, 0, 0);
@@ -630,6 +631,9 @@ function paintGround(geo, def, index) {
   }
   geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
 }
+
+// deserts, mountains and plains off the route paint over a star's ground colour (js/biomes.js)
+function biomeTint(tint, bio) { return bio ? (v, c) => bio.tint(v, tint(v, c)) : tint; }
 
 function placeOn(planet, obj, dir, h) {
   obj.position.copy(dir).multiplyScalar(planet.radius + h);
@@ -645,11 +649,13 @@ function buildPlanet(def, index) {
   // sphere the physics uses (otherwise Mario floats / sinks on big planets)
   const detail = def.detail || Math.max(4, Math.round(def.radius / 3.5));
   const bodyGeo = new THREE.IcosahedronGeometry(def.radius, detail);
-  paintGround(bodyGeo, def, index);
   const LV = LEVELS[def.theme] || null;
-  if (LV) { LV.configure(def); LV.shapeGround(bodyGeo); }
+  if (LV) LV.configure(def);
   const smoothLv = !!(LV && LV.wantsSmooth());
-  if (smoothLv) LV.smoothGround(bodyGeo, groundTint(def, index));
+  const bio = LV && LV.biome ? LV.biome() : null, tint = biomeTint(groundTint(def, index), bio);
+  paintGround(bodyGeo, def, index, smoothLv ? null : bio);   // a smooth star repaints every vertex below
+  if (LV) LV.shapeGround(bodyGeo);
+  if (smoothLv) LV.smoothGround(bodyGeo, tint);
   const body = new THREE.Mesh(bodyGeo, Grain.apply(mat(0xffffff, { roughness: 0.95, vertexColors: true, flatShading: !smoothLv })));
   group.add(body);
 
@@ -676,7 +682,10 @@ function buildPlanet(def, index) {
 
   // ---- decorations per theme ----
   if (LV) {
-    LV.build(p, group, { mat: mat, rng: rng, makeBeam: makeBeam, tint: groundTint(def, index) });
+    LV.build(p, group, { mat: mat, rng: rng, makeBeam: makeBeam, tint: tint });
+    // streams and lakes off the route (js/biomes.js): one mesh of water for the star
+    const water = bio && bio.buildWater ? bio.buildWater(bodyGeo) : null;
+    if (water) { group.add(water); p.water = water; }
     // sun shadows (issue #5): solid scenery casts and receives; the ground only receives
     if (FX.shadows) group.traverse(o => {
       if (!o.isMesh) return;

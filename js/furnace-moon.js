@@ -345,7 +345,7 @@ const FurnaceMoon = (() => {
       const mouth = add(g, new THREE.Mesh(new THREE.CircleGeometry(r * 0.22, 12), lavaMat), 0, hgt - 0.3, 0); mouth.rotation.x = -Math.PI / 2;
       group.add(put(g, s, l, terrainH(s, l) - 1));
     };
-    cone(60, 37, 9, 9); cone(100, -38, 11, 11); cone(150, 34, 8, 8);
+    cone(60, 37, 9, 9); if (!FX.volcano) cone(100, -38, 11, 11); cone(150, 34, 8, 8);   // the volcano stands where the left cone was
     const C = LAYOUT.citadel, g = new THREE.Group();
     add(g, box(18, 6, 10, 0x2a2228), 0, 3, 0);
     for (const x of [-9, 9]) { add(g, cyl(2, 2.4, 12, 8, 0x2a2228), x, 6, 0); add(g, new THREE.Mesh(kitGeometry("roof", () => new THREE.ConeGeometry(2.6, 3, 8)), kitMaterial(0x8a1a14)), x, 13.5, 0); }
@@ -353,6 +353,168 @@ const FurnaceMoon = (() => {
     add(g, new THREE.Mesh(kitGeometry("roofBig", () => new THREE.ConeGeometry(4, 4, 8)), kitMaterial(0x8a1a14)), 0, 18, -2);
     for (const x of [-5, -2, 2, 5]) add(g, box(1, 1.6, 0.2, 0xffa040, { emissive: 0xff6010, emissiveIntensity: 1.4 }), x, 3.5, 5.05);
     group.add(put(g, C.s, C.l, terrainH(C.s, C.l) - 0.2));
+  }
+
+  // ---- the volcano (issue #93): a tall cone on the left of the crater, between the two fights ----
+  // Its foot sits on the crater wall (|l| > 31), clear of the lava lake and of the chasm (both run
+  // round the moon). Seen from the landing and the slope ahead and to the left, beside the hero in
+  // the fights. Three draw calls: the rock (one mesh, vertex colours), the lava (the crater lake and
+  // the streams in one mesh, the lava shader) and the smoke (one batch of billboards).
+  const VOLCANO = { s: 82, l: -66, r: 36, top: 36, mouth: 6.5, depth: 7, lip: 1.3, breach: 0.9 };
+  let volcanoSmoke = null;
+  function volcanoH(rho, th) {               // height of the cone above the local ground at polar (rho, th)
+    const V = VOLCANO, lip = V.lip * (1 + 0.35 * Math.sin(th * 5 + 1.3));
+    const notch = Math.exp(-Math.pow((((th - V.breach) % 6.2832) + 9.4248) % 6.2832 - 3.1416, 2) / 0.09);   // the breach the lava pours from
+    if (rho < V.mouth) {
+      const k = Math.pow(Math.max(0, 1 - (rho / V.mouth) * (rho / V.mouth)), 0.6);
+      return V.top + lip * (1 - k) - V.depth * k - 2.2 * notch * (1 - k);
+    }
+    const u = Math.min(1, (rho - V.mouth) / (V.r - V.mouth));
+    const gully = 1 + 0.06 * Math.sin(th * 11 + 2 * Math.sin(th * 3)) * smooth(0.05, 0.4, u);
+    return (V.top + lip - 2.2 * notch * Math.max(0, 1 - u * 4)) * Math.pow(1 - u, 1.5) * gully - 3 * u * u;   // sunk 3 below at the foot
+  }
+  function buildVolcano() {
+    const V = VOLCANO, c0 = dirAt(V.s, V.l), fr = frameAt(c0);
+    const dirOf = (rho, th, out) => {                 // the surface direction rho units from the centre, at angle th
+      const a = rho / R;
+      return out.copy(c0).multiplyScalar(Math.cos(a))
+        .addScaledVector(fr.f, Math.cos(th) * Math.sin(a)).addScaledVector(fr.r, Math.sin(th) * Math.sin(a)).normalize();
+    };
+    const groundAt = (d) => { const k = coordsOf(d); return terrainH(k.s, k.l); };
+    // ---- rock: rings denser near the crater ----
+    const NR = 30, NS = 64, pos = [], col = [], idx = [], d = new V3();
+    const basalt = new THREE.Color(0x2c2325), ash = new THREE.Color(0x56463e), scorch = new THREE.Color(0x1c1414), glow = new THREE.Color(0xb24a1c), c = new THREE.Color();
+    const rhoOf = (j) => { const t = j / NR; return t < 0.3 ? V.mouth * t / 0.3 : V.mouth + (V.r - V.mouth) * Math.pow((t - 0.3) / 0.7, 1.25); };
+    for (let j = 0; j <= NR; j++) {
+      const rho = rhoOf(j);
+      for (let k = 0; k < NS; k++) {
+        const th = k / NS * Math.PI * 2;
+        dirOf(rho, th, d);
+        const h = volcanoH(rho, th);
+        d.multiplyScalar(R + groundAt(d) + h).toArray(pos, pos.length);
+        const u = Math.min(1, Math.max(0, (rho - V.mouth) / (V.r - V.mouth)));
+        const streak = 0.5 + 0.5 * Math.sin(th * 11 + 2 * Math.sin(th * 3) + 1.4);
+        c.copy(basalt).lerp(ash, smooth(0.15, 0.7, u) * 0.6 + 0.25 * streak * smooth(0.1, 0.5, u));
+        c.lerp(scorch, (1 - smooth(0, 0.25, u)) * 0.6);
+        if (rho < V.mouth) c.copy(scorch).lerp(glow, Math.pow(1 - rho / V.mouth, 1.5) * 0.9);   // the inside, lit by the lava
+        c.multiplyScalar(0.9 + 0.2 * ((Math.sin(th * 37 + j * 3.1) + 1) / 2));
+        col.push(c.r, c.g, c.b);
+      }
+    }
+    for (let j = 0; j < NR; j++) for (let k = 0; k < NS; k++) {
+      const a = j * NS + k, b = j * NS + (k + 1) % NS, e = a + NS, f = b + NS;
+      idx.push(a, b, e, b, f, e);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    geo.setIndex(idx); geo.computeVertexNormals();
+    const nrm = geo.attributes.normal;            // face outward (away from the moon's centre)
+    if (nrm.getX(NS * 20) * pos[NS * 60] + nrm.getY(NS * 20) * pos[NS * 60 + 1] + nrm.getZ(NS * 20) * pos[NS * 60 + 2] < 0) {
+      for (let k = 0; k < idx.length; k += 3) { const t = idx[k + 1]; idx[k + 1] = idx[k + 2]; idx[k + 2] = t; }
+      geo.setIndex(idx); geo.computeVertexNormals();
+    }
+    const rock = new THREE.Mesh(geo, Grain.surface(H.mat(0xffffff, { vertexColors: true, roughness: 1, flatShading: false }), "islandRock"));
+    rock.name = "Furnace Moon volcano"; rock.userData.noCast = true;
+    group.add(rock);
+
+    // ---- lava: the crater lake and three streams down the slope, one mesh ----
+    const lp = [], luv = [], li = [];
+    const level = V.top - V.depth + 2.5, lakeR = V.mouth * 0.78;
+    const base = lp.length / 3;
+    dirOf(0, 0, d); d.multiplyScalar(R + groundAt(d) + level).toArray(lp, lp.length); luv.push(0, 0);
+    for (let k = 0; k <= 24; k++) {
+      const th = k / 24 * Math.PI * 2;
+      dirOf(lakeR, th, d); d.multiplyScalar(R + groundAt(d) + level).toArray(lp, lp.length);
+      luv.push(Math.cos(th) * lakeR * 2, Math.sin(th) * lakeR * 2);
+      if (k > 0) li.push(base, base + k, base + k + 1);
+    }
+    const right = new V3(), p0 = new V3(), p1 = new V3();
+    [[V.breach, 0.62, 0], [V.breach + 2.3, 0.4, 1.7], [V.breach - 2.1, 0.48, 3.1]].forEach(([th0, reach, ph]) => {
+      const n = 28, start = lp.length / 3, rho0 = V.mouth + 0.2, rho1 = V.mouth + (V.r - V.mouth) * reach;
+      let along = 0;
+      for (let i = 0; i <= n; i++) {
+        const t = i / n, rho = rho0 + (rho1 - rho0) * t;
+        const th = th0 + 0.12 * Math.sin(rho * 0.35 + ph) * t;
+        const w = (0.7 + 1.1 * t) * (1 - smooth(0.85, 1, t) * 0.7);
+        dirOf(rho, th, p0); dirOf(rho + 0.5, th, p1);
+        right.crossVectors(p1.sub(p0), p0).normalize();
+        for (const side of [-1, 1]) {
+          const q = new V3().copy(p0).addScaledVector(right, side * w / R).normalize();
+          const k = coordsOf(q), thq = th, rhoq = rho;
+          q.multiplyScalar(R + terrainH(k.s, k.l) + volcanoH(rhoq, thq) + 0.35).toArray(lp, lp.length);
+          luv.push(side * w * 2, along * 2);
+        }
+        if (i > 0) { const a = start + (i - 1) * 2; li.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+        along += (rho1 - rho0) / n;
+      }
+    });
+    const lgeo = new THREE.BufferGeometry();
+    lgeo.setAttribute("position", new THREE.Float32BufferAttribute(lp, 3));
+    lgeo.setAttribute("uv", new THREE.Float32BufferAttribute(luv, 2));
+    lgeo.setIndex(li);
+    const lmat = makeLavaMat();
+    lmat.uniforms.time = lavaMat.uniforms.time;           // the same clock as the lake of the crater
+    lmat.side = THREE.DoubleSide; lmat.polygonOffset = true; lmat.polygonOffsetFactor = -2; lmat.polygonOffsetUnits = -2;
+    const lava = new THREE.Mesh(lgeo, lmat);
+    lava.name = "Furnace Moon volcano lava"; lava.userData.noCast = true;
+    group.add(lava);
+
+    // ---- smoke: billboards that rise from the crater, swell, lean with the wind and fade ----
+    const COUNT = 18, seeds = [];
+    for (let i = 0; i < COUNT; i++) seeds.push(i / COUNT, Math.sin(i * 12.9898) * 0.5 + 0.5, Math.sin(i * 78.233) * 0.5 + 0.5);
+    const sgeo = new THREE.InstancedBufferGeometry();
+    sgeo.setAttribute("position", new THREE.Float32BufferAttribute([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0], 3));
+    sgeo.setIndex([0, 1, 2, 0, 2, 3]);
+    sgeo.setAttribute("puff", new THREE.InstancedBufferAttribute(new Float32Array(seeds), 3));
+    sgeo.instanceCount = COUNT;
+    dirOf(0, 0, d);
+    const origin = d.clone().multiplyScalar(R + groundAt(d) + V.top - 1), up = d.clone();
+    const lean = frameAt(d).r.clone().multiplyScalar(-0.35).addScaledVector(frameAt(d).f, 0.55).normalize();   // away from the route, a little ahead
+    const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
+      time: { value: 0 }, origin: { value: origin }, up: { value: up }, lean: { value: lean }, daylight: { value: 1 } }]);
+    const smat = new THREE.ShaderMaterial({
+      uniforms, fog: true, transparent: true, depthWrite: false,
+      vertexShader: `
+        attribute vec3 puff;
+        uniform float time; uniform vec3 origin, up, lean;
+        varying vec2 vPoint; varying float vAge, vSeed;
+        #include <fog_pars_vertex>
+        void main() {
+          float age = fract(time * 0.055 + puff.x);
+          vec3 side = normalize(cross(up, lean));
+          vec3 at = origin + up * (age * 40.0) + lean * (age * age * 24.0) + side * ((puff.y - 0.5) * 6.0 * age);
+          vec4 mvPosition = modelViewMatrix * vec4(at, 1.0);
+          float size = 5.0 + 20.0 * sqrt(age) + 4.0 * puff.z;
+          mvPosition.xy += position.xy * size;
+          gl_Position = projectionMatrix * mvPosition;
+          vPoint = position.xy * 2.0; vAge = age; vSeed = puff.z;
+          #include <fog_vertex>
+        }`,
+      fragmentShader: `
+        uniform float daylight;
+        varying vec2 vPoint; varying float vAge, vSeed;
+        #include <fog_pars_fragment>
+        void main() {
+          vec2 p = vPoint;
+          float r = length(p) + 0.12 * sin(atan(p.y, p.x) * 5.0 + vSeed * 6.0);
+          float body = 1.0 - smoothstep(0.45, 1.0, r);
+          float alpha = body * smoothstep(0.0, 0.08, vAge) * (1.0 - smoothstep(0.45, 1.0, vAge)) * 0.62;
+          if (alpha < 0.01) discard;
+          float lit = smoothstep(-0.9, 0.8, p.y);
+          vec3 smoke = mix(vec3(0.16, 0.13, 0.13), vec3(0.42, 0.38, 0.37), lit * 0.7 + vAge * 0.3);
+          smoke = mix(smoke, vec3(0.95, 0.42, 0.12), (1.0 - smoothstep(0.0, 0.22, vAge)) * (1.0 - lit) * 0.8);   // glow of the lava from below
+          smoke *= mix(0.45, 1.0, daylight);
+          gl_FragColor = vec4(smoke, alpha);
+          #include <fog_fragment>
+        }`
+    });
+    // the shader moves the quads, so the plume gets its own bounds: culled like any mesh when out of view
+    sgeo.boundingSphere = new THREE.Sphere(origin.clone().addScaledVector(up, 20).addScaledVector(lean, 12), 42);
+    volcanoSmoke = new THREE.Mesh(sgeo, smat);
+    volcanoSmoke.name = "Furnace Moon volcano smoke"; volcanoSmoke.userData.noCast = true;
+    volcanoSmoke.onBeforeRender = () => { uniforms.daylight.value = DayCycle.state.daylight; };
+    group.add(volcanoSmoke);
   }
 
   // ---- props ----
@@ -608,6 +770,7 @@ const FurnaceMoon = (() => {
     buildLava();
     if (FX.jungle) buildRocks(H.rng(4242));
     if (FX.islands) buildScenery();
+    if (FX.volcano) buildVolcano();
     buildProps();
     for (const c of LAYOUT.shoreCoins) makeCoin(c[0], c[1], terrainH(c[0], c[1]));
     buildCharacters();
@@ -1833,6 +1996,7 @@ const FurnaceMoon = (() => {
     const P = ctx.P;
     S.t += dt;
     if (lavaMat) lavaMat.uniforms.time.value = S.t;
+    if (volcanoSmoke) volcanoSmoke.material.uniforms.time.value = S.t;
     const c = coordsAt(P.pos), hh = heightAt(P.pos);
     updateShrine(ctx, c.s, c.l);
     updateBridges(dt, ctx, c.s, c.l, hh);

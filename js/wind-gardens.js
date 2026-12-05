@@ -48,11 +48,13 @@ const WindGardens = (() => {
 
   // ---- sphere frame, set once from the planet definition ----
   let R = 220, center = new V3(), N = new V3(0, 1, 0), T = new V3(0, 0, 1), B = new V3(1, 0, 0);
+  let bio = null;   // dunes, mountains and plains off the route (js/biomes.js, issue #93)
   function configure(def) {
     R = def.radius; center = def.center.clone();
     N = def.spawnDir.clone().normalize();
     T = GameShared.projectTangent(new V3(0, 0, 1), N);   // same heading the camera starts with
     B = new V3().crossVectors(T, N).normalize();         // Mario's right
+    bio = typeof Biomes !== "undefined" ? Biomes.make("wind", { R, dirAt, coordsOf, base: routeH }) : null;
   }
   function dirAt(s, l, out) {
     const a = s / R, c = l / R, ca = Math.cos(c);
@@ -77,7 +79,14 @@ const WindGardens = (() => {
   }
 
   // ---- terrain: one function drives the mesh deformation and the physics ----
+  // Off the route the hero can walk onto the dunes and up the foothills; there he stands on the
+  // ground as the planet mesh draws it (`ground`, filled in shapeGround), see Biomes.meshGround.
+  let ground = null;
   function terrainH(s, l) {
+    if (ground && bio.beltMask(s, l) > 0) { const g = ground(s, l); if (g !== null) return g; }   // never inside the play belt
+    return routeH(s) + (bio ? bio.height(s, l) : 0);
+  }
+  function routeH(s) {
     const tr = LAYOUT.trench, cn = LAYOUT.canyon;
     return -tr.depth * band(s, tr.a, tr.b, tr.ramp) - cn.depth * band(s, cn.a, cn.b, cn.ramp);
   }
@@ -168,22 +177,30 @@ const WindGardens = (() => {
   // ---- terrain mesh shaping + painting ----
   function shapeGround(geo) {
     const pos = geo.attributes.position, v = new V3();
+    ground = null;
+    const vs = bio && new Float32Array(pos.count), vl = bio && new Float32Array(pos.count), relief = bio && new Uint8Array(pos.count);
     for (let i = 0; i < pos.count; i++) {
       v.set(pos.getX(i), pos.getY(i), pos.getZ(i)).normalize();
       const c = coordsOf(v);
       // inside the detailed canyon strip the coarse sphere sinks out of sight (see buildCanyon)
       const hidden = (FX.canyon && inStrip(CANYON_STRIP, c)) || (FX.path && inStrip(TRENCH_STRIP, c));
-      v.multiplyScalar(R + (hidden ? -45 : terrainH(c.s, c.l)));
+      const hb = bio && !hidden ? bio.height(c.s, c.l) : 0;
+      v.multiplyScalar(R + (hidden ? -45 : routeH(c.s) + hb));
       pos.setXYZ(i, v.x, v.y, v.z);
+      if (bio) { vs[i] = c.s; vl[i] = c.l; relief[i] = hidden ? 2 : hb !== 0 ? 1 : 0; }   // dunes and hills up, stream beds and lakes down
     }
     pos.needsUpdate = true;
+    // the triangles of dune, foothill, stream and lake within the hero's reach (|l| <= 100, the world edge)
+    if (bio) ground = Biomes.meshGround(pos, R, vs, vl, i =>
+      relief[i] < 2 && relief[i + 1] < 2 && relief[i + 2] < 2 && (relief[i] | relief[i + 1] | relief[i + 2]) === 1 &&
+      Math.min(Math.abs(vl[i]), Math.abs(vl[i + 1]), Math.abs(vl[i + 2])) < 106, dirAt);
     const col = geo.attributes.color, tmp = new THREE.Color(), cen = new V3(), rr = (() => { let sd = 5; return () => (sd = (sd * 16807) % 2147483647) / 2147483647; })();
     const dirt = new THREE.Color(0xeac67e), rock = new THREE.Color(0x76655a), deep = new THREE.Color(0x3b3550), net = new THREE.Color(FX.path ? 0x6e5236 : 0xb78b52), plaza = new THREE.Color(0x92d874);
     for (let i = 0; i < pos.count; i += 3) {
       cen.set(0, 0, 0);
       for (let k = 0; k < 3; k++) cen.x += pos.getX(i + k), cen.y += pos.getY(i + k), cen.z += pos.getZ(i + k);
       cen.normalize();
-      const c = coordsOf(cen), h = terrainH(c.s, c.l);
+      const c = coordsOf(cen), h = routeH(c.s);           // the trench and the canyon (not a stream bed)
       let set = null;
       if (h < -1.5) {
         const k = clamp(-h / LAYOUT.canyon.depth, 0, 1);
@@ -206,9 +223,10 @@ const WindGardens = (() => {
   function smoothGround(geo, tint) {
     const pos = geo.attributes.position, col = geo.attributes.color, v = new V3(), c = new THREE.Color();
     const plaza = new THREE.Color(0x92d874), nrm = new Float32Array(pos.count * 3);
+    const n = new V3();
     for (let i = 0; i < pos.count; i++) {
       v.set(pos.getX(i), pos.getY(i), pos.getZ(i)).normalize();
-      v.toArray(nrm, i * 3);
+      (bio ? bio.normal(v, n) : v).toArray(nrm, i * 3);
       const k = coordsOf(v);
       tint(v, c);
       const pz = (1 - smooth(9, 12, Math.abs(k.l))) * smooth(18, 21, k.s) * (1 - smooth(54, 57, k.s));
@@ -710,7 +728,7 @@ const WindGardens = (() => {
       const s = -40 + rand() * 300, l = (rand() < 0.5 ? -1 : 1) * (70 + rand() * 90);
       const holder = new THREE.Group(); holder.add(g);
       holder.name = "wind-garden-island-" + i;
-      group.add(put(holder, s, l, 40 + rand() * 60));
+      group.add(put(holder, s, l, 40 + rand() * 60 + (bio ? bio.height(s, l) : 0)));   // float above a mountain, never in it
     }
   }
 
@@ -754,7 +772,9 @@ const WindGardens = (() => {
       const loc = def.map(pt => new THREE.Matrix4().makeTranslation(0, pt.y || 0, 0));
       const base = new THREE.Matrix4(), out = new THREE.Matrix4(), q = new THREE.Quaternion(), spin = new THREE.Quaternion();
       const sc = new V3(), up = new V3(0, 1, 0);
-      let n = 0, guard = 0;
+      // n counts every spot drawn, so the random stream is the same with or without biomes;
+      // `placed` counts the ones kept (no plant on sand, rock or snow)
+      let n = 0, placed = 0, guard = 0;
       while (n < count && guard++ < count * 20) {
         const u = rand() * 2 - 1;
         const s = sMin + rand() * (sMax - sMin), l = Math.sign(u) * Math.pow(Math.abs(u), opts.bias || 1) * lMax;
@@ -764,11 +784,13 @@ const WindGardens = (() => {
         q.setFromUnitVectors(up, dir); spin.setFromAxisAngle(up, rand() * 6.28); q.multiply(spin);
         sc.set(k, k, k);
         base.compose(dir.clone().multiplyScalar(R + terrainH(s, l) + h * k), q, sc);
-        meshes.forEach((m, i) => { out.multiplyMatrices(base, loc[i]); m.setMatrixAt(n, out); });
-        if (opts.tint) { opts.tint(s, l, _ic); meshes.forEach(m => m.setColorAt(n, _ic)); }
+        const keep = !bio || bio.allows(s, l, opts.kind || "plant");
+        if (keep) meshes.forEach((m, i) => { out.multiplyMatrices(base, loc[i]); m.setMatrixAt(placed, out); });
+        if (opts.tint) { opts.tint(s, l, _ic); if (keep) meshes.forEach(m => m.setColorAt(placed, _ic)); }
+        if (keep) placed++;
         n++;
       }
-      meshes.forEach(m => { m.count = n; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; });
+      meshes.forEach(m => { m.count = placed; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; });
     }
     scatterNear(parts.tree, 260, -60, 230, 0, 1.3, 4.2);
     scatterNear(parts.flower, Math.round(900 * Math.max(0.6, QUALITY.grass)), -40, 200, 0, 1.0, 1.6, null, 90, { bias: 1.4 });
@@ -789,7 +811,7 @@ const WindGardens = (() => {
       };
       scatterNear(parts.tuft, Math.round(2200 * GQ), -14, 118, 0, 0.55, 1.05, edge, 9, { tint: grassTint });
     }
-    scatterNear(parts.rock, 160, -40, 200, 0.1, 0.8, 4.5);
+    scatterNear(parts.rock, 160, -40, 200, 0.1, 0.8, 4.5, null, 90, { kind: "rock" });
 
     // ---------- training: punch crate, pedestal, net ----------
     crateMesh = box(1.8, 1.6, 1.8, 0xb98b4e);
@@ -1856,7 +1878,7 @@ const WindGardens = (() => {
   const debug = {
     get state() { return S; }, layout: LAYOUT,
     coordsOf: (p) => coordsOf(p.clone().sub(center).normalize()),
-    worldPos, query, dirAt,
+    worldPos, query, dirAt, terrainH, biome: () => bio,
     get enemies() { return { goomba: S.goomba, koopa: S.koopa }; },
     get dummy() { return S.dummy; },
     dummyMesh: () => dummy,
@@ -1880,6 +1902,8 @@ const WindGardens = (() => {
     if (h > 0.2 && Math.abs(l) <= bridgeHalf &&
         [LAYOUT.bridgeA, LAYOUT.bridgeB].some(([a, b]) => s >= a && s <= b)) return "wood";
     if (h > 2 && s > bal.s0 && s < bal.s1) return "wood";
+    const ground = bio && bio.surface(s, l);   // sand of the dunes, rock and snow of the mountains
+    if (ground) return ground;
     if (h < -0.7 || h > 2) return "rock";
     return Math.abs(l) < 3.2 && s > -14 && s < 160 ? "dirt" : "grass";
   }
@@ -1888,7 +1912,7 @@ const WindGardens = (() => {
 
   return {
     configure, shapeGround, smoothGround, wantsSmooth, dayAxis, hudText, exitDir, build, attach, reset, update, query, surfaceAt, drift, constrain,
-    punchHit, aim, scripted, climbContact, objective, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus,
+    punchHit, aim, scripted, climbContact, objective, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, biome: () => bio,
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),
     isLocked: () => S.locked,
     get layout() { return LAYOUT; }
