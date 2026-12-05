@@ -644,7 +644,7 @@ const FurnaceMoon = (() => {
     S.freed = {}; S.friendT = {}; S.friendAt = {};
     S.lit = false; S.marked = false; S.delivered = false; S.shroomBack = 0; S.shroomTaken = false;
     S.slabsUp = 0; S.dkT = 0;
-    S.shieldT = 0; S.final = false; S.beaten = false; S.beatenT = 0; S.kick = null; if (env && env.P) env.P.cine = null;
+    S.shieldT = 0; S.final = false; S.beaten = false; S.beatenT = 0; S.burnT = -1; S.burnPuff = 0; S.kick = null; if (env && env.P) env.P.cine = null;
     S.hanging = false; S.saved = false; S.savedT = 0; S.won = false;
     S.introT = -1; S.capture = null;
     for (const b of bridgeSolids) b.gone = false;
@@ -661,7 +661,7 @@ const FurnaceMoon = (() => {
       S.shroomMeshes.forEach(m => { m.visible = false; });
       S.shade.material.opacity = 0.72; S.lightCone.material.opacity = 0;
       S.markG.visible = false; S.fireShroom.visible = false; S.fireRing.visible = false; S.shield.visible = false;
-      S.waveMesh.visible = false; S.flames.forEach(f => { f.visible = false; }); S.ballMeshes.forEach(b => { b.visible = false; });
+      S.waveMesh.visible = false; S.flames.forEach(f => { f.visible = false; }); GameFx.flameClear(); GameFx.fireballClear(); S.ballMeshes.forEach(b => { b.visible = false; });
       S.road.forEach(r => { r.visible = false; r.geometry.setDrawRange(0, 0); });
       S.mouthGlow.material.opacity = 0; S.dizzy.visible = false;
       S.glove.visible = true; S.gloveHalo.visible = true;
@@ -1062,6 +1062,21 @@ const FurnaceMoon = (() => {
     return SLAM_HIGH * (1 - v * v);
   }
   const FLAME_SPEED = 26, FLAME_REACH = 9.6;          // how fast the fire travels out of his mouth, and how far
+  // The stream of fire (js/effects.js draws it, issue #94): 9 points from his mouth (3 up, 1.2 ahead) down to
+  // the ground about 5.5 ahead and on along it to the tip of the reach, in the direction he blows now.
+  // Returns false when the effect is switched off (?fx=-flame): the old balls show instead.
+  const flameSpine = Array.from({ length: 9 }, () => new V3()), _fSide = new V3(), _fUp = new V3();
+  function blowFlame(Bw, a, power, dt) {
+    const gnd = terrainH(Bw.s, Bw.l), tip = 1.4 + FLAME_REACH;
+    for (let i = 0; i < 9; i++) {
+      const r = 1.2 + (tip - 1.2) * i / 8, s = Bw.s + Math.cos(a) * r, l = Bw.l + Math.sin(a) * r;
+      const down = smooth(1.2, 5.5, r);
+      flameSpine[i].copy(worldPos(s, l, (gnd + 3) * (1 - down) + (terrainH(s, l) + 0.6) * down));
+    }
+    dirAt(Bw.s, Bw.l, _fUp);
+    _fSide.subVectors(flameSpine[8], flameSpine[0]).cross(_fUp).normalize();
+    return GameFx.flame(flameSpine, _fSide, _fUp, power, dt, FLAME_SPEED);
+  }
   const CHARGE_ACCEL = 0.45, CHARGE_BRAKE = 2.2;      // seconds to top speed, units of braking at the end of a charge
   const ATTACKS = ["snort", "inhale", "snort", "rain", "snort", "fissure", "snort", "crouch"];
   const RAIN_RADIUS = 2.4, CRACK_WIDTH = 1.35;
@@ -1090,7 +1105,8 @@ const FurnaceMoon = (() => {
       once("fissure", ctx, "The ground is splitting! Move sideways off the glowing crack.", 4700);
     }
   }
-  function updateHazard(ctx, hs, hl, hh) {
+  const _orbAt = new V3();
+  function updateHazard(ctx, hs, hl, hh, dt) {
     const Bw = S.bowser, hazard = S.hazard, t = Bw.t;
     const rain = hazard.kind === "rain";
     const origin = worldPos(Bw.s, Bw.l, terrainH(Bw.s, Bw.l) + 1.5);
@@ -1125,7 +1141,10 @@ const FurnaceMoon = (() => {
         if (orb.visible) {
           const bs = Bw.s + (s - Bw.s) * flight, bl = Bw.l + (l - Bw.l) * flight;
           put(orb, bs, bl, h + 3 * (1 - flight) + 11 * Math.sin(flight * Math.PI));
-          orb.scale.set(1.25, 1.7, 1.25);
+          // a ball of fire with a trail of fire and smoke (issue #94); the old orange ball when that is off
+          const fire = GameFx.fireball(orb.getWorldPosition(_orbAt), dirAt(bs, bl), dt || 1 / 60);
+          orb.scale.set(fire ? 0.9 : 1.25, fire ? 0.9 : 1.7, fire ? 0.9 : 1.25);
+          orb.material.color.setHex(fire ? 0xffe9a0 : 0xff8028);
         }
       }
       if (t >= spot.at && !spot.hit) {
@@ -1200,7 +1219,7 @@ const FurnaceMoon = (() => {
         bowser.inner.rotation.x = -0.34 * Math.sin(Math.min(1, Bw.t / 1.32) * Math.PI);
         S.mouthGlow.material.opacity = 0.88 * Math.max(0, 1 - Math.abs(Bw.t - 0.58) / 0.58);
       } else bowser.inner.position.y = 0.24 * Math.abs(Math.sin(Bw.t * Math.PI / 0.4)) * (1 - smooth(0.85, 1.2, Bw.t));
-      updateHazard(ctx, hs, hl, hh);
+      updateHazard(ctx, hs, hl, hh, dt);
       return;
     }
     // --- charge: he paws the ground, locks onto where the hero stands, and runs straight ---
@@ -1292,7 +1311,7 @@ const FurnaceMoon = (() => {
       const dur = 1.5 - 0.15 * rage, k = Math.min(1, Bw.t / dur), a = Bw.fireFrom + (Bw.fireTo - Bw.fireFrom) * k;
       Bw.fireA = a;
       placeAt(bowser, Bw.s, Bw.l, gnd, Bw.s + Math.cos(a), Bw.l + Math.sin(a));
-      S.mouthGlow.material.opacity = 0.9;
+      S.mouthGlow.material.opacity = FX.flame ? 0.35 : 0.9;     // the stream itself is the bright part now
       // The fire leaves his mouth and travels out (it is not there at full length at once), widens into a
       // cone, and thins out at the end. The push of the blast holds his head forward and shakes it a little.
       const out = FLAME_SPEED * Bw.t, fade = 1 - smooth(dur - 0.3, dur, Bw.t);
@@ -1300,7 +1319,7 @@ const FurnaceMoon = (() => {
       const breathIn = Math.exp(-6 * Bw.t);
       bowser.inner.scale.set(1 + 0.07 * breathIn, 1 + 0.04 * breathIn, 1 + 0.08 * breathIn);
       bowser.inner.rotation.x = 0.16 - 0.1 * breathIn + 0.025 * Math.sin(S.t * 37);
-      S.flames.forEach((f, i) => {
+      if (!blowFlame(Bw, a, fade, dt)) S.flames.forEach((f, i) => {
         const r = 1.6 + i * 0.95, s = Bw.s + Math.cos(a) * r, l = Bw.l + Math.sin(a) * r;
         f.visible = r < 1.6 + out;
         if (!f.visible) return;
@@ -1375,9 +1394,10 @@ const FurnaceMoon = (() => {
   // in and blows fire, a little while he spits the fire rain. No light is added: emissive only.
   function updateFireGlow(dt) {
     const Bw = S.bowser, st = Bw.state;
-    const want = S.beaten || !bowser.visible ? 0 : st === "inhale" ? 0.75 * smooth(0, 1, Bw.t) : st === "breath" ? 1 : st === "rain" ? 0.45 : 0;
+    const want = S.burnT >= 0 && bowser.visible ? 0.9 : S.beaten || !bowser.visible ? 0 : st === "inhale" ? 0.75 * smooth(0, 1, Bw.t) : st === "breath" ? 1 : st === "rain" ? 0.45 : 0;
     S.glow = (S.glow || 0) + (want - (S.glow || 0)) * Math.min(1, dt * (want > (S.glow || 0) ? 6 : 3));
-    if (S.glow < 0.002 && !S.glowOn) return;
+    const charred = S.burnT >= 0 ? smooth(0, 0.5, S.burnT) : 0;   // burning in the lava blackens him
+    if (S.glow < 0.002 && !S.glowOn && !S.charOn) return;
     // his materials, made his own once (the stand-in shares kit materials with the scenery)
     let n = 0; bowser.inner.traverse(o => { if (o.isMesh) n++; });
     if (!S.glowMats || S.glowCount !== n) {
@@ -1394,12 +1414,13 @@ const FurnaceMoon = (() => {
     const k = S.glow * flick;
     for (const m of S.glowMats) {
       const b = m.userData.base;
-      m.emissive.copy(b.e).lerp(FIRE_GLOW, Math.min(1, k * 1.05));
-      m.emissiveIntensity = b.i + k * 0.7;
+      m.emissive.copy(b.e).lerp(charred > 0 ? BURN_GLOW : FIRE_GLOW, Math.min(1, k * 1.05));
+      m.emissiveIntensity = b.i + k * 0.7 * (1 - 0.55 * charred);
+      if (m.color) { if (!b.c) b.c = m.color.clone(); m.color.copy(b.c).multiplyScalar(1 - 0.9 * charred); }
     }
-    S.glowOn = S.glow >= 0.002;
+    S.glowOn = S.glow >= 0.002; S.charOn = charred > 0;
   }
-  const FIRE_GLOW = new THREE.Color(0xff6a1a);
+  const FIRE_GLOW = new THREE.Color(0xff6a1a), BURN_GLOW = new THREE.Color(0xc02008);   // his own fire; the lava burning him
 
   // ---- his body moves. The model has a skeleton but no animation clips, so without this he stood
   // in a T-pose with his arms straight out. The bones of the file are turned from their rest pose:
@@ -1653,7 +1674,7 @@ const FurnaceMoon = (() => {
     clearAttackMarks();
     S.hazard = null;
     S.beaten = true; S.beatenT = 0; S.wave = null; S.waveMesh.visible = false; S.fireRing.visible = false;
-    S.flames.forEach(f => { f.visible = false; });
+    S.flames.forEach(f => { f.visible = false; }); GameFx.flameClear(); GameFx.fireballClear();
     bowser.inner.scale.set(1, 1, 1); bowser.inner.position.set(0, 0, 0); bowser.inner.rotation.set(0, 0, 0);
     split("beaten");
     // the 720 kick: where the two of them are when it starts, and the line of the kick (toward the chasm)
@@ -1737,7 +1758,7 @@ const FurnaceMoon = (() => {
     const s = lerp(K.bs, KICK.at, u), l = lerp(K.bl, endL, u);
     let h = lerp(K.bh, KICK.splashDepth - 0.6, u * u) + 4 * 8.5 * u * (1 - u);
     const sink = t - KICK.plunge;
-    if (sink > 0) h = KICK.splashDepth - 0.6 - 7 * smooth(0, 1.2, sink);
+    if (sink > 0) h = Math.min(h, CHASM_LAVA - 0.2 - BURN_SINK * sink);   // sinking slowly as he burns (lavaSplash)
     return { s, l, h, tumble: -0.35 - 5.4 * u - 1.2 * smooth(0, 1, Math.max(0, sink)) };
   }
   // the shots: low and from the side, looking up at the kick; then beside his flight; then at the lava
@@ -1806,13 +1827,20 @@ const FurnaceMoon = (() => {
     const c = 2.2, a = b.tumble;
     bowser.inner.rotation.set(a, 0, 0.25 * Math.sin(a * 0.7));
     bowser.inner.position.set(0, c - c * Math.cos(a), -c * Math.sin(a));
-    if (!K.plunged && t >= KICK.plunge) {
+    if (!K.plunged && t >= KICK.plunge) {                         // into the lava: the splash, and he starts to burn
       K.plunged = true;
-      const splash = worldPos(KICK.at, K.bl * 0.4, KICK.splashDepth + 0.3);
-      ctx.Audio.boom(); ctx.shake(0.7); ctx.cue("bossFall");
-      ctx.Particles.spawn(splash, 0xff7a1a, 90, 11);
-      ctx.Particles.spawn(splash, 0xffd25a, 40, 6);
-      GameFx.debris(splash, 0xff5a14, 26, 9, 1.1);
+      ctx.cue("bossFall");
+      lavaSplash(ctx, b.s, b.l);
+    }
+    if (S.burnT >= 0) {
+      S.burnT += dt;
+      S.burnPuff -= dt;
+      if (S.burnPuff <= 0) {                                       // smoke and sparks rise off him while he burns
+        S.burnPuff = 0.09;
+        const up = dirAt(b.s, b.l), at = worldPos(b.s + (Math.random() - 0.5) * 2, b.l + (Math.random() - 0.5) * 2, CHASM_LAVA + 0.3);
+        Dust.impact(at, up, _burnDir.set(Math.random() - 0.5, 0, Math.random() - 0.5).normalize(), 0.9, 0x2e2422);
+        ctx.Particles.spawn(at, 0xff7a24, 6, 3.2);
+      }
     }
     if (t >= KICK.end - 0.05) {
       // he is gone; the hero stands where he landed, and the young villain hangs at the edge
@@ -1835,6 +1863,20 @@ const FurnaceMoon = (() => {
       });
       ctx.hint("His brush fell into the chasm... Reach out to him:\nwalk to the edge and press Punch.", 9000);
     }
+  }
+  // the splash when he falls into the chasm: glowing drops, molten chunks, a cloud of smoke, a hiss and his roar
+  const CHASM_LAVA = -3, BURN_SINK = 3.6;                  // the chasm's lava sheet (buildLava); how fast he sinks in it
+  const _burnDir = new V3();
+  function lavaSplash(ctx, s, l) {
+    S.burnT = 0; S.burnPuff = 0;
+    const up = dirAt(s, l), at = worldPos(s, l, CHASM_LAVA + 0.2);
+    ctx.Particles.spawn(at.clone().addScaledVector(up, 0.6), 0xff8a2a, 110, 11);
+    ctx.Particles.spawn(at.clone().addScaledVector(up, 1.2), 0xffd060, 40, 7);
+    GameFx.debris(at, 0xff5a1a, 24, 11, 1.7);
+    GameFx.ripple(at, up, 6, 3);
+    Dust.land(at, up, "ash", 16, 2.2);
+    ctx.Audio.fire({ duration: 1.1, force: 1 }); ctx.Audio.boom({ force: 1.2 }); ctx.Audio.roar();
+    ctx.shake(0.5);
   }
   function updateEnding(dt, ctx, hs, hl, hh) {
     const J = S.jr, E = LAYOUT.edge;
