@@ -255,7 +255,7 @@ const H = require("./harness");
   r = Object.assign(r, await ev(() => {
     const d = window.__dbg, bm = d.BasaltMines.debug;
     for (let i = 0; i < 60 * 5 && (bm.state.dk.state === "holding" || Drama.locked); i++) d.step(1);
-    return { rubbleGone: bm.state.rubbleMesh.visible === false, dk: bm.state.dk.state };
+    return { rubbleGone: !bm.rubble.blocked && bm.rubble.rocks === 0, dk: bm.state.dk.state };
   }));
   c.ok("right switch: the cart reaches DK and the rescue starts", r.arrived && r.count === 1, r);
   c.ok("rescue uses the chamber framing", r.shot === "rescue", r);
@@ -267,6 +267,7 @@ const H = require("./harness");
     r.strikes.length === 4 && r.strikes[1].arms[0] < -1.2 && r.strikes[1].arms[1] > -0.5 &&
     r.strikes[2].arms[1] < -1.2 && r.strikes[2].arms[0] > -0.5 &&
     r.strikes[3].arms.every(a => a < -1.2), r.strikes);
+  c.ok("Detached rocks remain moving at impact and elbows extend", r.strikes.slice(1).every(x => x.moving >= 3 && x.elbows.some(a => a < 0.25)), r.strikes);
   c.ok("DK clears the rubble and walks out", r.rubbleGone && (r.dk === "walk" || r.dk === "waiting"), r);
 
   r = await ev(() => {
