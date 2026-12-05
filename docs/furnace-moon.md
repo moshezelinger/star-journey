@@ -13,7 +13,7 @@ Furnace Moon replaces the old "Bowser's Star Garden" as the fourth and last star
 | 58..80 | Fight 1. He stands on a pillar, swings his brush (the warning) and rolls a ball down the slope. A punch just before it arrives sends it back; the paint covers his eyes, he stumbles down, and a punch hits him. Three hits | Wait for the swing, then deflect |
 | 81 | A paint wall, gone once he flees to his father | |
 | 86..124 | Fight 2. The villain lands, breaks the rim and locks the four friends in basalt cages around the arena. See below | |
-| 130 | The crater edge. The young villain hangs there after his father falls; the hero reaches out (Punch next to him). He gets his brush back and paints a rainbow road home. Victory screen | |
+| 130 | The crater edge. The young villain hangs there after his father falls into the lava of the chasm (the 720 kick); the hero reaches out (Punch next to him). He gets his brush back and paints a rainbow road home. Victory screen | |
 
 Checkpoints: `landing` 0, `shore` 44, `arena` 59, `crater` 86. Falling into lava returns to the last one, without losing a heart. Hearts at zero also return there, and everything already done in the fight stays done.
 
@@ -33,6 +33,19 @@ Checkpoints: `landing` 0, `shore` 44, `arena` 59, `crater` 86. Falling into lava
   - The dinosaur pulls the marked mushroom over the lava with his tongue (once it is marked) and leaves it on the near bank. It grows back 4 s after being eaten.
   - The big ape lifts three stone slabs. 9 coins under them unlock the **dash**.
 - **The last round** (all four free): a ring of fire surrounds him. It hurts without the fire mushroom (20 s of protection). He only slams now, and pants for 2.4 s after each slam (dizzy stars). Only a dash into him during that pause beats him; walking into him does not. A dash counts until the hero lands, so one that ran out of speed just before reaching him still hits.
+- **The 720 kick** (the final blow): the dash that beats him starts a scene (`boss-falls`, 7 s, timing in `KICK` in `js/furnace-moon.js`, real seconds). It follows how the kick is taught (sources: a [540 kick guide](https://guides.brit.co/guides/do-a-540-kick), the [540 kick article](https://en.wikipedia.org/wiki/540_kick), a [720 kick note](https://taekwondopreschool.com/whirlkick720.html)): a coil on the ground, a plant on the ball of the foot with part of the turn still on the ground, a launch with the arms and the lead knee thrown up, a tight tuck in the air, the leg opening at the very end, a landing on the kicking leg.
+  - 0 to 0.25: he settles 3.2 units in front of Bowser.
+  - 0.25 to 1.15, the coil: knees bent, weight back, hips, chest and both arms wound to the right, the body turned back 0.4 rad.
+  - 1.15 to 1.45, the plant: the deepest crouch, on the ball of the feet, a turn of 1.35 rad on the ground.
+  - 1.45 to 1.72, the launch: the arms thrown up, the legs push off, the toes point, the lead knee drives up; up to 2.6 above the ground.
+  - 1.72 to 3.45: both legs tucked tight and the arms pulled in to the chest, turning in slow motion (to 82% of the 720). The dash ribbon follows the kicking shoe. A whoosh every half turn.
+  - 3.45 to 3.6: the knee comes up and out to the side (the chamber), the last turn snaps round, starting at the speed of the slow turns and accelerating, and the leg straightens into his head, the arms wide.
+  - 3.6: the impact holds for 0.14 s: a white flash, a shake, sparks and chips, his roar.
+  - Then the hero drops and lands on the kicking leg first, and Bowser flies over the arena in an arc 8.5 high, turning over backwards about his middle, into the lava of the chasm (`s` 134.6), and sinks with a splash. Then the young villain hangs on the edge as before.
+  - The world runs at 0.14 of its speed from the dash until the snap (`slow` of the scene): the coil, the plant and the turns are all in slow motion.
+  - The shots (`kickFrame`): low beside the line of the kick, looking up, turning slowly round; close on the coil, wider as he leaves the ground, closing in on the kick, with a jolt at the hit; then low beside his flight; then down in the chasm just above the lava, looking along it. Each shot is a hard cut (`cut: true`, an option of a scene's frame in `index.html`).
+  - The hero: the level moves him through `P.cine` (`cineHero` in `index.html`); his body follows the pose clock of `CINE` (`poseCine`: foot targets for both legs by two-bone IK, the knees by poles, the shoes flat or pointed, the arms by direction and reach, the spine and the head that keeps its eyes on Bowser). `node tools/kick720-pose.js` draws each key from the side and the front (`docs/frames/kick720-poses.jpg`).
+  - No new meshes: the ribbon is the dash's, the splash is `Particles` and `GameFx.debris`. Draw calls 27 to 34, triangles 118 to 158 thousand (`node tools/kick720-frames.js --sheet`, `docs/frames/kick720-sheet.jpg`). Video: `docs/video/kick-720.mp4`.
 
 ## Music
 

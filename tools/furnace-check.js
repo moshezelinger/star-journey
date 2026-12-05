@@ -349,7 +349,7 @@ const H = require("./harness");
   // the ending: his son hangs on the edge, the hero reaches out, the road home, the victory screen
   r = await ev(() => {
     const d = window.__dbg, f = d.FurnaceMoon.debug, E = f.layout.edge;
-    for (let i = 0; i < 60 * 5 && !f.hanging; i++) d.step(1);
+    for (let i = 0; i < 60 * 8 && !f.hanging; i++) d.step(1);   // the 720 kick runs 6.3 s
     const hanging = f.hanging;
     for (let i = 0; i < 120 && Drama.locked; i++) d.step(1);
     d.place(E.s - 2, 0, f.terrainH(E.s - 2, 0) + 0.05); d.step(3);
