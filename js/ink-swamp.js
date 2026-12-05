@@ -269,6 +269,106 @@ const InkSwamp = (() => {
     surfaces.push(sheet(rv.s0 + 1, rv.s1 - 1, rv.l0 + 0.6, rv.l1 - 0.6, -0.7, 0xd04090));
   }
 
+  // Low, separate banks of mist. Mario's 1.55 world units represent one metre.
+  let mistTime = null;
+  function buildMist() {
+    const patches = [
+      { s: 16, l: -10, length: 9, spread: 4, density: 0.30 },  // hollow roots
+      { s: 51, l: -9, length: 12, spread: 5, density: 0.46 },  // stepping-stone lake
+      { s: 57, l: 11, length: 9, spread: 5, density: 0.39 },
+      { s: 75, l: 8, length: 12, spread: 3, density: 0.32 },   // mushroom grove
+      { s: 96, l: -13, length: 4, spread: 4, density: 0.23 },  // pond, clear of the hut reflections
+      { s: 134, l: -9, length: 13, spread: 5, density: 0.48 }, // ferry lake
+      { s: 140, l: 10, length: 10, spread: 4, density: 0.45 },
+      { s: 166, l: -12, length: 9, spread: 4, density: 0.27 }  // edge of the clearing
+    ];
+    const rand = H.rng(3197), origins = [], shapes = [];
+    const wisps = QUALITY.name === "low" ? 5 : 8;
+    for (const patch of patches) {
+      for (let i = 0; i < wisps; i++) {
+        const s = patch.s + (rand() - 0.5) * patch.length;
+        const l = patch.l + (rand() - 0.5) * patch.spread * 2;
+        const floor = Math.max(-0.7, terrainH(s, l));
+        localPos(s, l, floor + 0.35 + rand() * 0.3).toArray(origins, origins.length);
+        shapes.push(4 + rand() * 4.5, 0.85 + rand() * 0.6, rand() * 20, patch.density);
+      }
+    }
+    const geo = new THREE.InstancedBufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute([
+      -0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0
+    ], 3));
+    geo.setIndex([0, 1, 2, 0, 2, 3]);
+    geo.setAttribute("mistOrigin", new THREE.InstancedBufferAttribute(new Float32Array(origins), 3));
+    geo.setAttribute("mistShape", new THREE.InstancedBufferAttribute(new Float32Array(shapes), 4));
+    geo.instanceCount = patches.length * wisps;
+    const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
+      time: { value: 0 }, night: { value: 0 }, across: { value: B }
+    }]);
+    mistTime = uniforms.time;
+    const material = new THREE.ShaderMaterial({
+      uniforms, fog: true, transparent: true, depthWrite: false,
+      vertexShader: `
+        attribute vec3 mistOrigin;
+        attribute vec4 mistShape;
+        uniform float time;
+        uniform vec3 across;
+        varying vec2 vPuff;
+        varying float vOpacity, vSeed;
+        #include <fog_pars_vertex>
+        void main() {
+          vec3 radial = normalize(mistOrigin);
+          vec3 tangent = across - radial * dot(across, radial);
+          float phase = time * 0.14 + mistShape.z;
+          vec3 center = mistOrigin + tangent * (1.5 * sin(phase))
+            + radial * (0.13 * sin(phase * 1.3));
+          vec4 mvPosition = modelViewMatrix * vec4(center, 1.0);
+          vec2 up = (mat3(modelViewMatrix) * radial).xy;
+          up = length(up) > 0.06 ? normalize(up) : vec2(0.0, 1.0);
+          vec2 right = vec2(up.y, -up.x);
+          mvPosition.xy += right * position.x * mistShape.x + up * position.y * mistShape.y;
+          gl_Position = projectionMatrix * mvPosition;
+          vPuff = position.xy * 2.0;
+          vSeed = mistShape.z;
+          vOpacity = mistShape.w * (0.69 + 0.31 * sin(phase * 0.83))
+            * smoothstep(1.5, 5.0, -mvPosition.z) * (1.0 - smoothstep(44.0, 78.0, -mvPosition.z));
+          #include <fog_vertex>
+        }
+      `,
+      fragmentShader: `
+        uniform float time, night;
+        varying vec2 vPuff;
+        varying float vOpacity, vSeed;
+        #include <fog_pars_fragment>
+        float hash(vec2 p) {
+          vec3 q = fract(vec3(p.xyx) * 0.1031);
+          q += dot(q, q.yzx + 33.33);
+          return fract((q.x + q.y) * q.z);
+        }
+        float noise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          vec2 w = f * f * (3.0 - 2.0 * f);
+          return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), w.x),
+            mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0)), w.x), w.y);
+        }
+        void main() {
+          float edge = 1.0 - smoothstep(0.04, 1.0, length(vPuff));
+          float curls = noise(vPuff * vec2(3.2, 1.8) + vec2(vSeed + time * 0.07, vSeed * 0.45));
+          float alpha = vOpacity * edge * (0.26 + 0.74 * curls);
+          if (alpha < 0.006) discard;
+          vec3 tint = mix(vec3(0.72, 0.75, 0.83), vec3(0.40, 0.43, 0.59), night);
+          gl_FragColor = vec4(tint, alpha);
+          #include <fog_fragment>
+        }
+      `
+    });
+    const batch = new THREE.Mesh(geo, material);
+    batch.name = "Ink Swamp low mist";
+    batch.frustumCulled = false; // Geometry bounds exclude the instanced origins.
+    batch.renderOrder = 1; // Draw above the pond surface, with opaque depth still tested.
+    batch.onBeforeRender = () => { uniforms.night.value = GameShared.sky.night; };
+    group.add(batch);
+  }
+
   function placeInstanced(geo, mat, list) {
     const im = new THREE.InstancedMesh(geo, mat, list.length);
     const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), spin = new THREE.Quaternion(), sc = new V3(), up = new V3(0, 1, 0);
@@ -551,6 +651,7 @@ const InkSwamp = (() => {
     const keep = [S.bridgeMesh, S.raft, S.held, yoshiNpc, toad, mario, squid, S.inkBlob]
       .concat(S.stoneMeshes.map(m => m.g), S.huts.map(h => h.g), S.huts.map(h => h.lever), S.bedShrooms.map(b => b.g), S.trunkMeshes, coins.map(c => c.holder), piranhas.map(p => p.g));
     if (FX.merge) mergeStatic(keep);
+    if (FX.swampMist) buildMist();
   }
 
   // ============================================================
@@ -1060,6 +1161,7 @@ const InkSwamp = (() => {
   function update(dt, ctx) {
     const P = ctx.P;
     S.t += dt;
+    if (mistTime) mistTime.value += dt;
     const c = coordsAt(P.pos), hh = heightAt(P.pos);
     updateNight();
     updateMount(P, ctx, c.s, c.l);
