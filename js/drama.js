@@ -33,6 +33,7 @@ const Drama = (() => {
   const overlay = document.getElementById("storyCue");
   const label = document.getElementById("storyCueLabel");
   const title = document.getElementById("storyCueTitle");
+  const detail = document.getElementById("storyCueDetail");
   const skip = document.getElementById("storyCueSkip");
   const flashLayer = document.getElementById("storyCueFlash");
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -119,7 +120,11 @@ const Drama = (() => {
     overlay.style.setProperty("--cue-color", palette[color || "gold"]);
     label.textContent = heading || "";
     title.textContent = text || "";
+    detail.textContent = scene.detail || "";
+    skip.textContent = scene.action || "Tap to skip";
+    skip.title = scene.action ? scene.action + " (Enter)" : "Skip scene (Escape)";
     skip.hidden = true;
+    overlay.classList.toggle("has-action", !!scene.action);
     overlay.classList.add("active");
     document.body.classList.add("story-playing");
     sound(score, audio);
@@ -128,7 +133,7 @@ const Drama = (() => {
   }
 
   function play(id, audio, options) {
-    if (!FX.drama) return false;
+    if (!FX.drama && !options?.waitForContinue) return false;
     const scene = { id, audio, score: id, time: 0, duration: 1.25, ...options };
     if (current) queue.push(scene);
     else begin(scene);
@@ -154,7 +159,7 @@ const Drama = (() => {
       current.time += dt;
       skip.hidden = current.time < SKIP_DELAY;
       if (current.progress) current.progress(Math.min(1, current.time / current.duration));
-      if (current.time >= current.duration || current.complete?.()) end(false);
+      if (!current.waitForContinue && (current.time >= current.duration || current.complete?.())) end(false);
     }
   }
 
@@ -195,7 +200,7 @@ const Drama = (() => {
     get lastCue() { return lastCue; },
     get shot() {
       if (!current || !current.frame) return null;
-      const shot = current.frame(motion.matches ? .5 : current.time / current.duration);
+      const shot = current.frame(motion.matches ? .5 : Math.min(1, current.time / current.duration));
       return shot && { ...shot, kind: "story-" + current.id };
     },
     get ducking() { return !!phrase && phrase.ctx.currentTime < phrase.end; }

@@ -77,36 +77,28 @@
     pointer-events:auto; font-size:20px; padding:6px 12px; border-radius:14px;
     background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.2); cursor:pointer;
   }
-  /* a hint stays until its OK button (or Enter) is pressed, so it can be read at any pace */
+  /* A small HUD caption leaves the middle of the screen and the touch controls clear. */
   #hint {
-    position:absolute; bottom:24%; left:50%; transform:translateX(-50%);
-    width:max-content; max-width:min(92vw, 720px); box-sizing:border-box; text-align:center;
-    font-size:clamp(19px, 4.6vw, 24px); font-weight:600; color:#f4f6ff; background:rgba(12,10,28,.8);
-    padding:14px 20px 12px; border-radius:16px; border:1px solid rgba(255,255,255,.22); backdrop-filter:blur(6px);
+    position:absolute; top:calc(65px + env(safe-area-inset-top)); left:50%; transform:translateX(-50%);
+    width:max-content; max-width:min(68vw, 560px); box-sizing:border-box; text-align:center;
+    font-size:clamp(15px, 2.6vw, 18px); font-weight:600; color:#f4f6ff; background:rgba(12,10,28,.9);
+    padding:8px 14px; border-radius:12px; border:1px solid rgba(255,255,255,.22);
     text-shadow:0 1px 2px rgba(0,0,0,.6);
-    opacity:0; visibility:hidden; transition:opacity .4s ease, visibility 0s linear .4s; white-space:pre-line; line-height:1.5;
+    opacity:0; visibility:hidden; transition:opacity .2s ease, visibility 0s linear .2s; white-space:pre-line; line-height:1.35;
   }
-  #hint.show { opacity:1; visibility:visible; pointer-events:auto; transition:opacity .4s ease; }
-  #hintSay { display:none; color:#ffe9a0; margin-bottom:6px; }
-  #hintSay.on { display:block; }
-  #hintOk {
-    display:block; margin:12px auto 0; min-width:96px; min-height:44px; padding:6px 24px;
-    font-family:'Baloo 2', cursive; font-size:20px; font-weight:700; border:none; border-radius:999px; cursor:pointer;
-    color:#2b1a45; background:linear-gradient(180deg,#ffe9a8,#ffc04d); box-shadow:0 4px 0 #c4802a;
-  }
-  #hintOk:active { transform:translateY(3px); box-shadow:0 1px 0 #c4802a; }
-  /* a landscape phone: the box goes up under the hearts, OK beside the text, so the hero and the buttons stay clear */
+  #hint.show { opacity:1; visibility:visible; transition:opacity .2s ease; }
+  #hint.brief { border-color:#92eaff80; }
   @media (max-height: 500px) {
-    #hint { bottom:auto; top:calc(74px + env(safe-area-inset-top)); max-width:min(78vw, 640px);
-      font-size:17px; line-height:1.4; padding:8px 10px 8px 16px; display:flex; align-items:center; gap:12px; text-align:left; }
-    #hintBody { flex:1; }
-    #hintOk { margin:0; flex:none; min-height:40px; font-size:18px; padding:4px 18px; }
+    #hint { top:calc(78px + env(safe-area-inset-top)); padding:6px 12px; font-size:15px; }
   }
   #toast {
-    position:absolute; top:22%; left:50%; transform:translateX(-50%);
-    font-family:'Baloo 2', cursive; font-size:clamp(20px,6vw,30px); color:#ffe9a0;
-    text-shadow:0 0 18px rgba(255,190,90,.6); opacity:0; transition:opacity .4s ease;
+    position:absolute; bottom:calc(32px + env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%);
+    width:max-content; max-width:54vw; text-align:center;
+    font-family:'Baloo 2', cursive; font-size:clamp(15px,2.8vw,21px); color:#ffe9a0;
+    background:#0c0a1ce6; padding:3px 12px; border-radius:12px;
+    opacity:0; transition:opacity .2s ease;
   }
+  body:not(.desktop) #toast { max-width:34vw; }
   #toast.show { opacity:1; }
 
   /* Touch controls */
@@ -205,7 +197,7 @@
 #fightBars i:first-child { top: 0; transform-origin: top; }
 #fightBars i:last-child { bottom: 0; transform-origin: bottom; }
 #storyCue.active { visibility: visible; }
-body.story-playing #hint, body.story-playing #toast, body.story-playing #controlsHint,
+body.story-playing #hud #hint, body.story-playing #toast, body.story-playing #controlsHint,
 body.story-playing #jumpBtn, body.story-playing #punchBtn, body.story-playing #camReset { visibility: hidden; }
 body.story-playing #hearts, body.story-playing #shards, body.story-playing #planetName { opacity: .38; }
 #storyCue::before, #storyCue::after { content: ""; position: absolute; left: 0; right: 0; height: var(--cue-band); background: #090b16; }
@@ -214,6 +206,16 @@ body.story-playing #hearts, body.story-playing #shards, body.story-playing #plan
 #storyCueCard { position: absolute; left: 0; right: 0; bottom: calc(var(--cue-band) - 3px); padding: 14px 70px 10px; text-align: center; color: #fff; background: linear-gradient(0deg,#090b16 5%, transparent 100%); text-shadow: 0 2px 5px #090b16; }
 #storyCueLabel { display: block; color: var(--cue-color); font-size: clamp(9px,1.5vw,13px); font-weight: 700; letter-spacing: .15em; text-transform: uppercase; }
 #storyCueTitle { display: block; font-size: clamp(16px,4vw,34px); line-height: 1.16; font-weight: 750; }
+#storyCueDetail { display:block; max-width:46ch; margin:8px auto 0; font-size:clamp(15px,2.4vw,21px); line-height:1.35; }
+#storyCueDetail:empty { display:none; }
+#storyCue.has-action #storyCueCard { padding:12px 16px 8px; bottom:calc(max(var(--cue-band), 50px) + env(safe-area-inset-bottom)); }
+#storyCue.has-action::after { height:calc(max(var(--cue-band), 50px) + env(safe-area-inset-bottom)); }
+#storyCue.has-action #storyCueTitle { font-size:clamp(18px,3vw,27px); }
+#storyCue.has-action #storyCueSkip {
+  right:50%; transform:translateX(50%);
+  min-height:44px; padding:4px 24px; font-size:16px; font-weight:700; cursor:pointer;
+  color:#251a31; background:#ffe0a1; border-color:#ffe0a1;
+}
 body.story-scene #storyCueSkip { display: none; }
 body.story-scene #storyCueCard { padding-left: 160px; padding-right: 160px; }   /* room for the Next button, the text stays centred */
 #storyCueSkip { position: absolute; z-index: 1; right: max(10px, env(safe-area-inset-right)); bottom: max(4px, env(safe-area-inset-bottom)); color: #eef0ff; background: #242839; border: 1px solid #494f64; border-radius: 14px; padding: 3px 11px; font: inherit; font-size: 12px; pointer-events: auto; }
@@ -267,7 +269,7 @@ body.story-scene #storyCueCard { padding-left: 160px; padding-right: 160px; }   
   <div id="shards">⭐ 0 / 5</div>
   <div id="hearts"></div>
   <button id="hudSound">🔊</button>
-  <div id="hint"><div id="hintBody"><div id="hintSay"></div><div id="hintText"></div></div><button type="button" id="hintOk" title="OK (Enter)">OK &#10003;</button></div>
+  <div id="hint" role="status"><div id="hintText"></div></div>
   <div id="toast"></div>
   <div class="flight-status">
     <strong id="flightRoute"></strong>
@@ -287,7 +289,7 @@ body.story-scene #storyCueCard { padding-left: 160px; padding-right: 160px; }   
 <div id="storyCueFlash" aria-hidden="true"></div>
 <div id="storyCue">
   <div id="storyCueCard" aria-live="polite">
-    <span id="storyCueLabel"></span><span id="storyCueTitle"></span>
+    <span id="storyCueLabel"></span><span id="storyCueTitle"></span><span id="storyCueDetail"></span>
   </div>
   <button type="button" id="storyCueSkip" title="Skip scene (Escape)" hidden>Tap to skip</button>
 </div>
@@ -1501,9 +1503,7 @@ const ui = {
   flightSector: document.getElementById("flightSector"),
   flightProgress: document.getElementById("flightProgress"),
   hint: document.getElementById("hint"),
-  hintSay: document.getElementById("hintSay"),
   hintText: document.getElementById("hintText"),
-  hintOk: document.getElementById("hintOk"),
   toast: document.getElementById("toast"),
   soundBtn: document.getElementById("soundBtn"),
   hudSound: document.getElementById("hudSound"),
@@ -1519,33 +1519,32 @@ const ui = {
   stickKnob: document.getElementById("stickKnob")
 };
 
-// Texts the player must read stay until they press OK (Moshe 3.12): a hint, and a toast that
-// quotes a character (Toad: "...") goes into the same box. A plain cheer ("Smash!") still fades.
-let toastTimer = null;
-function toast(msg, ms) {
-  if (msg.includes('"')) {
-    ui.hintSay.textContent = msg; ui.hintSay.classList.add("on");
-    if (!ui.hint.classList.contains("show")) ui.hintText.textContent = "";
-    ui.hint.classList.add("show");
-    return;
-  }
+let toastTimer = null, hintLeft = 0;
+function toast(msg, ms = 2200) {
   ui.toast.textContent = msg;
   ui.toast.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => ui.toast.classList.remove("show"), ms || 2200);
+  toastTimer = setTimeout(() => ui.toast.classList.remove("show"), ms);
 }
-// the second argument (how long it used to stay) is kept for the callers but no longer hides it
-function hint(msg) {
-  if (!msg) { hintOff(); return; }
-  if (!ui.hint.classList.contains("show")) ui.hintSay.classList.remove("on");
+function showHint(msg, ms, brief = false) {
+  hintLeft = ms / 1000;
   ui.hintText.textContent = msg;
+  ui.hint.classList.toggle("brief", brief);
   ui.hint.classList.add("show");
 }
-function hintOff() {
-  ui.hint.classList.remove("show");
-  ui.hintSay.classList.remove("on");
+function hint(msg, ms = 6000) {
+  if (!msg) { hintOff(); return; }
+  showHint(msg, ms);
 }
-ui.hintOk.addEventListener("click", e => { e.stopPropagation(); hintOff(); });
+function hintOff() {
+  hintLeft = 0;
+  ui.hint.classList.remove("show");
+}
+function tickHint(dt) {
+  if (hintLeft <= 0 || Drama.locked) return;
+  hintLeft -= dt;
+  if (hintLeft <= 0) hintOff();
+}
 function updateHud() {
   const hearts = !!active.def.hearts;
   ui.hearts.classList.toggle("on", hearts);
@@ -1574,12 +1573,10 @@ window.addEventListener("keydown", e => {
   }
   if (e.shiftKey && /^Digit[1-4]$/.test(e.code) && !e.repeat) { goToStar(+e.code.slice(5) - 1); return; }
   if (Drama.locked) {
-    if (e.code === "Space" && e.target === document.getElementById("storyCueSkip")) return;
-    if (e.code === "Space") e.preventDefault();
-    if (!e.repeat && ["Space", "KeyJ", "KeyF", "KeyK", "Escape"].includes(e.code)) Drama.dismiss();
+    if (e.code === "Space" || e.code === "Enter" || e.code === "NumpadEnter") e.preventDefault();
+    if (!e.repeat && ["Space", "Enter", "NumpadEnter", "KeyJ", "KeyF", "KeyK", "Escape"].includes(e.code)) Drama.dismiss();
     return;
   }
-  if ((e.code === "Enter" || e.code === "NumpadEnter") && ui.hint.classList.contains("show")) { e.preventDefault(); hintOff(); return; }
   keys[e.code] = true;
   if (e.code === "Space") { e.preventDefault(); if (!e.repeat) { jumpQueued = true; jumpHeld = true; } }
   if (["KeyJ", "KeyF", "KeyK"].includes(e.code) && !e.repeat && state === S.PLAYING) pressPunch(e.code);
@@ -1650,13 +1647,12 @@ document.addEventListener("touchstart", e => {
     Story.next(); e.preventDefault(); return;
   }
   if (Drama.locked) {
-    if (e.target === ui.hudSound) return;
+    if (e.target === ui.hudSound || e.target === document.getElementById("storyCueSkip")) return;
     Drama.dismiss(); e.preventDefault(); return;
   }
   if (state !== S.PLAYING && state !== S.TRANSITION) return;
   for (const t of e.changedTouches) {
     if (t.target === ui.hudSound || t.target === ui.camReset) return;
-    if (t.target === ui.hintOk) { hintOff(); continue; }
     const inJump = t.target === ui.jumpBtn;
     if (inJump) { jumpQueued = true; jumpHeld = true; ui.jumpBtn.classList.add("pressed"); Audio.resume(); continue; }
     if (t.target === ui.punchBtn) { if (pressPunch("touch:" + t.identifier)) ui.punchBtn.classList.add("pressed"); Audio.resume(); continue; }
@@ -1825,6 +1821,22 @@ function playScene(id, options) {
   });
 }
 
+function prepareFight(id, options) {
+  if (playScene(id, { ...options, action: "Start fight", pauseWorld: true, start() {
+    hintOff();
+    options.start?.();
+  } })) return;
+  hintOff();
+  hint(options.text + (options.detail ? "\n" + options.detail : ""), 6000);
+}
+
+function showDialogue(id, speaker, text, frame) {
+  playScene(id, {
+    score: "none", heading: speaker, text, frame, action: "Continue",
+    pauseWorld: true, waitForContinue: true, start: hintOff
+  });
+}
+
 function heroFrame(back, height, side) {
   const look = P.pos.clone().addScaledVector(P.up, 1);
   const right = new THREE.Vector3().crossVectors(camDir, P.up).normalize();
@@ -1931,6 +1943,9 @@ function clearStory() {
   SlowMo.clear();
   gateTrail = null;
   Drama.clear();
+  hintOff();
+  clearTimeout(toastTimer);
+  ui.toast.classList.remove("show");
   clearSceneInput();
   for (const p of planets) if (p.gate) {
     p.gate.ring.scale.setScalar(1);
@@ -1942,7 +1957,8 @@ function clearStory() {
 const wgEnv = {
   P: P, t: 0, grounded: false, isTouch: isTouch,
   Audio: Audio, Particles: Particles, toast: toast, hint: hint,
-  cue(id) { return Drama.sound(id, Audio); }, scene: playScene, celebrateAbility, subjectFrame, revealGate,
+  cue(id) { return Drama.sound(id, Audio); }, scene: playScene, prepareFight, dialogue: showDialogue,
+  celebrateAbility, subjectFrame, revealGate,
   hurt: hurtWind, die: hazardDeath, teleport: teleportPlayer, restoreHealth() { P.health = 3; updateHud(); }, fade: fadeFlash,
   shake(v) { camShake = Math.max(camShake, v); }, refreshHud() { updateHud(); },
   // the hero's blow landed on an opponent at `at` (world); knockout: it is down (js/slowmo.js, issue #90)
@@ -2103,9 +2119,19 @@ function enterPlay() {
   state = S.PLAYING;
   applySky();
   ui.hud.classList.add("on");
-  hint(isTouch
-    ? "Left stick: move. Jump: tap, and tap again in the air.\nPunch button: smash. Find Luigi's lantern!"
-    : "WASD: move. Space: jump, and again in the air.\nJ or F: punch. Find Luigi's lantern!", 8000);
+  showLevelBrief();
+}
+
+function showLevelBrief() {
+  hintOff();
+  const briefs = {
+    wind: isTouch ? "Follow the lantern flashes toward the windmill.\nLeft stick to move · Jump twice · Tap Punch"
+      : "Follow the lantern flashes toward the windmill.\nWASD to move · Space twice to double jump · J or F to punch",
+    mines: "Follow the thuds inside the mountain. Find the glove to break cracked rock.",
+    swamp: "The paint changed Mario. As Luigi, follow his purple footprints and find Yoshi.",
+    furnace: "Dodge paint on the slope. Find the shrine to learn how to send it back."
+  };
+  showHint(briefs[active.def.theme], 6500, true);
 }
 
 // Quick jump to any star (for play-testing): the menu row, the tuning panel, or Shift+1..4 in the game.
@@ -2125,11 +2151,10 @@ function goToStar(i) {
   P.painted = i === 2;
   landOnPlanet(i);
   state = S.PLAYING;
-  hintOff();
+  showLevelBrief();
   applySky();
   updateHud();
   fadeFlash();
-  toast("Star " + (i + 1) + ": " + planets[i].name, 1800);
 }
 window.goToStar = goToStar;
 const starPick = document.getElementById("starPick");
@@ -2184,6 +2209,7 @@ function goToMenu() {
 
 function startTransition(nextIndex) {
   state = S.TRANSITION;
+  hintOff();
   stickEnd();
   if (!Drama.sound("launch", Audio)) Audio.launch();
   Drama.pulse("blue");
@@ -3098,6 +3124,7 @@ function updateCameraFollow(dt, extra) {
 }
 
 function updateTransition(dt) {
+  tickHint(dt);
   const tr = transition;
   tr.t += dt;
   const k = clamp(tr.t / tr.dur, 0, 1);
@@ -3148,12 +3175,11 @@ function updateTransition(dt) {
     villain.g.visible = false; villainPaint.visible = false;
     landOnPlanet(tr.next, tr.endDir);
     state = S.PLAYING;
-    hintOff();                                    // a hint from the last star does not follow the hero
+    showLevelBrief();
     if (!playScene("arrival", {
       score: active.def.theme, heading: "Star " + (tr.next + 1), text: active.name, color: "blue",
       duration: 1.45, pauseWorld: true, frame: k => heroFrame(7, 4 - 2.4 * k, 3 - 2.5 * k)
     })) toast("Welcome to " + active.name);
-    if (active.springs.length) hint("The purple pads bounce you high.\nFollow the beams of light to the shards.", 6000);
     Particles.spawn(P.pos, 0xffffff, 24, 4);
   }
 }
@@ -3192,7 +3218,6 @@ function updateAmbush(tr, k, pos, dt) {
       if (!Drama.sound("curse", Audio)) Audio.hurt();
       Drama.pulse("violet", .8);
       toast("Splat! His paint hit Mario!", 2600);
-      hint("The young villain's paint... Mario feels strange.\n(To be continued in star 3: the Ink Swamp.)", 7000);
     }
   }
   if (!tr.flightCamera && FX.drama && a.stage > 0 && a.stage < 4) {
@@ -3237,6 +3262,7 @@ function updatePlayFrame(dt, gameDt = dt) {
   if (Drama.locked) SlowMo.clear();        // a story scene has its own slow motion and camera
   Footprints.update(gameDt);
   updatePlaying(gameDt);
+  tickHint(dt);
   if (state === S.PLAYING) updateCameraFollow(dt, P.grounded ? 0 : 1.2);
   Drama.tick(dt);
   if (state === S.PLAYING) updateGateTrail(dt);

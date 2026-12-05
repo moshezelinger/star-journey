@@ -118,6 +118,7 @@ const shots = process.argv.includes("--shots");
         function run(dodge) {
           window.goToStar(3); f.skipToBowser();
           d.place(103, 5, f.terrainH(103, 5) + 0.1); for (let i = 0; i < 1200 && !f.state.caged; i++) d.step(1); d.step(64);
+          if (Drama.id === "cage-fight") Drama.dismiss();
           d.place(103, 5, f.terrainH(103, 5) + 0.1);
           d.health = 3; d.setInvuln(0);
           Object.assign(f.state.bowser, { state: "idle", attack: turn, t: 1.4, s: 103, l: 0 });
@@ -138,6 +139,7 @@ const shots = process.argv.includes("--shots");
         await h.page.evaluate(([turn]) => {
           const d = window.__dbg, f = d.FurnaceMoon.debug;
           window.goToStar(3); f.skipToBowser(); d.place(101, 8, 0.1); for (let i = 0; i < 1200 && !f.state.caged; i++) d.step(1); d.step(64); d.place(101, 8, 0.1);
+          if (Drama.id === "cage-fight") Drama.dismiss();
           Object.assign(f.state.bowser, { state: "idle", attack: turn, t: 1.4, s: 103, l: 0 });
           d.step(60);
         }, [turn]);

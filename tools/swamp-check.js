@@ -156,6 +156,7 @@ const H = require("./harness");
   c.ok("a wrong lever shows a painted fake", r.wrong === "fake" && !r.freeAfterWrong, r);
   c.ok("the reflected hut's lever frees the mushroom friend", r.real === "open" && r.toad, r);
   await shot("toad");
+  await page.keyboard.press("Enter");
 
   // Walk aboard from the near dock, ride near the wider edge, and walk off at the far bank.
   r = await ev(() => {
@@ -187,7 +188,8 @@ const H = require("./harness");
   r = await ev(() => {
     const d = window.__dbg, sw = d.InkSwamp.debug, L = sw.layout;
     d.health = 3; d.setInvuln(0);
-    d.place(150.5, 0, 0.2); d.step(30);
+    d.place(150.5, 0, 0.2); d.step(40);
+    if (Drama.id === "swamp-standoff") Drama.dismiss();
     const log = [];
     for (let round = 0; round < 3; round++) {
       // a glowing mushroom from the bed

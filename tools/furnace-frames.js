@@ -10,7 +10,8 @@ const H = require("./harness");
   await ev(() => { const d = window.__dbg, f = d.FurnaceMoon.debug; window.goToStar(3); d.step(300); d.place(9, 0, f.terrainH(9, 0) + 0.1); d.setInvuln(99);
     for (let i = 0; i < 400; i++) { d.step(1); const b = f.balls[0]; if (b && b.l > -6) break; } });
   await fr("v-slope");
-  await ev(() => { const d = window.__dbg, f = d.FurnaceMoon.debug; d.place(18.5, 0, 0.5); d.step(200); f.giveDeflect(); d.place(61, 0, f.terrainH(61, 0) + 0.05); d.step(30);
+  await ev(() => { const d = window.__dbg, f = d.FurnaceMoon.debug; d.place(18.5, 0, 0.5); d.step(200); f.giveDeflect(); d.place(61, 0, f.terrainH(61, 0) + 0.05); d.step(40);
+    if (Drama.id === "pillar") Drama.dismiss();
     for (let i = 0; i < 600; i++) { d.setInvuln(9); d.step(1); const b = f.balls[0]; if (b && b.s < 68) break; } });
   await fr("v-fight1-ball");
   await ev(() => { const d = window.__dbg, f = d.FurnaceMoon.debug; f.state.jr.state = "blind"; f.state.jr.t = 0; f.state.jr.s = 77; d.step(50); d.place(68, 2, f.terrainH(68, 2) + 0.05); d.step(20); });
@@ -22,9 +23,11 @@ const H = require("./harness");
   await ev(() => { const d = window.__dbg, f = d.FurnaceMoon.debug; for (let i = 0; i < 400 && !(f.state.capture && f.state.capture.i === 2 && f.bowser.t > 1.2 + 3.2 + 1.3); i++) d.step(1); });
   await fr("v-capture-cage");
   await ev(() => { const d = window.__dbg, f = d.FurnaceMoon.debug; f.skipToBowser(); d.place(86, 0, 0.2); for (let i = 0; i < 1100 && f.cages.some(x => x === "none"); i++) d.step(1); d.step(120);
+    if (Drama.id === "cage-fight") Drama.dismiss();
     // free everyone directly, let the friends do their jobs
     f.state.cages = f.state.cages.map(() => "cracked");
     for (const i of [0, 1, 2, 3]) { const cg = f.layout.cages[i]; d.place(cg.s - 2.2, cg.l, 0.3); d.P.face.copy(f.worldPos(cg.s, cg.l, 0).sub(f.worldPos(cg.s - 2.2, cg.l, 0))).normalize(); d.powerPunch(); d.setInvuln(9); d.step(25); }
+    if (Drama.id === "fire-ring") { d.step(35); Drama.dismiss(); }
     d.place(105, -10, 0.3); d.setInvuln(99);
     for (let i = 0; i < 60 * 3; i++) { d.setInvuln(99); d.step(1); } });
   await ev(() => { const d = window.__dbg, f = d.FurnaceMoon.debug; d.place(112, -6, 0.3); const a = f.worldPos(112, -6, 0), b = f.worldPos(117, -17, 0); d.camDir.copy(b.sub(a)).normalize(); d.P.face.copy(d.camDir); d.setCam(0.5, 11); d.step(30); });
