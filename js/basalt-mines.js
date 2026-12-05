@@ -963,7 +963,12 @@ const BasaltMines = (() => {
   }
   function updateLuigi(dt, P, ctx, hs, hl) {
     const st = S.luigi; st.t += dt;
-    if (st.state === "landing") {
+    if (S.rescued && S.dk.state === "holding") {
+      const k = smooth(0, 3.4, S.rescueT);
+      const retreat = S.rescueT >= DK_STRIKE_START && S.rescueT < DK_STRIKE_END ? 0.65 * Math.sin(Math.PI * clamp(((S.rescueT - DK_STRIKE_START) % DK_STRIKE_PERIOD) / DK_STRIKE_PERIOD, 0, 1)) : 0;
+      const s = LAYOUT.luigi.s + (128.3 - LAYOUT.luigi.s) * k - retreat, l = LAYOUT.luigi.l + 2.6 * k;
+      placeAt(luigi.g, s, l, floorH(s), S.dk.s, S.dk.l);
+    } else if (st.state === "landing") {
       placeAt(luigi.g, 1.5, 2.6, 0, hs, hl);
       if (st.t > 4.5) { st.state = "run"; st.t = 0; st.s = 1.5; }
     } else if (st.state === "run") {                  // he runs ahead along the route and on into the mine
@@ -1036,6 +1041,7 @@ const BasaltMines = (() => {
     Dust.impact(at, up, forward, 1.45, 0xa89a88);
     ctx.Audio.effect("shatter", { pos: at, force: n === 2 ? 1.5 : 0.9, mass: 2 });
     ctx.shake(n === 2 ? 0.40 : 0.19);
+    Characters.startle();
     ctx.Particles.spawn(at, 0x8a8070, n === 2 ? 26 : 12, 4);
     if (n === 2) rubbleSolid.gone = true;
   }
@@ -1124,6 +1130,7 @@ const BasaltMines = (() => {
       S.dk.l = 0;
       S.dk.state = "walk";
       ctx.Audio.gate();
+      Characters.cheer();
       ctx.toast("DK joins the journey!", 2600);
       ctx.hint("Follow DK out of the mine, back to the daylight.", 6000);
     }
@@ -1418,9 +1425,9 @@ const BasaltMines = (() => {
     if (S.rescued && S.rescueT < DK_CALL_END) {
       const f = floorH(LAYOUT.dk.s);
       const k = smooth(4.55, DK_STRIKE_START, S.rescueT);
-      const pos = worldPos(LAYOUT.cartStop - 4.5, -5.2, f + 3.6)
+      const pos = worldPos(LAYOUT.cartStop - 3.5, -6.3, f + 3.6)
         .lerp(worldPos(132.0, -6.4, f + 3.5), k);
-      const look = worldPos(LAYOUT.dk.s + 1, 0, f + 2.2)
+      const look = worldPos(LAYOUT.dk.s - 1.5, -0.8, f + 1.8)
         .lerp(worldPos(LAYOUT.rubble.s0 - 0.7, 0, f + 2.0), k);
       return { pos, look, kind: "rescue" };
     }
