@@ -255,13 +255,23 @@ const STEP = 1 / 60;
     const d = window.__dbg, wg = d.WindGardens.debug;
     const L = wg.layout;
     d.place(L.gate.s, L.gate.l, 0.2); d.step(20);
-    return d.state;
+    return { state: d.state, label: document.getElementById("flightRoute").textContent };
   });
-  c.ok("gate launches to the next planet", r === "PLANET_TRANSITION", r);
-  // the launch plays in real time; afterwards the follow camera must start next to Mario
-  await page.evaluate(() => { window.__dbg.pause = false; });
-  await page.waitForFunction(() => window.__dbg.state === "PLAYING", null, { timeout: 60000 });
-  r = await ev(() => { const d = window.__dbg; d.pause = true; d.step(30); return { planet: d.active.name, dist: d.cam.dist, floor: d.camFloor }; });
+  c.ok("gate launches to Basalt Mines with the Hebrew flight label", r.state === "PLANET_TRANSITION" &&
+    r.label === "טיסה מ־גני הרוח אל מכרות הבזלת", r);
+
+  // Drive the same transition update as the animation loop on fixed steps so the
+  // landing check does not depend on the rendering speed of the test machine.
+  r = await ev(step => {
+    const d = window.__dbg;
+    const frames = transition ? Math.ceil(transition.dur / step) + 1 : 0;
+    for (let i = 0; i < frames && transition; i++) { updateTransition(step); Drama.tick(step); }
+    d.step(30);
+    return { state: d.state, landed: d.active === d.planets[1], title: document.getElementById("planetTitle").textContent,
+      dist: d.cam.dist, floor: d.camFloor };
+  }, STEP);
+  c.ok("the flight returns control on Basalt Mines with the Hebrew world title",
+    r.state === "PLAYING" && r.landed && r.title === "מכרות הבזלת", r);
   c.ok("camera follows Mario on the next planet", r.dist < 11 && r.floor.h > r.floor.floor, r);
 
   if (h.errors.length) c.ok("no page errors", false, h.errors.join(" | "));
