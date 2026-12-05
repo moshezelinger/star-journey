@@ -1294,14 +1294,12 @@ function swingBone(bone, from, to, w) {
   if (w < 1) _hq.slerp(_ikI, 1 - w);
   bone.quaternion.premultiply(_hq);
 }
-// Two-bone arm IK with a pole: the wrist goes to `target` (world), the elbow
-// bends toward `pole` (world direction). Upper arm aimed, then twisted about
-// itself so the elbow hinge lies in the target plane, then the forearm aimed:
-// the elbow only bends on its own hinge. `w` blends from the current pose.
+// Two-bone IK: aim a wrist or ankle at a world target, with its elbow or
+// knee bending toward the world-space pole. Weight blends from the current pose.
 const _ikS = new THREE.Vector3(), _ikE = new THREE.Vector3(), _ikH = new THREE.Vector3(), _ikD = new THREE.Vector3(),
   _ikP = new THREE.Vector3(), _ikA = new THREE.Vector3(), _ikB = new THREE.Vector3(), _ikT = new THREE.Vector3(), _ikI = new THREE.Quaternion();
 const _ikQa = new THREE.Quaternion(), _ikQe = new THREE.Quaternion();
-function solveArm(arm, elbow, hand, target, pole, w) {
+function solveLimb(arm, elbow, hand, target, pole, w) {
   if (!arm || !elbow || !hand || w <= 0) return;
   _ikQa.copy(arm.quaternion); _ikQe.copy(elbow.quaternion);
   arm.getWorldPosition(_ikS); elbow.getWorldPosition(_ikE); hand.getWorldPosition(_ikH);
@@ -1391,7 +1389,7 @@ function kickLeg(b, c, w) {
   player.getWorldQuaternion(_cq);
   _cT.set(-HERO_FOOT_X + c.kO, HERO_ANKLE_Y + HERO_BALL * Math.sin(lift) + c.kU, HERO_FOOT_Z + c.rearStep + c.kF - HERO_BALL * (1 - Math.cos(lift))).applyMatrix4(player.matrixWorld);
   _cP.set(-.25 + c.kneeIn + c.kPoleO, c.kPoleU, 1).normalize().applyQuaternion(_cq);
-  solveArm(b.LegR_06, b.KneeR_07, b.FootR_08, _cT, _cP, w);
+  solveLimb(b.LegR_06, b.KneeR_07, b.FootR_08, _cT, _cP, w);
 }
 // Pose the cross at time t (seconds after release) with weight w (the charge
 // blends the loaded pose in with w < 1). `shake` trembles a full charge.
@@ -1417,7 +1415,7 @@ function poseCross(b, rest, tracks, t, w, stance, shake, grounded, carry) {
     const leadLift = c.leadHeel;
     _cT.set(HERO_FOOT_X, HERO_ANKLE_Y + HERO_BALL * Math.sin(leadLift), HERO_FOOT_Z + c.leadStep - HERO_BALL * (1 - Math.cos(leadLift))).applyMatrix4(player.matrixWorld);
     _cP.set(.25, 0, 1).normalize().applyQuaternion(_cq);
-    solveArm(b.LegL_03, b.KneeL_04, b.FootL_05, _cT, _cP, w);
+    solveLimb(b.LegL_03, b.KneeL_04, b.FootL_05, _cT, _cP, w);
     kickLeg(b, c, w);
     // the lead shoe flat and pointing ahead (the hook and the kick turn it on
     // its ball), the rear one pivoting on its ball
@@ -1450,7 +1448,7 @@ function poseCross(b, rest, tracks, t, w, stance, shake, grounded, carry) {
     const ride = c.ride * (c.pelvis + c.chest);
     _cT.set(-c.rO, c.rU, c.rF).normalize().multiplyScalar(c.reach * L).applyQuaternion(_cq).applyAxisAngle(_cU, ride).add(_cS);
     _cP.set(-c.poleO, -1, c.poleF).normalize().applyQuaternion(_cq).applyAxisAngle(_cU, ride);
-    solveArm(b.ArmR_026, b.ElbowR_027, b.HandR_028, _cT, _cP, c.ik);
+    solveLimb(b.ArmR_026, b.ElbowR_027, b.HandR_028, _cT, _cP, c.ik);
     // palm turns from facing in (vertical fist) to facing down at contact
     _cU.set(1 - c.roll, -c.roll, 0).normalize().applyQuaternion(_cq);
     setFist(b.HandR_028, b.ElbowR_027, _cU, c.ik, -1);
@@ -1459,7 +1457,7 @@ function poseCross(b, rest, tracks, t, w, stance, shake, grounded, carry) {
     b.ArmL_018.getWorldPosition(_cS);
     _cT.set(c.lO, c.lU, c.lF).normalize().multiplyScalar(c.lReach * L).applyQuaternion(_cq).add(_cS);
     _cP.set(c.lPoleO, c.lPoleU, c.lPoleF).normalize().applyQuaternion(_cq);
-    solveArm(b.ArmL_018, b.ElbowL_019, b.HandL_020, _cT, _cP, c.ik);
+    solveLimb(b.ArmL_018, b.ElbowL_019, b.HandL_020, _cT, _cP, c.ik);
     // palm in (a vertical fist), or down for the hook
     _cU.set(-1 + c.lRoll, -.25 - .75 * c.lRoll, 0).normalize().applyQuaternion(_cq);
     setFist(b.HandL_020, b.ElbowL_019, _cU, c.ik, 1);
@@ -2361,9 +2359,46 @@ const impactFlash = (() => {
   return mesh;
 })();
 
-// The hero's pose (the Mario model's bones): walk cycle, air, punch and climb. Called every frame
-// in play, and by the story scenes (js/story.js), which set P.vel and P.grounded first.
-function poseHero(dt, up) {
+const CLIMB_LIMBS = [
+  { side: 1, shoulder: "ShoulderL_017", arm: "ArmL_018", elbow: "ElbowL_019", hand: "HandL_020", hip: "LegL_03", knee: "KneeL_04", foot: "FootL_05" },
+  { side: -1, shoulder: "ShoulderR_025", arm: "ArmR_026", elbow: "ElbowR_027", hand: "HandR_028", hip: "LegR_06", knee: "KneeR_07", foot: "FootR_08" }
+];
+const climbTarget = new THREE.Vector3(), climbPole = new THREE.Vector3();
+const climbSide = new THREE.Vector3(), gripX = new THREE.Vector3(), gripZ = new THREE.Vector3();
+const gripFrame = new THREE.Matrix4(), gripRotation = new THREE.Quaternion(), gripParent = new THREE.Quaternion();
+function poseClimb(b, rest, climb) {
+  const { up, forward, weight } = climb;
+  climbSide.crossVectors(up, forward);
+  for (const limb of CLIMB_LIMBS) {
+    const { side } = limb;
+    const shoulder = b[limb.shoulder];
+    const swing = WindGardens.climbContact(climb, side, true, climbTarget);
+    if (shoulder) shoulder.rotation.y = THREE.MathUtils.lerp(shoulder.rotation.y, rest[limb.shoulder].y - side * (0.8 + 0.4 * swing), weight);
+    climbPole.copy(climbSide).multiplyScalar(side * 0.8).addScaledVector(up, -0.45).addScaledVector(forward, -0.45);
+    solveLimb(b[limb.arm], b[limb.elbow], b[limb.hand], climbTarget, climbPole, weight);
+
+    // The gloves hook over the rung, palm down. Uncurl as the hand pulls away.
+    const hand = b[limb.hand];
+    if (hand) {
+      gripX.copy(forward).multiplyScalar(side);
+      gripZ.crossVectors(gripX, up);
+      gripFrame.makeBasis(gripX, up, gripZ);
+      hand.parent.getWorldQuaternion(gripParent).invert();
+      gripRotation.setFromRotationMatrix(gripFrame).premultiply(gripParent);
+      hand.quaternion.slerp(gripRotation, weight);
+      curlHand(b, rest, side > 0 ? "L" : "R", weight * (0.68 - 0.60 * swing));
+    }
+
+    const step = WindGardens.climbContact(climb, side, false, climbTarget);
+    climbPole.copy(forward).addScaledVector(climbSide, side * 0.75);
+    solveLimb(b[limb.hip], b[limb.knee], b[limb.foot], climbTarget, climbPole, weight);
+    aimFoot(b[limb.foot], side * -0.08, -0.24 * step, weight);
+  }
+}
+
+// The hero's walk, air, punch and climb poses. The story scenes also call
+// this after setting the hero's velocity and grounded state.
+function poseHero(dt, up, climb) {
   // walk animation
   //
   // Axis note: this rig's hip/knee/shoulder bones were assumed to swing on
@@ -2420,7 +2455,7 @@ function poseHero(dt, up) {
     // standing, the collarbones go back up to a slight slope (CLAV_LIFT of that drop is undone)
     // and the arm hangs from the shoulder joint (ArmL/R: local Y lowers it, Z swings it
     // forward/back, mirrored L/R like the rest of the rig). The air, punch and climb poses below
-    // keep the old collarbone poses, with the upper arms straight.
+    // set their own collarbone angles.
     const CLAV_LIFT = 0.8;
     const ARM_HANG = 0.95 - 0.08 - 0.12 * moveFactor;        // a little away from the body, more at speed
     // the body joins the step: the pelvis turns with the leg going forward (Skl_Root_01 Z), the
@@ -2459,7 +2494,7 @@ function poseHero(dt, up) {
     playerRig.position.y = bob;
     playerRig.position.x = shift;
 
-    if (!P.grounded && !P.climbing) {
+    if (!P.grounded) {
       const air = 0.9;
       const raise = 0.6; // partially undo the idle hang so arms come up when airborne
       // arms keep moving the whole time in the air instead of snapping into a
@@ -2605,14 +2640,7 @@ function poseHero(dt, up) {
       playerRig.position.z += clamp(attackSole.delta.z, -.23, rearShoe ? .11 : .23) * plantWeight;
       playerRig.position.y += clamp(attackSole.delta.y, -.11, rearShoe ? .067 : .11) * plantWeight;
     }
-    // ladder climb: both arms reach up
-    if (P.climbing) {
-      const sw = Math.sin(clock.elapsedTime * 9) * 0.5;
-      if (b.ShoulderL_017) b.ShoulderL_017.rotation.set(rest.ShoulderL_017.x, rest.ShoulderL_017.y - 1.6 + sw * 0.4, rest.ShoulderL_017.z);
-      if (b.ShoulderR_025) b.ShoulderR_025.rotation.set(rest.ShoulderR_025.x, rest.ShoulderR_025.y + 1.6 - sw * 0.4, rest.ShoulderR_025.z);
-      if (b.ArmL_018) b.ArmL_018.rotation.copy(rest.ArmL_018);
-      if (b.ArmR_026) b.ArmR_026.rotation.copy(rest.ArmR_026);
-    }
+    if (climb) poseClimb(b, rest, climb);
   }
 }
 
@@ -2659,11 +2687,13 @@ function updatePlaying(dt) {
     if (hintDir) camDir.lerp(hintDir, Math.min(1, dt * 2.5)).normalize();
   }
   if (wg && wg.isLocked()) {          // scripted ladder climb: no free movement
-    wg.scripted(dt, P, wgEnv);
+    const climb = wg.scripted(dt, P, wgEnv);
     jumpQueued = false; resetPunchInput();
+    P.punchT = 0;
     player.visible = true;            // a damage blink must not freeze Mario invisible for the whole climb
     player.position.copy(P.pos);
-    orientPlayer(P.up, P.face, 0.25);
+    orientPlayer(P.up, P.face, 1);
+    poseHero(dt, P.up, climb);
     camDir.copy(projectTangent(camDir, P.up));
     wg.update(dt, wgFrame());
     return;
