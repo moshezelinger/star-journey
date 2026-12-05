@@ -561,6 +561,7 @@ const BasaltMines = (() => {
     for (let k = 0; k < 9; k++) {
       const r = add(rub, new THREE.Mesh(kitGeometry("boulder", () => new THREE.DodecahedronGeometry(1.25, 0)), kitMaterial(0x4f4a5a)), (k % 3 - 1) * 3, 1.0 + Math.floor(k / 3) * 1.9, (k % 2) * 0.3);
       r.scale.setScalar(1.1 + 0.3 * Math.sin(k * 3.1));
+      r.userData.home = r.position.clone();
     }
     group.add(put(rub, (LAYOUT.rubble.s0 + LAYOUT.rubble.s1) / 2, 0, floorH(LAYOUT.rubble.s0)));
     colliders.push(rub);
@@ -762,7 +763,7 @@ const BasaltMines = (() => {
     rubbleSolid.gone = false;
     if (S.rubbleMesh) {
       S.rubbleMesh.visible = true;
-      S.rubbleMesh.children.forEach(rock => { rock.visible = true; });
+      S.rubbleMesh.children.forEach(rock => { rock.visible = true; rock.position.copy(rock.userData.home); rock.rotation.set(0,0,0); rock.userData.flight = null; });
     }
     cartSolid.cs = LAYOUT.cart.s; cartSolid.cl = 0;
     dkSolid.cs = LAYOUT.dk.s; dkSolid.cl = 0; dkSolid.gone = false;
@@ -771,7 +772,7 @@ const BasaltMines = (() => {
     if (group) {
       placeAt(luigi.g, 1.5, 2.6, 0, 6, 2.6); luigi.g.visible = true;
       placeAt(dk.g, LAYOUT.dk.s, LAYOUT.dk.l, floorH(LAYOUT.dk.s), LAYOUT.dk.s - 5, 0);
-      dk.arms.forEach((a, i) => { a.rotation.x = 0; a.rotation.z = (i ? -1 : 1) * 0.35; });
+      dk.arms.forEach((a, i) => { a.rotation.x = 0; a.rotation.z = (i ? -1 : 1) * 0.35; a.userData.rescuePose = false; dk.elbows[i].rotation.x = 0; });
       dkBeam.visible = true; spareBeam.visible = false;
       jr.g.visible = false;
       for (const m of S.stoneMeshes) m.visible = false;
@@ -1008,26 +1009,25 @@ const BasaltMines = (() => {
     if (S.rescued) return;
     S.rescued = true; S.rescueT = 0; S.rescueCount++;
     split("rescue");
-    ctx.toast("The beams reached DK!", 2400);
-    if (!ctx.scene("mine-cart", {
-      score: "solve", heading: "Basalt Mines", text: "The cart brought a spare beam",
-      duration: 2.05, frame: () => cameraShot(ctx.P)
-    })) ctx.Audio.gate();
+    ctx.Audio.gate(); // no dialogue overlay over the physical performance
   }
   // The existing arm drivers feed both the code ape and the installed model.
   // Each swing winds back, makes contact, then recoils; only contact removes rocks.
-  const DK_STRIKE_START = 4.6, DK_STRIKE_PERIOD = 0.94, DK_CONTACT = 0.60;
+  const DK_STRIKE_START = 5.7, DK_STRIKE_PERIOD = 1.15, DK_CONTACT = 0.60;
   const DK_STRIKE_END = DK_STRIKE_START + 3 * DK_STRIKE_PERIOD;
+  const DK_CALL_END = DK_STRIKE_END + 1.15;
   const DK_COLUMNS = [2, 0, 1]; // side, opposite side, centre (the passage stays blocked)
   function dkRestArms() {
-    dk.arms.forEach((a, i) => { a.rotation.x = 0; a.rotation.z = (i ? -1 : 1) * 2.8; });
+    dk.arms.forEach((a, i) => { a.rotation.x = 0; a.rotation.z = (i ? -1 : 1) * 2.8; a.userData.rescuePose = false; dk.elbows[i].rotation.x = 0; });
   }
   function dkRubbleHit(ctx, n) {
     const rocks = S.rubbleMesh.children;
     for (let row = 0; row < 3; row++) {
       const rock = rocks[row * 3 + DK_COLUMNS[n]];
       const at = rock.getWorldPosition(new V3());
-      rock.visible = false;
+      const side = DK_COLUMNS[n] === 0 ? -1 : DK_COLUMNS[n] === 2 ? 1 : (row % 2 ? -1 : 1);
+      rock.userData.flight = { v: new V3(side * (4.8 + row * 0.6), 2.2 + row * 0.65, -3.4 - row * 0.5),
+        spin: new V3(2.4 + row, side * 1.8, side * 3.1), age: 0 };
       GameFx.debris(at, 0x4f4a5a, n === 2 ? 8 : 5, n === 2 ? 6 : 4, 0.85);
     }
     const at = rocks[DK_COLUMNS[n]].getWorldPosition(new V3());
@@ -1037,7 +1037,38 @@ const BasaltMines = (() => {
     ctx.Audio.effect("shatter", { pos: at, force: n === 2 ? 1.5 : 0.9, mass: 2 });
     ctx.shake(n === 2 ? 0.40 : 0.19);
     ctx.Particles.spawn(at, 0x8a8070, n === 2 ? 26 : 12, 4);
-    if (n === 2) { rubbleSolid.gone = true; S.rubbleMesh.visible = false; }
+    if (n === 2) rubbleSolid.gone = true;
+  }
+  // Simulate the actual nine meshes, in the wall's local frame. +Z faces the chamber.
+  function updateRubble(dt) {
+    for (const rock of S.rubbleMesh.children) {
+      const f = rock.userData.flight;
+      if (!f || f.settled) continue;
+      f.age += dt;
+      f.v.y -= 13 * dt;
+      rock.position.addScaledVector(f.v, dt);
+      rock.rotation.x += f.spin.x * dt; rock.rotation.y += f.spin.y * dt; rock.rotation.z += f.spin.z * dt;
+      const radius = 0.92 * rock.scale.x;
+      if (rock.position.y < radius) {
+        rock.position.y = radius;
+        if (f.v.y < 0) f.v.y *= -0.28;
+        f.v.x *= Math.exp(-3.6 * dt); f.v.z *= Math.exp(-3.6 * dt);
+        f.spin.multiplyScalar(Math.exp(-4 * dt));
+      }
+      if (Math.abs(rock.position.x) > 5.8) { rock.position.x = Math.sign(rock.position.x) * 5.8; f.v.x *= -0.22; }
+      if (f.age > 2.8 || (f.age > 0.6 && f.v.length() < 0.2)) {
+        f.settled = true; f.v.set(0,0,0); f.spin.set(0,0,0);
+      }
+    }
+  }
+  function dkCall(t, hs, hl, after) {
+    const k = smooth(0, 0.28, t) * (1 - smooth(0.85, 1.15, t));
+    placeAt(dk.g, S.dk.s, 0, floorH(S.dk.s), Math.min(hs, S.dk.s - 3), hl);
+    const a = dk.arms[1]; a.userData.rescuePose = true;
+    a.rotation.z = -2.8 + 1.05 * k;
+    a.rotation.x = -0.85 * k;
+    dk.elbows[1].rotation.x = (0.8 + 0.5 * Math.sin(t * 13)) * k;
+    if (after) dk.elbows[1].rotation.x += 0.35 * k;
   }
   function dkStrikePose(t) {
     const u = clamp((t - DK_STRIKE_START) / DK_STRIKE_PERIOD, 0, 3);
@@ -1045,23 +1076,26 @@ const BasaltMines = (() => {
     const wind = smooth(0, 0.34, phase);
     const thrust = smooth(0.34, DK_CONTACT, phase);
     const recover = smooth(DK_CONTACT + 0.06, 1, phase);
-    const angle = (0.68 * wind - 2.18 * thrust) * (1 - recover);
+    const angle = (0.62 * wind - 2.05 * thrust) * (1 - recover);
     dk.arms.forEach((a, i) => {
       // Wall-local +X is character-local -X when he faces the exit.
       const striking = n === 2 || i === n;
+      a.userData.rescuePose = true;
       a.rotation.x = striking ? angle : -0.24 * wind * (1 - recover);
+      dk.elbows[i].rotation.x = striking ? (1.45 * wind - 1.32 * thrust) * (1 - recover) : 0.45 * wind * (1 - recover);
       a.rotation.z = (i ? -1 : 1) * (2.8 + (striking ? 0.23 * thrust * (1 - recover) : 0));
     });
     const lateral = (n === 0 ? 0.85 : n === 1 ? -0.85 : 0) * Math.sin(Math.PI * phase);
     const lean = 0.24 * thrust * (1 - recover);
-    S.dk.s = LAYOUT.rubble.s0 - 2.4 + lean;
+    S.dk.s = LAYOUT.rubble.s0 - 1.65 + lean;
     S.dk.l = lateral;
-    placeAt(dk.g, S.dk.s, lateral, floorH(S.dk.s), S.dk.s + 5, lateral);
+    placeAt(dk.g, S.dk.s, lateral, floorH(S.dk.s) - 0.16 * wind * (1 - thrust), S.dk.s + 5, lateral + (n === 0 ? -0.5 : n === 1 ? 0.5 : 0) * wind * (1 - thrust));
     dkSolid.cs = S.dk.s; dkSolid.cl = lateral;
   }
   function updateRescue(dt, P, ctx, hs, hl) {
     if (!S.rescued) return;
     S.rescueT += dt;
+    updateRubble(dt);
     const t = S.rescueT, f = floorH(LAYOUT.dk.s);
     if (t < 2.4) {                                   // DK takes a spare beam from the cart and props the roof
       const k = smooth(0.4, 2.4, t);
@@ -1071,8 +1105,10 @@ const BasaltMines = (() => {
       spareBeam.quaternion.copy(dkBeam.quaternion);
     } else if (t < 3.4) {
       dk.arms.forEach((a, i) => { a.rotation.z = (i ? -1 : 1) * (0.35 + 2.45 * smooth(2.4, 3.4, t)); });
+    } else if (t < 4.55) {
+      dkCall(t - 3.4, hs, hl, false);
     } else if (t < DK_STRIKE_START) {
-      S.dk.s = LAYOUT.dk.s + (LAYOUT.rubble.s0 - 2.4 - LAYOUT.dk.s) * smooth(3.4, DK_STRIKE_START, t);
+      S.dk.s = LAYOUT.dk.s + (LAYOUT.rubble.s0 - 1.65 - LAYOUT.dk.s) * smooth(4.55, DK_STRIKE_START, t);
       placeAt(dk.g, S.dk.s, 0, floorH(S.dk.s), S.dk.s + 5, 0);
       dkSolid.cs = S.dk.s;
       dkRestArms();
@@ -1084,12 +1120,10 @@ const BasaltMines = (() => {
       }
       if (t < DK_STRIKE_END) return;
       dkRestArms();
+      if (t < DK_CALL_END) { dkCall(t - DK_STRIKE_END, hs, hl, true); return; }
       S.dk.l = 0;
       S.dk.state = "walk";
-      ctx.scene("mine-rescue", {
-        score: "reunion", heading: "The roof holds", text: "The way out is clear",
-        duration: 1.5, frame: () => ctx.subjectFrame(dk.g.getWorldPosition(new V3()).addScaledVector(dirAt(S.dk.s, 0), 1.45), 8, 1.7, -1.6)
-      });
+      ctx.Audio.gate();
       ctx.toast("DK joins the journey!", 2600);
       ctx.hint("Follow DK out of the mine, back to the daylight.", 6000);
     }
@@ -1381,11 +1415,11 @@ const BasaltMines = (() => {
     return { point: worldPos(117, 3, LAYOUT.floorTop + 2), weight: w * 0.7 };
   }
   function cameraShot(P) {
-    if (S.rescued && S.rescueT < DK_STRIKE_END) {
+    if (S.rescued && S.rescueT < DK_CALL_END) {
       const f = floorH(LAYOUT.dk.s);
-      const k = smooth(3.4, DK_STRIKE_START, S.rescueT);
+      const k = smooth(4.55, DK_STRIKE_START, S.rescueT);
       const pos = worldPos(LAYOUT.cartStop - 4.5, -5.2, f + 3.6)
-        .lerp(worldPos(130.8, -5.4, f + 3.2), k);
+        .lerp(worldPos(132.0, -6.4, f + 3.5), k);
       const look = worldPos(LAYOUT.dk.s + 1, 0, f + 2.2)
         .lerp(worldPos(LAYOUT.rubble.s0 - 0.7, 0, f + 2.0), k);
       return { pos, look, kind: "rescue" };
@@ -1422,8 +1456,9 @@ const BasaltMines = (() => {
     get rescueCount() { return S.rescueCount; },
     get rescued() { return S.rescued; },
     get rubble() { return { hits: S.dk.hits, blocked: !rubbleSolid.gone,
-      rocks: S.rubbleMesh.children.filter(rock => rock.visible).length,
-      arms: dk.arms.map(a => a.rotation.x) }; },
+      rocks: S.rubbleMesh.children.filter(rock => !rock.userData.flight).length,
+      moving: S.rubbleMesh.children.filter(rock => rock.userData.flight && !rock.userData.flight.settled).length,
+      elbows: dk.elbows.map(a => a.rotation.x), arms: dk.arms.map(a => a.rotation.x) }; },
     get gateOpen() { return !!(planet && planet.gate && planet.gate.holder.visible); },
     get checkpoint() { return LAYOUT.checkpoints[S.cp].name; },
     get splits() { return S.splits || []; },
