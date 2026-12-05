@@ -242,14 +242,20 @@ const H = require("./harness");
   await shot("rescue");
   r = Object.assign(r, await ev(() => {
     const d = window.__dbg, bm = d.BasaltMines.debug;
-    const strikes = [bm.rubble];
-    for (let i = 0; i < 60 * 12; i++) {
-      d.step(1);
-      const now = bm.rubble;
-      if (now.hits !== strikes[strikes.length - 1].hits) strikes.push(now);
-      if (bm.state.dk.state !== "holding") break;
-    }
-    return { strikes, rubbleGone: bm.state.rubbleMesh.visible === false, dk: bm.state.dk.state };
+    return { strikes: [bm.rubble] };
+  }));
+  for (let hit = 1; hit <= 3; hit++) {
+    r.strikes.push(await ev(target => {
+      const d = window.__dbg, bm = d.BasaltMines.debug;
+      for (let i = 0; i < 60 * 12 && bm.rubble.hits < target; i++) d.step(1);
+      return bm.rubble;
+    }, hit));
+    await shot("dk-hit-" + hit);
+  }
+  r = Object.assign(r, await ev(() => {
+    const d = window.__dbg, bm = d.BasaltMines.debug;
+    for (let i = 0; i < 60 * 5 && (bm.state.dk.state === "holding" || Drama.locked); i++) d.step(1);
+    return { rubbleGone: bm.state.rubbleMesh.visible === false, dk: bm.state.dk.state };
   }));
   c.ok("right switch: the cart reaches DK and the rescue starts", r.arrived && r.count === 1, r);
   c.ok("rescue uses the chamber framing", r.shot === "rescue", r);
