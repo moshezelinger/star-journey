@@ -122,6 +122,60 @@ const Story = (() => {
       [31.9, "The end", "And all the friends lived together again, on their little Home Star.", "gold"]
     ]
   };
+  // Gestures and behaviour (issue #92): what each character does with his hands and body, on the
+  // same real clock as the lines. [real seconds, who, gesture, seconds, face]: face turns him
+  // toward another character while it lasts. A line's speaker also talks with his hands while it
+  // is said (talk), unless an act of his own starts with it. The scene code adds the gestures that
+  // follow its events (actsAt below): the start at the young villain, cowering in the whirl of
+  // paint, flailing while flung, the hero's flight, riding the rainbow, waving goodbye as the
+  // camera pulls away. The gestures themselves: Characters.gesture (js/characters.js) for arms
+  // and heads, the hero's in index.html (HERO_GESTURES), and BODY below for the whole body.
+  const ACTS = {
+    intro: [
+      [5.5,  "brother", "show",  3.6],            // "Look, bro! The lantern works!": he holds it out
+      [6.6,  "toad",    "hop",   1.5],
+      [10.5, "hero",    "wide",  3.2],            // "Our little star is the best!"
+      [11.0, "dino",    "up",    2.2],
+      [11.3, "toad",    "hop",   2.0],
+      [11.7, "ape",     "up",    2.0],
+      [15.2, "hero",    "cower", 1.8, "jr"],      // the young villain comes down
+      [17.8, "dino",    "cower", 2.4, "jr"],      // "Yoshi?!"
+      [18.0, "toad",    "cower", 2.2, "jr"],
+      [20.3, "jr",      "fist",  3.4],            // "Too happy! Way too happy!"
+      [29.0, "toad",    "flail", 1.2],            // "Whoa! It's pulling me!"
+      [32.9, "ape",     "up",    0.9],            // "Ooh-ooh!"
+      [35.4, "brother", "point", 0.9, "hero"]     // "Mariooo!": he reaches for his brother
+    ],
+    ending: [
+      [4.5,  "hero",    "wave",  3.6],            // "Follow the rainbow, everybody!"
+      [9.3,  "brother", "up",    3.6],            // "Wheee! A rainbow slide!"
+      [13.5, "dino",    "up",    2.6],            // "Yoshi! Yoshi!"
+      [16.8, "toad",    "hop",   3.4],            // "We're home! We're really home!"
+      [16.9, "hero",    "up",    3.2],
+      [21.5, "ape",     "up",    3.2],            // "Banana party!"
+      [24.6, "jr",      "shy",   3.4, "hero"],    // "Can I stay too?"
+      [27.7, "hero",    "wide",  3.6, "jr"],      // "Of course! Welcome home."
+      [29.6, "jr",      "up",    2.3]
+    ]
+  };
+  const WAVE_AT = 31.9;                            // the homecoming: everyone waves as the camera pulls away
+  // the whole body under each gesture (the body pivot of each character, the hero's rig): y lifts,
+  // rx leans forward, rz sways; t in seconds. The mushroom friend's model has no skeleton, so this
+  // is all of his gestures; his talking and waving sway a little more (BODY_TOAD).
+  const BODY = {
+    hop:   t => ({ y: Math.abs(Math.sin(t * 8.5)) * 0.32 }),
+    up:    t => ({ y: Math.abs(Math.sin(t * 9)) * 0.16, rz: 0.05 * Math.sin(t * 4.5) }),
+    talk:  t => ({ y: Math.abs(Math.sin(t * 7)) * 0.025, rz: 0.04 * Math.sin(t * 3) }),
+    show:  t => ({ y: Math.abs(Math.sin(t * 7)) * 0.02, rx: 0.06 }),
+    wave:  t => ({ y: Math.abs(Math.sin(t * 5.5)) * 0.04, rz: 0.07 * Math.sin(t * 5.5) }),
+    fist:  t => ({ y: Math.abs(Math.sin(t * 7.5)) * 0.07, rz: 0.06 * Math.sin(t * 15), rx: 0.1 }),
+    shy:   t => ({ rx: 0.1, rz: 0.09 * Math.sin(t * 2.6) }),
+    point: () => ({ rx: 0.12 }),
+    cower: t => ({ rx: -0.2, y: -0.04, rz: 0.03 * Math.sin(t * 31) }),
+    flail: t => ({ rz: 0.35 * Math.sin(t * 9), rx: 0.25 * Math.sin(t * 7) }),
+    wide:  () => ({ rx: -0.06 })
+  };
+  const BODY_TOAD = { talk: 3, show: 3, wave: 2.5, wide: 2 };
   // how long a voice takes to say a sentence (at rate 0.85, about 2.2 words a second); also the
   // fallback when the browser never says it has finished
   const speakTime = (text, rate) => 0.4 + text.split(/\s+/).length / (2.2 * (rate || 0.85) / 0.85);
@@ -136,7 +190,8 @@ const Story = (() => {
     toad:     { pitch: 1.85, rate: 1.15 },
     dino:     { pitch: 2.0,  rate: 1.25 },
     ape:      { pitch: 0.3,  rate: 0.8 },
-    jr:       { pitch: 1.45, rate: 1.1 }
+    jr:       { pitch: 1.45, rate: 1.1 },
+    bowser:   { pitch: 0.1,  rate: 0.78 }      // star 4's talking scenes (issue #117), through index.html's talkScene
   };
   const Voices = (() => {
     const synth = () => (typeof window !== "undefined" && window.speechSynthesis) || null;   // looked up each time (the checks put in a fake)
@@ -451,19 +506,29 @@ const Story = (() => {
     g.add(standIn);
     return Models.load(id, g, standIn);
   }
-  function friend(id, made) { const g = new THREE.Group(); g.add(made.g); withModel(id, g, []); G.add(g); return g; }
+  // each character stands in an outer group (placed by stand) with a body pivot inside it, which
+  // the gestures hop, lean, sway and turn (issue #92), so they never fight the placing
+  const bodies = {};
+  function friend(who, id, made) {
+    const g = new THREE.Group(), body = new THREE.Group();
+    g.add(body); body.add(made.g); withModel(id, body, []); G.add(g);
+    bodies[who] = body;
+    return g;
+  }
 
   function buildCast() {
-    cast.brother = friend("luigi", Characters.brother({ height: 1.8, lantern: true, lit: true }));
+    cast.brother = friend("brother", "luigi", Characters.brother({ height: 1.8, lantern: true, lit: true }));
     const ape = Characters.bigApe();
     ape.arms.forEach((a, i) => { a.rotation.z = (i ? -1 : 1) * 2.8; });     // arms down, as at the end of star 2
-    cast.ape = friend("dk", ape);
-    cast.dino = friend("yoshi", Characters.dinosaur());
-    cast.toad = friend("toad", Characters.mushroomFriend());
+    cast.ape = friend("ape", "dk", ape);
+    cast.dino = friend("dino", "yoshi", Characters.dinosaur());
+    cast.toad = friend("toad", "toad", Characters.mushroomFriend());
     const v = Characters.youngVillain();
     withModel("bowserjr", v.g, [v.brush]);
-    G.add(v.g);
-    cast.jr = v.g; cast.jrBrush = v.brush;
+    cast.jr = new THREE.Group(); bodies.jr = new THREE.Group();
+    cast.jr.add(bodies.jr); bodies.jr.add(v.g);
+    G.add(cast.jr);
+    cast.jrBrush = v.brush;
     for (const [who, , , col] of FLUNG) comets[who] = makeComet(col);
     comets.jr = makeComet(0xc060ff);
     // the paint whirl around the friends
@@ -530,7 +595,8 @@ const Story = (() => {
     build();
     G.visible = true;
     placeAll();
-    run = { kind, t: 0, real: 0, clock: 0, done: false, said: {}, fly: {}, fireworks: 0, beats: beatsOf(kind), beat: 0, gate: null, waiting: false, dt: 0 };
+    run = { kind, t: 0, real: 0, clock: 0, done: false, said: {}, fly: {}, fireworks: 0, beats: beatsOf(kind), beat: 0, gate: null, waiting: false, dt: 0, heroBody: null, plan: null };
+    clearGestures();
     Dialogue.clear();
     if (kind === "ending") {
       for (const k of ["brother", "ape", "dino", "toad"]) cast[k].visible = false;
@@ -540,6 +606,7 @@ const Story = (() => {
     env.camera.up.copy(UP);
   }
   function stop() {
+    if (built) clearGestures();
     Voices.stop();
     if (env.showNext) env.showNext(false);
     run = null;
@@ -547,13 +614,109 @@ const Story = (() => {
     if (G) G.visible = false;
     env.playerRig.position.y = 0;
   }
+  // who everyone looks at: the speaker of the line being said, the young villain while he is over
+  // the village (the opening), or nobody in particular (null: the hero)
+  function attention() {
+    if (!run || run.done) return null;
+    const g = run.gate;
+    if (g && !g.acked && g.b.who !== "narrator" && cast[g.b.who] && cast[g.b.who].visible) return g.b.who;
+    if (run.kind === "intro" && cast.jr.visible && run.t >= 9 && run.t < 17.4) return "jr";
+    return null;
+  }
   function once(key, fn) { if (!run.said[key]) { run.said[key] = true; fn(); } }
 
-  // the hero's look while a scene moves him: walk cycle off, in the air or standing
-  function poseHero(dt, up, air) {
+  // the hero's look while a scene moves him: walk cycle off, in the air or standing; then his
+  // gestures' body motion and lift (a hop) on his rig, over what poseHero set this frame
+  function poseHero(dt, up, air, lift) {
     const P = env.P;
     P.vel.set(0, 0, 0); P.grounded = !air; P.climbing = false; P.punchT = 0;
     env.poseHero(dt, up);
+    const r = env.playerRig, b = run && run.heroBody;
+    r.position.y += lift || 0;
+    if (b) { r.position.y += b.y; r.rotation.x += b.rx; r.rotation.z += b.rz; r.rotation.y += b.ry; }
+  }
+
+  // ---------------- gestures and behaviour (issue #92) ----------------
+  const WHO = ["hero", "brother", "ape", "dino", "toad", "jr"];
+  const actW = (real, at, dur) => smooth(at, at + 0.3, real) * (1 - smooth(at + dur - 0.35, at + dur, real));
+  const objOf = who => who === "hero" ? hero() : cast[who];
+  // each character's gestures now, in layers (the later ones over the earlier): { who: [[name, k, face], ...] }
+  function plan() {
+    const real = run.real, t = run.t, out = {};
+    for (const w of WHO) out[w] = [];
+    const put = (who, name, k, face) => { if (k > 0.001) out[who].push([name, k, face]); };
+    const acts = ACTS[run.kind];
+    // 1. talking with the hands while the line is said, unless an act of his starts with it
+    for (const [at, who, text] of LINES[run.kind]) {
+      if (acts.some(a => a[1] === who && Math.abs(a[0] - at) < 0.6)) continue;
+      put(who, "talk", actW(real, at, clamp(1 + text.length * 0.06, 1.6, 3.4)));
+    }
+    // 2. what follows the scene's events
+    if (run.kind === "intro") {
+      // the young villain over the village: everyone turns round to him (he comes down behind
+      // them, over the house), and cowers from the whirl of paint, still facing him
+      for (const [who] of FLUNG) if (!run.fly[who]) {
+        put(who, "look", smooth(9.15, 9.8, t) * (1 - smooth(16.6, 17.2, t)), "jr");
+        put(who, "cower", smooth(12, 12.8, t) * (1 - smooth(17.2, 17.6, t)), "jr");
+      }
+    } else {
+      const f = run.fly.hero;
+      if (f && f.landT < 0) put("hero", "wide", 1);                         // riding the rainbow, arms out
+      for (const w of WHO) put(w, "wave", smooth(WAVE_AT, WAVE_AT + 0.7, real));    // goodbye, as the camera pulls away
+    }
+    // 2b. listening: the others standing by turn half round toward whoever speaks
+    const standing = w => run.kind === "intro" ? !run.fly[w] && objOf(w).visible : !!(run.fly[w] && run.fly[w].home);
+    for (const [at, who, text] of LINES[run.kind]) {
+      const k = 0.6 * actW(real, at, clamp(1 + text.length * 0.06, 1.6, 3.4) + 0.6);
+      if (k > 0.001 && standing(who)) for (const w of WHO) if (w !== who && standing(w)) put(w, "look", k, who);
+    }
+    // 3. the acts
+    for (const [at, who, name, dur, face] of acts) put(who, name, actW(real, at, dur), face);
+    // 4. flung into space: the friends flail, the hero flies with a fist forward
+    if (run.kind === "intro") for (const [who, , at] of FLUNG) {
+      const f = run.fly[who];
+      if (!f) continue;
+      if (who === "hero") put("hero", "fly", smooth(at, at + 0.5, t));
+      else put(who, "flail", 1);
+    }
+    return out;
+  }
+  const _fp = new V3();
+  // the turn toward another character (face), about his own up, at most 1.2 rad
+  function faceYaw(obj, face) {
+    const o = objOf(face);
+    if (!o) return 0;
+    o.getWorldPosition(_fp); obj.worldToLocal(_fp);
+    return clamp(Math.atan2(_fp.x, _fp.z), -1.2, 1.2);
+  }
+  function bodyOf(who, layers) {
+    const b = { y: 0, rx: 0, rz: 0, ry: 0 }, tt = run.clock, amp = who === "toad" ? BODY_TOAD : null;
+    for (const [name, k, face] of layers) {
+      if (BODY[name]) {
+        const m = BODY[name](tt), a = amp && amp[name] || 1;
+        b.y += ((m.y || 0) * a - b.y) * k; b.rx += ((m.rx || 0) * a - b.rx) * k; b.rz += ((m.rz || 0) * a - b.rz) * k;
+      }
+      if (face) b.ry += (faceYaw(objOf(who), face) - b.ry) * k;     // a layer without a face keeps the turn of those under it
+    }
+    return b;
+  }
+  // set this frame's gestures: the hero's before he is posed (the scene poses him), the others'
+  // arms and heads through Characters.gesture, and every body pivot
+  function gestures() {
+    const p = run.plan = plan();
+    env.P.gesture = p.hero.filter(([n]) => n !== "hop").map(([name, k]) => ({ name, k }));
+    run.heroBody = bodyOf("hero", p.hero);
+    for (const w of WHO) {
+      if (w === "hero") continue;
+      Characters.gesture(cast[w], p[w].map(([n, k]) => [n, k]));
+      const b = bodyOf(w, p[w]), body = bodies[w];
+      body.position.y = b.y; body.rotation.set(b.rx, b.ry, b.rz);
+    }
+  }
+  function clearGestures() {
+    if (env.P) env.P.gesture = null;
+    if (run) run.heroBody = null;
+    for (const w in bodies) { bodies[w].position.set(0, 0, 0); bodies[w].rotation.set(0, 0, 0); Characters.gesture(cast[w], null); }
   }
   function flyCharacter(obj, pos, prev, up) {
     obj.position.copy(pos);
@@ -586,7 +749,7 @@ const Story = (() => {
       camTo(camPos.addScaledVector(SIDE, -smooth(6.5, 9, t) * 1.5), look, 1);
     }
     // shot 3: the young villain comes down over the house (9 to 12.5 s)
-    if (t >= 9 && !run.said.jr) { run.said.jr = true; cast.jr.visible = true; A.roar(); }
+    if (t >= 9 && !run.said.jr) { run.said.jr = true; cast.jr.visible = true; A.roar(); Characters.startle(); }   // everyone starts at him
     if (t >= 9 && t < 22) {
       const k = smooth(9, 11.5, t), hover = 0.25 * Math.sin(t * 3);
       const leaving = smooth(17.4, 19.5, t);
@@ -721,11 +884,13 @@ const Story = (() => {
       env.Particles.spawn(surf((Math.random() - 0.5) * 10, -6 + Math.random() * 2, 9 + Math.random() * 4), cols[run.fireworks % cols.length], 60, 7);
       A.boom();
     }
-    // the young villain waves his brush, the hero hops for joy
-    cast.jrBrush.rotation.x = -1.2 + 0.6 * Math.sin(t * 6);
-    const fh = run.fly.hero, hop = t > 8.6 && t < 11 ? Math.abs(Math.sin((t - 8.6) * 5.2)) * 0.7 : 0;
-    env.playerRig.position.y = hop;
-    poseHero(dt, fh && fh.up ? fh.up : UP, !(fh && fh.home) || hop > 0.05);
+    // the young villain waves his brush (lowered while he asks to stay, high when he may), the
+    // hero hops for joy when they are home
+    const jp = run.plan && run.plan.jr, gk = n => jp ? jp.reduce((m, [g, k]) => g === n ? Math.max(m, k) : m, 0) : 0;
+    const shy = gk("shy"), joy = gk("up");
+    cast.jrBrush.rotation.x = (-1.2 + 0.6 * Math.sin(t * 6)) * (1 - shy) * (1 - joy) - 0.1 * shy + (-2.0 + 0.3 * Math.sin(t * 9)) * joy * (1 - shy);
+    const fh = run.fly.hero, hop = run.real > 16.8 && run.real < 20.6 ? Math.abs(Math.sin((run.real - 16.8) * 5.2)) * 0.7 * (1 - smooth(20.1, 20.6, run.real)) : 0;
+    poseHero(dt, fh && fh.up ? fh.up : UP, !(fh && fh.home) || hop > 0.05, hop);
     // pull back to space: the Home Star with the rainbow arching down to it
     if (t >= 12) {
       const k = smooth(12, 15.5, t);
@@ -775,6 +940,7 @@ const Story = (() => {
     const was = run.t;
     run.t = scriptAt(run.kind, run.real);
     const sdt = run.t - was;
+    gestures();
     if (run.kind === "intro") updateIntro(sdt); else updateEnding(sdt);
     if (run && !run.done) { run.dt = dt; beats(); }
   }
@@ -788,9 +954,19 @@ const Story = (() => {
     get speaking() { return Voices.busy; },                 // index.html lowers the music under a voice
     get waiting() { return !!run && !run.done && run.waiting; },
     next, unlockSpeech() { Voices.unlock(); },
-    // the friends look at the hero's head while he stands with them (index.html passes it to Characters.look)
-    lookPoint(out) { return out.copy(env.P.pos).addScaledVector(UP, 1.3); },
+    voice: Voices,                                          // the same voices for the talking scenes in a level (issue #117)
+    // what the friends look at (index.html passes it to Characters.look): whoever is speaking, the
+    // young villain while he comes down over the house, else the hero's head (issue #92)
+    lookPoint(out) {
+      const who = attention();
+      if (!who || who === "hero") return out.copy(env.P.pos).addScaledVector(UP, 1.3);
+      cast[who].getWorldPosition(out);
+      return out.addScaledVector(UP, (Dialogue.VOICES[who] ? Dialogue.VOICES[who].head : 1.5) * 0.85);
+    },
+    // the speaker himself keeps his own head (he talks to everyone, not to a point inside him)
+    get lookSkip() { const who = attention(); return who && who !== "hero" ? cast[who] : null; },
     get kind() { return run ? run.kind : null; },
-    debug: { get t() { return run ? run.t : -1; }, get real() { return run ? run.real : -1; }, get gate() { return run && run.gate ? { who: run.gate.b.who, text: run.gate.b.text, ready: run.gate.ready, acked: run.gate.acked } : null; }, LINES, NARRATION, PACE, VOICE, speakTime, scriptAt, get done() { return !!run && run.done; }, cast, C, R, UP, surf, INTRO_END, ENDING_END }
+    debug: { get t() { return run ? run.t : -1; }, get real() { return run ? run.real : -1; }, get gate() { return run && run.gate ? { who: run.gate.b.who, text: run.gate.b.text, ready: run.gate.ready, acked: run.gate.acked } : null; }, LINES, NARRATION, PACE, VOICE, speakTime, scriptAt, get done() { return !!run && run.done; }, cast, C, R, UP, surf, INTRO_END, ENDING_END,
+      ACTS, WAVE_AT, bodies, get plan() { return run && run.plan; }, get attention() { return attention(); } }
   };
 })();

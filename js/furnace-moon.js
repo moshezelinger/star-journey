@@ -806,7 +806,7 @@ const FurnaceMoon = (() => {
     S.lit = false; S.marked = false; S.delivered = false; S.shroomBack = 0; S.shroomTaken = false;
     S.slabsUp = 0; S.dkT = 0;
     S.shieldT = 0; S.final = false; S.beaten = false; S.beatenT = 0; S.burnT = -1; S.burnPuff = 0; S.kick = null; if (env && env.P) env.P.cine = null;
-    S.hanging = false; S.saved = false; S.savedT = 0; S.won = false;
+    S.hanging = false; S.saved = false; S.savedT = 0; S.won = false; S.thanked = false;
     S.introT = -1; S.capture = null;
     for (const b of bridgeSolids) b.gone = false;
     wallSolid.gone = false;
@@ -954,6 +954,91 @@ const FurnaceMoon = (() => {
     ctx.Particles.spawn(worldPos(J.s, J.l, J.h + 1.4), 0xb040ff, 24, 3);
     once("blind", ctx, "The paint covers his eyes! He stumbles down.\nNow punch him!", 5000);
   }
+  // ---- the scenes where the villains talk (issue #117) ----
+  // Each line: who says it, the text, and the gestures of everyone in it while it is said:
+  // jr, hero, friends: a gesture of js/characters.js or of the hero (index.html, HERO_GESTURES);
+  // bowser: one of BOWSER_GESTURES. voice: true is a voice from out of sight (no tail on the bubble).
+  // A gesture eases in over the first 0.35 s of its line while the one before eases out.
+  // index.html's talkScene shows the bubbles, says the lines and waits for Next.
+  const speakerOf = (who, ctx) => who === "bowser" ? bowser : who === "jr" ? jr.g : who === "hero" ? ctx.hero : null;
+  function talk(ctx, id, o) {
+    let cur = null, last = {};
+    const layer = (now, before, k) => (before && before !== now ? [[before, 1 - k]] : []).concat(now ? [[now, before === now ? 1 : k]] : []).filter(([, w]) => w > 0.001);
+    const clear = () => {
+      Characters.gesture(jr.g, []);
+      for (const f in friends) Characters.gesture(friends[f], []);
+      S.bowserGest = null; S.bowserJaw = false;
+    };
+    const played = ctx.talk(id, {
+      score: o.score, heading: o.heading, text: o.text, color: o.color, flash: o.flash, start: o.start,
+      lines: o.lines.map(L => ({ who: L.who, text: L.text, start: L.start, obj: L.voice ? null : () => speakerOf(L.who, ctx) })),
+      act(i, t, dt) {
+        const L = o.lines[i], k = smooth(0, 0.35, t);
+        if (L !== cur) { last = cur || {}; cur = L; }
+        Characters.gesture(jr.g, layer(L.jr, last.jr, k));
+        for (const f in friends) Characters.gesture(friends[f], layer(L.friends, last.friends, k));
+        ctx.heroGesture(layer(L.hero, last.hero, k).map(([name, w]) => ({ name, k: w })));
+        S.bowserGest = L.bowser ? { [L.bowser]: 1 } : null;
+        S.bowserJaw = L.who === "bowser" && !L.voice && (Dialogue.talking === "bowser" || (typeof Story !== "undefined" && Story.speaking));
+        if (bowser.visible) poseBowser(dt);
+        if (o.act) o.act(i, t, dt);
+      },
+      finish() { clear(); if (o.finish) o.finish(); },
+      frame: o.frame
+    });
+    if (!played) { clear(); if (o.finish) o.finish(); }      // no scenes (?fx=-drama): the story goes straight on
+    return played;
+  }
+  // the head of each speaker, and a shot of a face from the side of whoever it talks to
+  const jrHead = () => jr.g.getWorldPosition(new V3()).addScaledVector(dirAt(S.jr.s, S.jr.l), 1.35);
+  const heroHead = ctx => ctx.P.pos.clone().addScaledVector(ctx.P.up, 1.35);
+  const bowserHead = () => bowser.getWorldPosition(new V3()).addScaledVector(dirAt(S.bowser.s, S.bowser.l), 3.4);
+  // (the camera stays 1.5 over the ground there, so a rise in the crater does not hide the speaker)
+  function faceShot(at, toward, back, height, side) {
+    const up = at.clone().sub(center).normalize();
+    const dir = GameShared.projectTangent(toward.clone().sub(at), up).normalize();
+    const across = new V3().crossVectors(up, dir);
+    return lift({ pos: at.clone().addScaledVector(dir, back).addScaledVector(up, height).addScaledVector(across, side), look: at.clone() });
+  }
+  // two speakers face to face, seen from beside the line between them: aim 0 looks at a, 0.5
+  // between them; toward moves the camera along the line, toward b (a face turned to b shows)
+  function sideShot(a, b, dist, height, toward, aim) {
+    const look = a.clone().lerp(b, aim === undefined ? 0.5 : aim), up = look.clone().sub(center).normalize();
+    const along = GameShared.projectTangent(b.clone().sub(a), up).normalize();
+    const across = new V3().crossVectors(up, along);
+    return lift({ pos: look.clone().addScaledVector(across, dist).addScaledVector(up, height).addScaledVector(along, toward || 0), look });
+  }
+  // the first of the shots whose line of sight passes no friend (the friends follow the hero into
+  // the crater and would stand in front of him); the last one if every shot is blocked
+  const _seg = new THREE.Line3(), _near = new V3(), _fp = new V3();
+  function clearShot(shots) {
+    for (const shot of shots) {
+      _seg.set(shot.pos, shot.look);
+      let free = true;
+      for (const k in friends) {
+        const f = friends[k];
+        if (!f.visible) continue;
+        f.getWorldPosition(_fp);
+        const up = _fp.clone().sub(center).normalize(), big = k === "dk" ? 1.9 : 1.1;
+        _fp.addScaledVector(up, big);
+        _seg.closestPointToPoint(_fp, true, _near);
+        if (_near.distanceTo(_fp) < big + 0.3 && _near.distanceTo(shot.look) > 0.8) { free = false; break; }
+      }
+      if (free) return shot;
+    }
+    return shots[shots.length - 1];
+  }
+  function lift(shot) {
+    const c = coordsAt(shot.pos), floor = terrainH(c.s, c.l) + 1.5, h = heightAt(shot.pos);
+    if (h < floor) shot.pos.addScaledVector(shot.pos.clone().sub(center).normalize(), floor - h);
+    return shot;
+  }
+  // the hero turns to whoever he talks to
+  function faceHero(ctx, at) {
+    const f = GameShared.projectTangent(at.clone().sub(ctx.P.pos), ctx.P.up);
+    if (f.lengthSq() > 1e-4) ctx.P.face.copy(f.normalize());
+  }
+
   function revealJrLedge(ctx) {
     const J = S.jr;
     if (ledgeSeen || S.t < 4 || J.phase !== "slope" || Drama.locked) return;
@@ -1020,16 +1105,25 @@ const FurnaceMoon = (() => {
         J.s = P0.s; J.l = P0.l; J.h = P0.top;
         placeAt(jr.g, J.s, J.l, J.h, hs, hl);
         jr.g.position.addScaledVector(jr.g.position.clone().normalize(), Math.abs(Math.sin(S.t * 4)) * 0.15);
-        if (hs > 58 && S.hasDeflect) { J.state = "idle"; J.t = 0; split("fight1"); ctx.toast("The young villain!", 1600);
-          ctx.scene("pillar", {
-            score: "danger", heading: "Furnace Moon", text: "The brush is aimed at you",
-            color: "violet", duration: 1.85, pauseWorld: true,
-            frame: k => ({
-              pos: worldPos(P0.s - 8.5 + k * 2, P0.l - 4 + 2 * k, P0.top + 2.7),
-              look: worldPos(P0.s, P0.l, P0.top + 1.65)
-            })
-          });
-          ctx.hint("Wait until he swings his brush.\nPunch the paint ball back just before it reaches you!", 9000); }
+        if (hs > 58 && S.hasDeflect) { J.state = "idle"; J.t = 0; split("fight1");
+          // the young villain taunts the hero, and his father answers from the citadel (issue #117)
+          const C = LAYOUT.citadel, onJr = t => { const k = smooth(0, 6, t); return { pos: worldPos(P0.s - 8.5 + k * 2, P0.l - 4 + 2 * k, P0.top + 2.7), look: worldPos(P0.s, P0.l, P0.top + 1.65) }; };
+          talk(ctx, "pillar", {
+            score: "danger", heading: "Furnace Moon", text: "The young villain", color: "violet",
+            start() { faceHero(ctx, jrHead()); },
+            lines: [
+              { who: "jr", text: "You got past my bridges?!", jr: "fist" },
+              { who: "hero", text: "Give my friends back!", hero: "point" },
+              { who: "bowser", voice: true, text: "Junior! Paint that pest!", jr: "up" },
+              { who: "jr", text: "Watch me, Papa!", jr: "wave" }
+            ],
+            frame(i, t) {
+              if (i === 1) return faceShot(heroHead(ctx), jrHead(), 4.2, 0.9, 1.4);
+              if (i === 2) return { pos: worldPos(C.s - 22 + t * 0.6, -11, 13), look: worldPos(C.s, 0, 8) };
+              return onJr(i === 3 ? 6 + t : t);
+            },
+            finish() { ctx.hint("Wait until he swings his brush.\nPunch the paint ball back just before it reaches you!", 9000); }
+          }); }
         else if (hs > 58 && !S.hasDeflect) once("needDeflect", ctx, "The young villain: \"Ha! You can't touch me up here!\"\nThe shrine by the shore sells something useful.", 6000);
         return;
       }
@@ -1131,18 +1225,39 @@ const FurnaceMoon = (() => {
       Bw.s = C.s + (A.s - C.s) * k; Bw.l = 0;
       placeAt(bowser, Bw.s, Bw.l, terrainH(Bw.s, 0) + Math.sin(k * Math.PI) * 22, hs, hl);
       if (k >= 1) {
-        Bw.state = "capture"; Bw.t = 0;
+        Bw.state = "speech"; Bw.t = 0;
         if (FX.drama) Characters.startle();
         ctx.Audio.boom(); ctx.shake(0.8);
         ctx.Particles.spawn(worldPos(A.s, A.l, 1), 0xff7a30, 50, 8);
         ctx.toast("Bowser breaks the crater rim!", 2600);
-        S.capture = { i: -1, from: null };
-        // the capture scene: queued after the landing shot, it ends when the last cage closes
-        ctx.scene("boss-capture", {
-          score: "danger", heading: "Bowser", text: "He traps your friends!",
-          color: "warm", duration: 30, complete: () => S.caged,
-          finish: () => { if (!S.caged) lockCages(ctx); },
-          frame: () => ({ pos: worldPos(A.s - 21, -13, 13), look: worldPos(A.s - 4, 0, 1.5) })
+        // the capture scene: it ends when the last cage closes
+        const capture = () => {
+          if (Bw.state !== "speech") return;
+          Bw.state = "capture"; Bw.t = 0;
+          S.capture = { i: -1, from: null };
+          ctx.scene("boss-capture", {
+            score: "danger", heading: "Bowser", text: "He traps your friends!",
+            color: "warm", duration: 30, complete: () => S.caged,
+            finish: () => { if (!S.caged) lockCages(ctx); },
+            frame: () => ({ pos: worldPos(A.s - 21, -13, 13), look: worldPos(A.s - 4, 0, 1.5) })
+          });
+        };
+        // before it, queued after the landing shot: a father who came for his son (issue #117)
+        talk(ctx, "boss-speech", {
+          score: "boss", heading: "Bowser", text: "The young villain's father", color: "warm",
+          start() { faceHero(ctx, bowserHead()); },
+          lines: [
+            { who: "bowser", text: "Who made my little boy cry?!", bowser: "point", friends: "cower" },
+            { who: "hero", text: "He scattered all my friends!", hero: "fist", bowser: "talk" },
+            { who: "bowser", text: "Then I'll lock them up myself! Gwahaha!", bowser: "laugh", friends: "cower" }
+          ],
+          frame(i, t) {
+            const chest = bowserHead().addScaledVector(dirAt(Bw.s, Bw.l), -0.8);
+            if (i === 0) return faceShot(chest, heroHead(ctx), 9 - 0.3 * t, 1.6, -3);
+            if (i === 1) return clearShot([[6, 2.8, 0.5], [5, 1.6, -3], [5, 1.6, 3], [4, 4.2, 0]].map(([b, hh, sd]) => faceShot(heroHead(ctx), bowserHead(), b, hh, sd)));
+            return faceShot(chest, heroHead(ctx), 11, 0.6, 4);
+          },
+          finish: capture
         });
       }
     }
@@ -1661,6 +1776,7 @@ const FurnaceMoon = (() => {
     // ease every value toward its pose, so one attack flows into the next
     const ease = 1 - Math.exp(-dt * 12), c = r.cur;
     for (const k in want) c[k] += (want[k] - c[k]) * ease;
+    const arms = talkGestures(r, c, dt, ease);                 // the right arm on its own while he talks (issue #117)
     // walk cycle from the ground he actually covers: one footfall every 1.9 units, as his step sounds
     const moved = dist(Bw.s, Bw.l, r.s, r.l); r.s = Bw.s; r.l = Bw.l;
     const walking = dt > 0 && moved / dt > 0.5 && moved < 3 && !S.beaten && st !== "land" && st !== "jump";
@@ -1673,15 +1789,50 @@ const FurnaceMoon = (() => {
     turnBone(r, "rl", rLeg, 0, 0); turnBone(r, "ll", lLeg, 0, 0);
     turnBone(r, "rk", rKnee, 0, 0); turnBone(r, "lk", lKnee, 0, 0);
     // the arms swing against the legs
-    turnBone(r, "ra", 0, c.fwd + 0.5 * a * sw, c.arm); turnBone(r, "la", 0, c.fwd - 0.5 * a * sw, c.arm);
-    turnBone(r, "rf", 0, c.elbow, c.elbowUp); turnBone(r, "lf", 0, c.elbow, c.elbowUp);
-    turnBone(r, "head", c.head, 0, 0); turnBone(r, "mouth", c.mouth, 0, 0);
+    turnBone(r, "ra", 0, arms.R.fwd + 0.5 * a * sw, arms.R.arm); turnBone(r, "la", 0, arms.L.fwd - 0.5 * a * sw, arms.L.arm);
+    turnBone(r, "rf", 0, arms.R.elbow, arms.R.elbowUp); turnBone(r, "lf", 0, arms.L.elbow, arms.L.elbowUp);
+    turnBone(r, "head", arms.head, arms.turn, arms.tilt); turnBone(r, "mouth", arms.mouth, 0, 0);
     turnBone(r, "tail", 0, 0.3 * a * sw + 0.08 * Math.sin(S.t * 1.3), 0);
     // the back leans into each attack and rolls with his steps; the hands close into fists; the brows frown
-    turnBone(r, "spine", c.lean, 0.1 * a * sw, 0.07 * a * cw);
-    for (const f of ["2", "3", "4"]) for (const side of ["r", "l"]) { turnBone(r, side + f + "a", 0, 0, -1.1 * c.fist); turnBone(r, side + f + "b", 0, 0, -1.3 * c.fist); }
-    turnBone(r, "rt", 0, 0.9 * Math.max(0, c.fist), 0); turnBone(r, "lt", 0, -0.9 * Math.max(0, c.fist), 0);
-    turnBone(r, "rb", 0, 0, c.brow); turnBone(r, "lb", 0, 0, c.brow);
+    turnBone(r, "spine", arms.lean, 0.1 * a * sw, 0.07 * a * cw);
+    for (const f of ["2", "3", "4"]) for (const side of ["r", "l"]) { const fist = arms[side.toUpperCase()].fist; turnBone(r, side + f + "a", 0, 0, -1.1 * fist); turnBone(r, side + f + "b", 0, 0, -1.3 * fist); }
+    turnBone(r, "rt", 0, 0.9 * Math.max(0, arms.R.fist), 0); turnBone(r, "lt", 0, -0.9 * Math.max(0, arms.L.fist), 0);
+    turnBone(r, "rb", 0, 0, arms.brow); turnBone(r, "lb", 0, 0, arms.brow);
+  }
+
+  // ---- Bowser's gestures while he talks (issue #117) ----
+  // S.bowserGest = { name: weight } (set by the talking scenes) lays a gesture over the pose of his
+  // state, through the same bones: the right arm moves on its own (it talks, points, shakes a fist),
+  // both arms for a laugh or a roar. S.bowserJaw: his jaw opens and shuts with the letters of his line.
+  // The weights ease in and out, so one gesture flows into the next. Rotations only.
+  const BOWSER_GESTURES = {
+    talk:  t => ({ R: { arm: -0.3 + 0.16 * Math.sin(t * 4.6), fwd: 0.55, elbow: -1.0 + 0.25 * Math.sin(t * 3.3), elbowUp: 0.25, fist: -0.2 }, head: 0.07 * Math.sin(t * 6), tilt: 0.06 * Math.sin(t * 2.3) }),
+    point: t => ({ R: { arm: -0.12, fwd: 0.95, elbow: -0.05, elbowUp: 0, fist: 0.75 }, head: 0.12, brow: -0.55, lean: 0.12 }),
+    fist:  t => ({ R: { arm: 0.75 + 0.12 * Math.sin(t * 13), fwd: 0.2, elbow: -0.5, elbowUp: 0.6, fist: 1 }, brow: -0.7, head: 0.08 }),
+    laugh: t => ({ R: { arm: -0.85, fwd: 0.4, elbow: -1.25, elbowUp: 0, fist: 0.2 }, L: { arm: -0.85, fwd: 0.4, elbow: -1.25, elbowUp: 0, fist: 0.2 },
+      head: -0.45 + 0.07 * Math.sin(t * 17), mouth: 0.5 + 0.12 * Math.sin(t * 17), lean: -0.3 + 0.05 * Math.sin(t * 17), brow: 0.1 }),
+    up:    t => ({ R: { arm: 0.7, fwd: 0, elbow: 0, elbowUp: 0.6, fist: -0.25 }, L: { arm: 0.7, fwd: 0, elbow: 0, elbowUp: 0.6, fist: -0.25 }, head: -0.3, mouth: 0.5, brow: -0.6, lean: -0.2 })
+  };
+  const SIDE_KEYS = ["arm", "fwd", "elbow", "elbowUp", "fist"];
+  function talkGestures(r, c, dt, ease) {
+    r.gt = (r.gt || 0) + dt;
+    const W = r.gw || (r.gw = {});
+    for (const n in BOWSER_GESTURES) { const w = W[n] || 0; W[n] = w + (((S.bowserGest && S.bowserGest[n]) || 0) - w) * ease; }
+    const side = () => ({ arm: c.arm, fwd: c.fwd, elbow: c.elbow, elbowUp: c.elbowUp, fist: c.fist });
+    const out = { R: side(), L: side(), head: c.head, turn: 0, tilt: 0, mouth: c.mouth, lean: c.lean, brow: c.brow };
+    for (const n in BOWSER_GESTURES) {
+      const k = W[n];
+      if (k < 0.001) continue;
+      const g = BOWSER_GESTURES[n](r.gt);
+      for (const sd of ["R", "L"]) if (g[sd]) for (const key of SIDE_KEYS) out[sd][key] += (g[sd][key] - out[sd][key]) * k;
+      for (const key of ["mouth", "lean", "brow"]) if (g[key] !== undefined) out[key] += (g[key] - out[key]) * k;
+      if (g.head !== undefined) out.head += g.head * k;
+      if (g.tilt !== undefined) out.tilt += g.tilt * k;
+    }
+    // the jaw: open on the letters, shut between the words
+    r.jaw = (r.jaw || 0) + ((S.bowserJaw ? 0.18 + 0.32 * Math.abs(Math.sin(r.gt * 13)) : 0) - (r.jaw || 0)) * (1 - Math.exp(-dt * 25));
+    out.mouth = Math.max(out.mouth, r.jaw);
+    return out;
   }
 
   // ---- the cages, the friends and what each of them does once free ----
@@ -1717,10 +1868,18 @@ const FurnaceMoon = (() => {
     ctx.Audio.roar(); ctx.shake(0.5);
     ctx.toast("Bowser surrounds himself with fire!", 2600);
     const A = LAYOUT.arena;
-    ctx.scene("fire-ring", {
-      score: "boss", heading: "The last round", text: "A ring of fire closes in",
-      color: "warm", duration: 1.55, pauseWorld: true, start: Characters.startle,
-      frame: () => ({ pos: worldPos(A.s - 13, A.l - 14, 13), look: worldPos(A.s, A.l, 1.2) })
+    talk(ctx, "fire-ring", {
+      score: "boss", heading: "The last round", text: "A ring of fire closes in", color: "warm",
+      start() { Characters.startle(); faceHero(ctx, bowserHead()); },
+      lines: [
+        { who: "bowser", text: "Enough! Nobody hurts my family!", bowser: "up" },
+        { who: "hero", text: "Then let's finish this, Bowser!", hero: "fist", bowser: "fist" }
+      ],
+      frame(i, t) {
+        if (i === 1) return clearShot([[4.5, 0.8, -1.4], [4.5, 0.8, 1.4], [5, 2.2, -2.5], [4, 4, 0]].map(([b, hh, sd]) => faceShot(heroHead(ctx), bowserHead(), b, hh, sd)));
+        const chest = bowserHead().addScaledVector(dirAt(S.bowser.s, S.bowser.l), -1);
+        return faceShot(chest, heroHead(ctx), 11 - 0.4 * t, 2.2, 3.5);   // over the ring of fire, closing in
+      }
     });
   }
   function updateFriends(dt, ctx, hs, hl) {
@@ -1982,6 +2141,7 @@ const FurnaceMoon = (() => {
       Drama.pulse("white", 0.45);
       ctx.Particles.spawn(head, 0xfff0a0, 70, 9);
       GameFx.debris(head, 0xffd060, 14, 7, 0.6);
+      if (ctx.say) ctx.say("bowser", "Juniooor!", bowser);       // over the kick, without stopping it (issue #117)
     }
     placeAt(bowser, b.s, b.l, b.h, K.ks - 10, K.kl);              // he keeps facing the hero's side as he flies
     // turning over backwards about his middle, not his feet
@@ -2012,17 +2172,21 @@ const FurnaceMoon = (() => {
       jr.g.visible = true; jr.paint.visible = false;
       ctx.Audio.boom(); ctx.shake(0.4);
       ctx.toast("The young villain is slipping off the edge!", 2600);
-      ctx.scene("at-the-edge", {
-        score: "tension", heading: "The ledge is crumbling", text: "Reach out to him",
-        color: "warm", duration: 1.5,
-        frame(k) {
-          const h = terrainH(E.s - .5, E.l);
-          const pos = k < .52 ? worldPos(E.s - 5, E.l + 4, h + 2.8)
-            : worldPos(E.s + 2.4, E.l + 3.6, h + 5);
-          return { pos, look: worldPos(E.s, E.l, h + .65) };
-        }
+      updateEnding(0, ctx, E.s - 3, 0, 0);                         // he hangs there from the first frame of the scene
+      const edgeH = terrainH(E.s - .5, E.l);
+      talk(ctx, "at-the-edge", {
+        score: "tension", heading: "The ledge is crumbling", text: "Reach out to him", color: "warm",
+        start() { faceHero(ctx, worldPos(E.s, E.l, edgeH)); },
+        lines: [
+          { who: "jr", text: "Papa?! PAPAAA!", jr: "flail" },
+          { who: "jr", text: "Help! I'm slipping!", jr: "flail" }
+        ],
+        frame(i, t) {
+          const pos = i === 0 ? worldPos(E.s - 5 + 0.2 * t, E.l + 4, edgeH + 2.8) : worldPos(E.s + 2.4, E.l + 3.6, edgeH + 5);
+          return { pos, look: worldPos(E.s, E.l, edgeH + .65) };
+        },
+        finish() { ctx.hint("His brush fell into the chasm... Reach out to him:\nwalk to the edge and press Punch.", 9000); }
       });
-      ctx.hint("His brush fell into the chasm... Reach out to him:\nwalk to the edge and press Punch.", 9000);
     }
   }
   // the splash when he falls into the chasm: glowing drops, molten chunks, a cloud of smoke, a hiss and his roar
@@ -2052,6 +2216,38 @@ const FurnaceMoon = (() => {
     J.s = E.s - 1.5 * k; J.h = terrainH(E.s - 0.5, 0) - 0.85 + 0.85 * k;
     placeAt(jr.g, J.s, 0, J.h, S.savedT < 2 ? hs : E.s + 10, S.savedT < 2 ? hl : 6);
     jr.brush.visible = S.savedT > 1.6;
+    if (S.savedT > 1.7 && !S.thanked) {                  // up on the ledge, brush in hand: they talk (issue #117)
+      S.thanked = true;
+      const pit = worldPos((LAYOUT.chasm.s0 + LAYOUT.chasm.s1) / 2, 0, CHASM_LAVA);
+      talk(ctx, "thanks", {
+        score: "home", heading: "At the edge", text: "You came back for him", color: "gold",
+        start() {
+          // he pulled the young villain up onto his own spot: a step back, so they stand face to face
+          const P = ctx.P, at = coordsAt(P.pos), js = S.jr.s;
+          if (dist(at.s, at.l, js, 0) < 2.4) {
+            const back = Math.min(at.s, js - 2.4);
+            ctx.teleport(worldPos(back, at.l, floorAt(back, at.l, heightAt(P.pos) + 1)), worldPos(js, 0, 0).sub(worldPos(back, at.l, 0)));
+          }
+          faceHero(ctx, jrHead());
+        },
+        lines: [
+          { who: "jr", text: "You... saved me? After everything?", jr: "shy" },
+          { who: "hero", text: "Nobody gets left behind.", hero: "wide", jr: "shy" },
+          { who: "bowser", voice: true, text: "Junior... I'll be back for you!", jr: "point" },
+          { who: "jr", text: "I'll paint you a road home too, Papa!", jr: "wave" },
+          { who: "hero", text: "Let's go home, everybody!", hero: "up", jr: "up", friends: "up", start: () => Characters.cheer() }
+        ],
+        frame(i, t) {
+          if (i === 0 || i === 3) return sideShot(jrHead(), heroHead(ctx), i ? -3.4 : 3.4, 0.5, 1.6, 0.2);
+          if (i === 1) return sideShot(heroHead(ctx), jrHead(), 3.6, 0.5, 1.6, 0.2);
+          if (i === 2) {                                   // from over the chasm, up at him on the edge as he hears his father below
+            const h = terrainH(E.s - .5, E.l);
+            return { pos: worldPos(E.s + 5 + 0.1 * t, E.l + 3, h + 0.8), look: jrHead() };
+          }
+          return sideShot(heroHead(ctx), jrHead(), 7, 1.6, -1.5);
+        }
+      });
+    }
     if (S.savedT > 2) {                                  // he paints the road home
       const kk = Math.min(1, (S.savedT - 2) / 2.5);
       jr.brush.rotation.x = -1.2 + 0.8 * Math.sin(S.t * 8);
@@ -2070,7 +2266,6 @@ const FurnaceMoon = (() => {
     })) ctx.Audio.victory();
     else Characters.cheer();
     ctx.toast("Mario takes the young villain's hand.", 2600);
-    ctx.hint("The young villain: \"You... saved me? Even after all that?\"\nHe gets his brush back, and paints one road home for everyone.", 9000);
   }
 
   // ---- punch: deflect, the young villain, cages, reaching out at the end ----
@@ -2269,6 +2464,7 @@ const FurnaceMoon = (() => {
       for (const k in friends) S.friendAt[k] = { s: 86, l: 0, path: [[88, 0]] };
     },
     setBowser(state) { S.bowser.state = state; S.bowser.t = 0; },
+    get bowserRig() { return bowserRig; },
     models: () => ({ jr: jr.g, bowser, luigi: friends.luigi, yoshi: friends.yoshi, toad: friends.toad, dk: friends.dk })
   };
 

@@ -1,0 +1,273 @@
+"use strict";
+// Gestures and behaviour in the story scenes and the flights between stars (issue #92).
+// The acceptance test written before the code, in the issue:
+// - every line's speaker moves out of his rest pose (an arm or the body) within a second of his line;
+// - when a friend speaks, at least two listeners turn their heads toward him;
+// - as the young villain comes down the friends start and look up at him; in the whirl of paint
+//   they hold their arms before their faces;
+// - a friend flung into space moves his arms all along the way, not one fixed pose;
+// - at the end of the homecoming everyone waves;
+// - between stars the hero's pose changes along the way: a fist up at the launch, a fist ahead
+//   in the middle, feet down and arms out before the landing; he flinches when the paint hits;
+//   after the landing he stands and walks as usual.
+//   node tools/gesture-check.js            -> checks only
+//   node tools/gesture-check.js --shots    -> also writes tools/out/gesture-*.png
+const H = require("./harness");
+
+(async () => {
+  const shots = process.argv.includes("--shots");
+  const h = await H.open({ play: false });
+  const { page } = h;
+  const c = H.checker("gestures");
+  const ev = (fn, arg) => page.evaluate(fn, arg);
+  const frames = (n) => ev(n => new Promise(r => { let i = 0; const f = () => (++i >= n ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }), n || 2);
+  const shot = async (name) => { await frames(2); if (shots) await h.shot("gesture-" + name); };
+  // step the scene to real second t (pressing Next whenever it waits: a reader who reads at once),
+  // then let the characters' own clock run a few frames so the arms reach their gestures
+  const atReal = async (t, settle) => {
+    await ev(t => { const d = window.__dbg; for (let i = 0; i < 60 * 90 && d.Story.debug.real < t && d.state === "STORY"; i++) { if (d.Story.waiting) d.Story.next(); d.step(1); } }, t);
+    await frames(settle || 24);
+  };
+  const atScript = async (t, settle) => {
+    await ev(t => { const d = window.__dbg; for (let i = 0; i < 60 * 90 && d.Story.debug.t < t && d.state === "STORY"; i++) { if (d.Story.waiting) d.Story.next(); d.step(1); } }, t);
+    await frames(settle || 24);
+  };
+  // the parts a character moves: its arms (code characters and rigged models) and its body pivot
+  const pose = () => ev(() => {
+    const S = window.__dbg.Story.debug, out = {};
+    const under = (o, top) => { for (let p = o; p; p = p.parent) if (p === top) return true; return false; };
+    const showing = (o) => { for (let p = o; p; p = p.parent) { if (!p.visible) return false; if (p.isScene) return true; } return false; };
+    for (const who of ["brother", "ape", "dino", "toad", "jr"]) {
+      const rigs = Characters.rigs().filter(r => under(r.root, S.cast[who]) && showing(r.probe));
+      const arms = [];
+      for (const r of rigs) if (r.walk) for (const A of r.walk.arms) if (A) arms.push([A.rotation.x, A.rotation.z]);
+      const b = S.bodies[who];
+      const head = rigs.map(r => r.head).find(x => x);
+      let look = null;
+      if (head) { head.updateWorldMatrix(true, false); const f = new THREE.Vector3(0, 0, 1).transformDirection(head.matrixWorld); const p = new THREE.Vector3(); head.getWorldPosition(p); look = { f: f.toArray(), p: p.toArray() }; }
+      out[who] = { arms, body: [b.position.y, b.rotation.x, b.rotation.y, b.rotation.z], look, startle: rigs.reduce((m, r) => Math.max(m, r.startleE || 0), 0), visible: S.cast[who].visible,
+        flung: ((S.plan && S.plan[who]) || []).some(([n]) => n === "flail") };   // in the air (the scene's own plan: a held check lets the drive lapse)
+    }
+    return out;
+  });
+  // the hero's hands and head in his own frame (x left, y up, z forward), and his rig's turn
+  const heroPose = () => ev(() => {
+    const b = player.userData.bones; player.updateMatrixWorld(true);
+    const W = n => { const v = new THREE.Vector3(); player.worldToLocal(b[n].getWorldPosition(v)); return v.toArray().map(x => +x.toFixed(3)); };
+    return { hR: W("HandR_028"), hL: W("HandL_020"), head: W("Head_011"), sR: W("ArmR_026"), kneeL: +(b.KneeL_04.rotation.z - player.userData.restRot.KneeL_04.z).toFixed(2),
+      lay: +playerRig.rotation.x.toFixed(2), turn: +playerRig.rotation.y.toFixed(2), lift: +playerRig.position.y.toFixed(2),
+      gesture: P.gesture ? (Array.isArray(P.gesture) ? P.gesture : [P.gesture]).filter(g => g.k > 0.05).map(g => g.name + ":" + g.k.toFixed(2)) : [] };
+  });
+  // (a character not yet on screen at the rest snapshot, the young villain, is measured from zero)
+  const armMove = (a, b) => { let m = 0; for (let i = 0; i < a.arms.length; i++) { const r = b.arms[i] || [0, 0]; m = Math.max(m, Math.abs(a.arms[i][0] - r[0]), Math.abs(a.arms[i][1] - r[1])); } return m; };
+  const bodyMove = (a, b) => Math.max(...a.body.map((v, i) => Math.abs(v - b.body[i])));
+  // the angle between where a head looks and a point (degrees)
+  const angleTo = (look, p) => { if (!look) return null; const d = [p[0] - look.p[0], p[1] - look.p[1], p[2] - look.p[2]], n = Math.hypot(...d);
+    return Math.acos(Math.max(-1, Math.min(1, (d[0] * look.f[0] + d[1] * look.f[1] + d[2] * look.f[2]) / n))) * 180 / Math.PI; };
+  const headOf = (who) => ev(who => { const S = window.__dbg.Story.debug, p = new THREE.Vector3(); S.cast[who].getWorldPosition(p); return p.addScaledVector(S.UP, window.__dbg.Dialogue.VOICES[who].head * 0.85).toArray(); }, who);
+  // the most a part moves over n frames of the characters' own clock (the scene held still)
+  // (scene: also step the scene a frame each time, for the body pivots, which move on the scene clock)
+  const sway = async (who, n, scene) => {
+    let lo = null, hi = null;
+    for (let i = 0; i < n; i++) {
+      const p = (await pose())[who], v = p.arms.flat().concat(p.body);
+      lo = lo ? lo.map((x, j) => Math.min(x, v[j])) : v.slice(); hi = hi ? hi.map((x, j) => Math.max(x, v[j])) : v.slice();
+      if (scene) await ev(() => { const d = window.__dbg; if (d.state === "STORY") { if (d.Story.waiting) d.Story.next(); d.step(2); } });
+      await frames(3);
+    }
+    return Math.max(...hi.map((x, j) => x - lo[j]));
+  };
+
+  await page.waitForFunction(() => window.__dbg && window.__dbg.state === "MENU");
+  await ev(() => { Object.defineProperty(window, "speechSynthesis", { configurable: true, value: null }); });
+  await page.click("#playBtn");
+  await page.waitForFunction(() => window.__dbg.state === "STORY");
+  await ev(() => { window.__dbg.pause = true; });
+  try { await page.waitForFunction(() => window.__dbg.ready, null, { timeout: 20000 }); } catch (e) { h.errors.push("hero GLB did not report ready"); }
+
+  // ---- the opening ----
+  const lines = await ev(() => window.__dbg.Story.debug.LINES);
+  await atReal(3.5);
+  const rest = await pose(), heroRest = await heroPose();
+  c.ok("before the first line the friends stand in their rest pose (no gesture)", Object.values(rest).every(p => Math.abs(p.body[0]) < 0.01 && Math.abs(p.body[1]) < 0.01), rest);
+
+  // every line's speaker moves out of his rest pose within a second of his line
+  const moved = {};
+  const speakerMoved = async (kind, at, who) => {
+    if (who === "hero") {
+      const hp = await heroPose();
+      const d = Math.max(...hp.hR.map((v, i) => Math.abs(v - heroRest.hR[i])), ...hp.hL.map((v, i) => Math.abs(v - heroRest.hL[i])));
+      moved[kind + " " + at + " hero"] = { hand: +d.toFixed(2), gesture: hp.gesture };
+      return d > 0.12;
+    }
+    const p = (await pose())[who], a = armMove(p, rest[who]), b = bodyMove(p, rest[who]), s = await sway(who, 6, who === "toad");
+    moved[kind + " " + at + " " + who] = { arm: +a.toFixed(2), body: +b.toFixed(3), sway: +s.toFixed(3) };
+    return a > 0.3 || b > 0.04 || s > 0.04;
+  };
+  // each listener who can see the speaker: [name, angle from his look to the speaker's head
+  // before the line, the smallest angle in the samples taken during it]
+  const listeners = (who, before, samples) => {
+    const rows = [];
+    for (const k in before) if (k !== who && before[k].look) {
+      let a1 = Infinity;
+      for (const [now, target] of samples) if (now[k] && now[k].look && now[k].visible && !now[k].flung) a1 = Math.min(a1, angleTo(now[k].look, target));
+      if (a1 < Infinity) rows.push([k, +angleTo(before[k].look, samples[0][1]).toFixed(1), +a1.toFixed(1)]);
+    }
+    return rows;
+  };
+  const listen = {};
+  let introMoved = true;
+  for (const [at, who] of lines.intro) {
+    if (who !== "hero" && who !== "toad" && who !== "ape" && who !== "brother" && who !== "dino" && who !== "jr") continue;
+    // the listeners' heads just before the line, and a second into it
+    // (sampled half a second and a second into the line, the nearer of the two: the big ape
+    // is flung 0.7 s after his line starts, and a head that is still turning counts at 1 s)
+    let before = null;
+    const samples = [];
+    if (who !== "hero") { await atReal(at - 0.15, 4); before = await pose(); await atReal(at + 0.5); samples.push([await pose(), await headOf(who)]); }
+    await atReal(at + 1.0);
+    if (who !== "hero") samples.push([await pose(), await headOf(who)]);
+    if (!(await speakerMoved("intro", at, who))) introMoved = false;
+    if (who !== "hero" && before) listen["intro " + at + " " + who] = listeners(who, before, samples);
+    if (at === 5.5) await shot("1-lantern");
+    if (at === 10.5) await shot("2-best-star");
+    if (at === 20.3) await shot("4-too-happy");
+  }
+  c.ok("the opening: every line's speaker moves out of his rest pose within a second of his line", introMoved, moved);
+  const turnedToward = (rows) => rows.filter(([, a0, a1]) => a1 < a0 - 8 || a1 < 15).length;
+  const lookRows = Object.entries(listen).filter(([, rows]) => rows.length >= 2);
+  c.ok("the opening: when a friend speaks (and two or more can see him), at least two listeners turn their heads to him",
+    lookRows.length >= 2 && lookRows.every(([, rows]) => turnedToward(rows) >= 2), listen);
+
+  // the young villain comes down: everyone starts, then looks up at him
+  await ev(() => { const d = window.__dbg; d.Story.skip(true); });
+  await ev(() => { window.__dbg.state === "PLAYING" && window.goToMenu(); });
+  await page.click("#playBtn");
+  await page.waitForFunction(() => window.__dbg.state === "STORY");
+  await ev(() => { window.__dbg.pause = true; });
+  await atScript(8.7, 4);
+  const pre = await pose();
+  await atScript(9.08, 3);
+  const start = await pose();
+  c.ok("as the young villain comes down, the friends start (arms up before their faces)", ["brother", "ape", "dino"].filter(k => start[k].startle > 0.5).length >= 3,
+    Object.fromEntries(Object.entries(start).map(([k, v]) => [k, +v.startle.toFixed(2)])));
+  await atScript(10.6, 40);
+  const up = await pose(), jrHead = await headOf("jr");
+  const upRows = ["brother", "ape", "dino"].map(k => [k, +angleTo(pre[k].look, jrHead).toFixed(1), +angleTo(up[k].look, jrHead).toFixed(1)]);
+  c.ok("then they turn round and look up at him while he hovers over the house (two or more heads turn toward him)", turnedToward(upRows) >= 2, upRows);
+  c.ok("the mushroom friend (no skeleton) turns his whole body toward him", Math.abs(up.toad.body[2]) > 0.6, { turn: +up.toad.body[2].toFixed(2) });
+  await shot("3-villain");
+  // the whirl of paint: arms before the faces
+  await atScript(14.2, 30);
+  const whirl = await pose();
+  const guard = ["brother", "ape", "dino"].map(k => [k, +whirl[k].startle.toFixed(2), +armMove(whirl[k], rest[k]).toFixed(2)]);
+  c.ok("in the whirl of paint the friends hold their arms before their faces", guard.every(([, s, a]) => s > 0.8 && a > 0.6) && whirl.toad.body[1] < -0.1,
+    { guard, toadLean: +whirl.toad.body[1].toFixed(2) });
+  await shot("5-whirl");
+  // flung: the dinosaur's arms move all along the way
+  await atScript(16.1, 6);
+  const fl = await sway("dino", 10), flApe = await (async () => { await atScript(16.4, 6); return sway("ape", 10); })();
+  c.ok("a friend flung into space moves his arms all the way (not one fixed pose)", fl > 0.5 && flApe > 0.5, { dino: +fl.toFixed(2), ape: +flApe.toFixed(2) });
+  await shot("6-flung");
+  // the hero's flight down to Wind Gardens: a fist ahead, lying forward
+  await atScript(19.5, 4);
+  const hf = await heroPose();
+  c.ok("the hero flies down to Wind Gardens lying forward with a fist ahead", hf.lay > 0.7 && hf.hR[2] > hf.head[2], hf);
+  await shot("7-hero-flies");
+  // play starts clean
+  await ev(() => { const d = window.__dbg; for (let i = 0; i < 60 * 90 && d.state === "STORY"; i++) { if (d.Story.waiting) d.Story.next(); d.step(1); } d.step(10); });
+  const playPose = await heroPose();
+  c.ok("when play starts the hero carries no gesture: standing upright, rig not turned", playPose.gesture.length === 0 && Math.abs(playPose.lay) < 0.05 && Math.abs(playPose.turn) < 0.05, playPose);
+
+  // ---- the homecoming ----
+  await ev(() => { window.goToStar(3); window.__dbg.step(30); finishJourney(); const d = window.__dbg; for (let i = 0; i < 60 * 4 && d.state === "VICTORY"; i++) d.step(1); });
+  await page.waitForFunction(() => window.__dbg.state === "STORY" && window.__dbg.story.kind === "ending", null, { timeout: 15000 });
+  await ev(() => { window.__dbg.pause = true; });
+  let endMoved = true;
+  const endListen = {};
+  for (const [at, who] of lines.ending) {
+    let before = null;
+    const samples = [];
+    if (who !== "hero") { await atReal(at - 0.15, 4); before = await pose(); await atReal(at + 0.5); samples.push([await pose(), await headOf(who)]); }
+    await atReal(at + 1.0);
+    if (who !== "hero") samples.push([await pose(), await headOf(who)]);
+    if (!(await speakerMoved("ending", at, who))) endMoved = false;
+    if (who !== "hero" && before && at > 16) endListen["ending " + at + " " + who] = listeners(who, before, samples);
+    if (at === 4.5) await shot("8-follow-the-rainbow");
+    if (at === 24.6) await shot("9-can-i-stay");
+    if (at === 27.7) {
+      const hw = await heroPose();
+      const gap = (p) => Math.hypot(p.hR[0] - p.hL[0], p.hR[1] - p.hL[1], p.hR[2] - p.hL[2]);
+      c.ok("\"Welcome home\": the hero turns toward the young villain with open arms (hands farther apart than at rest)", Math.abs(hw.turn) > 0.3 && gap(hw) > gap(heroRest) + 0.2,
+        { turn: hw.turn, gap: +gap(hw).toFixed(2), restGap: +gap(heroRest).toFixed(2) });
+      await shot("10-welcome-home");
+    }
+  }
+  c.ok("the homecoming: every line's speaker moves out of his rest pose within a second of his line", endMoved, Object.fromEntries(Object.entries(moved).filter(([k]) => k.startsWith("ending"))));
+  const endRows = Object.entries(endListen).filter(([, rows]) => rows.length >= 2);
+  c.ok("the homecoming, at home: when a friend speaks, at least two listeners turn their heads to him", endRows.length >= 2 && endRows.every(([, rows]) => turnedToward(rows) >= 2), endListen);
+  // everyone waves goodbye as the camera pulls away
+  await atReal(34, 30);
+  const bye = await pose(), heroBye = await heroPose();
+  const waving = {};
+  for (const k of ["brother", "ape", "dino", "jr"]) waving[k] = +(await sway(k, 8)).toFixed(2);
+  waving.toad = +(await sway("toad", 8, true)).toFixed(3);
+  c.ok("at the end of the homecoming everyone waves: arms up and moving, the hero's hand over his head",
+    ["brother", "ape", "dino", "jr"].every(k => armMove(bye[k], rest[k]) > 1 && waving[k] > 0.25) && waving.toad > 0.04 && heroBye.hR[1] > heroBye.head[1],
+    { waving, arms: Object.fromEntries(["brother", "ape", "dino", "jr"].map(k => [k, +armMove(bye[k], rest[k]).toFixed(2)])), heroHand: heroBye.hR, heroHead: heroBye.head });
+  await shot("11-goodbye");
+
+  // ---- the flights between stars ----
+  const flight = await ev(() => {
+    const step = 1 / 60, out = { samples: [] };
+    const bones = () => { const b = player.userData.bones; player.updateMatrixWorld(true);
+      const W = n => { const v = new THREE.Vector3(); player.worldToLocal(b[n].getWorldPosition(v)); return v.toArray().map(x => +x.toFixed(2)); };
+      return { hR: W("HandR_028"), hL: W("HandL_020"), head: W("Head_011"), sR: W("ArmR_026"), lay: +playerRig.rotation.x.toFixed(2),
+        knee: +(b.KneeL_04.rotation.z - player.userData.restRot.KneeL_04.z).toFixed(2) }; };
+    window.goToMenu(); __dbg.goTo(0);
+    P.painted = false;
+    P.pos.copy(active.center).addScaledVector(active.exitDir, active.radius + 1);
+    startTransition(1);
+    const tr = transition, next = planets[1];
+    let launch = null, mid = null, near = null;
+    for (let f = 1; transition && f < 60 * 60; f++) {
+      updateTransition(step);
+      if (!transition) break;
+      const d = P.pos.distanceTo(next.center) / next.radius;
+      if (!launch && tr.t >= 0.45) launch = bones();
+      if (!mid && tr.t / tr.dur >= 0.5) mid = bones();
+      if (!near && d < 1.2) near = bones();
+    }
+    out.launch = launch; out.mid = mid; out.near = near;
+    // after the landing: a few frames of play
+    for (let i = 0; i < 90; i++) __dbg.step(1);
+    out.after = Object.assign(bones(), { gesture: !!P.gesture, state: __dbg.state });
+    // the ambush on the flight out of star 2: the paint hits and he flinches
+    __dbg.goTo(1);
+    P.painted = false;
+    P.pos.copy(active.center).addScaledVector(active.exitDir, active.radius + 1);
+    startTransition(2);
+    const ta = transition;
+    for (let f = 1; transition && f < 60 * 60; f++) {
+      updateTransition(step);
+      if (!transition) break;
+      if (ta.ambush && ta.ambush.hitT !== undefined && ta.t - ta.ambush.hitT >= 0.4) {
+        out.flinch = Object.assign(bones(), { gesture: P.gesture.filter(g => g.k > 0.05).map(g => g.name + ":" + g.k.toFixed(2)) });
+        break;
+      }
+    }
+    return out;
+  });
+  const { launch, mid, near, after, flinch } = flight;
+  c.ok("the launch: a fist up over his head", launch && launch.hR[1] > launch.head[1], launch);
+  c.ok("in the middle of the flight he lies forward with a fist ahead", mid && mid.lay > 0.7 && mid.hR[2] > mid.head[2], mid);
+  c.ok("near the next star his feet come down and his arms go out (upright, knees bent)", near && near.lay < 0.25 && near.knee > 0.4 && Math.abs(near.hR[0] - near.hL[0]) > 0.6, near);
+  c.ok("his pose changes along the flight (not frozen)", launch && mid && near && launch.hR.join() !== mid.hR.join() && mid.hR.join() !== near.hR.join(), { launch: launch && launch.hR, mid: mid && mid.hR, near: near && near.hR });
+  c.ok("after the landing he stands and walks as usual (no gesture, upright)", after.state === "PLAYING" && !after.gesture && Math.abs(after.lay) < 0.05, after);
+  c.ok("in the young villain's ambush he flinches when the paint hits (hands before his face)", flinch && flinch.gesture.some(g => g.startsWith("cower")) && flinch.hR[1] > flinch.sR[1] - 0.15 && flinch.hR[2] > flinch.sR[2], flinch);
+
+  c.ok("no page errors", h.errors.length === 0, h.errors);
+  const failed = c.report();
+  await h.close();
+  process.exit(failed ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });
