@@ -7,7 +7,7 @@ const H = require("./harness");
 
 (async () => {
   const shots = process.argv.includes("--shots");
-  const h = await H.open();
+  const h = await H.open({ query: process.argv.includes("--code-models") ? "?models=code" : "" });
   const { page } = h;
   const c = H.checker("mines");
   const ev = (fn, arg) => page.evaluate(fn, arg);
@@ -242,11 +242,32 @@ const H = require("./harness");
   await shot("rescue");
   r = Object.assign(r, await ev(() => {
     const d = window.__dbg, bm = d.BasaltMines.debug;
-    for (let i = 0; i < 60 * 7; i++) d.step(1);
-    return { rubbleGone: bm.state.rubbleMesh.visible === false, dk: bm.state.dk.state };
+    return { strikes: [bm.rubble] };
+  }));
+  for (let hit = 1; hit <= 3; hit++) {
+    r.strikes.push(await ev(target => {
+      const d = window.__dbg, bm = d.BasaltMines.debug;
+      for (let i = 0; i < 60 * 12 && bm.rubble.hits < target; i++) d.step(1);
+      return bm.rubble;
+    }, hit));
+    await shot("dk-hit-" + hit);
+  }
+  r = Object.assign(r, await ev(() => {
+    const d = window.__dbg, bm = d.BasaltMines.debug;
+    for (let i = 0; i < 60 * 5 && (bm.state.dk.state === "holding" || Drama.locked); i++) d.step(1);
+    return { rubbleGone: !bm.rubble.blocked && bm.rubble.rocks === 0, dk: bm.state.dk.state };
   }));
   c.ok("right switch: the cart reaches DK and the rescue starts", r.arrived && r.count === 1, r);
   c.ok("rescue uses the chamber framing", r.shot === "rescue", r);
+  c.ok("DK clears exactly three rock columns on separate hits",
+    r.strikes.map(x => x.hits).join() === "0,1,2,3" &&
+    r.strikes.map(x => x.rocks).join() === "9,6,3,0" &&
+    r.strikes.map(x => x.blocked).join() === "true,true,true,false", r.strikes);
+  c.ok("DK alternates arms, then strikes with both",
+    r.strikes.length === 4 && r.strikes[1].arms[0] < -1.2 && r.strikes[1].arms[1] > -0.5 &&
+    r.strikes[2].arms[1] < -1.2 && r.strikes[2].arms[0] > -0.5 &&
+    r.strikes[3].arms.every(a => a < -1.2), r.strikes);
+  c.ok("Detached rocks remain moving at impact and elbows extend", r.strikes.slice(1).every(x => x.moving >= 3 && x.elbows.some(a => a < 0.25)), r.strikes);
   c.ok("DK clears the rubble and walks out", r.rubbleGone && (r.dk === "walk" || r.dk === "waiting"), r);
 
   r = await ev(() => {

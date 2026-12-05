@@ -37,24 +37,26 @@ const Models = (() => {
       // segment down the front for the tie, so no limb is glued to the body along its length
       rig: {
         friend: true,                // cheers with the hero (Characters.cheer)
-        islands: 0.85,               // the fists rest by the feet: fists and feet each move whole
+        islands: 0,                  // arm surfaces must blend across the new elbow joints
         blend: 0.15,                 // a wide soft joint at the hips and shoulders
         bones: {
           body: { at: [0, 1.15, -0.8] },
           head: { parent: "body", at: [0, 2.25, 0.15] },
           armL: { parent: "body", at: [-0.85, 1.9, -0.05] }, armR: { parent: "body", at: [0.85, 1.9, -0.05] },
+          elbowL: { parent: "armL", at: [-0.98, 1.05, -0.13] }, elbowR: { parent: "armR", at: [0.98, 1.05, -0.13] },
           hipL: { parent: "body", at: [-0.4, 1.15, -0.88] }, hipR: { parent: "body", at: [0.4, 1.15, -0.88] }
         },
         segs: [
           ["body", [-0.25, 1.35, -0.85], [-0.3, 2.05, -0.2], 0.42], ["body", [0.25, 1.35, -0.85], [0.3, 2.05, -0.2], 0.42],
           ["body", [0, 2.0, -0.05], [0, 1.5, 0], 0.45], ["body", [0, 1.6, 0.2], [0, 0.55, 0.2], 0.12],
           ["head", [0, 2.45, 0.2], [0, 2.75, 0.8], 0.38],
-          ["armL", [-0.88, 1.95, -0.2], [-0.95, 0.8, -0.18], 0.33], ["armR", [0.88, 1.95, -0.2], [0.95, 0.8, -0.18], 0.33],
+          ["armL", [-0.88, 1.95, -0.2], [-0.98, 1.05, -0.13], 0.33], ["armR", [0.88, 1.95, -0.2], [0.98, 1.05, -0.13], 0.33],
+          ["elbowL", [-0.98, 1.05, -0.13], [-1.02, 0.28, 0.25], 0.36], ["elbowR", [0.98, 1.05, -0.13], [1.02, 0.28, 0.25], 0.36],
           ["hipL", [-0.4, 1.2, -0.88], [-0.42, 0.2, -0.92], 0.3], ["hipR", [0.4, 1.2, -0.88], [0.42, 0.2, -0.92], 0.3]
         ],
         walk: { legs: [["hipL"], ["hipR"]], arms: ["armL", "armR"], stride: 1.7, full: 5, amp: 0.5, bobAmt: 0.07, sway: 0.05 },
         head: "head", breathe: "body", breatheAmt: 0.012, lookFar: 1.6,
-        follow: { armL: { z0: 2.8 }, armR: { z0: -2.8 } }        // the stand-in's arms hang at +-2.8 when lowered
+        follow: { armL: { z0: 2.8 }, armR: { z0: -2.8 }, elbowL: { direct: true, sign: -1 }, elbowR: { direct: true, sign: -1 } }        // the stand-in's arms hang at +-2.8 when lowered
       }
     },
     goomba: {
