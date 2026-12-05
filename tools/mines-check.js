@@ -242,11 +242,25 @@ const H = require("./harness");
   await shot("rescue");
   r = Object.assign(r, await ev(() => {
     const d = window.__dbg, bm = d.BasaltMines.debug;
-    for (let i = 0; i < 60 * 7; i++) d.step(1);
-    return { rubbleGone: bm.state.rubbleMesh.visible === false, dk: bm.state.dk.state };
+    const strikes = [bm.rubble];
+    for (let i = 0; i < 60 * 12; i++) {
+      d.step(1);
+      const now = bm.rubble;
+      if (now.hits !== strikes[strikes.length - 1].hits) strikes.push(now);
+      if (bm.state.dk.state !== "holding") break;
+    }
+    return { strikes, rubbleGone: bm.state.rubbleMesh.visible === false, dk: bm.state.dk.state };
   }));
   c.ok("right switch: the cart reaches DK and the rescue starts", r.arrived && r.count === 1, r);
   c.ok("rescue uses the chamber framing", r.shot === "rescue", r);
+  c.ok("DK clears exactly three rock columns on separate hits",
+    r.strikes.map(x => x.hits).join() === "0,1,2,3" &&
+    r.strikes.map(x => x.rocks).join() === "9,6,3,0" &&
+    r.strikes.map(x => x.blocked).join() === "true,true,true,false", r.strikes);
+  c.ok("DK alternates arms, then strikes with both",
+    r.strikes.length === 4 && r.strikes[1].arms[0] < -1.2 && r.strikes[1].arms[1] > -0.5 &&
+    r.strikes[2].arms[1] < -1.2 && r.strikes[2].arms[0] > -0.5 &&
+    r.strikes[3].arms.every(a => a < -1.2), r.strikes);
   c.ok("DK clears the rubble and walks out", r.rubbleGone && (r.dk === "walk" || r.dk === "waiting"), r);
 
   r = await ev(() => {
