@@ -301,15 +301,19 @@ const Characters = (() => {
         c.breathe.scale.set(1 - s * c.breatheAmt * 0.5, 1 + s * c.breatheAmt, 1 - s * c.breatheAmt * 0.5);
       }
       if (c.head && c.lk) { c.head.rotation.y -= c.lk.y; c.head.rotation.x -= c.lk.x; }   // take back last frame's look
+      if (c.head && c.gh) { c.head.rotation.y -= c.gh.y; c.head.rotation.x -= c.gh.x; c.head.rotation.z -= c.gh.z; }   // and its gesture
       if (c.cheerT > 0) c.cheerT = Math.max(0, c.cheerT - dt);
       c.cheerE = c.cheerT > 0 && !c.drive ? clamp(c.cheerT / 0.3, 0, 1) * clamp((CHEER - c.cheerT) / 0.3, 0, 1) : 0;
       c.startleT = Math.max(0, (c.startleT || 0) - dt);
       const elapsed = STARTLE - c.startleT;
       c.startleE = c.drive ? 0 : clamp(elapsed / 0.12, 0, 1) * clamp(c.startleT / 0.65, 0, 1);
+      // a gesture of cowering is the startle held (arms over the face, the body pulled back)
+      c.startleE = Math.max(c.startleE, gestureK(c, "cower"));
       if (c.sk) unstrike(c);          // take back last frame's cross, so the walk eases from its own pose
       if (c.walk) walk(c, dt, onStep && speed > 0.8 && Math.abs(vUp) < 2.6 ? onStep : null);
       if (c.tick) c.tick(time, dt, c);
       if (c.head) lookAtHero(c, dt);
+      if (c.head) gestureHead(c);
       if (c.walk && c.walk.strike && c.drive && c.drive.cross) strike(c, c.drive.cross);
     }
     for (const M of mounts) ride(M);
@@ -320,17 +324,19 @@ const Characters = (() => {
   // down, and turns it back slowly when he leaves. The turn is added after the character's own
   // head motion and taken back before it next frame, so the two never fight. The character the
   // player is driving (c.drive) does not look at itself.
-  let target = null, storyRange = 1;
-  function look(p, story) {
+  let target = null, storyRange = 1, lookSkip = null;
+  // skip: an object whose characters keep their own heads (the speaker in a story scene)
+  function look(p, story, skip) {
     if (p) (target || (target = new V3())).copy(p); else target = null;
     storyRange = story ? 1.8 : 1;
+    lookSkip = skip || null;
   }
   const _hp = new V3(), _hl = new V3();
   function lookAtHero(c, dt) {
     const L = c.lk || (c.lk = { x: 0, y: 0 });
     let wy = 0, wx = 0;
     c.near = false;
-    if (target && !c.drive && c.head.parent) {
+    if (target && !c.drive && c.head.parent && !(lookSkip && under(c.root, lookSkip))) {
       c.head.getWorldPosition(_hp);
       const far = (c.lookFar || 1) * storyRange;                                     // a big character notices from farther
       const dist = _hp.distanceTo(target), w = clamp((8 * far - dist) / (3 * far), 0, 1);
@@ -354,7 +360,7 @@ const Characters = (() => {
   // seconds between actions, and an action the hero interrupts winds down quickly.
   function idle(c, dt, dur) {
     const I = c.idleS || (c.idleS = { wait: 4 + Math.random() * 6, t: -1 });
-    const calm = !c.drive && c.speed < 0.3 && !c.near;
+    const calm = !c.drive && c.speed < 0.3 && !c.near && !(c.gest && c.gest.length);
     if (I.t < 0) { if (calm) { I.wait -= dt; if (I.wait <= 0) I.t = 0; } return 0; }
     I.t += dt * (calm ? 1 : 4);
     const u = I.t / dur;
@@ -372,6 +378,63 @@ const Characters = (() => {
     for (const c of live) if (c.friend && showing(c.probe)) c.startleT = STARTLE;
   }
   function cheer() { for (const c of live) if (c.friend && showing(c.probe)) c.cheerT = CHEER; }
+
+  // ---------- behaviour: gestures (issue #92) ----------
+  // gesture(obj, name, k) puts a named gesture on the character under obj at weight k (0 to 1);
+  // gesture(obj, [[name, k], ...]) puts several in layers, each blended over the ones before it,
+  // so one gesture fades into the next. They stay until the caller changes them, so the story
+  // scenes (js/story.js) blend them in and out on their own clock. It moves only the parts each
+  // character already has: the arms of the walk cycle (the code characters and the rigged
+  // models), the brother's elbow and lantern, and the head. An arm the level holds up (restZ
+  // past 1.3) is left alone, as with cheering.
+  // Each entry gives an arm's target (x: forward and up when negative; z: outward, signed by
+  // side s; e: the elbow, bent when negative) for the gesturing arm (main: the free hand) and the
+  // other one (null: the other arm keeps its own pose). Units as in walk().
+  const GESTURES = {
+    talk:  (main, t, s) => main ? { x: -0.75 + 0.22 * Math.sin(t * 5.3), z: s * (0.3 + 0.1 * Math.sin(t * 3.1)), e: -1.15 } : { x: -0.12, z: s * 0.1, e: -0.3 },
+    show:  (main, t, s) => main ? { x: -0.75 + 0.22 * Math.sin(t * 5.3), z: s * 0.3, e: -1.15 } : null,     // the brother holds the lantern out (his tick)
+    wave:  (main, t, s) => main ? { x: -2.55, z: s * (0.5 + 0.42 * Math.sin(t * 11)), e: -0.35 } : null,
+    point: (main, t, s) => main ? { x: -1.5, z: s * 0.1, e: 0 } : { x: 0.1, z: s * 0.05, e: -0.2 },
+    fist:  (main, t, s) => main ? { x: -2.15 + 0.28 * Math.sin(t * 15), z: s * 0.35, e: -1.5 } : null,
+    up:    (main, t, s) => ({ x: -2.7 + 0.15 * Math.sin(t * 12 + s), z: s * 0.32, e: -0.2 }),
+    wide:  (main, t, s) => ({ x: -0.9, z: s * 1.05, e: -0.15 }),
+    shy:   (main, t, s) => ({ x: -0.42, z: -s * 0.32, e: -0.75 }),
+    flail: (main, t, s) => ({ x: -1.3 + 1.2 * Math.sin(t * 9 + (s > 0 ? Math.PI : 0)), z: s * (1.0 + 0.45 * Math.sin(t * 7 + s * 2)), e: -0.5 })
+  };
+  // the head: x nods (down when positive), y turns, z tilts
+  const HEADS = {
+    talk: (t) => ({ x: 0.07 * Math.sin(t * 6.5), y: 0, z: 0.05 * Math.sin(t * 2.3) }),
+    show: (t) => ({ x: 0.06 * Math.sin(t * 6.5), y: 0, z: 0.06 }),
+    fist: (t) => ({ x: 0.08, y: 0.16 * Math.sin(t * 9), z: 0 }),
+    up:   (t) => ({ x: -0.22, y: 0, z: 0.06 * Math.sin(t * 7) }),
+    wave: (t) => ({ x: -0.05, y: 0, z: 0.1 * Math.sin(t * 5.5) }),
+    shy:  (t) => ({ x: 0.36, y: 0.22, z: 0.12 }),
+    flail: (t) => ({ x: -0.15, y: 0.2 * Math.sin(t * 6), z: 0 })
+  };
+  const _g0 = { x: 0, y: 0, z: 0 };
+  function gesture(obj, name, k) {
+    if (!obj) return;
+    const list = (Array.isArray(name) ? name : [[name, k]])
+      .filter(([n, w]) => n && w > 0.001 && (GESTURES[n] || HEADS[n] || n === "cower"))
+      .map(([n, w]) => ({ name: n, k: clamp(w, 0, 1) }));
+    for (const c of live) {
+      for (let p = c.root; p; p = p.parent) if (p === obj) { c.gest = list.length ? list : null; break; }
+    }
+  }
+  // the weight of one gesture among a character's layers
+  function gestureK(c, name) { let k = 0; if (c.gest) for (const G of c.gest) if (G.name === name) k = Math.max(k, G.k); return k; }
+  // the arm that gestures: the free hand (the brother's left holds the lantern, the young
+  // villain's right the brush), else the right one
+  function mainArm(c) { return c.gestArm !== undefined ? c.gestArm : (c.walk && c.walk.arms[1] ? 1 : 0); }
+  function gestureHead(c) {
+    const out = c.gh || (c.gh = { x: 0, y: 0, z: 0 });
+    out.x = out.y = out.z = 0;
+    if (c.gest) for (const G of c.gest) {
+      const f = HEADS[G.name], h = f ? f(time) : _g0;
+      out.x += (h.x - out.x) * G.k; out.y += (h.y - out.y) * G.k; out.z += (h.z - out.z) * G.k;
+    }
+    c.head.rotation.x += out.x; c.head.rotation.y += out.y; c.head.rotation.z += out.z;
+  }
 
   // a seat on a mount (the brother on the dinosaur, star 3) follows the body of whichever mount
   // is showing, the code version or the installed model: its bob, landing dip, lean and breath
@@ -422,6 +485,8 @@ const Characters = (() => {
     });
     const punch = c.drive && c.drive.punch || 0;
     const surprise = c.startleE || 0;
+    // the gestures (gesture()): their arm targets, each blended in by its weight, in layers
+    const layers = c.gest ? c.gest.filter(G => GESTURES[G.name]) : null, main = layers && layers.length ? mainArm(c) : -1;
     W.arms.forEach((A, i) => {
       if (!A) return;
       let x = (i ? -s : s) * 0.9, z = 0;                          // against the leg on the same side
@@ -429,6 +494,14 @@ const Characters = (() => {
       if (i === 1 && punch > 0 && !W.noPunch && !(W.strike && c.drive.cross)) { x = -1.55 * punch; z = -0.12 * punch; }
       const ch = (c.cheerE || 0) * (1 - surprise);
       if (ch > 0 && Math.abs(A.userData.restZ || 0) < 1.3) { x += (-2.7 + Math.sin(time * 12 + i) * 0.15 - x) * ch; z += ((i ? 1 : -1) * 0.3 - z) * ch; }
+      let ge = null, gk = 0;                                    // the elbow the gestures want, and how much
+      if (main >= 0 && Math.abs(A.userData.restZ || 0) < 1.3) for (const G of layers) {
+        const gt = GESTURES[G.name](i === main, time, i ? 1 : -1);
+        if (!gt) continue;
+        const w = G.k * (1 - surprise);
+        x += (gt.x - x) * w; z += (gt.z - z) * w;
+        ge = ge === null ? gt.e : ge + (gt.e - ge) * w; gk = Math.max(gk, w);
+      }
       const guard = Math.abs(A.userData.restZ || 0) < 1.3 ? surprise : 0;
       x += (-1.45 - x) * guard;
       z += ((i ? 1 : -1) * 0.22 - z) * guard;
@@ -439,6 +512,7 @@ const Characters = (() => {
       const E = W.elbows && W.elbows[i];
       if (E) {
         let e = air ? -0.7 : -(0.15 + Math.max(0, -x) * 0.7 * k + 0.25 * k);
+        if (ge !== null) e += (ge - e) * gk;
         e += (-0.95 - e) * guard;
         if (i === 1 && punch > 0) e *= 1 - punch;
         E.rotation.x += (e - E.rotation.x) * Math.min(1, dt * 16);
@@ -786,10 +860,13 @@ const Characters = (() => {
       head.rotation.y = Math.sin(t * 0.5 + c.seed) * 0.12 * (1 - e) - 0.3 * e;
       head.rotation.x = Math.sin(t * 0.37 + c.seed) * 0.04 * (1 - e) + 0.22 * e;
       if (!lantern) return;
-      const ch = c.cheerE || 0;                                  // cheering: the lantern high over his head
-      arms[0].sw.rotation.x = -0.45 - 0.75 * e - 2.2 * ch;
-      arms[0].el.rotation.x = -1.1 * e * (1 - ch);
-      arms[0].sw.rotation.z = -0.05 + 0.2 * e;
+      // gestures (issue #92): he holds the lantern out to show it, lifts it with both hands up,
+      // and raises it before his face when he cowers
+      const show = gestureK(c, "show"), guard = c.startleE || 0;
+      const ch = Math.max(c.cheerE || 0, gestureK(c, "up"), gestureK(c, "wave")) * (1 - guard);   // cheering: the lantern high over his head
+      arms[0].sw.rotation.x = (-0.45 - 0.75 * e - 2.2 * ch) * (1 - show) - 1.65 * show - 0.75 * guard * (1 - show);
+      arms[0].el.rotation.x = -1.1 * e * (1 - ch) * (1 - show) - 0.35 * show - 0.9 * guard;
+      arms[0].sw.rotation.z = (-0.05 + 0.2 * e) * (1 - show) + 0.12 * show;
       arms[0].el.updateWorldMatrix(true, false); g.updateWorldMatrix(true, false);
       lantern.position.copy(g.worldToLocal(arms[0].el.localToWorld(_g.copy(grip))));
     };
@@ -1522,7 +1599,8 @@ const Characters = (() => {
   }
 
   return {
-    update, drive, part, eyes, attach, mount, look, cheer, startle, tongue, tongueReach,
+    update, drive, part, eyes, attach, mount, look, cheer, startle, tongue, tongueReach, gesture,
+    gestures: Object.keys(GESTURES).concat("cower"),
     brother, mushroomWalker, wingedTurtle, basaltBeetle, mineMonkey, youngVillain, inkSquid, bigApe, dinosaur, mushroomFriend, swampSnapper,
     get count() { return live.length; },
     rigs: () => live            // QA: the animation state of every character

@@ -1607,6 +1607,7 @@ const ui = {
   fade: document.getElementById("fade"),
   skip: document.getElementById("skip"),
   storyNext: document.getElementById("storyNext"),
+  cueSkip: document.getElementById("storyCueSkip"),
   stickBase: document.getElementById("stickBase"),
   stickKnob: document.getElementById("stickKnob")
 };
@@ -1668,7 +1669,9 @@ window.addEventListener("keydown", e => {
   if (Drama.locked) {
     if (e.code === "Space" && e.target === document.getElementById("storyCueSkip")) return;
     if (e.code === "Space") e.preventDefault();
-    if (!e.repeat && ["Space", "KeyJ", "KeyF", "KeyK", "Escape"].includes(e.code)) Drama.dismiss();
+    // a scene that talks (talkScene): Space, Enter, the right arrow or Punch is Next; Escape skips it
+    if (!e.repeat && e.code === "Escape") Drama.dismiss();
+    else if (!e.repeat && (["Space", "KeyJ", "KeyF", "KeyK"].includes(e.code) || (Drama.talking && ["Enter", "NumpadEnter", "ArrowRight"].includes(e.code)))) Drama.advance();
     return;
   }
   if ((e.code === "Enter" || e.code === "NumpadEnter") && ui.hint.classList.contains("show")) { e.preventDefault(); hintOff(); return; }
@@ -1743,7 +1746,8 @@ document.addEventListener("touchstart", e => {
   }
   if (Drama.locked) {
     if (e.target === ui.hudSound) return;
-    Drama.dismiss(); e.preventDefault(); return;
+    if (e.target === ui.cueSkip) Drama.dismiss(); else Drama.advance();
+    e.preventDefault(); return;
   }
   if (state !== S.PLAYING && state !== S.TRANSITION) return;
   for (const t of e.changedTouches) {
@@ -1795,7 +1799,7 @@ let mouseDown = false, mouseLastX = 0;
 let mouseLastY = 0;
 renderer.domElement.addEventListener("mousedown", e => {
   if (state === S.STORY) { Story.next(); return; }
-  if (Drama.locked) { if (e.button === 0) Drama.dismiss(); return; }
+  if (Drama.locked) { if (e.button === 0) Drama.advance(); return; }
   mouseDown = true; mouseLastX = e.clientX; mouseLastY = e.clientY;
 });
 window.addEventListener("mouseup", () => { mouseDown = false; });
@@ -1917,6 +1921,60 @@ function playScene(id, options) {
   });
 }
 
+// A scene in a level where the characters talk (issue #117): one line at a time in a speech
+// bubble over the speaker (js/dialogue.js), said aloud in his voice where the browser can speak
+// (the voices of js/story.js), with Next once the line is typed and said, as in the story scenes.
+// A tap, Space or Enter is Next; Escape or Skip scene skips them all. The world waits (pauseWorld),
+// but the characters breathe and gesture: act(i, t, dt) runs every frame with the line i and the
+// seconds t since it began, and sets gestures (Characters.gesture, ctx.heroGesture, Bowser's own).
+// lines: [{ who, text, obj() }] (obj: the object the bubble rides on; none or hidden: a voice
+// from out of sight, the bubble at the top with no tail); frame(i, t) gives the camera.
+let talkGesture = null, talking = false;
+function talkScene(id, o) {
+  const lines = o.lines, voice = Story.voice;
+  let i = -1, lt = 0, ready = false, ended = false, clock = 0;
+  const begin = n => {
+    i = n; lt = 0; ready = false;
+    const L = lines[i], sound = Audio.on && voice.available;
+    const obj = L.obj ? L.obj() : null;
+    Dialogue.say(L.who, L.text, obj && obj.visible ? obj : null, { keep: true, quiet: sound });
+    if (sound) voice.say(L.who, L.text, clock);
+    ui.storyNext.classList.remove("on");
+    if (L.start) L.start();
+  };
+  const next = () => {
+    if (ended) return;
+    if (!Dialogue.done) { Dialogue.finish(); return; }                // the whole line at once
+    voice.stop();
+    if (i < lines.length - 1) begin(i + 1); else ended = true;
+  };
+  return playScene(id, {
+    score: o.score, heading: o.heading, text: o.text, color: o.color, flash: o.flash,
+    duration: 1e6, pauseWorld: true,
+    start() {
+      talkGesture = null; talking = true;
+      P.vel.set(0, 0, 0);                                             // he stands still to talk
+      if (o.start) o.start();
+      begin(0);
+    },
+    progress(k, time, dt) {
+      clock = time; lt += dt;
+      if (o.act) o.act(i, lt, dt);
+      if (!Audio.on && voice.busy) voice.stop();                       // Sound switched off mid-line
+      if (!ready && Dialogue.done && !voice.speaking(clock)) { ready = true; ui.storyNext.classList.add("on"); }
+      if (window.__dbg && __dbg.autoTalk && lt > 0.02) { voice.stop(); Dialogue.finish(); next(); }   // the checks: a reader who reads at once
+    },
+    next,
+    complete: () => ended,
+    finish() {
+      voice.stop(); Dialogue.clear(); talkGesture = null; talking = false;
+      ui.storyNext.classList.remove("on");
+      if (o.finish) o.finish();
+    },
+    frame: (k, time) => o.frame ? o.frame(i, lt) : null
+  });
+}
+
 function heroFrame(back, height, side) {
   const look = P.pos.clone().addScaledVector(P.up, 1);
   const right = new THREE.Vector3().crossVectors(camDir, P.up).normalize();
@@ -2023,6 +2081,7 @@ function clearStory() {
   SlowMo.clear();
   gateTrail = null;
   Drama.clear();
+  Dialogue.clear(); talkGesture = null; talking = false; ui.storyNext.classList.remove("on");
   clearSceneInput();
   for (const p of planets) if (p.gate) {
     p.gate.ring.scale.setScalar(1);
@@ -2035,6 +2094,10 @@ const wgEnv = {
   P: P, t: 0, grounded: false, isTouch: isTouch,
   Audio: Audio, Particles: Particles, toast: toast, hint: hint,
   cue(id) { return Drama.sound(id, Audio); }, scene: playScene, celebrateAbility, subjectFrame, revealGate,
+  // a scene where the characters talk, and the hero's gestures in it (issue #117)
+  talk: talkScene, heroGesture(g) { talkGesture = g; }, get hero() { return player; },
+  // a line said over the play, without stopping it (Bowser's cry as the kick sends him flying)
+  say(who, text, obj) { Dialogue.say(who, text, obj && obj.visible ? obj : null); },
   hurt: hurtWind, die: hazardDeath, teleport: teleportPlayer, restoreHealth() { P.health = 3; updateHud(); }, fade: fadeFlash,
   shake(v) { camShake = Math.max(camShake, v); }, refreshHud() { updateHud(); },
   // the hero's blow landed on an opponent at `at` (world); knockout: it is down (js/slowmo.js, issue #90)
@@ -2103,7 +2166,7 @@ function endStory(kind) {
 }
 Dialogue.attach({ Audio, camera });
 ui.skip.addEventListener("click", e => { e.stopPropagation(); if (state === S.STORY) Story.skip(true); });
-ui.storyNext.addEventListener("click", e => { e.stopPropagation(); if (state === S.STORY) Story.next(); });
+ui.storyNext.addEventListener("click", e => { e.stopPropagation(); if (state === S.STORY) Story.next(); else if (Drama.locked) Drama.advance(); });
 Story.attach({
   scene, camera, planets, player, playerRig, P, Audio, Particles, toast, hint, fade: fadeFlash,
   poseHero(dt, up) { poseHero(dt, up); },
@@ -2733,6 +2796,67 @@ function poseHero(dt, up, climb) {
       playerRig.position.y += clamp(attackSole.delta.y, -.11, rearShoe ? .067 : .11) * plantWeight;
     }
     if (climb) poseClimb(b, rest, climb);
+    if (P.gesture) for (const G of Array.isArray(P.gesture) ? P.gesture : [P.gesture]) if (G.k > 0 && HERO_GESTURES[G.name]) heroGesture(b, rest, G);
+  }
+}
+
+// ---------- the hero's gestures (issue #92) ----------
+// P.gesture = { name, k } (set by the story scenes, js/story.js, and the flights between stars)
+// lays a gesture over the pose at weight k; a list of them is laid in layers, each blended over
+// the ones before it, so one gesture fades into the next. Each upper arm is aimed along a
+// direction in the hero's own frame (x left, y up, z forward), the way the uppercut aims its
+// arm: the measured shoulder-to-elbow line is turned onto it, so no Euler guess on this rig.
+// The elbow bends by its local Z (mirrored L/R), a fist curls the fingers. fly lays the whole
+// body forward about the waist; flat legs and pointed toes. Rotations only.
+const HERO_GESTURES = {
+  wave:  t => ({ R: [-0.42 - 0.3 * Math.sin(t * 10), 0.88, 0.12], eR: 0.3 }),
+  point: () => ({ R: [-0.12, 0.12, 1], eR: 0.04, L: [0.25, -0.95, 0.05], eL: 0.4 }),
+  talk:  t => ({ R: [-0.4, -0.62 + 0.12 * Math.sin(t * 5.3), 0.62], eR: 1.25 + 0.2 * Math.sin(t * 4.1) }),
+  fist:  t => ({ R: [-0.3, 0.95, 0.12 + 0.1 * Math.sin(t * 14)], eR: 0.12, fistR: 1 }),
+  up:    t => ({ R: [-0.32, 0.94, 0.1 + 0.08 * Math.sin(t * 12)], L: [0.32, 0.94, 0.1 + 0.08 * Math.sin(t * 12 + 1)], eR: 0.15, eL: 0.15 }),
+  wide:  () => ({ R: [-0.88, 0.32, 0.36], L: [0.88, 0.32, 0.36], eR: 0.2, eL: 0.2 }),
+  fly:   () => ({ R: [-0.12, 0.3, 1], eR: 0.05, fistR: 1, L: [0.3, -0.85, -0.45], eL: 0.15, fistL: 0.6, lay: 1.05 }),
+  brace: t => ({ R: [-0.78, -0.15, 0.6], L: [0.78, -0.15, 0.6], eR: 0.35, eL: 0.35, knees: 0.75 }),
+  cower: () => ({ R: [-0.32, -0.08, 0.95], L: [0.32, -0.08, 0.95], eR: 1.75, eL: 1.75, fistR: 0.8, fistL: 0.8, back: 0.22 })
+};
+const _gDir = new THREE.Vector3(), _gQ = new THREE.Quaternion();
+function aimHeroArm(A, E, dir, w) {
+  E.getWorldPosition(armFrom);
+  A.getWorldPosition(armTo);
+  armFrom.sub(armTo).normalize();
+  playerRig.getWorldQuaternion(_gQ);
+  armTo.set(dir[0], dir[1], dir[2]).normalize().applyQuaternion(_gQ);
+  if (armFrom.lengthSq() < .5) return;
+  A.parent.getWorldQuaternion(armParent).invert();
+  armFrom.applyQuaternion(armParent);
+  armTo.applyQuaternion(armParent);
+  armLift.setFromUnitVectors(armFrom, armTo).slerp(armIdentity, 1 - w);
+  A.quaternion.premultiply(armLift);
+  A.updateMatrixWorld(true);
+}
+function heroGesture(b, rest, G) {
+  const g = HERO_GESTURES[G.name](clock.elapsedTime), k = clamp(G.k, 0, 1);
+  if (g.lay) {                       // lie forward about the waist (0.8 up), as if flying
+    const a = g.lay * k;
+    playerRig.rotation.x += a;
+    playerRig.position.y += 0.8 * (1 - Math.cos(a));
+    playerRig.position.z -= 0.8 * Math.sin(a);
+    for (const n of ["KneeL_04", "KneeR_07"]) if (b[n]) b[n].rotation.z += (rest[n].z - b[n].rotation.z) * k;
+    if (b.FootL_05) b.FootL_05.rotation.z += -0.5 * k;
+    if (b.FootR_08) b.FootR_08.rotation.z += -0.5 * k;
+  }
+  if (g.back) playerRig.rotation.x -= g.back * k;
+  if (g.knees) {
+    if (b.KneeL_04) b.KneeL_04.rotation.z += (rest.KneeL_04.z + g.knees - b.KneeL_04.rotation.z) * k;
+    if (b.KneeR_07) b.KneeR_07.rotation.z += (rest.KneeR_07.z - g.knees - b.KneeR_07.rotation.z) * k;
+  }
+  playerRig.updateMatrixWorld(true);
+  for (const [s, A, E, sign] of [["R", b.ArmR_026, b.ElbowR_027, 1], ["L", b.ArmL_018, b.ElbowL_019, -1]]) {
+    if (!g[s] || !A || !E) continue;
+    const eRest = s === "R" ? rest.ElbowR_027.z : rest.ElbowL_019.z;
+    E.rotation.z += (eRest + sign * (g["e" + s] || 0) - E.rotation.z) * k;
+    aimHeroArm(A, E, g[s], k);
+    if (g["fist" + s]) curlHand(b, rest, s, g["fist" + s] * k);
   }
 }
 
@@ -2780,6 +2904,12 @@ function updatePlaying(dt) {
     const level = levelOf(active);
     if (level && !Drama.pauseWorld) level.update(dt, wgFrame());
     if (P.cine) cineHero(dt);
+    else if (talking) {                   // a talking scene (issue #117): he turns to whoever he faces and gestures
+      P.gesture = talkGesture;
+      orientPlayer(P.up, P.face, 0.12);
+      poseHero(dt, P.up);
+      P.gesture = null;
+    }
     return;
   }
   // camera yaw from input
@@ -3028,6 +3158,7 @@ function updatePlaying(dt) {
   if (moving) P.face.copy(moveDir);
 
   const previousStep = Math.floor((P.walkPhase + Math.PI / 2) / Math.PI);
+  P.gesture = null;                 // the scenes' and the flights' gestures (issue #92) stay out of play
   poseHero(dt, up);
   // footsteps (issue #34): a sound and a print each time a foot comes down
   const stepSpeed = new THREE.Vector3().copy(P.vel).sub(up.clone().multiplyScalar(P.vel.dot(up))).length();
@@ -3225,6 +3356,21 @@ function updateCameraFollow(dt, extra) {
   camera.lookAt(look);
 }
 
+// The hero's pose on the way (issue #92). Before, poseHero did not run during a flight and he froze
+// in the last pose of play, often mid-step. Now: a fist up at the launch, then he lies forward with
+// a fist ahead, brings his feet down and his arms out as the next star comes near (from 1.9 radii
+// to 1.25), and flinches when the young villain's paint hits him (the ambush out of star 2).
+function poseFlight(tr, pos, dt) {
+  const ss = THREE.MathUtils.smoothstep, next = planets[tr.next];
+  const brace = 1 - ss(pos.distanceTo(next.center) / next.radius, 1.25, 1.9);
+  const fist = ss(tr.t, 0, 0.2) * (1 - ss(tr.t, 0.9, 1.5));
+  const hit = tr.ambush && tr.ambush.hitT !== undefined ? tr.t - tr.ambush.hitT : -1;
+  const flinch = hit < 0 ? 0 : ss(hit, 0, 0.12) * (1 - ss(hit, 0.8, 1.3));
+  P.vel.set(0, 0, 0); P.grounded = false; P.climbing = false; P.punchT = 0;
+  P.gesture = [{ name: "fly", k: ss(tr.t, 0.7, 1.5) * (1 - brace) }, { name: "fist", k: fist }, { name: "brace", k: brace }, { name: "cower", k: flinch }];
+  poseHero(dt, P.up);
+}
+
 function updateTransition(dt) {
   const tr = transition;
   tr.t += dt;
@@ -3261,6 +3407,7 @@ function updateTransition(dt) {
     }
     orientPlayer(P.up, dir, 1 - Math.pow(0.85, dt * 60));
   }
+  poseFlight(tr, pos, dt);
 
   // the next star's own sky comes back as the hero enters its air, by the distance (2 radii), not the clock
   const next = planets[tr.next];
@@ -3314,7 +3461,7 @@ function updateAmbush(tr, k, pos, dt) {
     const from = villain.tip.getWorldPosition(new THREE.Vector3());
     villainPaint.position.copy(from).lerp(pos.clone().addScaledVector(P.up, 0.9), Math.min(1, a.t / 0.45));
     if (a.t >= 0.45) {
-      a.stage = 3; villainPaint.visible = false; P.painted = true;
+      a.stage = 3; a.hitT = tr.t; villainPaint.visible = false; P.painted = true;
       Particles.spawn(pos.clone().addScaledVector(P.up, 0.9), 0xb050ff, 40, 5);
       Audio.boom(); camShake = 0.5;
       if (!Drama.sound("curse", Audio)) Audio.hurt();
@@ -3368,6 +3515,7 @@ function updatePlayFrame(dt, gameDt = dt) {
   updatePlaying(gameDt);
   if (state === S.PLAYING) updateCameraFollow(dt, P.grounded ? 0 : 1.2);
   Drama.tick(dt);
+  Dialogue.update(dt);                     // the bubbles of a talking scene in a level (issue #117)
   if (state === S.PLAYING) updateGateTrail(dt);
 }
 
@@ -3422,7 +3570,8 @@ function animate() {
   updateAvatar();
   // the characters notice the hero: they turn their heads to him when he is near
   const storyAttention = state === S.PLAYING && Drama.locked ? camShotLook : null;
-  Characters.look(storyAttention || (state === S.PLAYING ? lookPoint.copy(P.pos).addScaledVector(P.up, 1.3) : state === S.STORY ? Story.lookPoint(lookPoint) : null), !!storyAttention);
+  Characters.look(storyAttention || (state === S.PLAYING ? lookPoint.copy(P.pos).addScaledVector(P.up, 1.3) : state === S.STORY ? Story.lookPoint(lookPoint) : null),
+    !!storyAttention || state === S.STORY, state === S.STORY ? Story.lookSkip : null);   // in a story scene they look across the village (issue #92)
   const worldIsRunning = state === S.PLAYING && !dbgPause && !Drama.pauseWorld;
   Characters.update(gameDt, worldIsRunning ? playCharacterStep : null);
   if (!worldIsRunning) Audio.effects?.stopLoops();
