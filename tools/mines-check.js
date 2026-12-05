@@ -272,6 +272,13 @@ const H = require("./harness");
     return {meshes,edges,maxRatio,stretched,invalid};
   });
   for (let hit = 1; hit <= 3; hit++) {
+    await ev(target => {
+      const d=window.__dbg, bm=d.BasaltMines.debug;
+      const wind=5.7+(target-1+0.34)*1.15;
+      for(let i=0;i<720 && bm.state.rescueT<wind;i++) d.step(1);
+    },hit);
+    skinSamples.push(await skinProbe());
+    await shot("dk-windup-" + hit);
     r.strikes.push(await ev(target => {
       const d = window.__dbg, bm = d.BasaltMines.debug;
       for (let i = 0; i < 60 * 12 && bm.rubble.hits < target; i++) d.step(1);
