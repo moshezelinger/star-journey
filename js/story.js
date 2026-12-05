@@ -731,10 +731,13 @@ const Story = (() => {
       camTo(surf(lerp(4.5, 2, k), lerp(9.6, 18, k), lerp(2.3, 12, k)), surf(0, -3, lerp(3.3, 16, k)), Math.min(1, dt * 3));
     }
     const hf = run.fly.hero;
-    if (t >= APPROACH) once("arrival-sky", () => {
-      WindGardens.arrivalDetail(.6);
-      env.arrivalSky();
-    });
+    if (t >= APPROACH) {
+      once("arrival-sky", () => {
+        WindGardens.arrivalDetail(.6);
+        env.arrivalSky();
+      });
+      WindGardens.advanceMill(env.reducedMotion() ? 0 : dt);
+    }
     if (t >= TOUCHDOWN) {
       recoverAtLanding(Math.min(t, INTRO_END) - TOUCHDOWN, dt);
       if (t >= INTRO_END) finish();
