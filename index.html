@@ -2135,6 +2135,10 @@ const wgEnv = {
     if (knockout) { Audio.effect("slowHit"); Drama.pulse("white", 0.4); }
   },
   viewAspect() { return camera.aspect; },
+  facePlayer(target) {
+    P.face.copy(projectTangent(target.clone().sub(P.pos), P.up));
+    orientPlayer(P.up, P.face, 1);
+  },
   heightOf(pl) { return pl.pos.distanceTo(active.center) - active.radius; },
   win() { finishJourney(); }
 };
@@ -3439,7 +3443,7 @@ function updateTransition(dt) {
       P.up.lerp(tr.endDir, e).normalize();
       camUp.lerp(P.up, Math.min(1, dt * 3)).normalize();
       const camWant = pos.clone().addScaledVector(dir, -11).addScaledVector(camUp, 3.5);
-      const close = tr.ambush && tr.ambush.stage >= 1 && tr.ambush.stage < 4;
+      const close = tr.ambush && k > 0.25 && k < 0.66;
       if (FX.drama && close && !reduceMotion.matches) {
         camWant.addScaledVector(new THREE.Vector3().crossVectors(dir, camUp).normalize(), -2.5);
       }
@@ -3466,7 +3470,7 @@ function updateTransition(dt) {
     landOnPlanet(tr.next, tr.endDir);
     state = S.PLAYING;
     hintOff();                                    // a hint from the last star does not follow the hero
-    if (!playScene("arrival", {
+    if (!levelOf(active)?.arrival?.(wgEnv) && !playScene("arrival", {
       score: active.def.theme, heading: "Star " + (tr.next + 1), text: active.name, color: "blue",
       duration: 1.45, pauseWorld: true, frame: k => heroFrame(7, 4 - 2.4 * k, 3 - 2.5 * k)
     })) toast("Welcome to " + active.name);
@@ -3484,43 +3488,53 @@ const villainPaint = new THREE.Mesh(new THREE.SphereGeometry(0.45, 12, 10), new 
 villainPaint.visible = false; scene.add(villainPaint);
 function updateAmbush(tr, k, pos, dt) {
   const a = tr.ambush;
-  const fwd = tr.c.clone().sub(tr.a).normalize();
-  const side = new THREE.Vector3().crossVectors(fwd, P.up).normalize();
-  const spot = pos.clone().addScaledVector(side, 5.5).addScaledVector(P.up, 2.2).addScaledVector(fwd, 3);
-  if (a.stage === 0 && k > 0.25) {
-    a.stage = 1; villain.g.visible = true; villain.g.position.copy(spot).addScaledVector(P.up, 14);
+  if (k < 0.25 || k > 0.76) { villain.g.visible = false; return; }
+  const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+  const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+  const target = pos.clone().addScaledVector(P.up, 1.1);
+  const approach = THREE.MathUtils.smoothstep(k, 0.25, 0.38);
+  const leave = THREE.MathUtils.smoothstep(k, 0.55, 0.76);
+  const spacing = Math.min(3.1, 4.8 * camera.aspect);
+  // Keep the attacker beside the hero in the moving flight frame. World-space
+  // interpolation trails the camera by several metres at cruising speed.
+  villain.g.position.copy(pos).addScaledVector(right, -spacing - 1.1 * (1 - approach) - 2 * leave)
+    .addScaledVector(P.up, 0.22 + 4.8 * (1 - approach) + 6 * leave)
+    .addScaledVector(forward, 0.9 + 6 * leave);
+  villain.g.up.copy(P.up);
+  villain.g.lookAt(target);
+  const windup = THREE.MathUtils.smoothstep(k, 0.31, 0.44);
+  const swing = THREE.MathUtils.smoothstep(k, 0.44, 0.48);
+  villain.brush.rotation.x = -0.28 - 1.65 * windup + 3.05 * swing;
+  villain.tip.material.emissiveIntensity = 0.6 + 1.5 * windup * (1 - swing);
+  if (FX.drama && !reduceMotion.matches) {
+    const turn = a.hitT === undefined ? 1 : 1 - THREE.MathUtils.smoothstep(tr.t - a.hitT, 0, .18);
+    playerRig.rotation.y += .92 * approach * (1 - leave) * turn;
+  }
+
+  if (a.stage === 0) {
+    a.stage = 1; villain.g.visible = true;
     if (!Drama.sound("danger", Audio)) Audio.roar();
-    toast("The young villain!", 2000);
+    toast("Bowser Jr. is charging his brush!", 2000);
   }
-  if (a.stage >= 1 && a.stage < 4) {
-    villain.g.position.lerp(spot, Math.min(1, dt * 4));
-    villain.g.up.copy(P.up); villain.g.lookAt(pos);
-    villain.brush.rotation.x = -1.2;
+  if (a.stage === 1 && k >= 0.465) {
+    a.stage = 2;
+    a.t = 0;
+    a.brushOffset = villain.tip.getWorldPosition(new THREE.Vector3()).sub(pos);
+    villainPaint.visible = true;
+    Audio.fire();
   }
-  if (a.stage === 1 && k > 0.42) { a.stage = 2; a.t = 0; villainPaint.visible = true; Audio.fire(); }
   if (a.stage === 2) {
     a.t += dt;
-    const from = villain.tip.getWorldPosition(new THREE.Vector3());
-    villainPaint.position.copy(from).lerp(pos.clone().addScaledVector(P.up, 0.9), Math.min(1, a.t / 0.45));
-    if (a.t >= 0.45) {
+    const hit = Math.min(1, a.t / 0.58);
+    villainPaint.position.copy(pos).add(a.brushOffset).lerp(target, hit);
+    villainPaint.scale.set(1.22, 0.81, 0.81);
+    if (hit >= 1) {
       a.stage = 3; a.hitT = tr.t; villainPaint.visible = false; P.painted = true;
-      Particles.spawn(pos.clone().addScaledVector(P.up, 0.9), 0xb050ff, 40, 5);
-      Audio.boom(); camShake = 0.5;
+      Particles.spawn(target, 0xb050ff, 40, 4);
+      Audio.boom();
       if (!Drama.sound("curse", Audio)) Audio.hurt();
-      Drama.pulse("violet", .8);
-      toast("Splat! His paint hit Mario!", 2600);
-      hint("The young villain's paint... Mario feels strange.\n(To be continued in star 3: the Ink Swamp.)", 7000);
+      toast("The paint is sticking to Mario!", 2700);
     }
-  }
-  if (!tr.flightCamera && FX.drama && a.stage > 0 && a.stage < 4) {
-    const hero = pos.clone().addScaledVector(P.up, .9);
-    const blend = a.stage === 3 ? .12 : .39;
-    camera.lookAt(hero.lerp(villain.g.position, blend));
-  }
-  if (a.stage === 3 && k > 0.62) a.stage = 4;
-  if (a.stage === 4) {
-    villain.g.position.addScaledVector(P.up, dt * 18).addScaledVector(side, dt * 10);
-    if (k > 0.85) villain.g.visible = false;
   }
 }
 

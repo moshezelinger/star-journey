@@ -592,6 +592,10 @@ const InkSwamp = (() => {
     // the painted hero (same model as the player, tinted)
     mario = new THREE.Group();
     const mg = new THREE.Group(); add(mg, box(0.5, 0.7, 0.35, 0x2a2aa0), 0, 0.45, 0); add(mg, box(0.55, 0.5, 0.38, 0xd02020), 0, 1.0, 0); add(mg, ball(0.25, 0xffc79a), 0, 1.42, 0); add(mg, cyl(0.27, 0.27, 0.14, 12, 0xd02020), 0, 1.62, 0);
+    S.standInPaint = mg.children.map(part => {
+      part.material = part.material.clone();
+      return { color: part.material.color, base: part.material.color.clone() };
+    });
     mario.add(mg); mario.model = withModel("mario", mario, []); group.add(mario);
     S.marioFist = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 10), new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
     S.marioFist.position.set(0.4, 1.0, 0.5); mario.add(S.marioFist);
@@ -612,7 +616,7 @@ const InkSwamp = (() => {
   function makeMaterials() {
     glowMat = Grain.surface(H.mat(0xffffff, { emissive: 0xffffff, emissiveIntensity: 0.45, flatShading: false }), "petals");
     coinMat = H.mat(0xffd84a, { emissive: 0xffa020, emissiveIntensity: 0.6, roughness: 0.3, metalness: 0.5, flatShading: false });
-    footMat = new THREE.MeshBasicMaterial({ color: 0xb050ff, transparent: true, opacity: 0.7, depthWrite: false });
+    footMat = new THREE.MeshBasicMaterial({ color: 0xc772ff, transparent: true, opacity: 0.7, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });
   }
   function buildFootprints() {
     const g = new THREE.CircleGeometry(0.22, 8); g.rotateX(-Math.PI / 2); g.scale(1, 1, 1.6);
@@ -672,7 +676,7 @@ const InkSwamp = (() => {
     S.t = 0; S.splits = []; S.cp = 0; S.hints = {}; S.coins = 0;
     S.mistClearingAt = null;
     updateMist();
-    S.mounted = false; S.holding = false; S.marioScene = "intro"; S.sceneT = 0; S.introCue = false;
+    S.mounted = false; S.holding = false; S.marioScene = "intro"; S.sceneT = 0;
     S.squid = { state: "idle", t: 0, target: -1, dead: false, h: 1.0 };
     S.inked = LAYOUT.stones.map(() => 0);
     S.piranha = LAYOUT.piranhas.map(() => ({ state: "idle", t: 0, dead: false, bs: 0, bl: 0 }));
@@ -694,7 +698,7 @@ const InkSwamp = (() => {
       placeAt(squid, LAYOUT.squid.s, LAYOUT.squid.l, 1, LAYOUT.squid.s, 0); squid.visible = true; squid.scale.setScalar(1);
       piranhas.forEach((p, i) => { placeAt(p.g, LAYOUT.piranhas[i].s, LAYOUT.piranhas[i].l, terrainH(LAYOUT.piranhas[i].s, LAYOUT.piranhas[i].l), LAYOUT.piranhas[i].s - 3, 0); p.g.visible = true; p.stem.rotation.x = 0; });
       placeAt(mario, 3, 2.5, terrainH(3, 2.5), 0, 0); mario.visible = true;
-      S.marioFist.material.opacity = 0; mFist = 0; mPrev = null;
+      resetIntroPose();
       for (const st of S.stoneMeshes) st.ink.material.opacity = 0;
       S.inkBlob.visible = false;
       placeRaft();
@@ -703,13 +707,18 @@ const InkSwamp = (() => {
 
   // ---- the painted hero: how much paint is left (3 = all over him, 0 = clean) ----
   let marioMats = null;
+  const inkColor = new THREE.Color(0xa044ee);
   function tintMario(level) {
     const h = mario.model;
-    if (h && h.ready && !marioMats) {
+    const k = level / 3;
+    if (!h.ready) {
+      for (const { color, base } of S.standInPaint) color.copy(base).lerp(inkColor, k);
+      return;
+    }
+    if (!marioMats) {
       marioMats = [];
       h.model.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); marioMats.push(o.material); } });
     }
-    const k = level / 3;
     if (marioMats) for (const m of marioMats) {
       if (m.emissiveMap) { m.emissiveMap = null; m.needsUpdate = true; }
       if (m.emissive) { m.emissive.setHex(0x9a3cff); m.emissiveIntensity = 0.6 * k; }
@@ -720,9 +729,16 @@ const InkSwamp = (() => {
   // were spread out to the sides the whole star. The same bones and numbers as the player's walk
   // in index.html (updateAvatar): arms hanging, legs and arms swinging with his own speed, and
   // the right fist up while it glows (the bridge punch, the wind-up, the dash, stuck in a trunk).
-  function poseMario(dt) {
+  function poseMario(dt, intro) {
     const h = mario.model;
-    if (!h || !h.ready || !mario.visible) { mPrev = null; return; }
+    if (!mario.visible || !h.ready) {
+      mPrev = null;
+      if (intro) {
+        h.standIn.rotation.x = 0.44 * intro.hunch - 0.18 * intro.recoil;
+        S.marioFist.position.set(-0.32, 0.96, 0.26);
+      }
+      return;
+    }
     if (!mb) {
       mb = {}; mRest = {};
       h.model.traverse(o => { if (o.isBone) { mb[o.name] = o; mRest[o.name] = o.rotation.clone(); } });
@@ -750,7 +766,7 @@ const InkSwamp = (() => {
     set("ElbowL_019", 0, 0, -elbowL); set("ElbowR_027", 0, 0, elbowR);
     set("Spine1_09", 0.09 * m, 0, 0);
     // the glowing fist: the right arm goes out in front (the player's punch pose, PUNCH_ARM)
-    const glow = S.marioFist.material.opacity;
+    const glow = intro ? 0 : S.marioFist.material.opacity;
     const stuck = S.marioScene === "fight" && S.fight.state === "stuck";
     mFist += ((stuck ? 1 : glow > 0.05 ? Math.min(1, glow / 0.6) : 0) - mFist) * Math.min(1, dt * 12);
     if (mFist > 0.001 && b.ShoulderR_025) {
@@ -761,6 +777,25 @@ const InkSwamp = (() => {
       if (a) a.rotation.set(a.rotation.x + (r.ArmR_026.x - a.rotation.x) * e, a.rotation.y + (r.ArmR_026.y - a.rotation.y) * e, a.rotation.z + (r.ArmR_026.z - a.rotation.z) * e);
       if (el) el.rotation.z += (r.ElbowR_027.z - el.rotation.z) * e;
     }
+    if (intro) {
+      const { hunch, inspect, wipe, recoil, warn } = intro;
+      set("Spine1_09", 0.09 * m + 0.52 * hunch - 0.19 * recoil + 0.17 * warn, 0, 0);
+      set("Spine2_010", 0.24 * wipe, 0, 0);
+      set("Head_011", 0.18 * wipe, 0, -0.37 * inspect + 0.12 * recoil);
+      set("LegL_03", 0, 0, -legSwing - 0.46 * hunch);
+      set("LegR_06", 0, 0, -legSwing - 0.22 * hunch);
+      set("KneeL_04", 0, 0, kneeL + 0.62 * hunch);
+      set("KneeR_07", 0, 0, -kneeR - 0.43 * hunch);
+      set("ShoulderR_025", 0.67 * inspect + 0.7 * recoil + 1.15 * warn, -clav, 0);
+      set("ArmR_026", -armSwing - 0.55 * inspect, -hang + 0.24 * inspect + 0.55 * warn, 0);
+      set("ElbowR_027", 0, 0, elbowR + 0.91 * inspect - 0.29 * recoil);
+      set("ShoulderL_017", -0.76 * wipe + 0.34 * recoil, clav, 0);
+      set("ArmL_018", armSwing - 0.62 * wipe, hang - 0.32 * wipe, 0);
+      set("ElbowL_019", 0, 0, -elbowL - 0.95 * wipe);
+    } else {
+      set("Spine2_010", 0, 0, 0);
+      set("Head_011", 0, 0, 0);
+    }
     // the glow sits on that fist (it used to float at a fixed spot on his left side)
     if (b.HandR_028) {
       b.HandR_028.updateWorldMatrix(true, false);
@@ -768,25 +803,112 @@ const InkSwamp = (() => {
     }
   }
   const _fistAt = new THREE.Vector3();
+
+  const INTRO = { inspect: 2.6, turn: 5.2, run: 7.65, duration: 10.2 };
+  const introCaption = t => t < INTRO.inspect ? "Luigi: Mario! Bowser Jr.'s paint hit you!"
+    : t < INTRO.turn ? "Mario: It won't come off… Luigi, stay back!"
+    : t < INTRO.run ? "Mario: Who are you? Stay away!"
+    : "Luigi: He didn't know me. I'll follow his tracks.";
+
+  function resetIntroPose() {
+    luigiFoot.rotation.x = 0;
+    mario.model.standIn.rotation.x = 0;
+    S.marioFist.material.color.setHex(0xffa040);
+    S.marioFist.material.opacity = 0;
+    S.marioFist.scale.setScalar(1);
+    footMat.opacity = 0.7;
+    mFist = mMove = mPhase = 0;
+    mPrev = null;
+  }
+
+  function endIntro() {
+    resetIntroPose();
+    S.marioScene = "away";
+    mario.visible = false;
+  }
+
+  function playIntro(ctx, hs, hl) {
+    let lastT = 0;
+    const height = terrainH(3, 2.5);
+    const face = worldPos(3, 2.5, height);
+    const portrait = ctx.viewAspect() < 1;
+    const started = ctx.scene("swamp-curse", {
+      score: "curse", heading: "Star 3 · Ink Swamp", text: introCaption(0), caption: introCaption,
+      color: "violet", duration: INTRO.duration, pauseWorld: true,
+      start() {
+        ctx.facePlayer(face);
+        footMat.opacity = 0;
+        S.marioFist.material.color.setHex(0xb050ff);
+      },
+      progress(k) {
+        const t = k * INTRO.duration;
+        const stumble = 1 - smooth(0, 0.8, t);
+        const hunch = smooth(0.15, 0.8, t) * (1 - smooth(4.25, 5.6, t));
+        const inspect = smooth(0.8, 2.45, t) * (1 - smooth(4.5, 5.6, t));
+        const wipe = (0.7 + 0.3 * Math.sin(t * 11)) * smooth(2.5, 2.95, t) * (1 - smooth(3.75, 4.25, t));
+        const recoil = Math.sin(Math.PI * smooth(5.05, 6.7, t));
+        const warn = smooth(5.8, 6.55, t) * (1 - smooth(7.1, 7.78, t));
+        const run = smooth(INTRO.run, INTRO.duration, t);
+        const s = 3 + 1.15 * stumble + 19 * run, l = 2.5 * (1 - smooth(0, 0.27, run));
+        const turn = smooth(7.1, 7.85, t);
+        const forward = worldPos(s + 1, l, 0).sub(worldPos(s, l, 0));
+        const lookAtBrother = worldPos(hs, hl, 0).sub(worldPos(s, l, 0));
+        const up = dirAt(s, l);
+        const turnYaw = Math.atan2(up.dot(lookAtBrother.clone().cross(forward)), lookAtBrother.dot(forward));
+        placeAt(mario, s, l, terrainH(s, l) + 0.53 * stumble - 0.2 * hunch,
+          hs, hl);
+        mario.rotateY(turnYaw * turn + 0.11 * recoil * Math.sin(t * 15));
+
+        const paint = smooth(1.7, 5.5, t);
+        tintMario(0.28 + 2.72 * paint);
+        poseMario(t - lastT, { hunch, inspect, wipe, recoil, warn });
+        S.marioFist.scale.setScalar(0.57 + 0.25 * inspect);
+        S.marioFist.material.opacity = 0.68 * (1 - paint);
+        luigiFoot.rotation.x = -0.19 * recoil;
+        footMat.opacity = 0.7 * smooth(INTRO.run, INTRO.duration - 0.5, t);
+
+        if (lastT < 0.84 && t >= 0.84) {
+          ctx.Audio.effect("step", { pos: face, surface: "mud", mass: 1, force: 0.9 });
+          Dust.land(face, dirAt(3, 2.5), "mud", 9, 1.2);
+        }
+        if (lastT < 4.3 && t >= 4.3) ctx.cue("tension");
+        lastT = t;
+      },
+      frame(_k, t, reduced) {
+        const head = mario.getWorldPosition(new V3()).addScaledVector(dirAt(3, 2.5), 1.31);
+        if (t < INTRO.turn) {
+          const close = t >= INTRO.inspect;
+          const push = reduced ? 0 : smooth(close ? INTRO.inspect : 0, close ? INTRO.turn : INTRO.inspect, t);
+          if (close) head.addScaledVector(dirAt(3, 2.5), -0.27);
+          return { ...ctx.subjectFrame(head, (close ? 2.65 : 4.7) - 0.48 * push, 0.42, close ? 0.65 : 1.45), cut: true };
+        }
+        const running = t >= INTRO.run;
+        const look = running ? worldPos(6, 0.8, 1.28) : head.lerp(ctx.P.pos, portrait ? 0.38 : 0.46);
+        if (!running) look.addScaledVector(dirAt(3, 2.5), 0.42);
+        const pos = running ? worldPos(-4.8, -2.5, 2.75)
+          : worldPos(portrait ? -4.2 : 0.2, portrait ? -5.5 : -4.2, 2.15);
+        return { pos, look, cut: true };
+      },
+      finish() {
+        endIntro();
+        ctx.teleport(ctx.P.pos, worldPos(15, 0, 0).sub(ctx.P.pos));
+      }
+    });
+    if (!started) endIntro();
+    return started;
+  }
+
+  function arrival(ctx) {
+    const { s, l } = coordsAt(ctx.P.pos);
+    return S.marioScene === "intro" && playIntro(ctx, s, l);
+  }
+
   function updateMarioScenes(dt, P, ctx, hs, hl) {
     S.sceneT += dt;
     const t = S.sceneT;
     if (S.marioScene === "intro") {
-      if (t < 1.8) {
-        placeAt(mario, 3, 2.5, terrainH(3, 2.5), hs, hl);
-        if (!S.introCue) {
-          S.introCue = true;
-          ctx.scene("swamp-curse", {
-            score: "curse", heading: "Ink Swamp", text: "The paint has changed him",
-            color: "violet", flash: true, duration: 1.65,
-            frame: k => ctx.subjectFrame(worldPos(3, 2.5, terrainH(3, 2.5) + 1), 5.4 - k, 1.4, 1.5)
-          });
-        }
-      }
-      else if (t < 4.2) {                      // he dashes off along the trail and out of sight
-        const k = smooth(1.8, 4.2, t), s = 3 + 32 * k, l = 2.5 + 16 * k * k;
-        placeAt(mario, s, l, terrainH(s, l) + Math.abs(Math.sin(t * 12)) * 0.2, s + 2, l + 1);
-      } else { mario.visible = false; S.marioScene = "away"; }
+      playIntro(ctx, hs, hl);
+      return;
     } else if (S.marioScene === "away") {
       if (hs > 66 && !S.bridgeBroken) { S.marioScene = "bridge"; S.sceneT = 0; mario.visible = true; }
     } else if (S.marioScene === "bridge") {           // across the river he smashes the bridge
@@ -1141,7 +1263,7 @@ const InkSwamp = (() => {
   function once(key, ctx, text, ms) { if (!S.hints[key]) { S.hints[key] = true; ctx.hint(text, ms || 6000); } }
   function updateHints(P, ctx, s, l) {
     const h = (k, cond, text, ms) => { if (cond) once(k, ctx, text, ms); };
-    h("land", S.t > 0.5 && s < 6, "Mario is covered in the young villain's paint... he ran off!\nYou are Luigi now. Follow the purple footprints.", 8000);
+    h("land", S.marioScene === "away" && s < 6, "You are Luigi now. Follow Mario's purple footprints.", 8000);
     h("yoshi", s > 4 && !S.mounted, "Someone is sniffing Mario's trail... Walk up to Yoshi!");
     h("roots", S.mounted && s > 12 && s < 25, "Coins behind the hollow roots! Stick out Yoshi's tongue to grab them.");
     h("pool", S.mounted && s > 22 && s < 28, "A wide paint pool. Jump, press jump again and hold it to flutter across!", 7000);
@@ -1194,7 +1316,7 @@ const InkSwamp = (() => {
     for (const co of coins) if (!co.taken && Math.hypot(c.s - co.s, c.l - co.l) < 1.2 && Math.abs(hh - co.h - 0.6) < 1.6) takeCoin(co, ctx);
     S.held.visible = S.holding;
     if (S.rescued) { S.rescueT += dt; if (S.rescueT < 6) placeAt(mario, S.fight.s, S.fight.l, terrainH(S.fight.s, S.fight.l), c.s, c.l); }
-    poseMario(dt);
+    if (S.marioScene !== "intro") poseMario(dt);
     updateHints(P, ctx, c.s, c.l);
     checkpointUpdate(P, ctx, c.s, c.l, hh);
     if ((poolDepth(c.s, c.l) > .05 && hh < -.75) || hh < LAYOUT.fallRespawn) ctx.die("water", -.7);
@@ -1263,7 +1385,7 @@ const InkSwamp = (() => {
     get squid() { return Object.assign({}, S.squid); }, get inked() { return S.inked.slice(); }, get piranha() { return S.piranha.map(p => Object.assign({}, p)); },
     get huts() { return S.hutState.slice(); }, get toadFree() { return S.toadFree; }, get holding() { return S.holding; },
     get bridgeBroken() { return S.bridgeBroken; },
-    skipIntro() { S.marioScene = "away"; mario.visible = false; },
+    skipIntro: endIntro,
     models: () => ({ yoshi: rider, toad, mario, squid, piranha: piranhas[0] && piranhas[0].g, yoshiNpc, luigiFoot })
   };
 
@@ -1281,7 +1403,7 @@ const InkSwamp = (() => {
   function attach(e) { env = e; reset(); }
 
   return {
-    configure, shapeGround, smoothGround, wantsSmooth, exitDir, build, biome: () => bio, attach, reset, update, query, surfaceAt, drift, constrain,
+    configure, shapeGround, smoothGround, wantsSmooth, exitDir, build, biome: () => bio, attach, reset, arrival, update, query, surfaceAt, drift, constrain,
     punchHit, aim, scripted() {}, objective, hudText, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, dayAxis,
     avatar, abilities, fogDensity,
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),
