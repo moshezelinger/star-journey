@@ -815,7 +815,7 @@ const FurnaceMoon = (() => {
       S.shroomMeshes.forEach(m => { m.visible = false; });
       S.shade.material.opacity = 0.72; S.lightCone.material.opacity = 0;
       S.markG.visible = false; S.fireShroom.visible = false; S.fireRing.visible = false; S.shield.visible = false;
-      S.waveMesh.visible = false; S.flames.forEach(f => { f.visible = false; }); S.ballMeshes.forEach(b => { b.visible = false; });
+      S.waveMesh.visible = false; S.flames.forEach(f => { f.visible = false; }); GameFx.flameClear(); GameFx.fireballClear(); S.ballMeshes.forEach(b => { b.visible = false; });
       S.road.forEach(r => { r.visible = false; r.geometry.setDrawRange(0, 0); });
       S.mouthGlow.material.opacity = 0; S.dizzy.visible = false;
       S.glove.visible = true; S.gloveHalo.visible = true;
@@ -1216,6 +1216,21 @@ const FurnaceMoon = (() => {
     return SLAM_HIGH * (1 - v * v);
   }
   const FLAME_SPEED = 26, FLAME_REACH = 9.6;          // how fast the fire travels out of his mouth, and how far
+  // The stream of fire (js/effects.js draws it, issue #94): 9 points from his mouth (3 up, 1.2 ahead) down to
+  // the ground about 5.5 ahead and on along it to the tip of the reach, in the direction he blows now.
+  // Returns false when the effect is switched off (?fx=-flame): the old balls show instead.
+  const flameSpine = Array.from({ length: 9 }, () => new V3()), _fSide = new V3(), _fUp = new V3();
+  function blowFlame(Bw, a, power, dt) {
+    const gnd = terrainH(Bw.s, Bw.l), tip = 1.4 + FLAME_REACH;
+    for (let i = 0; i < 9; i++) {
+      const r = 1.2 + (tip - 1.2) * i / 8, s = Bw.s + Math.cos(a) * r, l = Bw.l + Math.sin(a) * r;
+      const down = smooth(1.2, 5.5, r);
+      flameSpine[i].copy(worldPos(s, l, (gnd + 3) * (1 - down) + (terrainH(s, l) + 0.6) * down));
+    }
+    dirAt(Bw.s, Bw.l, _fUp);
+    _fSide.subVectors(flameSpine[8], flameSpine[0]).cross(_fUp).normalize();
+    return GameFx.flame(flameSpine, _fSide, _fUp, power, dt, FLAME_SPEED);
+  }
   const CHARGE_ACCEL = 0.45, CHARGE_BRAKE = 2.2;      // seconds to top speed, units of braking at the end of a charge
   const ATTACKS = ["snort", "inhale", "snort", "rain", "snort", "fissure", "snort", "crouch"];
   const RAIN_RADIUS = 2.4, CRACK_WIDTH = 1.35;
@@ -1244,7 +1259,8 @@ const FurnaceMoon = (() => {
       once("fissure", ctx, "The ground is splitting! Move sideways off the glowing crack.", 4700);
     }
   }
-  function updateHazard(ctx, hs, hl, hh) {
+  const _orbAt = new V3();
+  function updateHazard(ctx, hs, hl, hh, dt) {
     const Bw = S.bowser, hazard = S.hazard, t = Bw.t;
     const rain = hazard.kind === "rain";
     const origin = worldPos(Bw.s, Bw.l, terrainH(Bw.s, Bw.l) + 1.5);
@@ -1279,7 +1295,10 @@ const FurnaceMoon = (() => {
         if (orb.visible) {
           const bs = Bw.s + (s - Bw.s) * flight, bl = Bw.l + (l - Bw.l) * flight;
           put(orb, bs, bl, h + 3 * (1 - flight) + 11 * Math.sin(flight * Math.PI));
-          orb.scale.set(1.25, 1.7, 1.25);
+          // a ball of fire with a trail of fire and smoke (issue #94); the old orange ball when that is off
+          const fire = GameFx.fireball(orb.getWorldPosition(_orbAt), dirAt(bs, bl), dt || 1 / 60);
+          orb.scale.set(fire ? 0.9 : 1.25, fire ? 0.9 : 1.7, fire ? 0.9 : 1.25);
+          orb.material.color.setHex(fire ? 0xffe9a0 : 0xff8028);
         }
       }
       if (t >= spot.at && !spot.hit) {
@@ -1354,7 +1373,7 @@ const FurnaceMoon = (() => {
         bowser.inner.rotation.x = -0.34 * Math.sin(Math.min(1, Bw.t / 1.32) * Math.PI);
         S.mouthGlow.material.opacity = 0.88 * Math.max(0, 1 - Math.abs(Bw.t - 0.58) / 0.58);
       } else bowser.inner.position.y = 0.24 * Math.abs(Math.sin(Bw.t * Math.PI / 0.4)) * (1 - smooth(0.85, 1.2, Bw.t));
-      updateHazard(ctx, hs, hl, hh);
+      updateHazard(ctx, hs, hl, hh, dt);
       return;
     }
     // --- charge: he paws the ground, locks onto where the hero stands, and runs straight ---
@@ -1446,7 +1465,7 @@ const FurnaceMoon = (() => {
       const dur = 1.5 - 0.15 * rage, k = Math.min(1, Bw.t / dur), a = Bw.fireFrom + (Bw.fireTo - Bw.fireFrom) * k;
       Bw.fireA = a;
       placeAt(bowser, Bw.s, Bw.l, gnd, Bw.s + Math.cos(a), Bw.l + Math.sin(a));
-      S.mouthGlow.material.opacity = 0.9;
+      S.mouthGlow.material.opacity = FX.flame ? 0.35 : 0.9;     // the stream itself is the bright part now
       // The fire leaves his mouth and travels out (it is not there at full length at once), widens into a
       // cone, and thins out at the end. The push of the blast holds his head forward and shakes it a little.
       const out = FLAME_SPEED * Bw.t, fade = 1 - smooth(dur - 0.3, dur, Bw.t);
@@ -1454,7 +1473,7 @@ const FurnaceMoon = (() => {
       const breathIn = Math.exp(-6 * Bw.t);
       bowser.inner.scale.set(1 + 0.07 * breathIn, 1 + 0.04 * breathIn, 1 + 0.08 * breathIn);
       bowser.inner.rotation.x = 0.16 - 0.1 * breathIn + 0.025 * Math.sin(S.t * 37);
-      S.flames.forEach((f, i) => {
+      if (!blowFlame(Bw, a, fade, dt)) S.flames.forEach((f, i) => {
         const r = 1.6 + i * 0.95, s = Bw.s + Math.cos(a) * r, l = Bw.l + Math.sin(a) * r;
         f.visible = r < 1.6 + out;
         if (!f.visible) return;
@@ -1810,7 +1829,7 @@ const FurnaceMoon = (() => {
     S.hazard = null;
     S.dizzy.visible = false;
     S.beaten = true; S.beatenT = 0; S.wave = null; S.waveMesh.visible = false; S.fireRing.visible = false;
-    S.flames.forEach(f => { f.visible = false; });
+    S.flames.forEach(f => { f.visible = false; }); GameFx.flameClear(); GameFx.fireballClear();
     bowser.inner.scale.set(1, 1, 1); bowser.inner.position.y = 0; bowser.inner.rotation.z = 0;
     split("beaten");
     ctx.Audio.boom(); ctx.Audio.roar(); ctx.shake(0.9);
