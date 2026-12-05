@@ -798,7 +798,7 @@ const FurnaceMoon = (() => {
     S.freed = {}; S.friendT = {}; S.friendAt = {};
     S.lit = false; S.marked = false; S.delivered = false; S.shroomBack = 0; S.shroomTaken = false;
     S.slabsUp = 0; S.dkT = 0;
-    S.shieldT = 0; S.final = false; S.beaten = false; S.beatenT = 0;
+    S.shieldT = 0; S.final = false; S.beaten = false; S.beatenT = 0; S.burnT = -1; S.burnPuff = 0;
     S.hanging = false; S.saved = false; S.savedT = 0; S.won = false;
     S.introT = -1; S.capture = null;
     for (const b of bridgeSolids) b.gone = false;
@@ -1529,9 +1529,10 @@ const FurnaceMoon = (() => {
   // in and blows fire, a little while he spits the fire rain. No light is added: emissive only.
   function updateFireGlow(dt) {
     const Bw = S.bowser, st = Bw.state;
-    const want = S.beaten || !bowser.visible ? 0 : st === "inhale" ? 0.75 * smooth(0, 1, Bw.t) : st === "breath" ? 1 : st === "rain" ? 0.45 : 0;
+    const want = S.burnT >= 0 && bowser.visible ? 0.9 : S.beaten || !bowser.visible ? 0 : st === "inhale" ? 0.75 * smooth(0, 1, Bw.t) : st === "breath" ? 1 : st === "rain" ? 0.45 : 0;
     S.glow = (S.glow || 0) + (want - (S.glow || 0)) * Math.min(1, dt * (want > (S.glow || 0) ? 6 : 3));
-    if (S.glow < 0.002 && !S.glowOn) return;
+    const charred = S.burnT >= 0 ? smooth(0, 0.5, S.burnT) : 0;   // burning in the lava blackens him
+    if (S.glow < 0.002 && !S.glowOn && !S.charOn) return;
     // his materials, made his own once (the stand-in shares kit materials with the scenery)
     let n = 0; bowser.inner.traverse(o => { if (o.isMesh) n++; });
     if (!S.glowMats || S.glowCount !== n) {
@@ -1548,12 +1549,13 @@ const FurnaceMoon = (() => {
     const k = S.glow * flick;
     for (const m of S.glowMats) {
       const b = m.userData.base;
-      m.emissive.copy(b.e).lerp(FIRE_GLOW, Math.min(1, k * 1.05));
-      m.emissiveIntensity = b.i + k * 0.7;
+      m.emissive.copy(b.e).lerp(charred > 0 ? BURN_GLOW : FIRE_GLOW, Math.min(1, k * 1.05));
+      m.emissiveIntensity = b.i + k * 0.7 * (1 - 0.55 * charred);
+      if (m.color) { if (!b.c) b.c = m.color.clone(); m.color.copy(b.c).multiplyScalar(1 - 0.9 * charred); }
     }
-    S.glowOn = S.glow >= 0.002;
+    S.glowOn = S.glow >= 0.002; S.charOn = charred > 0;
   }
-  const FIRE_GLOW = new THREE.Color(0xff6a1a);
+  const FIRE_GLOW = new THREE.Color(0xff6a1a), BURN_GLOW = new THREE.Color(0xc02008);   // his own fire; the lava burning him
 
   // ---- his body moves. The model has a skeleton but no animation clips, so without this he stood
   // in a T-pose with his arms straight out. The bones of the file are turned from their rest pose:
@@ -1862,8 +1864,22 @@ const FurnaceMoon = (() => {
     const lip = E.s + 1.3;
     const s = k < dropProgress ? THREE.MathUtils.lerp(Bw.s, lip, k / dropProgress)
       : THREE.MathUtils.lerp(lip, E.s + 4, (k - dropProgress) / (1 - dropProgress));
-    const h = terrainH(Bw.s, Bw.l) * (1 - k) - 14 * smooth(dropProgress, 1, k);
-    placeAt(bowser, s, Bw.l * (1 - k), h, hs, hl);
+    let h = terrainH(Bw.s, Bw.l) * (1 - k) - 14 * smooth(dropProgress, 1, k);
+    const l = Bw.l * (1 - k);
+    // he hits the lava of the chasm: a splash, and he burns as he sinks slowly into it
+    if (S.burnT < 0 && k > dropProgress && h < CHASM_LAVA) lavaSplash(ctx, s, l);
+    if (S.burnT >= 0) {
+      S.burnT += dt;
+      h = CHASM_LAVA - 0.2 - BURN_SINK * S.burnT;
+      S.burnPuff -= dt;
+      if (S.burnPuff <= 0) {                                   // smoke and sparks rise off him while he burns
+        S.burnPuff = 0.09;
+        const up = dirAt(s, l), at = worldPos(s + (Math.random() - 0.5) * 2, l + (Math.random() - 0.5) * 2, CHASM_LAVA + 0.3);
+        Dust.impact(at, up, _burnDir.set(Math.random() - 0.5, 0, Math.random() - 0.5).normalize(), 0.9, 0x2e2422);
+        ctx.Particles.spawn(at, 0xff7a24, 6, 3.2);
+      }
+    }
+    placeAt(bowser, s, l, h, hs, hl);
     bowser.inner.rotation.x = -0.6 * k;
     if (S.beatenT > 2.8) {
       bowser.visible = false; S.hanging = true; S.jr.phase = "hang"; S.jr.t = 0;
@@ -1882,6 +1898,20 @@ const FurnaceMoon = (() => {
       });
       ctx.hint("His brush fell into the chasm... Reach out to him:\nwalk to the edge and press Punch.", 9000);
     }
+  }
+  // the splash when he falls into the chasm: glowing drops, molten chunks, a cloud of smoke, a hiss and his roar
+  const CHASM_LAVA = -3, BURN_SINK = 3.6;                  // the chasm's lava sheet (buildLava); how fast he sinks in it
+  const _burnDir = new V3();
+  function lavaSplash(ctx, s, l) {
+    S.burnT = 0; S.burnPuff = 0;
+    const up = dirAt(s, l), at = worldPos(s, l, CHASM_LAVA + 0.2);
+    ctx.Particles.spawn(at.clone().addScaledVector(up, 0.6), 0xff8a2a, 110, 11);
+    ctx.Particles.spawn(at.clone().addScaledVector(up, 1.2), 0xffd060, 40, 7);
+    GameFx.debris(at, 0xff5a1a, 24, 11, 1.7);
+    GameFx.ripple(at, up, 6, 3);
+    Dust.land(at, up, "ash", 16, 2.2);
+    ctx.Audio.fire({ duration: 1.1, force: 1 }); ctx.Audio.boom({ force: 1.2 }); ctx.Audio.roar();
+    ctx.shake(0.5);
   }
   function updateEnding(dt, ctx, hs, hl, hh) {
     const J = S.jr, E = LAYOUT.edge;

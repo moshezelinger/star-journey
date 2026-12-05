@@ -33,6 +33,7 @@ Checkpoints: `landing` 0, `shore` 44, `arena` 59, `crater` 86. Falling into lava
   - The dinosaur pulls the marked mushroom over the lava with his tongue (once it is marked) and leaves it on the near bank. It grows back 4 s after being eaten.
   - The big ape lifts three stone slabs. 9 coins under them unlock the **dash**.
 - **The last round** (all four free): a ring of fire surrounds him. It hurts without the fire mushroom (20 s of protection). He only slams now, and pants for 2.4 s after each slam (dizzy stars). Only a dash into him during that pause beats him; walking into him does not. A dash counts until the hero lands, so one that ran out of speed just before reaching him still hits.
+- **His fall into the lava:** once beaten he tumbles into the chasm. When he reaches its lava (height `CHASM_LAVA`, -3) there is a splash (glowing drops, molten chunks, rings, a cloud of ash, a hiss with a boom and his roar), and he sinks slowly (`BURN_SINK`, 3.6 units/s) while he burns: his materials glow deep red (`BURN_GLOW`) and blacken, with smoke and sparks rising off him. No new mesh: the shared `Particles`, `GameFx` and `Dust` pools and his own materials (`lavaSplash` and `updateBeaten` in `js/furnace-moon.js`).
 
 ## Music
 
