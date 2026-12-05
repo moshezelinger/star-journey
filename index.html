@@ -139,6 +139,18 @@
   }
   #punchBtn.pressed { transform:scale(.93); background:rgba(255,150,130,.5); }
   body.desktop #punchBtn { display:none; }
+  #martialButtons {
+    position:absolute; right:26px; bottom:calc(144px + env(safe-area-inset-bottom));
+    display:flex; gap:8px;
+  }
+  #martialButtons[hidden], body.desktop #martialButtons,
+  body.story-playing #martialButtons { display:none; }
+  #martialButtons button {
+    min-height:44px; padding:0 11px; pointer-events:auto; cursor:pointer;
+    border:1px solid #f3ba847d; border-radius:14px; color:#fff3de;
+    background:#321e38e8; font:600 13px system-ui;
+  }
+  #martialButtons button:active { background:#754757; }
   #camReset {
     position:absolute; top:calc(10px + env(safe-area-inset-top)); right:64px;
     pointer-events:auto; font-size:18px; padding:6px 12px; border-radius:14px;
@@ -278,8 +290,12 @@ body.story-scene #storyCueCard { padding-left: 160px; padding-right: 160px; }   
   <div id="stickKnob"></div>
   <div id="jumpBtn">Jump</div>
   <div id="punchBtn">Punch</div>
+  <div id="martialButtons" hidden>
+    <button type="button" data-martial="ember" aria-label="Ember combo">Ember</button>
+    <button type="button" data-martial="cyclone" aria-label="Cyclone combo">Cyclone</button>
+  </div>
   <button id="camReset" title="Reset camera">&#10227;</button>
-  <div id="controlsHint">WASD move &middot; Space jump (twice in air)<br>J / F punch (x3 combo) &middot; drag look &middot; wheel zoom &middot; R reset camera</div>
+  <div id="controlsHint">WASD move &middot; Space jump (twice in air)<br>J / F punch (x3 combo) &middot; drag look &middot; wheel zoom &middot; R reset camera<span id="martialKeys" hidden><br>X Ember &middot; C Cyclone</span></div>
 </div>
 <div id="fade"></div>
 <button type="button" id="skip" title="Skip the scene (Escape)">Skip scene &#9197;</button>
@@ -318,6 +334,7 @@ body.story-scene #storyCueCard { padding-left: 160px; padding-right: 160px; }   
 <script src="js/drama.js"></script>
 <script src="js/hero-reaction.js"></script>
 <script src="js/slowmo.js"></script>
+<script src="js/martial-combos.js"></script>
 <script>
 "use strict";
 const { surfaceUp, nearestPlanet, projectTangent } = GameShared;
@@ -1483,9 +1500,61 @@ function kickLeg(b, c, w) {
   _cP.set(-.25 + c.kneeIn + c.kPoleO, c.kPoleU, 1).normalize().applyQuaternion(_cq);
   solveLimb(b.LegR_06, b.KneeR_07, b.FootR_08, _cT, _cP, w);
 }
+const _cq = new THREE.Quaternion(), _cS = new THREE.Vector3(), _cT = new THREE.Vector3(), _cP = new THREE.Vector3(), _cU = new THREE.Vector3();
+const martialPose = new Float32Array(23);
+const martialContact = new THREE.Vector3();
+const martialLimbs = [
+  { leg: "LegL_03", knee: "KneeL_04", foot: "FootL_05", arm: "ArmL_018", elbow: "ElbowL_019", hand: "HandL_020", side: "L", sign: 1 },
+  { leg: "LegR_06", knee: "KneeR_07", foot: "FootR_08", arm: "ArmR_026", elbow: "ElbowR_027", hand: "HandR_028", side: "R", sign: -1 },
+];
+function poseMartial(b, rest, action) {
+  const c = martialPose, { move, time, weight } = action;
+  sampleAttack(move.keys, time, c);
+  playerRig.position.lerp(_cT.set(c[0], c[1], c[2]), weight);
+  playerRig.rotation.set(c[4] * weight, c[3], c[5] * weight, "YXZ");
+  turnBone(b.Spine2_010, HERO_UP, c[6] * weight);
+  // Spot the target where the neck can turn back toward the attack direction.
+  const yaw = Math.atan2(Math.sin(c[3]), Math.cos(c[3]));
+  turnBone(b.Head_011, HERO_UP, -clamp(yaw + c[6], -.94, .94) * weight);
+  player.getWorldQuaternion(_cq);
+
+  for (let i = 0; i < martialLimbs.length; i++) {
+    const { leg, knee, foot, arm, elbow, hand, side, sign } = martialLimbs[i];
+    const ankle = 7 + i * 5, wrist = 17 + i * 3;
+    const toeYaw = c[ankle + 3], heel = c[ankle + 4];
+    _cT.set(c[ankle], c[ankle + 1], c[ankle + 2]);
+    if (P.grounded && c[ankle + 1] <= HERO_ANKLE_Y + .002) {
+      // Rotate the shoe from its fixed ball instead of sliding the planted toe.
+      const pivot = HERO_BALL * easeAttack(heel / .23);
+      _cT.x -= pivot * Math.cos(heel) * Math.sin(toeYaw);
+      _cT.y += HERO_BALL * Math.sin(heel);
+      _cT.z += pivot * (1 - Math.cos(heel) * Math.cos(toeYaw));
+      _cT.applyMatrix4(player.matrixWorld);
+      const radius = P.pos.distanceTo(active.center);
+      const ground = FurnaceMoon.query(_cT, radius - active.radius).radius;
+      if (Number.isFinite(ground)) _cT.addScaledVector(P.up, clamp(ground - radius, -.10, .10));
+    } else _cT.applyMatrix4(player.matrixWorld);
+    _cP.set(sign * .28, .16, 1).applyAxisAngle(HERO_UP, yaw).applyQuaternion(_cq);
+    solveLimb(b[leg], b[knee], b[foot], _cT, _cP, weight);
+    aimFoot(b[foot], toeYaw, heel, weight);
+
+    if (!b[arm]) continue;
+    b[arm].getWorldPosition(_cS);
+    _cT.fromArray(c, wrist).applyAxisAngle(HERO_UP, yaw + c[6] * .5).applyQuaternion(_cq).add(_cS);
+    _cP.set(sign * .52, -1, -.5).applyAxisAngle(HERO_UP, yaw).applyQuaternion(_cq);
+    solveLimb(b[arm], b[elbow], b[hand], _cT, _cP, weight);
+    const palm = move.openPalm && hand === move.limb;
+    _cU.set(-sign * .4, -1, 0).applyQuaternion(_cq);
+    setFist(b[hand], b[elbow], _cU, weight, sign);
+    if (palm) {
+      const extension = easeAttack(1 - Math.abs(time - move.contact) / .16);
+      turnBone(b[hand], _cP.copy(HERO_LEFT).applyAxisAngle(HERO_UP, yaw), -.92 * extension * weight);
+    }
+    curlHand(b, rest, side, palm ? .10 * weight : weight);
+  }
+}
 // Pose the cross at time t (seconds after release) with weight w (the charge
 // blends the loaded pose in with w < 1). `shake` trembles a full charge.
-const _cq = new THREE.Quaternion(), _cS = new THREE.Vector3(), _cT = new THREE.Vector3(), _cP = new THREE.Vector3(), _cU = new THREE.Vector3();
 function poseCross(b, rest, tracks, t, w, stance, shake, grounded, carry) {
   const c = crossNow;
   for (const k of CROSS_CHANNELS) {
@@ -1603,6 +1672,8 @@ const ui = {
   rotate: document.getElementById("rotate"),
   jumpBtn: document.getElementById("jumpBtn"),
   punchBtn: document.getElementById("punchBtn"),
+  martialButtons: document.getElementById("martialButtons"),
+  martialKeys: document.getElementById("martialKeys"),
   camReset: document.getElementById("camReset"),
   fade: document.getElementById("fade"),
   skip: document.getElementById("skip"),
@@ -1648,6 +1719,8 @@ function updateHud() {
   } else {
     ui.shards.textContent = "⭐ " + active.collected + " / " + active.total;
   }
+  const hasMartial = levelOf(active) === FurnaceMoon && FurnaceMoon.abilities().martial;
+  ui.martialButtons.hidden = ui.martialKeys.hidden = !hasMartial;
   ui.planetTitle.textContent = active.name;
   ui.planetRegion.textContent = cosmos ? Cosmos.sectors[activeIndex].name : "";
 }
@@ -1678,6 +1751,8 @@ window.addEventListener("keydown", e => {
   keys[e.code] = true;
   if (e.code === "Space") { e.preventDefault(); if (!e.repeat) { jumpQueued = true; jumpHeld = true; } }
   if (["KeyJ", "KeyF", "KeyK"].includes(e.code) && !e.repeat && state === S.PLAYING) pressPunch(e.code);
+  if (!e.repeat && e.code === "KeyX") queueMartial("ember");
+  if (!e.repeat && e.code === "KeyC") queueMartial("cyclone");
   if (e.code === "KeyR" && !e.repeat) resetCamera();
 });
 window.addEventListener("keyup", e => {
@@ -1694,6 +1769,16 @@ let punchQueued = false;
 let punchHeld = false, punchReleased = false, punchPressed = false;
 let punchSource = null, fireTap = -1;  // remaining time after the first short tap
 let comboQueued = false, comboGrace = 0, comboLast = null;   // the combo (issue #90): a queued blow, the window after a strike
+let martial = null, martialQueued = null;
+function queueMartial(name) {
+  if (state === S.PLAYING && !Drama.locked && levelOf(active) === FurnaceMoon && FurnaceMoon.abilities().martial) {
+    martialQueued = name;
+    Audio.resume();
+  }
+}
+ui.martialButtons.addEventListener("click", e => {
+  if (e.target.dataset.martial) queueMartial(e.target.dataset.martial);
+});
 function pressPunch(source) {
   if (punchSource !== null) return false;
   punchSource = source; punchPressed = punchHeld = true;
@@ -1707,6 +1792,7 @@ function releasePunch(source, canceled = false) {
   return true;
 }
 function resetPunchInput() {
+  martial = martialQueued = null;
   punchQueued = punchHeld = punchReleased = punchPressed = false;
   comboQueued = false; comboGrace = 0; comboLast = null;
   punchSource = null; fireTap = -1; P.charge = 0;
@@ -1753,6 +1839,10 @@ document.addEventListener("touchstart", e => {
   for (const t of e.changedTouches) {
     if (t.target === ui.hudSound || t.target === ui.camReset) return;
     if (t.target === ui.hintOk) { hintOff(); continue; }
+    if (ui.martialButtons.contains(t.target)) {
+      if (t.target.dataset.martial) queueMartial(t.target.dataset.martial);
+      continue;
+    }
     const inJump = t.target === ui.jumpBtn;
     if (inJump) { jumpQueued = true; jumpHeld = true; ui.jumpBtn.classList.add("pressed"); Audio.resume(); continue; }
     if (t.target === ui.punchBtn) { if (pressPunch("touch:" + t.identifier)) ui.punchBtn.classList.add("pressed"); Audio.resume(); continue; }
@@ -1876,6 +1966,7 @@ function hazardDeath(kind, surfaceHeight) {
 }
 function teleportPlayer(pos, forward) {
   HeroReaction.clear();
+  martial = martialQueued = null;
   wallContact = false;
   const up = surfaceUp(pos, active);
   P.pos.copy(pos); P.vel.set(0, 0, 0); P.up.copy(up); P.grounded = true; P.airJumps = 1; P.punchT = 0;
@@ -2450,19 +2541,20 @@ function updateChargeGlow(dt) {
   if (k <= 0) chargeCue = 0;
   else if (chargeCue === 0 && k > 0.3) { chargeCue = 1; Audio.effect("punchCharge", { duration: (1 - k) * TUNE.power.charge }); }
   else if (chargeCue === 1 && ready) { chargeCue = 2; Audio.effect("punchReady"); }
-  const t = P.punchT > 0 ? P.punchDuration - P.punchT : -1;
-  const upper = P.punchStyle === "uppercut";
-  const comboEnd = P.punchT > 0 && player.userData.bones
-    ? (P.punchStyle === "hook" ? player.userData.bones.HandL_020 : P.punchStyle === "kick" ? player.userData.bones.FootR_08 : null) : null;
+  const t = martial ? martial.time : P.punchT > 0 ? P.punchDuration - P.punchT : -1;
+  const upper = !martial && P.punchStyle === "uppercut";
+  const limb = martial ? martial.move.limb : P.punchStyle === "hook" ? "HandL_020" : P.punchStyle === "kick" ? "FootR_08" : null;
+  const comboEnd = (martial || P.punchT > 0) && limb ? player.userData.bones?.[limb] : null;
   if (comboEnd) { comboEnd.getWorldPosition(_strikeAt); player.worldToLocal(_strikeAt); } else _strikeAt.copy(_fistAt);
   if (comboEnd !== strikeBone) { strikeBone = comboEnd; _strikePrev.copy(_strikeAt); }
   _strikeBack.subVectors(_strikeAt, _strikePrev);
   _strikePrev.copy(_strikeAt);
   if (!comboEnd) _strikeAim.set(0, 0, 1);
   else if (_strikeBack.lengthSq() > 1e-8) _strikeAim.lerp(_strikeBack.normalize(), 0.5).normalize();
-  const kStrike = upper ? (t - UPPERCUT_WINDUP) / 0.34 : (t - strikeContact(P.punchStyle) + 0.064) / 0.22;
+  const contactAt = martial ? martial.move.contact : strikeContact(P.punchStyle);
+  const kStrike = upper ? (t - UPPERCUT_WINDUP) / 0.34 : (t - contactAt + 0.064) / 0.22;
   const charging = P.punchT <= 0 && k > 0.08;
-  const striking = P.punchStyle !== "normal" && kStrike >= 0 && kStrike < 1;
+  const striking = (martial ? !!comboEnd : P.punchStyle !== "normal") && kStrike >= 0 && kStrike < 1;
   attackStreaks.visible = bare && FX.punchStreaks && (charging || striking);
   if (attackStreaks.visible && upper && striking) {
     attackStreaks.position.set(-0.31, 0.7 + kStrike * 1.05, 0.55);
@@ -2474,21 +2566,21 @@ function updateChargeGlow(dt) {
     // The cross: thin speed lines that start at the fist and trail behind it,
     // wide around the arm's line, so they never sit over the body.
     // The hook and the kick: the same lines along the way the fist or the shoe moves.
-    const sc = charging ? 0.10 + k * 0.10 : 0.30 + 0.06 * Math.sin(Math.PI * kStrike);
+    const sc = charging ? 0.10 + k * 0.10 : 0.30 + 0.06 * Math.sin(Math.PI * kStrike) + (martial ? .075 : 0);
     attackStreaks.quaternion.setFromUnitVectors(STREAK_AXIS, _strikeBack.copy(_strikeAim).negate());
     attackStreaks.scale.set(sc * 1.35, sc * 1.35, sc);
     attackStreaks.position.copy(_strikeAt).addScaledVector(_strikeAim, -(0.8 * sc - (charging ? 0 : 0.12)));
-    attackStreaks.material.color.setHex(charging ? 0xffb25d : 0xffe2ac);
+    const color = martial?.chain === MartialCombos.cyclone ? 0xcaafff : martial || charging ? 0xffb25d : 0xffe2ac;
+    attackStreaks.material.color.setHex(color);
     attackStreaks.material.opacity = charging ? 0.12 + k * 0.28 : Math.sin(Math.PI * Math.max(0.04, kStrike)) * 0.62;
   }
   // contact: a short star burst at the knuckles (FX.punchFlash), bigger for the Power Punch
-  const contactAt = strikeContact(P.punchStyle);
   const f = (t - contactAt) / 0.09;
-  const contactNow = P.punchT > 0 && f >= 0 && f < 1;
-  if (contactNow && f * 0.09 < dt + 1e-4 && P.punchStyle !== "normal") Audio.effect("punchSnap", { force: P.punchStyle === "normal" ? 0.55 : 1 });
+  const contactNow = (martial ? martial.connected : P.punchT > 0) && f >= 0 && f < 1;
+  if (contactNow && f * 0.09 < dt + 1e-4 && (martial || P.punchStyle !== "normal")) Audio.effect("punchSnap", { force: 1 });
   impactFlash.visible = bare && FX.punchFlash && contactNow;
   if (impactFlash.visible) {
-    const big = P.punchStyle === "normal" ? 0.55 : P.punchStyle === "hook" ? 0.8 : 1;
+    const big = martial ? .85 : P.punchStyle === "normal" ? 0.55 : P.punchStyle === "hook" ? 0.8 : 1;
     _fistBack.set(0, upper ? 0.2 : 0.02, upper ? 0.04 : 0.3);   // the knuckles, past the wrist
     if (comboEnd) _fistBack.copy(_strikeAim).multiplyScalar(0.12);
     impactFlash.position.copy(_strikeAt).add(_fistBack);
@@ -2571,7 +2663,7 @@ function poseHero(dt, up, climb) {
   // Left/right bones are mirror images of each other, so the same signed
   // offset produces opposite world-space motion on each side - the formulas
   // below look identical for L/R on purpose; that's what makes them alternate.
-  playerRig.rotation.set(0, 0, 0);
+  playerRig.rotation.set(0, 0, 0, "XYZ");
   playerRig.position.z = 0;
   const speedNow = new THREE.Vector3().copy(P.vel).sub(up.clone().multiplyScalar(P.vel.dot(up))).length();
   const moveFactor = clamp(speedNow / P.speed, 0, 1);
@@ -2682,6 +2774,11 @@ function poseHero(dt, up, climb) {
     let plantedFoot = null, plantWeight = 0;
     const grounded = P.grounded && !P.climbing;
     const gait = grounded ? 1 - easeAttack((speedNow - 0.65) / 2.8) : 0;
+    if (martial) {
+      poseMartial(b, rest, martial);
+      attackSole.bone = null;
+      return;
+    }
     if (upper) {
       sampleAttack(UPPER_ATTACK_POSES, elapsed, attackMotion);
       const [sink, travel, pitch, twist, lead, rear, kneeLead, kneeRear, guard, extension, delay] = attackMotion;
@@ -2970,8 +3067,21 @@ function updatePlaying(dt) {
   const inLen = Math.hypot(ix, iy);
   if (inLen > 1) { ix /= inLen; iy /= inLen; }
   const moveDir = new THREE.Vector3().addScaledVector(camDir, iy).addScaledVector(right, ix);
-  const moving = moveDir.lengthSq() > 0.001;
+  let moving = moveDir.lengthSq() > 0.001;
   if (moving) moveDir.normalize();
+
+  if (martial && (wg !== FurnaceMoon || !ab.martial || jumpQueued || punchPressed || punchQueued)) martial = null;
+  if (martialQueued && !martial && ab?.martial && P.grounded && P.vel.dot(up) <= 0.01 && P.punchT <= 0 && !punchHeld && !jumpQueued) {
+    const chain = MartialCombos[martialQueued];
+    resetPunchInput();
+    martial = { chain, index: 0, move: chain[0], time: 0, weight: 0, hit: false, launched: false };
+    const face = moving ? moveDir : (P.face.lengthSq() ? P.face : camDir);
+    P.face.copy(wg.aim(P, projectTangent(face, up), up));
+    P.punchDir.copy(P.face);
+    P.punchPower = false;
+  }
+  martialQueued = null;
+  if (martial) moving = false;
 
   // split velocity
   const vRad = up.clone().multiplyScalar(P.vel.dot(up));
@@ -2983,7 +3093,9 @@ function updatePlaying(dt) {
     GameFx.wind(P.pos, up, drift, dt);                 // star 1: lines of wind fly past while it blows
   }
   if (P.dashT > 0) { P.dashT -= dt; if (Math.random() < 0.5) Particles.spawn(P.pos.clone().addScaledVector(up, 0.8), 0xffa040, 2, 1); }
-  else vTan.lerp(desired, P.grounded ? 0.28 : 0.06);
+  else if (martial) {
+    if (P.grounded) vTan.set(0, 0, 0);
+  } else vTan.lerp(desired, P.grounded ? 0.28 : 0.06);
   GameFx.trail(_chest.copy(P.pos).addScaledVector(up, 0.9), P.dashT > 0, dt);   // star 4: a ribbon behind the dash
 
   // A fire double tap is recognized only within a short window after the
@@ -3053,7 +3165,7 @@ function updatePlaying(dt) {
     else if (elapsed < UPPERCUT_WINDUP + dt) vTan.addScaledVector(P.punchDir, 3.5);
   }
   punchQueued = punchPressed = punchReleased = false;
-  updateChargeGlow(dt);
+  if (!martial) updateChargeGlow(dt);
 
   // jump, with a second jump in the air that comes back on landing
   P.coyote = P.grounded ? 0.1 : Math.max(0, P.coyote - dt);
@@ -3084,6 +3196,23 @@ function updatePlaying(dt) {
     }
   }
   jumpQueued = false;
+
+  if (martial) {
+    const { move } = martial;
+    const end = move.keys[move.keys.length - 1][0];
+    martial.time = Math.min(end, martial.time + dt);
+    martial.weight = easeAttack((martial.index === 0 ? martial.time : .10) / .10)
+      * (martial.index === martial.chain.length - 1 ? easeAttack((end - martial.time) / .11) : 1);
+    if (move.launch && !martial.launched && martial.time >= move.launch) {
+      martial.launched = true;
+      if (P.grounded) {
+        vRad.copy(up).multiplyScalar(move.lift * jumpScale);
+        vTan.copy(projectTangent(P.face, up)).multiplyScalar(move.travel);
+        P.grounded = false; P.coyote = 0; P.airJumps = 0; P.dashed = true;
+        Audio.jump();
+      }
+    }
+  }
 
   // gravity + integrate
   const prevPos = P.pos.clone();
@@ -3154,7 +3283,7 @@ function updatePlaying(dt) {
   if (wg) wg.constrain(P, P.pos.distanceTo(active.center) - active.radius);
 
   player.position.copy(P.pos);
-  orientPlayer(P.up, moving ? moveDir : (P.face.lengthSq() ? P.face : camDir), moving ? 0.22 : 0.12);
+  orientPlayer(P.up, moving ? moveDir : (P.face.lengthSq() ? P.face : camDir), martial ? 1 : moving ? 0.22 : 0.12);
   if (moving) P.face.copy(moveDir);
 
   const previousStep = Math.floor((P.walkPhase + Math.PI / 2) / Math.PI);
@@ -3180,6 +3309,30 @@ function updatePlaying(dt) {
   // the cross (quick, charged or held) is the hero's own, sampled here (avatarCross)
   if (currentAvatar) Characters.drive(currentAvatar, { air: !P.grounded, flutter: P.flutterT > 0, punch: P.punchT > 0 ? Math.sin(clamp(1 - P.punchT / P.punchDuration, 0, 1) * Math.PI) : 0,
     cross: avatarCross() });
+
+  if (martial) {
+    const action = martial, { move, time } = action;
+    if (!action.hit && move.limb && time >= move.contact) {
+      action.hit = true;
+      const limb = player.userData.bones?.[move.limb];
+      if (limb) {
+        limb.getWorldPosition(martialContact);
+        if (move.limb.startsWith("Foot")) {
+          martialContact.addScaledVector(_cU.set(0, -1, 0).transformDirection(limb.matrixWorld), HERO_BALL);
+        }
+        action.connected = !!wg.punchHit(P, P.punchDir, P.up, martialContact);
+      }
+      Audio.effect("punchRelease", { force: move.limb.startsWith("Foot") ? .85 : .56 });
+    }
+    if (martial === action) updateChargeGlow(dt);
+    if (martial === action && time >= move.keys[move.keys.length - 1][0]) {
+      const next = action.chain[action.index + 1];
+      martial = next && P.grounded ? {
+        chain: action.chain, index: action.index + 1, move: next,
+        time: 0, weight: 1, hit: false, launched: false,
+      } : null;
+    }
+  }
 
   // punch timer; the hit resolves once, partway through the swing
   if (P.punchT > 0) {
