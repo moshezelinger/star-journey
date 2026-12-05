@@ -636,7 +636,7 @@ const Characters = (() => {
       // the level raises the stand-in's arms (holding the beam): the model's arms go with them
       for (const F of follow) {
         if (F.direct) {
-          F.bone.rotation.x = F.rest[0] + F.sign * F.src.rotation.x;
+          F.bone.rotation.x = F.rest[0] + F.sign * clamp(F.src.rotation.x, 0, 1.25);
           F.bone.rotation.z = F.rest[2] + F.src.rotation.z;
         } else {
           F.bone.userData.restZ = F.rest[2] + F.src.rotation.z - F.z0;
