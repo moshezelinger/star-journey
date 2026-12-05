@@ -69,7 +69,7 @@ const H = require("./harness");
   const b1 = await bubble();
   await atReal(6.6);
   const b2 = await bubble();
-  c.ok("a speech bubble with the brother's name types his line letter by letter", b1.line && b1.line.name === "Luigi" && b2.line && b2.line.who === "brother" &&
+  c.ok("a speech bubble with the brother's name types his line letter by letter", b1.line && b1.line.name === "לואיג׳י" && b2.line && b2.line.who === "brother" &&
     b1.line.shown.length > 0 && b2.line.shown.length > b1.line.shown.length && b2.line.text.startsWith(b2.line.shown), { first: b1.line, then: b2.line });
   c.ok("without speech in the browser, each typed letter beeps in his voice", b2.blips > b1.blips, { before: b1.blips, after: b2.blips });
   let hd = await headAt("brother");
