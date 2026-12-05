@@ -1,0 +1,52 @@
+name: Record DK rescue preview
+on:
+  push:
+    branches: [dk-rubble-three-strikes]
+    paths: ['.github/workflows/record-dk-preview.yml']
+permissions:
+  contents: read
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --prefix tools --no-audit --no-fund
+      - run: cd tools && npx playwright install --with-deps chromium
+      - name: Capture actual game frames at 24 fps
+        run: |
+          mkdir -p tools/out/dk-video
+          node <<'JS'
+          const H = require('./tools/harness');
+          (async () => {
+            const h = await H.open({viewport:{width:960,height:540}});
+            try {
+              const p = h.page;
+              await p.evaluate(() => {
+                const d=window.__dbg;
+                d.goTo(1); d.step(20);
+                d.BasaltMines.reset();
+                const bm=d.BasaltMines.debug;
+                d.place(128.6,0,bm.floorH(128.6)+0.05);
+                d.setInvuln(60); d.step(10);
+                // Enter the same rescue update state as the successful cart arrival.
+                bm.state.rescued=true; bm.state.rescueT=0; bm.state.rescueCount=1;
+              });
+              await p.waitForTimeout(1000);
+              for(let i=0;i<264;i++) {
+                await p.evaluate(i => {
+                  const d=window.__dbg;
+                  d.step(1,1/24);
+                  return new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+                },i);
+                await p.screenshot({path:'tools/out/dk-video/'+String(i).padStart(4,'0')+'.jpg',type:'jpeg',quality:85});
+              }
+              console.log(await p.evaluate(()=>window.__dbg.BasaltMines.debug.rubble));
+            } finally {await h.close();}
+          })().catch(e=>{console.error(e);process.exitCode=1;});
+          JS
+          ffmpeg -y -framerate 24 -i tools/out/dk-video/%04d.jpg -c:v libx264 -pix_fmt yuv420p -movflags +faststart tools/out/dk-rescue.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dk-rescue-video
+          path: tools/out/dk-rescue.mp4
