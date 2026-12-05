@@ -690,13 +690,15 @@ const InkSwamp = (() => {
       }
       if (t > 3.6) { mario.visible = false; S.marioScene = "waiting"; }
     } else if (S.marioScene === "waiting") {
-      if (S.ferry.state === "arrived" && hs > raftSolid.s1 && ctx.grounded) { S.marioScene = "fight"; S.fight.state = "prowl"; S.fight.t = 0; mario.visible = true; split("fight"); ctx.toast("Mario!", 1800);
-        ctx.scene("swamp-standoff", {
-          score: "danger", heading: "Under the spell", text: "Draw him toward a tree",
-          color: "violet", duration: 1.3, pauseWorld: true,
+      if (S.ferry.state === "arrived" && hs > raftSolid.s1 && ctx.grounded) {
+        S.marioScene = "fight"; S.fight.state = "prowl"; S.fight.t = 0; mario.visible = true; split("fight");
+        ctx.prepareFight("swamp-standoff", {
+          score: "danger", heading: "Under the spell", text: "Lure Mario into a tree. Jump aside.",
+          detail: "Grab a glowing mushroom with Yoshi’s tongue. Feed Mario while he’s stuck.",
+          color: "violet", duration: 6.5,
           frame: () => ctx.subjectFrame(worldPos(S.fight.s, S.fight.l, terrainH(S.fight.s, S.fight.l) + 1.1))
         });
-        ctx.hint("Stand in front of a tree trunk. When Mario charges, jump aside!\nThen give him a glowing mushroom (tongue the mushroom bed first).", 9000); }
+      }
     }
     tintMario(S.rescued ? 0 : 3 - S.fight.cured);
   }
@@ -731,8 +733,8 @@ const InkSwamp = (() => {
           f.state = "stuck"; f.t = 0; f.trunk = trunk;
           ctx.Audio.effect("wall", { pos: worldPos(trunk.s, trunk.l, 1.2), force: 1.3, surface: "wood" }); ctx.shake(0.3);
           ctx.Particles.spawn(worldPos(trunk.s, trunk.l, 1.2), 0x8a6a40, 24, 4);
-          once("stuck", ctx, S.holding ? "His fist is stuck! Bring him the mushroom, quick!" : "His fist is stuck! Get a glowing mushroom from the bed with the tongue.");
-        } else { f.state = "stumble"; f.t = 0; once("noTrunk", ctx, "He missed, but nothing stopped him.\nStand right in front of a trunk, then jump aside."); }
+          ctx.toast(S.holding ? "Feed him now!" : "His fist is stuck!", 1500);
+        } else { f.state = "stumble"; f.t = 0; once("noTrunk", ctx, "Lure his charge into a tree.", 3500); }
       }
     } else if (f.state === "stuck") {
       placeAt(mario, f.s, f.l, terrainH(f.s, f.l), f.trunk.s, f.trunk.l);
@@ -761,7 +763,7 @@ const InkSwamp = (() => {
     env.P.painted = false;
     split("rescue");
     if (!ctx.scene("spell-lifted", {
-      score: "reunion", heading: "The spell lifts", text: "He recognizes his brother",
+      score: "reunion", heading: "Mario", text: "Luigi?! It’s you!",
       color: "green", flash: true, duration: 2.1, slow: [0.5, 0.35],
       frame: k => {
         const f = S.fight;
@@ -776,8 +778,6 @@ const InkSwamp = (() => {
       }
     })) ctx.Audio.victory();
     else Characters.cheer();
-    ctx.toast("Mario: \"Luigi?! It's you!\"", 3000);
-    ctx.hint("Mario remembers his brother and takes his hand.\nThe gate is open!", 7000);
     ctx.revealGate(false);
   }
 
@@ -954,8 +954,9 @@ const InkSwamp = (() => {
     if (S.toadT < 2.5) { toad.visible = true; const k = smooth(0, 2.5, S.toadT); const s = LAYOUT.hutS - 0.6 - 2.4 * k; placeAt(toad, s, rh.l, terrainH(s, rh.l), hs, hl); }
     else if (!S.toadSpoke) {
       S.toadSpoke = true;
-      ctx.toast("Toad: \"You found me!\"", 2400);
-      ctx.hint("Toad: \"I kept one glowing mushroom safe from the ink.\nIt cleans paint! Mario needs it, but he is too fast.\nThe old ferry crosses to the mushroom bed. It takes 10 coins.\"", 10000);
+      ctx.dialogue("toad-ferry", "Toad",
+        `Glowing mushrooms wash away the ink. Take the ferry to the mushroom bed and bring one to Mario. The fare is ${fe.fare} coins.`,
+        () => ctx.subjectFrame(toad.getWorldPosition(new THREE.Vector3()).addScaledVector(ctx.P.up, 1), 6, 1.5, 1.1));
     } else if (S.toadT > 3 && S.ferry.state === "dock") { placeAt(toad, fe.s0 - 3, 3, 0.3, hs, hl); }   // he waits for you at the ferry dock
   }
   function placeRaft() {
@@ -1004,7 +1005,6 @@ const InkSwamp = (() => {
   function once(key, ctx, text, ms) { if (!S.hints[key]) { S.hints[key] = true; ctx.hint(text, ms || 6000); } }
   function updateHints(P, ctx, s, l) {
     const h = (k, cond, text, ms) => { if (cond) once(k, ctx, text, ms); };
-    h("land", S.t > 0.5 && s < 6, "Mario is covered in the young villain's paint... he ran off!\nYou are Luigi now. Follow the purple footprints.", 8000);
     h("yoshi", s > 4 && !S.mounted, "Someone is sniffing Mario's trail... Walk up to Yoshi!");
     h("roots", S.mounted && s > 12 && s < 25, "Coins behind the hollow roots! Stick out Yoshi's tongue to grab them.");
     h("pool", S.mounted && s > 22 && s < 28, "A wide paint pool. Jump, press jump again and hold it to flutter across!", 7000);

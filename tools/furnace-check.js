@@ -90,7 +90,8 @@ const H = require("./harness");
     d.health = 3; d.setInvuln(0);
     const spot = [63, 0];
     const stand = () => { d.place(spot[0], spot[1], f.terrainH(spot[0], spot[1]) + 0.05); };
-    stand(); d.step(30);
+    stand(); d.step(40);
+    if (Drama.id === "pillar") Drama.dismiss();
     // let one ball through
     let hp0 = d.health, hurt = false;
     for (let i = 0; i < 60 * 8 && !hurt; i++) { const b = f.balls[0]; if (b) { d.place(spot[0], b.l, f.terrainH(spot[0], b.l) + 0.05); } d.step(1); hurt = d.health < hp0; }
@@ -137,13 +138,19 @@ const H = require("./harness");
         peak[k] = Math.max(peak[k] || 0, p.length() - 100 - f.terrainH(a.s, a.l));
       }
     }
-    d.step(120);
-    return { cages: f.cages, bowser: f.bowser.state, shownAt, peak, scenes: [...seenScene].filter(Boolean) };
+    d.step(45);
+    const before = f.bowser.t;
+    d.step(60);
+    const briefing = Drama.id === "cage-fight" && f.bowser.t === before &&
+      document.getElementById("storyCueDetail").textContent.includes("Power Punch");
+    Drama.dismiss();
+    return { cages: f.cages, bowser: f.bowser.state, shownAt, peak, briefing, scenes: [...seenScene].filter(Boolean) };
   });
   c.ok("the villain lands and the four friends are caged", r.cages.every(x => x === "locked"), r);
   c.ok("the capture scene throws each friend into the air and closes the cages one after another",
     r.scenes.includes("boss-capture") && Object.values(r.peak).every(h => h > 3) &&
     r.shownAt.every((t, i) => t !== null && (i === 0 || t - r.shownAt[i - 1] > 60)), r);
+  c.ok("the cage fight waits for the preparation before the first attack", r.briefing, r.briefing);
 
   // a skip in the middle of the capture still locks everyone and starts the fight
   r = await ev(() => {
@@ -154,7 +161,8 @@ const H = require("./harness");
     const mid = { i: f.state.capture && f.state.capture.i, scene: Drama.id };
     Drama.dismiss(); d.step(2);
     const after = { cages: f.cages, caged: f.state.caged, scene: Drama.id, capture: f.state.capture, solids: f.state.cageMeshes.every(m => m.g.visible && m.g.scale.y === 1) };
-    d.step(200);
+    d.step(45); if (Drama.id === "cage-fight") Drama.dismiss();
+    d.step(155);
     return { mid, after, bowser: f.bowser.state };
   });
   c.ok("skipping the capture scene locks all four cages and the fight goes on", r.mid.i === 1 && r.after.caged && r.after.cages.every(x => x === "locked") && r.after.solids && !r.after.capture && r.bowser !== "capture", r);
@@ -227,7 +235,12 @@ const H = require("./harness");
       const afterNormal = f.cages[i];
       d.P.face.copy(f.worldPos(cg.s, cg.l, 0).sub(f.worldPos(ns, nl, 0))).normalize();
       d.powerPunch(); d.step(25);
-      return { cracked, afterNormal, after: f.cages[i], who: cg.who, rage: f.bowser.rage };
+      const scene = Drama.id;
+      if (scene === "fire-ring") {
+        d.step(40);
+        Drama.dismiss();
+      }
+      return { cracked, afterNormal, after: f.cages[i], who: cg.who, rage: f.bowser.rage, scene };
     }, i);
   }
   const frees = [];
@@ -235,6 +248,8 @@ const H = require("./harness");
   c.ok("his charge cracks the cage the hero stood in front of (4 cages)", frees.every(x => x.cracked), frees);
   c.ok("a normal punch does not open a cracked cage, a power punch does", frees.every(x => x.afterNormal === "cracked" && x.after === "open"), frees);
   c.ok("he gets angrier after each friend", frees.map(x => x.rage).join(",") === "1,2,3,4", frees.map(x => x.rage));
+  c.ok("freeing friends keeps the fight running until the final-round briefing",
+    frees.slice(0, 3).every(x => x.scene === null) && frees[3].scene === "fire-ring", frees.map(x => x.scene));
 
   // what the friends do: light, find, pull the fire mushroom; lift the slabs
   r = await ev(() => {

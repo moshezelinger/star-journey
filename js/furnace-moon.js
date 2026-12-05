@@ -850,16 +850,18 @@ const FurnaceMoon = (() => {
         J.s = P0.s; J.l = P0.l; J.h = P0.top;
         placeAt(jr.g, J.s, J.l, J.h, hs, hl);
         jr.g.position.addScaledVector(jr.g.position.clone().normalize(), Math.abs(Math.sin(S.t * 4)) * 0.15);
-        if (hs > 58 && S.hasDeflect) { J.state = "idle"; J.t = 0; split("fight1"); ctx.toast("The young villain!", 1600);
-          ctx.scene("pillar", {
-            score: "danger", heading: "Furnace Moon", text: "The brush is aimed at you",
-            color: "violet", duration: 1.85, pauseWorld: true,
+        if (hs > 58 && S.hasDeflect) {
+          J.state = "idle"; J.t = 0; split("fight1");
+          ctx.prepareFight("pillar", {
+            score: "danger", heading: "Bowser Jr.", text: "Punch the paint ball back just before it hits you.",
+            detail: "When he’s dazed, run up and punch him.",
+            color: "violet", duration: 5.5,
             frame: k => ({
               pos: worldPos(P0.s - 8.5 + k * 2, P0.l - 4 + 2 * k, P0.top + 2.7),
               look: worldPos(P0.s, P0.l, P0.top + 1.65)
             })
           });
-          ctx.hint("Wait until he swings his brush.\nPunch the paint ball back just before it reaches you!", 9000); }
+        }
         else if (hs > 58 && !S.hasDeflect) once("needDeflect", ctx, "The young villain: \"Ha! You can't touch me up here!\"\nThe shrine by the shore sells something useful.", 6000);
         return;
       }
@@ -913,12 +915,10 @@ const FurnaceMoon = (() => {
       S.balls.length = 0;
       wallSolid.gone = true; S.wall.visible = false;
       split("jr");
-      ctx.toast("The young villain: \"Papa! Papaaa!\"", 2600);
-      ctx.hint("The paint wall is gone. Something big is coming...", 5000);
       S.introT = 0;   // his father arrives at the other side of the crater
       const C = LAYOUT.citadel;
       ctx.scene("citadel", {
-        score: "win", heading: "The paint wall is gone", text: "He calls toward the citadel",
+        score: "win", heading: "Bowser Jr.", text: "Papa! Papaaa!",
         color: "warm", duration: 2.25, slow: [0.4, 0.3],
         frame: k => k < .43
           ? ctx.subjectFrame(jr.g.getWorldPosition(new V3()).addScaledVector(dirAt(J.s, J.l), 1.4), 8, 3, 4)
@@ -971,7 +971,15 @@ const FurnaceMoon = (() => {
         ctx.scene("boss-capture", {
           score: "danger", heading: "Bowser", text: "He traps your friends!",
           color: "warm", duration: 30, complete: () => S.caged,
-          finish: () => { if (!S.caged) lockCages(ctx); },
+          finish: () => {
+            if (!S.caged) lockCages(ctx);
+            ctx.prepareFight("cage-fight", {
+              score: "none", heading: "Bowser", text: "Stand by a cage. Jump aside when he charges.",
+              detail: "Power Punch the cracked cage.",
+              color: "warm", duration: 5.5,
+              frame: () => ({ pos: worldPos(A.s - 21, -13, 13), look: worldPos(A.s - 4, 0, 1.5) })
+            });
+          },
           frame: () => ({ pos: worldPos(A.s - 21, -13, 13), look: worldPos(A.s - 4, 0, 1.5) })
         });
       }
@@ -1039,7 +1047,7 @@ const FurnaceMoon = (() => {
     LAYOUT.cages.forEach((c, i) => { S.cages[i] = "locked"; cageSolids[i].gone = false; S.cageMeshes[i].g.visible = true; S.cageMeshes[i].g.scale.set(1, 1, 1); S.friendAt[c.who] = { s: c.s, l: c.l }; });
     Bw.state = "roar"; Bw.t = 0; bowser.inner.position.y = 0; bowser.inner.rotation.x = 0; bowser.inner.rotation.z = 0; bowser.inner.scale.set(1, 1, 1);
     ctx.Audio.roar();
-    ctx.hint("He locked your friends in basalt cages!\nStand in front of a cage, and jump aside when he charges.\nThen a power punch breaks it open.", 11000);
+    if (!FX.drama) ctx.hint("Lure Bowser into a cage, then use a Power Punch.", 5500);
     env.refreshHud && env.refreshHud();
   }
 
@@ -1500,23 +1508,13 @@ const FurnaceMoon = (() => {
     GameFx.debris(worldPos(c.s, c.l, 1.4), 0x3a3436, 22, 7, 1.5); GameFx.debris(worldPos(c.s, c.l, 1.2), 0xff6a20, 5, 5, 0.7);   // the cage bursts
     S.freed[c.who] = true; S.friendT[c.who] = 0;
     S.bowser.rage++;
-    if (!ctx.scene("cage-" + c.who, {
-      score: "solve", heading: "Basalt cage broken", text: "A friend is free",
-      color: "gold", duration: 1.05, pauseWorld: true,
-      frame: () => ctx.subjectFrame(worldPos(c.s, c.l, 1.6), 5.5, 1.85, -1.5)
-    })) ctx.Audio.victory();
-    else Characters.cheer();
+    if (!ctx.cue("solve")) ctx.Audio.victory();
+    Characters.cheer();
     ctx.shake(0.3);
     Dust.impact(worldPos(c.s, c.l, 1.5), up, fwd, 1.5, 0xc8b8b2);
     split("free-" + c.who);
-    const lines = {
-      luigi: "Luigi: \"Thanks, bro! It's so dark over there... let me light it up.\"",
-      toad: "Toad: \"Free! I know my mushrooms. Let me find the one that guards from fire.\"",
-      yoshi: "Yoshi: \"Yoshi!\" (his tongue reaches far, even over the lava)",
-      dk: "DK: \"Ooh ooh!\" He looks at the heavy stone slabs..."
-    };
-    ctx.hint(lines[c.who] + (Object.keys(S.freed).length < 4 ? "\nBowser is angrier now. Free the next friend!" : ""), 7000);
     if (Object.keys(S.freed).length === 4) startFinal(ctx);
+    else ctx.toast(({ luigi: "Luigi", toad: "Toad", yoshi: "Yoshi", dk: "DK" })[c.who] + " is free!", 1600);
     env.refreshHud && env.refreshHud();
   }
   function startFinal(ctx) {
@@ -1524,11 +1522,11 @@ const FurnaceMoon = (() => {
     S.fireRing.visible = true;
     split("final");
     ctx.Audio.roar(); ctx.shake(0.5);
-    ctx.toast("Bowser surrounds himself with fire!", 2600);
     const A = LAYOUT.arena;
-    ctx.scene("fire-ring", {
-      score: "boss", heading: "The last round", text: "A ring of fire closes in",
-      color: "warm", duration: 1.55, pauseWorld: true, start: Characters.startle,
+    ctx.prepareFight("fire-ring", {
+      score: "boss", heading: "The last round", text: "Get the fire mushroom. Collect 9 slab coins to unlock Dash.",
+      detail: "Jump over the shockwave. Dash into Bowser while he pants.",
+      color: "warm", duration: 6.5, start: Characters.startle,
       frame: () => ({ pos: worldPos(A.s - 13, A.l - 14, 13), look: worldPos(A.s, A.l, 1.2) })
     });
   }
@@ -1554,7 +1552,7 @@ const FurnaceMoon = (() => {
         if (walkFriend(k, b.s - 2.2, b.l + 0.5, dt, 5, L.shade.s, L.shade.l) && !S.marked) {
           if (S.lit) {
             S.marked = true; ctx.Audio.collect(); split("marked");
-            ctx.toast("Toad: \"That one! The orange one guards from fire.\"", 2800);
+            ctx.toast("The orange mushroom guards against fire.", 2800);
             if (!S.freed.yoshi) ctx.hint("But it grows over the lava. Who can reach that far?", 6000);
           } else once("toadDark", ctx, "Toad: \"It's too dark over there, I can't see the mushrooms.\"", 5000);
         }
@@ -1608,7 +1606,6 @@ const FurnaceMoon = (() => {
         if (!ctx.cue("power")) ctx.Audio.victory();
         split("shield");
         ctx.toast("Fire guard: double-tap Punch for a 720° Fire Uppercut!", 2700);
-        if (S.final) ctx.hint("Quickly tap Punch twice for a Fire Uppercut.\nFor Bowser: jump his shockwave, then dash while he pants.", 7500);
       }
     }
     if (S.shieldT > 0) S.shieldT -= dt;
@@ -1746,12 +1743,10 @@ const FurnaceMoon = (() => {
   function reachOut(ctx) {
     S.saved = true; S.savedT = 0;
     if (!ctx.scene("reach-out", {
-      score: "home", heading: "At the edge", text: "You came back for him",
+      score: "home", heading: "Bowser Jr.", text: "You… saved me?",
       color: "gold", duration: 1.9, frame: () => cameraShot(ctx.P)
     })) ctx.Audio.victory();
     else Characters.cheer();
-    ctx.toast("Mario takes the young villain's hand.", 2600);
-    ctx.hint("The young villain: \"You... saved me? Even after all that?\"\nHe gets his brush back, and paints one road home for everyone.", 9000);
   }
 
   // ---- punch: deflect, the young villain, cages, reaching out at the end ----
@@ -1810,7 +1805,6 @@ const FurnaceMoon = (() => {
   function once(key, ctx, text, ms) { if (!S.hints[key]) { S.hints[key] = true; ctx.hint(text, ms || 6000); } }
   function updateHints(ctx, s, l) {
     const h = (k, cond, text, ms) => { if (cond) once(k, ctx, text, ms); };
-    h("land", S.t > 0.5 && s < 4, "The Furnace Moon! The lava lake, the volcanoes, Bowser's citadel...\nand the young villain with his brush, right below.", 8000);
     h("slope", s > 4 && s < 12, "He rolls paint balls down the slope. Dodge them!");
     h("shore", s > 44 && s < 50 && !S.hasDeflect, "Coins! Collect 8 of them for the shrine by the shore.");
   }

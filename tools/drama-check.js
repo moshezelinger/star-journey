@@ -236,13 +236,15 @@ async function openPaused(query) {
         seen.add(Drama.lastCue);
       }
       const arrival = Drama.id;
+      const brief = ui.hint.matches(".show.brief") && ui.hintText.textContent.includes("purple footprints");
       d.step(91);
       const curse = Drama.id;
       goToStar(3);
       const reset = !Drama.locked && !document.body.classList.contains("story-playing");
-      return { launch, seen: [...seen], arrival, curse, reset, planet: d.active.name };
+      return { launch, seen: [...seen], arrival, brief, curse, reset, planet: d.active.name };
     });
     c.ok("flight plays launch, ambush and a destination melody", trip.launch === "launch" && trip.seen.includes("danger") && trip.seen.includes("curse") && trip.seen.includes("swamp") && trip.arrival === "arrival", trip);
+    c.ok("the regular flight also sets the arrival briefing for the new star", trip.brief);
     c.ok("landing leads into the curse scene, star selection clears it", trip.curse === "swamp-curse" && trip.reset && trip.planet === "Furnace Moon", trip);
 
     const boss = await h.page.evaluate(() => {
@@ -253,6 +255,7 @@ async function openPaused(query) {
       d.step(65);
       const angle = camera.getWorldDirection(new THREE.Vector3()).angleTo(Drama.shot.look.clone().sub(camera.position)) * 180 / Math.PI;
       const pillar = Drama.id;
+      Drama.dismiss();
       d.step(50);
       f.skipToBowser();
       d.place(86, 0, .3);

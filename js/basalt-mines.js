@@ -1215,7 +1215,6 @@ const BasaltMines = (() => {
   // ---- hints, checkpoints, splits ----
   function updateHints(P, ctx, s, l) {
     const h = (k, cond, text, ms) => { if (cond) once(k, ctx, text, ms); };
-    h("land", s < 6 && S.t > 1, "Boom, boom, boom... three thuds from inside the mountain!\nLuigi: \"Someone is knocking. I'll find a way in!\"", 7000);
     h("glove", s > 5 && s < 12 && !P.hasPower, "A glowing glove on the shrine. Grab it!");
     h("spurWall", s > 27 && s < wallFront + 0.4 && P.hasPower && !spurWall.solid.gone,
       "Three layers of cracked rock.\nOne Power Punch per layer: hold Punch, then let go.");
