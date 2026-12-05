@@ -183,13 +183,16 @@ const H = require("./harness");
   c.ok("the raft takes 10 coins and carries Yoshi on its wider deck", r.state === "arrived" && r.rider > 145 && r.paid === 0 && r.stayedOnDeck, r);
   c.ok("Yoshi walks off the raft to the mushroom bed checkpoint", r.disembarked, r);
 
-  // the fight: dodge in front of a trunk, feed a mushroom while his fist is stuck; three times
-  r = await ev(() => {
-    const d = window.__dbg, sw = d.InkSwamp.debug, L = sw.layout;
+  // Dodge in front of a trunk and feed Mario while his fist is stuck.
+  await ev(() => {
+    const d = window.__dbg;
     d.health = 3; d.setInvuln(0);
     d.place(150.5, 0, 0.2); d.step(30);
-    const log = [];
-    for (let round = 0; round < 3; round++) {
+  });
+  const log = [];
+  for (let round = 0; round < 3; round++) {
+    log.push(await ev((round) => {
+      const d = window.__dbg, sw = d.InkSwamp.debug, L = sw.layout;
       // a glowing mushroom from the bed
       for (let k = 0; k < 40 && !sw.holding; k++) {
         d.place(150.2, 0, 0.2); d.step(2);
@@ -200,23 +203,61 @@ const H = require("./harness");
       }
       // stand in front of a trunk; jump aside when he dashes
       const tr = L.trunks[round % 3];
-      const f0 = sw.fight;
       const towardS = (L.arena.s - tr.s), towardL = (L.arena.l - tr.l), n = Math.hypot(towardS, towardL);
       const ps = tr.s + towardS / n * 2.3, pl = tr.l + towardL / n * 2.3;
       d.setInvuln(0);
-      let stuck = false;
+      let stuck = false, windupFrames = 0, speed = 0;
       for (let i = 0; i < 60 * 12 && !stuck; i++) {
-        if (sw.fight.state !== "dash") { d.place(ps, pl, 0.2); }
-        else { d.place(ps - towardL / n * 4, pl + towardS / n * 4, 0.2); }
+        const prev = sw.fight;
+        if (prev.state === "windup") windupFrames++;
+        if (prev.state !== "dash") d.place(ps, pl, 0.2);
+        else d.place(ps - towardL / n * 5, pl + towardS / n * 5, 0.2);
         d.step(1);
+        if (prev.state === "dash") speed = Math.max(speed, 60 * Math.hypot(sw.fight.s - prev.s, sw.fight.l - prev.l));
         if (sw.fight.state === "stuck") stuck = true;
       }
       const fs = sw.fight;
       d.place(fs.s - 1.6, fs.l, 0.2); d.step(10);
-      log.push({ round, stuck, holding: sw.holding, cured: sw.fight.cured });
-      if (sw.rescued) break;
-      d.step(80);
+      return { round, stuck, holding: sw.holding, cured: sw.fight.cured, speed, windupFrames, state: sw.fight.state };
+    }, round));
+    if (round === 0) {
+      r = await ev(() => {
+        const d = window.__dbg, sw = d.InkSwamp.debug;
+        const mario = sw.models().mario, startHealth = d.health;
+        // Wait for ground contact, then make sure he stays down for ten seconds.
+        for (let i = 0; i < 60 && sw.fight.t < 0.65 && sw.fight.state === "fallen"; i++) d.step(1);
+        const near = new THREE.Vector3(0, 1, 0).applyQuaternion(mario.quaternion);
+        const horizontal = Math.abs(near.dot(sw.dirAt(sw.fight.s, sw.fight.l))) < 0.05;
+        const downAt = sw.fight.t;
+        d.step(599);
+        const stillDown = sw.fight.state === "fallen" && mario.scale.x === 1;
+        for (let i = 0; i < 3 && sw.fight.state === "fallen"; i++) d.step(1);
+        return { horizontal, stillDown, rising: sw.fight.state === "rising", downAt, unchangedHealth: d.health === startHealth, gate: sw.gateOpen };
+      });
+      c.ok("the first mushroom knocks Mario flat for 10 seconds without ending the fight", r.horizontal && r.stillDown && r.rising && r.unchangedHealth && !r.gate, r);
+      await shot("fallen");
+      r = await ev(() => {
+        const d = window.__dbg, sw = d.InkSwamp.debug, mario = sw.models().mario;
+        d.step(120);
+        updatePlanetDetail();
+        camera.updateMatrixWorld();
+        const height = Models.REGISTRY.mario.height * mario.scale.y;
+        const inFrame = [0, height].every(y => {
+          const p = sw.worldPos(sw.fight.s, sw.fight.l, sw.terrainH(sw.fight.s, sw.fight.l) + y).project(camera);
+          return Math.abs(p.x) < 0.95 && Math.abs(p.y) < 0.95 && p.z < 1;
+        });
+        return { height, inFrame, state: sw.fight.state, hintCleared: !ui.hint.classList.contains("show") };
+      });
+      c.ok("Mario fills the frame at 10 metres before he can attack", Math.abs(r.height - 10) < 0.001 && r.inFrame && r.hintCleared && r.state === "rising", r);
+      await shot("giant");
     }
+    await ev(() => {
+      const d = window.__dbg, sw = d.InkSwamp.debug;
+      for (let i = 0; i < 150 && ["rising", "cured", "shrinking"].includes(sw.fight.state); i++) d.step(1);
+    });
+  }
+  r = await ev(() => {
+    const d = window.__dbg, sw = d.InkSwamp.debug;
     const frame = [];
     const f = sw.fight;
     const heads = [sw.worldPos(f.s, f.l, sw.terrainH(f.s, f.l) + 1.15), d.P.pos.clone().addScaledVector(d.P.up, 1.9)];
@@ -230,10 +271,11 @@ const H = require("./harness");
         }));
       }
     }
-    return { log, rescued: sw.rescued, painted: d.painted, gate: sw.gateOpen, count: sw.rescueCount, health: d.health, frame };
+    return { rescued: sw.rescued, painted: d.painted, gate: sw.gateOpen, count: sw.rescueCount, health: d.health, frame, scale: sw.models().mario.scale.y };
   });
-  c.ok("Mario's fist gets stuck in a trunk after a dodge (3 times)", r.log.length === 3 && r.log.every(x => x.stuck), r.log);
-  c.ok("three mushrooms clean the paint: Mario recognises Luigi", r.rescued && r.count === 1 && r.painted === false, r);
+  c.ok("Mario's fist gets stuck after a dodge in all three rounds", log.every((x, i) => x.stuck && !x.holding && x.cured === i + 1), log);
+  c.ok("the giant has a shorter wind-up and a faster charge", log.slice(1).every(x => x.windupFrames > 0 && x.windupFrames < log[0].windupFrames && x.speed > log[0].speed), log);
+  c.ok("three mushrooms clean the paint and restore Mario's normal size", r.rescued && r.count === 1 && r.painted === false && r.scale === 1, r);
   c.ok("the gate opens after the rescue", r.gate === true, r);
   c.ok("the reunion keeps both heads in frame", r.frame.length === 3 && r.frame.every(Boolean), r.frame);
   await shot("rescue");
