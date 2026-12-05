@@ -1293,10 +1293,10 @@ function poseCine(b, rest, p) {
   // the legs: two-bone IK to the shoe targets, knees by their poles
   _cT.set(c.lX, c.lY, c.lZ).applyMatrix4(player.matrixWorld);
   _cP.set(c.lKneeO, .25, 1).normalize().applyQuaternion(_cq);
-  solveArm(b.LegL_03, b.KneeL_04, b.FootL_05, _cT, _cP, 1);
+  solveLimb(b.LegL_03, b.KneeL_04, b.FootL_05, _cT, _cP, 1);
   _cT.set(c.rX, c.rY, c.rZ).applyMatrix4(player.matrixWorld);
   _cP.set(c.rKneeO, c.rKneeU, 1).normalize().applyQuaternion(_cq);
-  solveArm(b.LegR_06, b.KneeR_07, b.FootR_08, _cT, _cP, 1);
+  solveLimb(b.LegR_06, b.KneeR_07, b.FootR_08, _cT, _cP, 1);
   aimFoot(b.FootL_05, 0, c.lToe, 1);
   aimFoot(b.FootR_08, 0, c.rToe, 1);
   turnBone(b.Spine1_09, HERO_LEFT, c.lean);
@@ -1310,13 +1310,13 @@ function poseCine(b, rest, p) {
     b.ArmR_026.getWorldPosition(_cS);
     _cT.set(-c.rO, c.rU, c.rF).normalize().multiplyScalar(c.reach * L).applyQuaternion(_cq).add(_cS);
     _cP.set(-.4, -1, -.5).normalize().applyQuaternion(_cq);
-    solveArm(b.ArmR_026, b.ElbowR_027, b.HandR_028, _cT, _cP, 1);
+    solveLimb(b.ArmR_026, b.ElbowR_027, b.HandR_028, _cT, _cP, 1);
   }
   if (b.ArmL_018) {
     b.ArmL_018.getWorldPosition(_cS);
     _cT.set(c.lO, c.lU, c.lF).normalize().multiplyScalar(c.lReach * L).applyQuaternion(_cq).add(_cS);
     _cP.set(.4, -1, -.5).normalize().applyQuaternion(_cq);
-    solveArm(b.ArmL_018, b.ElbowL_019, b.HandL_020, _cT, _cP, 1);
+    solveLimb(b.ArmL_018, b.ElbowL_019, b.HandL_020, _cT, _cP, 1);
   }
   curlHand(b, rest, "R", c.fist);
   curlHand(b, rest, "L", c.fist);
