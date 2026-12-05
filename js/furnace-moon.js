@@ -652,7 +652,7 @@ const FurnaceMoon = (() => {
       S.shroomMeshes.forEach(m => { m.visible = false; });
       S.shade.material.opacity = 0.72; S.lightCone.material.opacity = 0;
       S.markG.visible = false; S.fireShroom.visible = false; S.fireRing.visible = false; S.shield.visible = false;
-      S.waveMesh.visible = false; S.flames.forEach(f => { f.visible = false; }); GameFx.flameClear(); S.ballMeshes.forEach(b => { b.visible = false; });
+      S.waveMesh.visible = false; S.flames.forEach(f => { f.visible = false; }); GameFx.flameClear(); GameFx.fireballClear(); S.ballMeshes.forEach(b => { b.visible = false; });
       S.road.forEach(r => { r.visible = false; r.geometry.setDrawRange(0, 0); });
       S.mouthGlow.material.opacity = 0; S.dizzy.visible = false;
       S.glove.visible = true; S.gloveHalo.visible = true;
@@ -1096,7 +1096,8 @@ const FurnaceMoon = (() => {
       once("fissure", ctx, "The ground is splitting! Move sideways off the glowing crack.", 4700);
     }
   }
-  function updateHazard(ctx, hs, hl, hh) {
+  const _orbAt = new V3();
+  function updateHazard(ctx, hs, hl, hh, dt) {
     const Bw = S.bowser, hazard = S.hazard, t = Bw.t;
     const rain = hazard.kind === "rain";
     const origin = worldPos(Bw.s, Bw.l, terrainH(Bw.s, Bw.l) + 1.5);
@@ -1131,7 +1132,10 @@ const FurnaceMoon = (() => {
         if (orb.visible) {
           const bs = Bw.s + (s - Bw.s) * flight, bl = Bw.l + (l - Bw.l) * flight;
           put(orb, bs, bl, h + 3 * (1 - flight) + 11 * Math.sin(flight * Math.PI));
-          orb.scale.set(1.25, 1.7, 1.25);
+          // a ball of fire with a trail of fire and smoke (issue #94); the old orange ball when that is off
+          const fire = GameFx.fireball(orb.getWorldPosition(_orbAt), dirAt(bs, bl), dt || 1 / 60);
+          orb.scale.set(fire ? 0.9 : 1.25, fire ? 0.9 : 1.7, fire ? 0.9 : 1.25);
+          orb.material.color.setHex(fire ? 0xffe9a0 : 0xff8028);
         }
       }
       if (t >= spot.at && !spot.hit) {
@@ -1206,7 +1210,7 @@ const FurnaceMoon = (() => {
         bowser.inner.rotation.x = -0.34 * Math.sin(Math.min(1, Bw.t / 1.32) * Math.PI);
         S.mouthGlow.material.opacity = 0.88 * Math.max(0, 1 - Math.abs(Bw.t - 0.58) / 0.58);
       } else bowser.inner.position.y = 0.24 * Math.abs(Math.sin(Bw.t * Math.PI / 0.4)) * (1 - smooth(0.85, 1.2, Bw.t));
-      updateHazard(ctx, hs, hl, hh);
+      updateHazard(ctx, hs, hl, hh, dt);
       return;
     }
     // --- charge: he paws the ground, locks onto where the hero stands, and runs straight ---
@@ -1660,7 +1664,7 @@ const FurnaceMoon = (() => {
     S.hazard = null;
     S.dizzy.visible = false;
     S.beaten = true; S.beatenT = 0; S.wave = null; S.waveMesh.visible = false; S.fireRing.visible = false;
-    S.flames.forEach(f => { f.visible = false; }); GameFx.flameClear();
+    S.flames.forEach(f => { f.visible = false; }); GameFx.flameClear(); GameFx.fireballClear();
     bowser.inner.scale.set(1, 1, 1); bowser.inner.position.y = 0; bowser.inner.rotation.z = 0;
     split("beaten");
     ctx.Audio.boom(); ctx.Audio.roar(); ctx.shake(0.9);
