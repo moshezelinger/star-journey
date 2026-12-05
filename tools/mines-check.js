@@ -7,7 +7,7 @@ const H = require("./harness");
 
 (async () => {
   const shots = process.argv.includes("--shots");
-  const h = await H.open();
+  const h = await H.open({ query: process.argv.includes("--code-models") ? "?models=code" : "" });
   const { page } = h;
   const c = H.checker("mines");
   const ev = (fn, arg) => page.evaluate(fn, arg);
