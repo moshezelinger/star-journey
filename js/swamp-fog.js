@@ -17,6 +17,7 @@ const SwampFog = (() => {
     const inner = (planet.radius + trunkHeight - 1.5).toFixed(5);
     const outer = (planet.radius + trunkHeight + 1.5).toFixed(5);
     shader = `
+      const float swampFogRange = ${distance.toFixed(5)};
       float swampFogPath(vec3 origin, vec3 direction, float distanceToObject, float radius) {
         float along = dot(origin, direction);
         float discriminant = along * along + radius * radius - dot(origin, origin);
@@ -26,12 +27,12 @@ const SwampFog = (() => {
         float exit = min(distanceToObject, -along + halfChord);
         return max(0.0, exit - entry);
       }
-      float swampFogAmount(vec3 origin, vec3 ray, float nearDistance, float farDistance) {
+      float swampFogAmount(vec3 origin, vec3 ray, float nearDistance) {
         float rayLength = length(ray);
         vec3 direction = ray / max(0.0001, rayLength);
         float innerPath = swampFogPath(origin, direction, rayLength, ${inner});
         float outerPath = swampFogPath(origin, direction, rayLength, ${outer});
-        return smoothstep(nearDistance, farDistance, (innerPath + outerPath) * 0.5);
+        return smoothstep(nearDistance, swampFogRange, (innerPath + outerPath) * 0.5);
       }
     `;
     const chunks = THREE.ShaderChunk;
@@ -46,39 +47,42 @@ const SwampFog = (() => {
     chunks.fog_pars_fragment += "\n#ifdef USE_FOG\n" + varyings + shader + "\n#endif\n";
     chunks.fog_fragment = chunks.fog_fragment.replace(
       "smoothstep( fogNear, fogFar, fogDepth )",
-      "fogNear < 0.0 ? swampFogAmount(vSwampCamera, vSwampRay, -fogNear, fogFar) : smoothstep(fogNear, fogFar, fogDepth)"
+      "fogNear < 0.0 ? swampFogAmount(vSwampCamera, vSwampRay, -fogNear) * (fogFar / swampFogRange) : smoothstep(fogNear, fogFar, fogDepth)"
     );
   }
 
-  function apply(camera, focus, center, clock, night, fog) {
+  function apply(camera, focus, center, clock, night, fog, density) {
     cameraFromCenter.copy(camera.position).sub(center);
     const x = focus.x - center.x, z = focus.z - center.z;
     fog.near = -(5.8 + 1.6 * Math.sin(x * 0.055 + clock * 0.13) + Math.sin(z * 0.08 - clock * 0.09));
-    fog.far = distance;
+    // In height-fog mode the range is fixed. Reuse the stock far uniform for the fade.
+    fog.far = distance * density;
     fog.color.copy(dayColor).lerp(nightColor, night);
   }
 
-  function shadeSky(material, fog, active) {
+  function shadeSky(material, fog, density) {
     if (!shader) return;
     if (!material.uniforms.swampFogNear) {
       material.uniforms.swampFogNear = { value: 0 };
-      material.uniforms.swampFogFar = { value: distance };
+      material.uniforms.swampFogDensity = { value: 0 };
       material.uniforms.swampFogCamera = { value: cameraFromCenter };
+      material.uniforms.swampFogColor = { value: fog.color };
       material.fragmentShader = `
-        uniform float swampFogNear, swampFogFar;
-        uniform vec3 swampFogCamera;
+        uniform float swampFogNear, swampFogDensity;
+        uniform vec3 swampFogCamera, swampFogColor;
         ${shader}
         ${material.fragmentShader}
       `.replace("gl_FragColor = vec4(c, 1.0);", `
-        if (swampFogNear > 0.0) {
-          float mist = swampFogAmount(swampFogCamera, d * 2000.0, swampFogNear, swampFogFar);
-          c = mix(c, horizon, mist);
+        if (swampFogDensity > 0.0) {
+          float mist = swampFogAmount(swampFogCamera, d * 2000.0, swampFogNear);
+          c = mix(c, swampFogColor, mist * swampFogDensity);
         }
         gl_FragColor = vec4(c, 1.0);
       `);
       material.needsUpdate = true;
     }
-    material.uniforms.swampFogNear.value = active ? -fog.near : 0;
+    material.uniforms.swampFogNear.value = -fog.near;
+    material.uniforms.swampFogDensity.value = density;
   }
 
   return { install, apply, shadeSky };

@@ -270,7 +270,18 @@ const InkSwamp = (() => {
   }
 
   // Low, separate banks of mist. Mario's 1.55 world units represent one metre.
-  let mistTime = null;
+  const FIGHT_MIST_FADE = 5;
+  let mist = null;
+  function fogDensity() {
+    return S.mistClearingAt === null ? 1 : 1 - smooth(S.mistClearingAt, S.mistClearingAt + FIGHT_MIST_FADE, S.t);
+  }
+  function updateMist() {
+    if (!mist) return;
+    const density = fogDensity();
+    mist.material.uniforms.time.value = S.t;
+    mist.material.uniforms.density.value = density;
+    mist.visible = density > 0;
+  }
   function buildMist() {
     const patches = [
       { s: 16, l: -10, length: 9, spread: 4, density: 0.30 },  // hollow roots
@@ -302,15 +313,14 @@ const InkSwamp = (() => {
     geo.setAttribute("mistShape", new THREE.InstancedBufferAttribute(new Float32Array(shapes), 4));
     geo.instanceCount = patches.length * wisps;
     const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
-      time: { value: 0 }, night: { value: 0 }, across: { value: B }
+      time: { value: 0 }, night: { value: 0 }, density: { value: 1 }, across: { value: B }
     }]);
-    mistTime = uniforms.time;
     const material = new THREE.ShaderMaterial({
       uniforms, fog: true, transparent: true, depthWrite: false,
       vertexShader: `
         attribute vec3 mistOrigin;
         attribute vec4 mistShape;
-        uniform float time;
+        uniform float time, density;
         uniform vec3 across;
         varying vec2 vPuff;
         varying float vOpacity, vSeed;
@@ -329,7 +339,7 @@ const InkSwamp = (() => {
           gl_Position = projectionMatrix * mvPosition;
           vPuff = position.xy * 2.0;
           vSeed = mistShape.z;
-          vOpacity = mistShape.w * (0.69 + 0.31 * sin(phase * 0.83))
+          vOpacity = density * mistShape.w * (0.69 + 0.31 * sin(phase * 0.83))
             * smoothstep(1.5, 5.0, -mvPosition.z) * (1.0 - smoothstep(44.0, 78.0, -mvPosition.z));
           #include <fog_vertex>
         }
@@ -367,6 +377,7 @@ const InkSwamp = (() => {
     batch.renderOrder = 1; // Draw above the pond surface, with opaque depth still tested.
     batch.onBeforeRender = () => { uniforms.night.value = GameShared.sky.night; };
     group.add(batch);
+    mist = batch;
   }
 
   function placeInstanced(geo, mat, list) {
@@ -659,6 +670,8 @@ const InkSwamp = (() => {
   // ============================================================
   function reset() {
     S.t = 0; S.splits = []; S.cp = 0; S.hints = {}; S.coins = 0;
+    S.mistClearingAt = null;
+    updateMist();
     S.mounted = false; S.holding = false; S.marioScene = "intro"; S.sceneT = 0; S.introCue = false;
     S.squid = { state: "idle", t: 0, target: -1, dead: false, h: 1.0 };
     S.inked = LAYOUT.stones.map(() => 0);
@@ -795,7 +808,10 @@ const InkSwamp = (() => {
       }
       if (t > 3.6) { mario.visible = false; S.marioScene = "waiting"; }
     } else if (S.marioScene === "waiting") {
-      if (S.ferry.state === "arrived" && hs > raftSolid.s1 && ctx.grounded) { S.marioScene = "fight"; S.fight.state = "prowl"; S.fight.t = 0; mario.visible = true; split("fight"); ctx.toast("Mario!", 1800);
+      if (S.ferry.state === "arrived" && hs > raftSolid.s1 && ctx.grounded) {
+        S.marioScene = "fight"; S.fight.state = "prowl"; S.fight.t = 0;
+        S.mistClearingAt = S.t;
+        mario.visible = true; split("fight"); ctx.toast("Mario!", 1800);
         ctx.scene("swamp-standoff", {
           score: "danger", heading: "Under the spell", text: "Draw him toward a tree",
           color: "violet", duration: 1.3, pauseWorld: true,
@@ -1161,11 +1177,11 @@ const InkSwamp = (() => {
   function update(dt, ctx) {
     const P = ctx.P;
     S.t += dt;
-    if (mistTime) mistTime.value += dt;
     const c = coordsAt(P.pos), hh = heightAt(P.pos);
     updateNight();
     updateMount(P, ctx, c.s, c.l);
     updateMarioScenes(dt, P, ctx, c.s, c.l);
+    updateMist();
     updateSquid(dt, P, ctx, c.s, c.l, hh);
     updatePiranhas(dt, P, ctx, c.s, c.l, hh);
     updateToad(dt, ctx, c.s, c.l);
@@ -1267,7 +1283,7 @@ const InkSwamp = (() => {
   return {
     configure, shapeGround, smoothGround, wantsSmooth, exitDir, build, biome: () => bio, attach, reset, update, query, surfaceAt, drift, constrain,
     punchHit, aim, scripted() {}, objective, hudText, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, dayAxis,
-    avatar, abilities,
+    avatar, abilities, fogDensity,
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),
     isLocked: () => false,
     get layout() { return LAYOUT; }
