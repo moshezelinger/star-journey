@@ -58,11 +58,13 @@ const InkSwamp = (() => {
 
   // ---- sphere frame (same as the other levels) ----
   let R = 140, center = new V3(), N = new V3(0, 1, 0), T = new V3(0, 0, 1), B = new V3(1, 0, 0);
+  let bio = null;   // deserts, mountains and plains off the route (js/biomes.js, issue #93)
   function configure(def) {
     R = def.radius; center = def.center.clone();
     N = def.spawnDir.clone().normalize();
     T = GameShared.projectTangent(new V3(0, 0, 1), N);
     B = new V3().crossVectors(T, N).normalize();
+    bio = typeof Biomes !== "undefined" ? Biomes.make("swamp", { R, dirAt, coordsOf, base: routeH }) : null;
   }
   function dirAt(s, l, out) {
     const a = s / R, c = l / R, ca = Math.cos(c);
@@ -97,7 +99,9 @@ const InkSwamp = (() => {
     if (s > rv.s0 - 2 && s < rv.s1 + 2) d = Math.max(d, 6 * band(s, rv.s0, rv.s1, 2) * band(l, rv.l0, rv.l1, 1.2));
     return d;
   }
-  function terrainH(s, l) {
+  // the ground of the route, then the land around it (zero inside the play belt)
+  function terrainH(s, l) { return routeH(s, l) + (bio ? bio.height(s, l) : 0); }
+  function routeH(s, l) {
     const flat = 1 - band(s, 175, 188, 3) * (1 - smooth(6, 9, Math.abs(l)));      // level ground at the gate
     const bumps = flat * (0.35 * Math.sin(s * 0.23 + l * 0.17) + 0.25 * Math.sin(l * 0.41 - s * 0.11));
     const d = poolDepth(s, l);
@@ -178,7 +182,8 @@ const InkSwamp = (() => {
   function smoothGround(geo, tint) {
     const pos = geo.attributes.position, col = geo.attributes.color, v = new V3(), c = new THREE.Color();
     const nrm = new Float32Array(pos.count * 3);
-    for (let i = 0; i < pos.count; i++) { v.set(pos.getX(i), pos.getY(i), pos.getZ(i)).normalize(); v.toArray(nrm, i * 3); tint(v, c); col.setXYZ(i, c.r, c.g, c.b); }
+    const n = new V3();
+    for (let i = 0; i < pos.count; i++) { v.set(pos.getX(i), pos.getY(i), pos.getZ(i)).normalize(); (bio ? bio.normal(v, n) : v).toArray(nrm, i * 3); tint(v, c); col.setXYZ(i, c.r, c.g, c.b); }
     geo.setAttribute("normal", new THREE.BufferAttribute(nrm, 3));
     col.needsUpdate = true;
   }
@@ -1116,7 +1121,7 @@ const InkSwamp = (() => {
   const debug = {
     get state() { return S; }, layout: LAYOUT,
     treeColliders() { const out = []; for (const b of treeGrid.values()) out.push(...b); return out; }, treeAt,
-    coordsOf: (p) => coordsAt(p), worldPos, dirAt, query, terrainH,
+    coordsOf: (p) => coordsAt(p), worldPos, dirAt, query, terrainH, biome: () => bio,
     get mounted() { return S.mounted; }, mount() { S.mounted = true; yoshiNpc.visible = false; },
     get coins() { return S.coins; }, get rescued() { return S.rescued; }, get rescueCount() { return S.rescueCount; },
     get gateOpen() { return !!(planet && planet.gate && planet.gate.holder.visible); },
@@ -1143,7 +1148,7 @@ const InkSwamp = (() => {
   function attach(e) { env = e; reset(); }
 
   return {
-    configure, shapeGround, smoothGround, wantsSmooth, exitDir, build, attach, reset, update, query, surfaceAt, drift, constrain,
+    configure, shapeGround, smoothGround, wantsSmooth, exitDir, build, biome: () => bio, attach, reset, update, query, surfaceAt, drift, constrain,
     punchHit, aim, scripted() {}, objective, hudText, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, dayAxis,
     avatar, abilities,
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),
