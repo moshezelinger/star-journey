@@ -48,6 +48,40 @@ Checkpoints: `landing` 0, `shore` 44, `arena` 59, `crater` 86. Falling into lava
   - No new meshes: the ribbon is the dash's, the impact is `Particles` and `GameFx.debris`. Draw calls 27 to 34, triangles 118 to 158 thousand (`node tools/kick720-frames.js --sheet`, `docs/frames/kick720-sheet.jpg`). Video: `docs/video/kick-720.mp4`.
 - **His fall into the lava:** the 720 kick throws him into the chasm. When he reaches its lava (height `CHASM_LAVA`, -3) there is a splash (glowing drops, molten chunks, rings, a cloud of ash, a hiss with a boom and his roar), and he sinks slowly (`BURN_SINK`, 3.6 units/s) while he burns: his materials glow deep red (`BURN_GLOW`) and blacken, with smoke and sparks rising off him. No new mesh: the shared `Particles`, `GameFx` and `Dust` pools and his own materials (`lavaSplash` and `updateBeaten` in `js/furnace-moon.js`).
 
+## The villains talk (issue #117)
+
+Moshe, 5.12.2026: "Add gestures on star 4 too, at the start of the fight with the young villain, in the fight with Bowser and at the end, in the victory. Put in parts where Bowser speaks, for drama and a bond with the villain."
+
+![The villains talk](frames/furnace-talk.jpg)
+
+Six talking scenes. Each line shows in a speech bubble over the speaker (`js/dialogue.js`), is said aloud in his voice where the browser can speak (the voices of `js/story.js`), and waits for **Next ▶** once it is typed and said, as in the story scenes. A tap, Space, Enter, the right arrow or Punch is Next (the first press shows a line still being typed in full); Escape or Skip scene skips the whole talk. The world waits, but the characters breathe and gesture. A voice from out of sight (Bowser in his citadel, or under the lava) has a bubble at the top with no tail.
+
+| Moment | Who | Line | Gestures |
+|---|---|---|---|
+| Fight 1 starts (`pillar`) | Young Villain | You got past my bridges?! | a fist |
+| | Mario | Give my friends back! | points at him |
+| | Bowser, from the citadel | Junior! Paint that pest! | the young villain: arms up |
+| | Young Villain | Watch me, Papa! | waves |
+| Bowser lands (`boss-speech`, before the capture) | Bowser | Who made my little boy cry?! | points with his right arm; the friends cower |
+| | Mario | He scattered all my friends! | a fist; Bowser talks with his hand |
+| | Bowser | Then I'll lock them up myself! Gwahaha! | laughs, head back; the friends cower |
+| The last round (`fire-ring`) | Bowser | Enough! Nobody hurts my family! | both arms up |
+| | Mario | Then let's finish this, Bowser! | a fist; Bowser shakes his fist |
+| The 720 kick (`boss-falls`) | Bowser | Juniooor! | over the kick, without stopping it |
+| The edge (`at-the-edge`) | Young Villain | Papa?! PAPAAA! / Help! I'm slipping! | flails his arms |
+| The rescue (`thanks`) | Young Villain | You... saved me? After everything? | shy |
+| | Mario | Nobody gets left behind. | open arms |
+| | Bowser, from the chasm | Junior... I'll be back for you! | the young villain points down |
+| | Young Villain | I'll paint you a road home too, Papa! | waves |
+| | Mario | Let's go home, everybody! | arms up; the young villain and the friends cheer |
+
+- **The scene:** `talkScene` in `index.html`, reached by levels as `ctx.talk(id, { lines, act, frame, ... })`; `act(i, t, dt)` runs every frame with the line and its seconds. `talk()` in `js/furnace-moon.js` adds the gestures of each line (they ease in over 0.35 s while the last ones ease out) and the camera (`faceShot`, `sideShot`, and `clearShot`, which picks a shot no friend stands in front of). A scene with `next` makes `Drama.advance` go to the next line; any other scene is skipped as before.
+- **Bowser's voice:** `bowser` in `VOICES` (`js/dialogue.js`: deep, slow, rough) and in `VOICE` (`js/story.js`: pitch 0.1, rate 0.78).
+- **Bowser's gestures:** `BOWSER_GESTURES` and `talkGestures` in `js/furnace-moon.js`, laid over the pose of his state through the same bones: talk, point and fist move the right arm alone, laugh and up both. His jaw opens and shuts with the letters of his line (`S.bowserJaw`, `Dialogue.talking`).
+- **The hero:** `ctx.heroGesture` sets his gestures (`HERO_GESTURES`, issue #92) for the scene; he turns to whoever he talks to. In the rescue he steps back if he stands where the young villain is pulled up.
+- **The checks:** `__dbg.autoTalk` (set by `tools/harness.js`) reads every line at once, so the other checks are not held by the talks; `node tools/furnace-talk-check.js` reads them at the real pace (`--shots` writes `tools/out/talk-*.png`).
+- No meshes: the bubbles are HTML, the gestures are rotations of existing parts.
+
 ## Music
 
 Two of Moshe's Suno tracks, asked for by `music()` in `js/furnace-moon.js` and played by `js/music.js`:
