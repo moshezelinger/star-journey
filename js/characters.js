@@ -1483,8 +1483,46 @@ const Characters = (() => {
     return { g, stem, head, dazed };
   }
 
+  // ============================================================
+  // the dinosaur's tongue: comes out from under the round nose, a flat pink band that
+  // narrows toward a round sticky tip. The tip is its own mesh, so it stays round however
+  // far the band stretches. set(len) places it; reach(k) is the shape of one lick in time.
+  // Add g to the dinosaur's root, facing +z: set() puts it in the mouth of whichever body
+  // shows, the installed model or the stand-in built here (dinosaur()); the two mouths
+  // differ. Two meshes, one material.
+  // ============================================================
+  let TONGUE = null;
+  const MOUTH = { model: [0, 1.15, 0.3], code: [0, 1.24, 0.85] };   // between the nose and the chin
+  function tongue(host) {
+    if (!TONGUE) {
+      const band = new THREE.CylinderGeometry(0.06, 0.1, 1, 12, 1, true);
+      band.translate(0, 0.5, 0); band.rotateX(Math.PI / 2); band.scale(1.3, 0.6, 1);
+      const tip = new THREE.SphereGeometry(1, 14, 10); tip.scale(0.2, 0.15, 0.21);
+      TONGUE = { band, tip, mat: new THREE.MeshStandardMaterial({ color: 0xff5f8f, roughness: 0.35, emissive: 0x401020 }) };
+    }
+    const g = new THREE.Group(); g.visible = false;
+    const band = new THREE.Mesh(TONGUE.band, TONGUE.mat), tip = new THREE.Mesh(TONGUE.tip, TONGUE.mat);
+    g.add(band, tip);
+    const stand = host && host.children.find(c => c.name === "stand-in");
+    function set(len) {
+      g.visible = len > 0.12;
+      if (!g.visible) return;
+      g.position.fromArray(stand && !stand.visible ? MOUTH.model : MOUTH.code);
+      band.scale.z = len; tip.position.z = len;
+    }
+    return { g, band, tip, set };
+  }
+  // the length of one lick, 0..1 over its time k (0..1): it shoots out, holds a moment
+  // at full reach, then snaps back into the mouth, fastest at the very end
+  function tongueReach(k) {
+    if (k <= 0 || k >= 1) return 0;
+    if (k < 0.3) { const u = k / 0.3; return 1 - (1 - u) * (1 - u) * (1 - u); }
+    if (k < 0.45) return 1;
+    const u = (k - 0.45) / 0.55; return 1 - u * u;
+  }
+
   return {
-    update, drive, part, eyes, attach, mount, look, cheer, startle,
+    update, drive, part, eyes, attach, mount, look, cheer, startle, tongue, tongueReach,
     brother, mushroomWalker, wingedTurtle, basaltBeetle, mineMonkey, youngVillain, inkSquid, bigApe, dinosaur, mushroomFriend, swampSnapper,
     get count() { return live.length; },
     rigs: () => live            // QA: the animation state of every character
