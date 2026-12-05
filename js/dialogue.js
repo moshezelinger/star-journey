@@ -25,7 +25,9 @@ const Dialogue = (() => {
     toad:    { name: "Toad",          color: "#2f6fd0", f0: 390, wave: "square",   formant: 1.45, cps: 34, bounce: 0.12, glide: 0.1,   vib: 0,     grit: 0,    head: 1.15, vol: 0.13 },
     dino:    { name: "Yoshi",         color: "#46b02f", f0: 540, wave: "triangle", formant: 1.6,  cps: 20, bounce: 0.14, glide: 0.38,  vib: 0,     grit: 0,    head: 1.7, vol: 0.3 },
     ape:     { name: "DK",            color: "#8a4a1c", f0: 92,  wave: "sawtooth", formant: 0.74, cps: 22, bounce: 0.1,  glide: -0.14, vib: 0,     grit: 0.55, head: 3.2, vol: 0.30 },
-    jr:      { name: "Young Villain", color: "#e9821a", f0: 168, wave: "square",   formant: 1.16, cps: 30, bounce: 0.07, glide: -0.12, vib: 0,     grit: 0.15, head: 1.5, vol: 0.26 }
+    jr:      { name: "Young Villain", color: "#e9821a", f0: 168, wave: "square",   formant: 1.16, cps: 30, bounce: 0.07, glide: -0.12, vib: 0,     grit: 0.15, head: 1.5, vol: 0.26 },
+    // star 4 (issue #117): deep, slow and rough, with the pitch dropping at the end of each sound
+    bowser:  { name: "Bowser",        color: "#c8401c", f0: 68,  wave: "sawtooth", formant: 0.66, cps: 19, bounce: 0.12, glide: -0.2,  vib: 0.02,  grit: 0.85, head: 3.6, vol: 0.34 }
   };
   // the first two formants of each vowel (Hz, a grown man's voice; scaled by the voice's formant)
   const VOWELS = { a: [730, 1090], e: [530, 1840], i: [300, 2250], o: [570, 840], u: [320, 870], y: [300, 2100] };
@@ -218,6 +220,8 @@ const Dialogue = (() => {
     attach(e) { audio = e.Audio; camera = e.camera; },
     say, update, clear, finish, release, VOICES, typeTime, holdFor, TYPE_PACE,
     get done() { return !!cur && cur.done; },
+    // the speaker while his line is being typed (null once it is typed in full): Bowser's jaw moves with it
+    get talking() { return cur && !cur.done ? cur.who : null; },
     debug: {
       get blips() { return blips; },
       get line() { return cur ? { who: cur.who, name: cur.v.name, text: cur.text, shown: cur.text.slice(0, cur.i), done: cur.done } : null; },

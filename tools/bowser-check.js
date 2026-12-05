@@ -37,7 +37,8 @@ const H = require("./harness");
       const b = f.bowser;
       out.push({ st: b.state, t: +b.t.toFixed(3), s: b.s, l: b.l, speed: b.speed || 0, reach: b.fireReach || 0,
         y: inner.position.y, rx: inner.rotation.x, sy: inner.scale.y, hp: d.health,
-        flames: f.state.flames.filter(m => m.visible).length, dust: (f.state.dustCount || 0) - dust0 });
+        flames: f.state.flames.filter(m => m.visible).length + GameFx.stats().flame,   // the old balls (?fx=-flame) or the pieces of the stream (issue #94)
+        dust: (f.state.dustCount || 0) - dust0 });
       if (stopAt && b.state === stopAt) break;
     }
     return out;

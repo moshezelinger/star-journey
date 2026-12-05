@@ -58,11 +58,13 @@ const InkSwamp = (() => {
 
   // ---- sphere frame (same as the other levels) ----
   let R = 140, center = new V3(), N = new V3(0, 1, 0), T = new V3(0, 0, 1), B = new V3(1, 0, 0);
+  let bio = null;   // deserts, mountains and plains off the route (js/biomes.js, issue #93)
   function configure(def) {
     R = def.radius; center = def.center.clone();
     N = def.spawnDir.clone().normalize();
     T = GameShared.projectTangent(new V3(0, 0, 1), N);
     B = new V3().crossVectors(T, N).normalize();
+    bio = typeof Biomes !== "undefined" ? Biomes.make("swamp", { R, dirAt, coordsOf, base: routeH }) : null;
   }
   function dirAt(s, l, out) {
     const a = s / R, c = l / R, ca = Math.cos(c);
@@ -97,7 +99,9 @@ const InkSwamp = (() => {
     if (s > rv.s0 - 2 && s < rv.s1 + 2) d = Math.max(d, 6 * band(s, rv.s0, rv.s1, 2) * band(l, rv.l0, rv.l1, 1.2));
     return d;
   }
-  function terrainH(s, l) {
+  // the ground of the route, then the land around it (zero inside the play belt)
+  function terrainH(s, l) { return routeH(s, l) + (bio ? bio.height(s, l) : 0); }
+  function routeH(s, l) {
     const flat = 1 - band(s, 175, 188, 3) * (1 - smooth(6, 9, Math.abs(l)));      // level ground at the gate
     const bumps = flat * (0.35 * Math.sin(s * 0.23 + l * 0.17) + 0.25 * Math.sin(l * 0.41 - s * 0.11));
     const d = poolDepth(s, l);
@@ -178,7 +182,8 @@ const InkSwamp = (() => {
   function smoothGround(geo, tint) {
     const pos = geo.attributes.position, col = geo.attributes.color, v = new V3(), c = new THREE.Color();
     const nrm = new Float32Array(pos.count * 3);
-    for (let i = 0; i < pos.count; i++) { v.set(pos.getX(i), pos.getY(i), pos.getZ(i)).normalize(); v.toArray(nrm, i * 3); tint(v, c); col.setXYZ(i, c.r, c.g, c.b); }
+    const n = new V3();
+    for (let i = 0; i < pos.count; i++) { v.set(pos.getX(i), pos.getY(i), pos.getZ(i)).normalize(); (bio ? bio.normal(v, n) : v).toArray(nrm, i * 3); tint(v, c); col.setXYZ(i, c.r, c.g, c.b); }
     geo.setAttribute("normal", new THREE.BufferAttribute(nrm, 3));
     col.needsUpdate = true;
   }
@@ -450,7 +455,7 @@ const InkSwamp = (() => {
   // the characters themselves are built in js/characters.js (original designs)
   function makeLuigiStand(o) { return Characters.brother(Object.assign({ height: 1.8, lantern: false }, o || {})).g; }
   function makeYoshiStand() { return Characters.dinosaur().g; }
-  let luigiFoot = null, rider = null, tongue = null, yoshiNpc = null, toad = null, mario = null, squid = null, piranhas = [];
+  let luigiFoot = null, rider = null, tongue = null, tongueCoin = null, yoshiNpc = null, toad = null, mario = null, squid = null, piranhas = [];
   let mb = null, mRest = null, mPrev = null, mPhase = 0, mMove = 0, mFist = 0;   // the painted hero's pose (poseMario)
   function buildCharacters() {
     // Luigi on foot (the player before the dinosaur comes)
@@ -462,10 +467,9 @@ const InkSwamp = (() => {
     const seat = new THREE.Group(); seat.position.set(0, 0.95, -0.35); seat.scale.setScalar(0.82); seat.add(makeLuigiStand({ sit: true })); rider.add(seat);
     seat.model = withModel("luigi", seat, []);
     Characters.mount(seat, y);                 // the seat rises and falls with the dinosaur's steps
-    tongue = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1, 8), new THREE.MeshStandardMaterial({ color: 0xff5a8a, roughness: 0.4 }));
-    tongue.geometry.translate(0, 0.5, 0); tongue.geometry.rotateX(Math.PI / 2);
-    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), tongue.material); tip.position.z = 1; tongue.add(tip);
-    tongue.position.set(0, 1.45, 1.0); tongue.visible = false; rider.add(tongue);
+    tongue = Characters.tongue(y); rider.add(tongue.g);   // it comes out of the mouth, under the round nose
+    tongueCoin = new THREE.Mesh(kitGeometry("coin", () => { const g = new THREE.CylinderGeometry(0.42, 0.42, 0.1, 16); g.rotateX(Math.PI / 2); return g; }), coinMat);
+    tongueCoin.scale.setScalar(0.6); tongueCoin.position.z = 0.12; tongueCoin.visible = false; tongue.tip.add(tongueCoin);
     S.held = new THREE.Group(); S.held.position.set(0, 1.5, 1.25); S.held.visible = false;
     add(S.held, new THREE.Mesh(new THREE.SphereGeometry(0.35, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), H.mat(0x60ffd0, { emissive: 0x20d0a0, emissiveIntensity: 1.2 })), 0, 0, 0);
     rider.add(S.held);
@@ -871,15 +875,24 @@ const InkSwamp = (() => {
   }
   function punchHit(P, fwd, up) {
     if (!S.mounted) return 0;
+    const cands = targets(P, fwd);
+    if (cands.length && isFinite(cands[0].d)) { cands[0].go(); return 1; }
+    return 0;
+  }
+  // what the tongue can grab along fwd, the closest first (d: distance from the mouth)
+  function targets(P, fwd) {
     const ctx = env, m = mouth(P);
     // everything within reach along the tongue: the closest thing it touches is what it grabs
+    let lastP = null;
     const reach = (local, r) => {
+      lastP = local;
       const v = local.clone().sub(m), along = v.dot(fwd);
       if (along < 0 || along > TONGUE) return Infinity;
       const off = v.clone().addScaledVector(fwd, -along).length();
       return off < (r || 1.4) ? along : Infinity;
     };
-    const cands = [];
+    const cands = [], push = cands.push.bind(cands);
+    cands.push = (c) => { c.p = lastP; return push(c); };   // each one keeps where it is (p), for the tongue to aim at
     for (const c of coins) if (!c.taken) cands.push({ d: reach(localPos(c.s, c.l, c.h + 1), 2.6), go: () => takeCoin(c, ctx) });
     S.huts.forEach((h, i) => { if (S.hutState[i] === "closed") cands.push({ d: reach(localPos(LAYOUT.leverS, LAYOUT.huts[i].l, 1.4), 1.6), go: () => pullLever(i, ctx) }); });
     S.bedShrooms.forEach(b => { if (!b.taken && !S.holding) cands.push({ d: reach(localPos(b.s, b.l, terrainH(b.s, b.l) + 0.6), 1.6), go: () => pickShroom(b, ctx) }); });
@@ -894,11 +907,11 @@ const InkSwamp = (() => {
     const f = S.fight;
     if (S.holding && f.state === "stuck") cands.push({ d: reach(localPos(f.s, f.l, 1.2), 1.8), go: () => feedMario(ctx) });
     cands.sort((a, b) => a.d - b.d);
-    if (cands.length && isFinite(cands[0].d)) { cands[0].go(); return 1; }
-    return 0;
+    return cands;
   }
   function takeCoin(c, ctx) {
     c.taken = true; c.holder.visible = false; S.coins++;
+    if (S.lick) S.lick.carry = true;           // the coin rides back into the mouth on the tip
     env.P.coins = (env.P.coins || 0) + 1;
     ctx.Audio.collect();
     ctx.Particles.spawn(worldPos(c.s, c.l, c.h + 1), 0xffd84a, 8, 2.5);
@@ -996,10 +1009,17 @@ const InkSwamp = (() => {
 
   // ---- tongue drawing, the rider, hints, checkpoints ----
   function updateTongue(P) {
-    if (!S.mounted || P.punchT <= 0) { tongue.visible = false; return; }
-    const k = 1 - P.punchT / 0.38;
-    tongue.visible = true;
-    tongue.scale.set(1, 1, Math.max(0.05, TONGUE * Math.sin(k * Math.PI)));
+    if (!S.mounted || P.punchT <= 0) { tongue.set(0); S.lick = null; tongueCoin.visible = false; return; }
+    if (!S.lick) {
+      // it reaches as far as the thing it will grab, not through it, and points straight at it
+      // even while the body is still turning toward it
+      const t = targets(P, P.punchDir)[0], hit = t && isFinite(t.d);
+      S.lick = { len: hit ? Math.min(TONGUE, Math.max(1.2, t.d - 0.2)) : TONGUE, carry: false,
+        at: hit ? t.p.clone().add(center) : mouth(P).add(center).addScaledVector(P.punchDir, TONGUE) };
+    }
+    tongue.set(S.lick.len * Characters.tongueReach(1 - P.punchT / P.punchDuration));
+    if (tongue.g.visible) { rider.updateMatrixWorld(true); tongue.g.lookAt(S.lick.at); }
+    tongueCoin.visible = S.lick.carry;
   }
   function once(key, ctx, text, ms) { if (!S.hints[key]) { S.hints[key] = true; ctx.hint(text, ms || 6000); } }
   function updateHints(P, ctx, s, l) {
@@ -1116,7 +1136,7 @@ const InkSwamp = (() => {
   const debug = {
     get state() { return S; }, layout: LAYOUT,
     treeColliders() { const out = []; for (const b of treeGrid.values()) out.push(...b); return out; }, treeAt,
-    coordsOf: (p) => coordsAt(p), worldPos, dirAt, query, terrainH,
+    coordsOf: (p) => coordsAt(p), worldPos, dirAt, query, terrainH, biome: () => bio,
     get mounted() { return S.mounted; }, mount() { S.mounted = true; yoshiNpc.visible = false; },
     get coins() { return S.coins; }, get rescued() { return S.rescued; }, get rescueCount() { return S.rescueCount; },
     get gateOpen() { return !!(planet && planet.gate && planet.gate.holder.visible); },
@@ -1143,7 +1163,7 @@ const InkSwamp = (() => {
   function attach(e) { env = e; reset(); }
 
   return {
-    configure, shapeGround, smoothGround, wantsSmooth, exitDir, build, attach, reset, update, query, surfaceAt, drift, constrain,
+    configure, shapeGround, smoothGround, wantsSmooth, exitDir, build, biome: () => bio, attach, reset, update, query, surfaceAt, drift, constrain,
     punchHit, aim, scripted() {}, objective, hudText, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, dayAxis,
     avatar, abilities,
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),

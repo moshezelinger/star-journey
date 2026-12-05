@@ -19,6 +19,7 @@ Every effect is one mesh with a fixed pool, so it costs one draw call at most an
 | Wind streaks | star 1, the windy stretch | 40 thin lines facing the camera, flying with the wind, as many as the wind is strong. None where the wind does not blow | `streaks` |
 | Fireflies | star 3 at night | 220 little lights along the trail, wandering and blinking, fading in as night falls | `fireflies` |
 | Dash ribbon | star 4 | a ribbon of the last 20 positions of the hero's chest, orange to pale yellow, while he dashes and a moment after | `trail` |
+| Fire breath | star 4 | Bowser's breath is a stream of up to 192 flame pieces in one instanced mesh (issue #94). Each piece faces the camera, has ragged edges that lick upward (noise in the shader), runs from his mouth along a 9-point spine the level gives each frame at 26 units/s, grows, breaks up, cools from white-yellow to orange and red, and turns to rising smoke at its end. The spine follows his current aim, so the fire shows exactly where it hurts. One draw call instead of ten balls. The fireballs of his fire rain burn the same way: up to 384 pieces in a second mesh, each staying where the ball dropped it and rising, so every ball leaves a trail of fire and then dark smoke | `flame` (off: the old balls) |
 | Punch burst | every star, at punch contact | one 8-point star, billboarded, 90 ms at the knuckles at the contact time; smaller on the normal punch, with a snap sound on the power punch and the uppercut. One draw call only while visible | `punchFlash` |
 
 The heat veil over the lava was tried and dropped: from the bridge it looked like a flat stripe across the lava, not like heat. It stays an open box in the issue.
@@ -36,6 +37,8 @@ The heat veil over the lava was tried and dropped: from the bridge it looked lik
 ![Wind streaks](frames/effects/streaks.jpg)
 ![Fireflies](frames/effects/fireflies.jpg)
 ![The dash ribbon](frames/effects/trail.jpg)
+![Bowser's fire breath, before (balls) and after (stream): `node tools/flame-frames.js`](frames/bowser-fire-before-after.jpg)
+![The fire rain, before and after: `node tools/fireball-frames.js`](frames/bowser-fireballs-before-after.jpg)
 
 ## Cost (headless SwiftShader, `node tools/effects-perf.js`)
 

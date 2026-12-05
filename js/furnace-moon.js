@@ -197,8 +197,17 @@ const FurnaceMoon = (() => {
   // ============================================================
   const S = {};
   let ledgeSeen = false;
-  const impactDuration = .8, fallStart = 1.48; // cut to the gap just before the descent
-  const bossFallDuration = 3.6, dropProgress = .7;
+  // The 720 kick that ends the fight (real seconds from the dash; beatBowser). As the kick is taught:
+  // the hero settles in front of him (settle), coils on the ground with his weight back (coil),
+  // plants and pivots on the ball of his foot, part of the turn still on the ground (plant), throws
+  // his arms and lead knee up and leaves the ground (launch), turns tucked in slow motion (until
+  // slow), opens and snaps the last turn and the kick out (until impact). The impact holds (freeze),
+  // Bowser flies over the arena into the lava chasm (fly) and sinks (end). The world runs at
+  // `slowScale` until `slow`. The pose clock (CINE in index.html) follows: see kickHero.
+  const KICK = { settle: .25, coil: 1.15, plant: 1.45, launch: 1.72, slow: 3.45, impact: 3.6, freeze: .14, fly: 1.55, end: 7.0,
+    slowScale: .14, coilTurn: -.4, groundTurn: .95, airTurn: .82, lift: 2.6, rise: .2, gap: 3.2, at: 134.6, splashDepth: -3 };
+  KICK.plunge = KICK.impact + KICK.freeze + KICK.fly;
+  const bossFallDuration = KICK.end, fallStart = KICK.plunge;
   const colliders = [];
   let group = null, planet = null, H = null, env = null;
   const kitGeo = new Map(), kitMat = new Map(), mergeMats = new Set();
@@ -345,7 +354,7 @@ const FurnaceMoon = (() => {
       const mouth = add(g, new THREE.Mesh(new THREE.CircleGeometry(r * 0.22, 12), lavaMat), 0, hgt - 0.3, 0); mouth.rotation.x = -Math.PI / 2;
       group.add(put(g, s, l, terrainH(s, l) - 1));
     };
-    cone(60, 37, 9, 9); cone(100, -38, 11, 11); cone(150, 34, 8, 8);
+    cone(60, 37, 9, 9); if (!FX.volcano) cone(100, -38, 11, 11); cone(150, 34, 8, 8);   // the volcano stands where the left cone was
     const C = LAYOUT.citadel, g = new THREE.Group();
     add(g, box(18, 6, 10, 0x2a2228), 0, 3, 0);
     for (const x of [-9, 9]) { add(g, cyl(2, 2.4, 12, 8, 0x2a2228), x, 6, 0); add(g, new THREE.Mesh(kitGeometry("roof", () => new THREE.ConeGeometry(2.6, 3, 8)), kitMaterial(0x8a1a14)), x, 13.5, 0); }
@@ -353,6 +362,168 @@ const FurnaceMoon = (() => {
     add(g, new THREE.Mesh(kitGeometry("roofBig", () => new THREE.ConeGeometry(4, 4, 8)), kitMaterial(0x8a1a14)), 0, 18, -2);
     for (const x of [-5, -2, 2, 5]) add(g, box(1, 1.6, 0.2, 0xffa040, { emissive: 0xff6010, emissiveIntensity: 1.4 }), x, 3.5, 5.05);
     group.add(put(g, C.s, C.l, terrainH(C.s, C.l) - 0.2));
+  }
+
+  // ---- the volcano (issue #93): a tall cone on the left of the crater, between the two fights ----
+  // Its foot sits on the crater wall (|l| > 31), clear of the lava lake and of the chasm (both run
+  // round the moon). Seen from the landing and the slope ahead and to the left, beside the hero in
+  // the fights. Three draw calls: the rock (one mesh, vertex colours), the lava (the crater lake and
+  // the streams in one mesh, the lava shader) and the smoke (one batch of billboards).
+  const VOLCANO = { s: 82, l: -66, r: 36, top: 36, mouth: 6.5, depth: 7, lip: 1.3, breach: 0.9 };
+  let volcanoSmoke = null;
+  function volcanoH(rho, th) {               // height of the cone above the local ground at polar (rho, th)
+    const V = VOLCANO, lip = V.lip * (1 + 0.35 * Math.sin(th * 5 + 1.3));
+    const notch = Math.exp(-Math.pow((((th - V.breach) % 6.2832) + 9.4248) % 6.2832 - 3.1416, 2) / 0.09);   // the breach the lava pours from
+    if (rho < V.mouth) {
+      const k = Math.pow(Math.max(0, 1 - (rho / V.mouth) * (rho / V.mouth)), 0.6);
+      return V.top + lip * (1 - k) - V.depth * k - 2.2 * notch * (1 - k);
+    }
+    const u = Math.min(1, (rho - V.mouth) / (V.r - V.mouth));
+    const gully = 1 + 0.06 * Math.sin(th * 11 + 2 * Math.sin(th * 3)) * smooth(0.05, 0.4, u);
+    return (V.top + lip - 2.2 * notch * Math.max(0, 1 - u * 4)) * Math.pow(1 - u, 1.5) * gully - 3 * u * u;   // sunk 3 below at the foot
+  }
+  function buildVolcano() {
+    const V = VOLCANO, c0 = dirAt(V.s, V.l), fr = frameAt(c0);
+    const dirOf = (rho, th, out) => {                 // the surface direction rho units from the centre, at angle th
+      const a = rho / R;
+      return out.copy(c0).multiplyScalar(Math.cos(a))
+        .addScaledVector(fr.f, Math.cos(th) * Math.sin(a)).addScaledVector(fr.r, Math.sin(th) * Math.sin(a)).normalize();
+    };
+    const groundAt = (d) => { const k = coordsOf(d); return terrainH(k.s, k.l); };
+    // ---- rock: rings denser near the crater ----
+    const NR = 30, NS = 64, pos = [], col = [], idx = [], d = new V3();
+    const basalt = new THREE.Color(0x2c2325), ash = new THREE.Color(0x56463e), scorch = new THREE.Color(0x1c1414), glow = new THREE.Color(0xb24a1c), c = new THREE.Color();
+    const rhoOf = (j) => { const t = j / NR; return t < 0.3 ? V.mouth * t / 0.3 : V.mouth + (V.r - V.mouth) * Math.pow((t - 0.3) / 0.7, 1.25); };
+    for (let j = 0; j <= NR; j++) {
+      const rho = rhoOf(j);
+      for (let k = 0; k < NS; k++) {
+        const th = k / NS * Math.PI * 2;
+        dirOf(rho, th, d);
+        const h = volcanoH(rho, th);
+        d.multiplyScalar(R + groundAt(d) + h).toArray(pos, pos.length);
+        const u = Math.min(1, Math.max(0, (rho - V.mouth) / (V.r - V.mouth)));
+        const streak = 0.5 + 0.5 * Math.sin(th * 11 + 2 * Math.sin(th * 3) + 1.4);
+        c.copy(basalt).lerp(ash, smooth(0.15, 0.7, u) * 0.6 + 0.25 * streak * smooth(0.1, 0.5, u));
+        c.lerp(scorch, (1 - smooth(0, 0.25, u)) * 0.6);
+        if (rho < V.mouth) c.copy(scorch).lerp(glow, Math.pow(1 - rho / V.mouth, 1.5) * 0.9);   // the inside, lit by the lava
+        c.multiplyScalar(0.9 + 0.2 * ((Math.sin(th * 37 + j * 3.1) + 1) / 2));
+        col.push(c.r, c.g, c.b);
+      }
+    }
+    for (let j = 0; j < NR; j++) for (let k = 0; k < NS; k++) {
+      const a = j * NS + k, b = j * NS + (k + 1) % NS, e = a + NS, f = b + NS;
+      idx.push(a, b, e, b, f, e);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    geo.setIndex(idx); geo.computeVertexNormals();
+    const nrm = geo.attributes.normal;            // face outward (away from the moon's centre)
+    if (nrm.getX(NS * 20) * pos[NS * 60] + nrm.getY(NS * 20) * pos[NS * 60 + 1] + nrm.getZ(NS * 20) * pos[NS * 60 + 2] < 0) {
+      for (let k = 0; k < idx.length; k += 3) { const t = idx[k + 1]; idx[k + 1] = idx[k + 2]; idx[k + 2] = t; }
+      geo.setIndex(idx); geo.computeVertexNormals();
+    }
+    const rock = new THREE.Mesh(geo, Grain.surface(H.mat(0xffffff, { vertexColors: true, roughness: 1, flatShading: false }), "islandRock"));
+    rock.name = "Furnace Moon volcano"; rock.userData.noCast = true;
+    group.add(rock);
+
+    // ---- lava: the crater lake and three streams down the slope, one mesh ----
+    const lp = [], luv = [], li = [];
+    const level = V.top - V.depth + 2.5, lakeR = V.mouth * 0.78;
+    const base = lp.length / 3;
+    dirOf(0, 0, d); d.multiplyScalar(R + groundAt(d) + level).toArray(lp, lp.length); luv.push(0, 0);
+    for (let k = 0; k <= 24; k++) {
+      const th = k / 24 * Math.PI * 2;
+      dirOf(lakeR, th, d); d.multiplyScalar(R + groundAt(d) + level).toArray(lp, lp.length);
+      luv.push(Math.cos(th) * lakeR * 2, Math.sin(th) * lakeR * 2);
+      if (k > 0) li.push(base, base + k, base + k + 1);
+    }
+    const right = new V3(), p0 = new V3(), p1 = new V3();
+    [[V.breach, 0.62, 0], [V.breach + 2.3, 0.4, 1.7], [V.breach - 2.1, 0.48, 3.1]].forEach(([th0, reach, ph]) => {
+      const n = 28, start = lp.length / 3, rho0 = V.mouth + 0.2, rho1 = V.mouth + (V.r - V.mouth) * reach;
+      let along = 0;
+      for (let i = 0; i <= n; i++) {
+        const t = i / n, rho = rho0 + (rho1 - rho0) * t;
+        const th = th0 + 0.12 * Math.sin(rho * 0.35 + ph) * t;
+        const w = (0.7 + 1.1 * t) * (1 - smooth(0.85, 1, t) * 0.7);
+        dirOf(rho, th, p0); dirOf(rho + 0.5, th, p1);
+        right.crossVectors(p1.sub(p0), p0).normalize();
+        for (const side of [-1, 1]) {
+          const q = new V3().copy(p0).addScaledVector(right, side * w / R).normalize();
+          const k = coordsOf(q), thq = th, rhoq = rho;
+          q.multiplyScalar(R + terrainH(k.s, k.l) + volcanoH(rhoq, thq) + 0.35).toArray(lp, lp.length);
+          luv.push(side * w * 2, along * 2);
+        }
+        if (i > 0) { const a = start + (i - 1) * 2; li.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+        along += (rho1 - rho0) / n;
+      }
+    });
+    const lgeo = new THREE.BufferGeometry();
+    lgeo.setAttribute("position", new THREE.Float32BufferAttribute(lp, 3));
+    lgeo.setAttribute("uv", new THREE.Float32BufferAttribute(luv, 2));
+    lgeo.setIndex(li);
+    const lmat = makeLavaMat();
+    lmat.uniforms.time = lavaMat.uniforms.time;           // the same clock as the lake of the crater
+    lmat.side = THREE.DoubleSide; lmat.polygonOffset = true; lmat.polygonOffsetFactor = -2; lmat.polygonOffsetUnits = -2;
+    const lava = new THREE.Mesh(lgeo, lmat);
+    lava.name = "Furnace Moon volcano lava"; lava.userData.noCast = true;
+    group.add(lava);
+
+    // ---- smoke: billboards that rise from the crater, swell, lean with the wind and fade ----
+    const COUNT = 18, seeds = [];
+    for (let i = 0; i < COUNT; i++) seeds.push(i / COUNT, Math.sin(i * 12.9898) * 0.5 + 0.5, Math.sin(i * 78.233) * 0.5 + 0.5);
+    const sgeo = new THREE.InstancedBufferGeometry();
+    sgeo.setAttribute("position", new THREE.Float32BufferAttribute([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0], 3));
+    sgeo.setIndex([0, 1, 2, 0, 2, 3]);
+    sgeo.setAttribute("puff", new THREE.InstancedBufferAttribute(new Float32Array(seeds), 3));
+    sgeo.instanceCount = COUNT;
+    dirOf(0, 0, d);
+    const origin = d.clone().multiplyScalar(R + groundAt(d) + V.top - 1), up = d.clone();
+    const lean = frameAt(d).r.clone().multiplyScalar(-0.35).addScaledVector(frameAt(d).f, 0.55).normalize();   // away from the route, a little ahead
+    const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
+      time: { value: 0 }, origin: { value: origin }, up: { value: up }, lean: { value: lean }, daylight: { value: 1 } }]);
+    const smat = new THREE.ShaderMaterial({
+      uniforms, fog: true, transparent: true, depthWrite: false,
+      vertexShader: `
+        attribute vec3 puff;
+        uniform float time; uniform vec3 origin, up, lean;
+        varying vec2 vPoint; varying float vAge, vSeed;
+        #include <fog_pars_vertex>
+        void main() {
+          float age = fract(time * 0.055 + puff.x);
+          vec3 side = normalize(cross(up, lean));
+          vec3 at = origin + up * (age * 40.0) + lean * (age * age * 24.0) + side * ((puff.y - 0.5) * 6.0 * age);
+          vec4 mvPosition = modelViewMatrix * vec4(at, 1.0);
+          float size = 5.0 + 20.0 * sqrt(age) + 4.0 * puff.z;
+          mvPosition.xy += position.xy * size;
+          gl_Position = projectionMatrix * mvPosition;
+          vPoint = position.xy * 2.0; vAge = age; vSeed = puff.z;
+          #include <fog_vertex>
+        }`,
+      fragmentShader: `
+        uniform float daylight;
+        varying vec2 vPoint; varying float vAge, vSeed;
+        #include <fog_pars_fragment>
+        void main() {
+          vec2 p = vPoint;
+          float r = length(p) + 0.12 * sin(atan(p.y, p.x) * 5.0 + vSeed * 6.0);
+          float body = 1.0 - smoothstep(0.45, 1.0, r);
+          float alpha = body * smoothstep(0.0, 0.08, vAge) * (1.0 - smoothstep(0.45, 1.0, vAge)) * 0.62;
+          if (alpha < 0.01) discard;
+          float lit = smoothstep(-0.9, 0.8, p.y);
+          vec3 smoke = mix(vec3(0.16, 0.13, 0.13), vec3(0.42, 0.38, 0.37), lit * 0.7 + vAge * 0.3);
+          smoke = mix(smoke, vec3(0.95, 0.42, 0.12), (1.0 - smoothstep(0.0, 0.22, vAge)) * (1.0 - lit) * 0.8);   // glow of the lava from below
+          smoke *= mix(0.45, 1.0, daylight);
+          gl_FragColor = vec4(smoke, alpha);
+          #include <fog_fragment>
+        }`
+    });
+    // the shader moves the quads, so the plume gets its own bounds: culled like any mesh when out of view
+    sgeo.boundingSphere = new THREE.Sphere(origin.clone().addScaledVector(up, 20).addScaledVector(lean, 12), 42);
+    volcanoSmoke = new THREE.Mesh(sgeo, smat);
+    volcanoSmoke.name = "Furnace Moon volcano smoke"; volcanoSmoke.userData.noCast = true;
+    volcanoSmoke.onBeforeRender = () => { uniforms.daylight.value = DayCycle.state.daylight; };
+    group.add(volcanoSmoke);
   }
 
   // ---- props ----
@@ -565,9 +736,7 @@ const FurnaceMoon = (() => {
     const ape = Characters.bigApe();
     ape.arms.forEach((a, i) => { a.rotation.z = (i ? -1 : 1) * 2.8; });
     friends.dk = mk("dk", ape.g);
-    S.tongue = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1, 8), new THREE.MeshStandardMaterial({ color: 0xff5a8a, roughness: 0.4 }));
-    S.tongue.geometry.translate(0, 0.5, 0); S.tongue.geometry.rotateX(Math.PI / 2);
-    S.tongue.position.set(0, 1.5, 0.8); S.tongue.visible = false; friends.yoshi.add(S.tongue);
+    S.tongue = Characters.tongue(friends.yoshi); friends.yoshi.add(S.tongue.g);   // it comes out of the mouth, under the round nose
   }
 
   function makeMaterials() {
@@ -608,6 +777,7 @@ const FurnaceMoon = (() => {
     buildLava();
     if (FX.jungle) buildRocks(H.rng(4242));
     if (FX.islands) buildScenery();
+    if (FX.volcano) buildVolcano();
     buildProps();
     for (const c of LAYOUT.shoreCoins) makeCoin(c[0], c[1], terrainH(c[0], c[1]));
     buildCharacters();
@@ -635,8 +805,8 @@ const FurnaceMoon = (() => {
     S.freed = {}; S.friendT = {}; S.friendAt = {};
     S.lit = false; S.marked = false; S.delivered = false; S.shroomBack = 0; S.shroomTaken = false;
     S.slabsUp = 0; S.dkT = 0;
-    S.shieldT = 0; S.final = false; S.beaten = false; S.beatenT = 0;
-    S.hanging = false; S.saved = false; S.savedT = 0; S.won = false;
+    S.shieldT = 0; S.final = false; S.beaten = false; S.beatenT = 0; S.burnT = -1; S.burnPuff = 0; S.kick = null; if (env && env.P) env.P.cine = null;
+    S.hanging = false; S.saved = false; S.savedT = 0; S.won = false; S.thanked = false;
     S.introT = -1; S.capture = null;
     for (const b of bridgeSolids) b.gone = false;
     wallSolid.gone = false;
@@ -652,7 +822,7 @@ const FurnaceMoon = (() => {
       S.shroomMeshes.forEach(m => { m.visible = false; });
       S.shade.material.opacity = 0.72; S.lightCone.material.opacity = 0;
       S.markG.visible = false; S.fireShroom.visible = false; S.fireRing.visible = false; S.shield.visible = false;
-      S.waveMesh.visible = false; S.flames.forEach(f => { f.visible = false; }); S.ballMeshes.forEach(b => { b.visible = false; });
+      S.waveMesh.visible = false; S.flames.forEach(f => { f.visible = false; }); GameFx.flameClear(); GameFx.fireballClear(); S.ballMeshes.forEach(b => { b.visible = false; });
       S.road.forEach(r => { r.visible = false; r.geometry.setDrawRange(0, 0); });
       S.mouthGlow.material.opacity = 0; S.dizzy.visible = false;
       S.glove.visible = true; S.gloveHalo.visible = true;
@@ -663,7 +833,7 @@ const FurnaceMoon = (() => {
       // the friends stand together at the landing, looking into the crater
       const spots = { luigi: [2, -3], yoshi: [1, 3.2], toad: [3.5, 1.4], dk: [-1, -5.5] };
       for (const k in friends) { friends[k].visible = true; S.friendAt[k] = { s: spots[k][0], l: spots[k][1] }; placeFriend(k, 20, 0); }
-      S.tongue.visible = false;
+      S.tongue.set(0);
     }
   }
   function placeFriend(k, fs, fl) { const a = S.friendAt[k]; placeAt(friends[k], a.s, a.l, floorAt(a.s, a.l, 2), fs, fl); }
@@ -784,6 +954,91 @@ const FurnaceMoon = (() => {
     ctx.Particles.spawn(worldPos(J.s, J.l, J.h + 1.4), 0xb040ff, 24, 3);
     once("blind", ctx, "The paint covers his eyes! He stumbles down.\nNow punch him!", 5000);
   }
+  // ---- the scenes where the villains talk (issue #117) ----
+  // Each line: who says it, the text, and the gestures of everyone in it while it is said:
+  // jr, hero, friends: a gesture of js/characters.js or of the hero (index.html, HERO_GESTURES);
+  // bowser: one of BOWSER_GESTURES. voice: true is a voice from out of sight (no tail on the bubble).
+  // A gesture eases in over the first 0.35 s of its line while the one before eases out.
+  // index.html's talkScene shows the bubbles, says the lines and waits for Next.
+  const speakerOf = (who, ctx) => who === "bowser" ? bowser : who === "jr" ? jr.g : who === "hero" ? ctx.hero : null;
+  function talk(ctx, id, o) {
+    let cur = null, last = {};
+    const layer = (now, before, k) => (before && before !== now ? [[before, 1 - k]] : []).concat(now ? [[now, before === now ? 1 : k]] : []).filter(([, w]) => w > 0.001);
+    const clear = () => {
+      Characters.gesture(jr.g, []);
+      for (const f in friends) Characters.gesture(friends[f], []);
+      S.bowserGest = null; S.bowserJaw = false;
+    };
+    const played = ctx.talk(id, {
+      score: o.score, heading: o.heading, text: o.text, color: o.color, flash: o.flash, start: o.start,
+      lines: o.lines.map(L => ({ who: L.who, text: L.text, start: L.start, obj: L.voice ? null : () => speakerOf(L.who, ctx) })),
+      act(i, t, dt) {
+        const L = o.lines[i], k = smooth(0, 0.35, t);
+        if (L !== cur) { last = cur || {}; cur = L; }
+        Characters.gesture(jr.g, layer(L.jr, last.jr, k));
+        for (const f in friends) Characters.gesture(friends[f], layer(L.friends, last.friends, k));
+        ctx.heroGesture(layer(L.hero, last.hero, k).map(([name, w]) => ({ name, k: w })));
+        S.bowserGest = L.bowser ? { [L.bowser]: 1 } : null;
+        S.bowserJaw = L.who === "bowser" && !L.voice && (Dialogue.talking === "bowser" || (typeof Story !== "undefined" && Story.speaking));
+        if (bowser.visible) poseBowser(dt);
+        if (o.act) o.act(i, t, dt);
+      },
+      finish() { clear(); if (o.finish) o.finish(); },
+      frame: o.frame
+    });
+    if (!played) { clear(); if (o.finish) o.finish(); }      // no scenes (?fx=-drama): the story goes straight on
+    return played;
+  }
+  // the head of each speaker, and a shot of a face from the side of whoever it talks to
+  const jrHead = () => jr.g.getWorldPosition(new V3()).addScaledVector(dirAt(S.jr.s, S.jr.l), 1.35);
+  const heroHead = ctx => ctx.P.pos.clone().addScaledVector(ctx.P.up, 1.35);
+  const bowserHead = () => bowser.getWorldPosition(new V3()).addScaledVector(dirAt(S.bowser.s, S.bowser.l), 3.4);
+  // (the camera stays 1.5 over the ground there, so a rise in the crater does not hide the speaker)
+  function faceShot(at, toward, back, height, side) {
+    const up = at.clone().sub(center).normalize();
+    const dir = GameShared.projectTangent(toward.clone().sub(at), up).normalize();
+    const across = new V3().crossVectors(up, dir);
+    return lift({ pos: at.clone().addScaledVector(dir, back).addScaledVector(up, height).addScaledVector(across, side), look: at.clone() });
+  }
+  // two speakers face to face, seen from beside the line between them: aim 0 looks at a, 0.5
+  // between them; toward moves the camera along the line, toward b (a face turned to b shows)
+  function sideShot(a, b, dist, height, toward, aim) {
+    const look = a.clone().lerp(b, aim === undefined ? 0.5 : aim), up = look.clone().sub(center).normalize();
+    const along = GameShared.projectTangent(b.clone().sub(a), up).normalize();
+    const across = new V3().crossVectors(up, along);
+    return lift({ pos: look.clone().addScaledVector(across, dist).addScaledVector(up, height).addScaledVector(along, toward || 0), look });
+  }
+  // the first of the shots whose line of sight passes no friend (the friends follow the hero into
+  // the crater and would stand in front of him); the last one if every shot is blocked
+  const _seg = new THREE.Line3(), _near = new V3(), _fp = new V3();
+  function clearShot(shots) {
+    for (const shot of shots) {
+      _seg.set(shot.pos, shot.look);
+      let free = true;
+      for (const k in friends) {
+        const f = friends[k];
+        if (!f.visible) continue;
+        f.getWorldPosition(_fp);
+        const up = _fp.clone().sub(center).normalize(), big = k === "dk" ? 1.9 : 1.1;
+        _fp.addScaledVector(up, big);
+        _seg.closestPointToPoint(_fp, true, _near);
+        if (_near.distanceTo(_fp) < big + 0.3 && _near.distanceTo(shot.look) > 0.8) { free = false; break; }
+      }
+      if (free) return shot;
+    }
+    return shots[shots.length - 1];
+  }
+  function lift(shot) {
+    const c = coordsAt(shot.pos), floor = terrainH(c.s, c.l) + 1.5, h = heightAt(shot.pos);
+    if (h < floor) shot.pos.addScaledVector(shot.pos.clone().sub(center).normalize(), floor - h);
+    return shot;
+  }
+  // the hero turns to whoever he talks to
+  function faceHero(ctx, at) {
+    const f = GameShared.projectTangent(at.clone().sub(ctx.P.pos), ctx.P.up);
+    if (f.lengthSq() > 1e-4) ctx.P.face.copy(f.normalize());
+  }
+
   function revealJrLedge(ctx) {
     const J = S.jr;
     if (ledgeSeen || S.t < 4 || J.phase !== "slope" || Drama.locked) return;
@@ -850,16 +1105,25 @@ const FurnaceMoon = (() => {
         J.s = P0.s; J.l = P0.l; J.h = P0.top;
         placeAt(jr.g, J.s, J.l, J.h, hs, hl);
         jr.g.position.addScaledVector(jr.g.position.clone().normalize(), Math.abs(Math.sin(S.t * 4)) * 0.15);
-        if (hs > 58 && S.hasDeflect) { J.state = "idle"; J.t = 0; split("fight1"); ctx.toast("The young villain!", 1600);
-          ctx.scene("pillar", {
-            score: "danger", heading: "Furnace Moon", text: "The brush is aimed at you",
-            color: "violet", duration: 1.85, pauseWorld: true,
-            frame: k => ({
-              pos: worldPos(P0.s - 8.5 + k * 2, P0.l - 4 + 2 * k, P0.top + 2.7),
-              look: worldPos(P0.s, P0.l, P0.top + 1.65)
-            })
-          });
-          ctx.hint("Wait until he swings his brush.\nPunch the paint ball back just before it reaches you!", 9000); }
+        if (hs > 58 && S.hasDeflect) { J.state = "idle"; J.t = 0; split("fight1");
+          // the young villain taunts the hero, and his father answers from the citadel (issue #117)
+          const C = LAYOUT.citadel, onJr = t => { const k = smooth(0, 6, t); return { pos: worldPos(P0.s - 8.5 + k * 2, P0.l - 4 + 2 * k, P0.top + 2.7), look: worldPos(P0.s, P0.l, P0.top + 1.65) }; };
+          talk(ctx, "pillar", {
+            score: "danger", heading: "Furnace Moon", text: "The young villain", color: "violet",
+            start() { faceHero(ctx, jrHead()); },
+            lines: [
+              { who: "jr", text: "You got past my bridges?!", jr: "fist" },
+              { who: "hero", text: "Give my friends back!", hero: "point" },
+              { who: "bowser", voice: true, text: "Junior! Paint that pest!", jr: "up" },
+              { who: "jr", text: "Watch me, Papa!", jr: "wave" }
+            ],
+            frame(i, t) {
+              if (i === 1) return faceShot(heroHead(ctx), jrHead(), 4.2, 0.9, 1.4);
+              if (i === 2) return { pos: worldPos(C.s - 22 + t * 0.6, -11, 13), look: worldPos(C.s, 0, 8) };
+              return onJr(i === 3 ? 6 + t : t);
+            },
+            finish() { ctx.hint("Wait until he swings his brush.\nPunch the paint ball back just before it reaches you!", 9000); }
+          }); }
         else if (hs > 58 && !S.hasDeflect) once("needDeflect", ctx, "The young villain: \"Ha! You can't touch me up here!\"\nThe shrine by the shore sells something useful.", 6000);
         return;
       }
@@ -961,18 +1225,39 @@ const FurnaceMoon = (() => {
       Bw.s = C.s + (A.s - C.s) * k; Bw.l = 0;
       placeAt(bowser, Bw.s, Bw.l, terrainH(Bw.s, 0) + Math.sin(k * Math.PI) * 22, hs, hl);
       if (k >= 1) {
-        Bw.state = "capture"; Bw.t = 0;
+        Bw.state = "speech"; Bw.t = 0;
         if (FX.drama) Characters.startle();
         ctx.Audio.boom(); ctx.shake(0.8);
         ctx.Particles.spawn(worldPos(A.s, A.l, 1), 0xff7a30, 50, 8);
         ctx.toast("Bowser breaks the crater rim!", 2600);
-        S.capture = { i: -1, from: null };
-        // the capture scene: queued after the landing shot, it ends when the last cage closes
-        ctx.scene("boss-capture", {
-          score: "danger", heading: "Bowser", text: "He traps your friends!",
-          color: "warm", duration: 30, complete: () => S.caged,
-          finish: () => { if (!S.caged) lockCages(ctx); },
-          frame: () => ({ pos: worldPos(A.s - 21, -13, 13), look: worldPos(A.s - 4, 0, 1.5) })
+        // the capture scene: it ends when the last cage closes
+        const capture = () => {
+          if (Bw.state !== "speech") return;
+          Bw.state = "capture"; Bw.t = 0;
+          S.capture = { i: -1, from: null };
+          ctx.scene("boss-capture", {
+            score: "danger", heading: "Bowser", text: "He traps your friends!",
+            color: "warm", duration: 30, complete: () => S.caged,
+            finish: () => { if (!S.caged) lockCages(ctx); },
+            frame: () => ({ pos: worldPos(A.s - 21, -13, 13), look: worldPos(A.s - 4, 0, 1.5) })
+          });
+        };
+        // before it, queued after the landing shot: a father who came for his son (issue #117)
+        talk(ctx, "boss-speech", {
+          score: "boss", heading: "Bowser", text: "The young villain's father", color: "warm",
+          start() { faceHero(ctx, bowserHead()); },
+          lines: [
+            { who: "bowser", text: "Who made my little boy cry?!", bowser: "point", friends: "cower" },
+            { who: "hero", text: "He scattered all my friends!", hero: "fist", bowser: "talk" },
+            { who: "bowser", text: "Then I'll lock them up myself! Gwahaha!", bowser: "laugh", friends: "cower" }
+          ],
+          frame(i, t) {
+            const chest = bowserHead().addScaledVector(dirAt(Bw.s, Bw.l), -0.8);
+            if (i === 0) return faceShot(chest, heroHead(ctx), 9 - 0.3 * t, 1.6, -3);
+            if (i === 1) return clearShot([[6, 2.8, 0.5], [5, 1.6, -3], [5, 1.6, 3], [4, 4.2, 0]].map(([b, hh, sd]) => faceShot(heroHead(ctx), bowserHead(), b, hh, sd)));
+            return faceShot(chest, heroHead(ctx), 11, 0.6, 4);
+          },
+          finish: capture
         });
       }
     }
@@ -1053,6 +1338,21 @@ const FurnaceMoon = (() => {
     return SLAM_HIGH * (1 - v * v);
   }
   const FLAME_SPEED = 26, FLAME_REACH = 9.6;          // how fast the fire travels out of his mouth, and how far
+  // The stream of fire (js/effects.js draws it, issue #94): 9 points from his mouth (3 up, 1.2 ahead) down to
+  // the ground about 5.5 ahead and on along it to the tip of the reach, in the direction he blows now.
+  // Returns false when the effect is switched off (?fx=-flame): the old balls show instead.
+  const flameSpine = Array.from({ length: 9 }, () => new V3()), _fSide = new V3(), _fUp = new V3();
+  function blowFlame(Bw, a, power, dt) {
+    const gnd = terrainH(Bw.s, Bw.l), tip = 1.4 + FLAME_REACH;
+    for (let i = 0; i < 9; i++) {
+      const r = 1.2 + (tip - 1.2) * i / 8, s = Bw.s + Math.cos(a) * r, l = Bw.l + Math.sin(a) * r;
+      const down = smooth(1.2, 5.5, r);
+      flameSpine[i].copy(worldPos(s, l, (gnd + 3) * (1 - down) + (terrainH(s, l) + 0.6) * down));
+    }
+    dirAt(Bw.s, Bw.l, _fUp);
+    _fSide.subVectors(flameSpine[8], flameSpine[0]).cross(_fUp).normalize();
+    return GameFx.flame(flameSpine, _fSide, _fUp, power, dt, FLAME_SPEED);
+  }
   const CHARGE_ACCEL = 0.45, CHARGE_BRAKE = 2.2;      // seconds to top speed, units of braking at the end of a charge
   const ATTACKS = ["snort", "inhale", "snort", "rain", "snort", "fissure", "snort", "crouch"];
   const RAIN_RADIUS = 2.4, CRACK_WIDTH = 1.35;
@@ -1081,7 +1381,8 @@ const FurnaceMoon = (() => {
       once("fissure", ctx, "The ground is splitting! Move sideways off the glowing crack.", 4700);
     }
   }
-  function updateHazard(ctx, hs, hl, hh) {
+  const _orbAt = new V3();
+  function updateHazard(ctx, hs, hl, hh, dt) {
     const Bw = S.bowser, hazard = S.hazard, t = Bw.t;
     const rain = hazard.kind === "rain";
     const origin = worldPos(Bw.s, Bw.l, terrainH(Bw.s, Bw.l) + 1.5);
@@ -1116,7 +1417,10 @@ const FurnaceMoon = (() => {
         if (orb.visible) {
           const bs = Bw.s + (s - Bw.s) * flight, bl = Bw.l + (l - Bw.l) * flight;
           put(orb, bs, bl, h + 3 * (1 - flight) + 11 * Math.sin(flight * Math.PI));
-          orb.scale.set(1.25, 1.7, 1.25);
+          // a ball of fire with a trail of fire and smoke (issue #94); the old orange ball when that is off
+          const fire = GameFx.fireball(orb.getWorldPosition(_orbAt), dirAt(bs, bl), dt || 1 / 60);
+          orb.scale.set(fire ? 0.9 : 1.25, fire ? 0.9 : 1.7, fire ? 0.9 : 1.25);
+          orb.material.color.setHex(fire ? 0xffe9a0 : 0xff8028);
         }
       }
       if (t >= spot.at && !spot.hit) {
@@ -1191,7 +1495,7 @@ const FurnaceMoon = (() => {
         bowser.inner.rotation.x = -0.34 * Math.sin(Math.min(1, Bw.t / 1.32) * Math.PI);
         S.mouthGlow.material.opacity = 0.88 * Math.max(0, 1 - Math.abs(Bw.t - 0.58) / 0.58);
       } else bowser.inner.position.y = 0.24 * Math.abs(Math.sin(Bw.t * Math.PI / 0.4)) * (1 - smooth(0.85, 1.2, Bw.t));
-      updateHazard(ctx, hs, hl, hh);
+      updateHazard(ctx, hs, hl, hh, dt);
       return;
     }
     // --- charge: he paws the ground, locks onto where the hero stands, and runs straight ---
@@ -1283,7 +1587,7 @@ const FurnaceMoon = (() => {
       const dur = 1.5 - 0.15 * rage, k = Math.min(1, Bw.t / dur), a = Bw.fireFrom + (Bw.fireTo - Bw.fireFrom) * k;
       Bw.fireA = a;
       placeAt(bowser, Bw.s, Bw.l, gnd, Bw.s + Math.cos(a), Bw.l + Math.sin(a));
-      S.mouthGlow.material.opacity = 0.9;
+      S.mouthGlow.material.opacity = FX.flame ? 0.35 : 0.9;     // the stream itself is the bright part now
       // The fire leaves his mouth and travels out (it is not there at full length at once), widens into a
       // cone, and thins out at the end. The push of the blast holds his head forward and shakes it a little.
       const out = FLAME_SPEED * Bw.t, fade = 1 - smooth(dur - 0.3, dur, Bw.t);
@@ -1291,7 +1595,7 @@ const FurnaceMoon = (() => {
       const breathIn = Math.exp(-6 * Bw.t);
       bowser.inner.scale.set(1 + 0.07 * breathIn, 1 + 0.04 * breathIn, 1 + 0.08 * breathIn);
       bowser.inner.rotation.x = 0.16 - 0.1 * breathIn + 0.025 * Math.sin(S.t * 37);
-      S.flames.forEach((f, i) => {
+      if (!blowFlame(Bw, a, fade, dt)) S.flames.forEach((f, i) => {
         const r = 1.6 + i * 0.95, s = Bw.s + Math.cos(a) * r, l = Bw.l + Math.sin(a) * r;
         f.visible = r < 1.6 + out;
         if (!f.visible) return;
@@ -1366,9 +1670,10 @@ const FurnaceMoon = (() => {
   // in and blows fire, a little while he spits the fire rain. No light is added: emissive only.
   function updateFireGlow(dt) {
     const Bw = S.bowser, st = Bw.state;
-    const want = S.beaten || !bowser.visible ? 0 : st === "inhale" ? 0.75 * smooth(0, 1, Bw.t) : st === "breath" ? 1 : st === "rain" ? 0.45 : 0;
+    const want = S.burnT >= 0 && bowser.visible ? 0.9 : S.beaten || !bowser.visible ? 0 : st === "inhale" ? 0.75 * smooth(0, 1, Bw.t) : st === "breath" ? 1 : st === "rain" ? 0.45 : 0;
     S.glow = (S.glow || 0) + (want - (S.glow || 0)) * Math.min(1, dt * (want > (S.glow || 0) ? 6 : 3));
-    if (S.glow < 0.002 && !S.glowOn) return;
+    const charred = S.burnT >= 0 ? smooth(0, 0.5, S.burnT) : 0;   // burning in the lava blackens him
+    if (S.glow < 0.002 && !S.glowOn && !S.charOn) return;
     // his materials, made his own once (the stand-in shares kit materials with the scenery)
     let n = 0; bowser.inner.traverse(o => { if (o.isMesh) n++; });
     if (!S.glowMats || S.glowCount !== n) {
@@ -1385,12 +1690,13 @@ const FurnaceMoon = (() => {
     const k = S.glow * flick;
     for (const m of S.glowMats) {
       const b = m.userData.base;
-      m.emissive.copy(b.e).lerp(FIRE_GLOW, Math.min(1, k * 1.05));
-      m.emissiveIntensity = b.i + k * 0.7;
+      m.emissive.copy(b.e).lerp(charred > 0 ? BURN_GLOW : FIRE_GLOW, Math.min(1, k * 1.05));
+      m.emissiveIntensity = b.i + k * 0.7 * (1 - 0.55 * charred);
+      if (m.color) { if (!b.c) b.c = m.color.clone(); m.color.copy(b.c).multiplyScalar(1 - 0.9 * charred); }
     }
-    S.glowOn = S.glow >= 0.002;
+    S.glowOn = S.glow >= 0.002; S.charOn = charred > 0;
   }
-  const FIRE_GLOW = new THREE.Color(0xff6a1a);
+  const FIRE_GLOW = new THREE.Color(0xff6a1a), BURN_GLOW = new THREE.Color(0xc02008);   // his own fire; the lava burning him
 
   // ---- his body moves. The model has a skeleton but no animation clips, so without this he stood
   // in a T-pose with his arms straight out. The bones of the file are turned from their rest pose:
@@ -1426,7 +1732,7 @@ const FurnaceMoon = (() => {
     want.arm += 0.04 * Math.sin(S.t * 2.2);                 // he breathes
     want.brow = -0.12 - 0.07 * Bw.rage;                       // he frowns harder with every friend set free
     let lift = null;                                          // a leg raised for a stomp: [side, amount]
-    if (S.beaten) {
+    if (S.beaten && (!S.kick || S.kick.hit)) {
       Object.assign(want, { arm: 0.5 + 0.4 * Math.sin(S.beatenT * 14), fwd: 0.4 * Math.sin(S.beatenT * 11), elbow: 0, elbowUp: 0.4, head: -0.3, mouth: 0.5, fist: -0.2, brow: 0.45, lean: -0.3 });
     } else if (st === "land") {
       Object.assign(want, { arm: 0.7, elbow: -0.2, elbowUp: 0.4, mouth: 0.35, legs: -0.4, knees: 0.8 * Math.sin(smooth(0, 1.2, t) * Math.PI), fist: 1 });
@@ -1470,6 +1776,7 @@ const FurnaceMoon = (() => {
     // ease every value toward its pose, so one attack flows into the next
     const ease = 1 - Math.exp(-dt * 12), c = r.cur;
     for (const k in want) c[k] += (want[k] - c[k]) * ease;
+    const arms = talkGestures(r, c, dt, ease);                 // the right arm on its own while he talks (issue #117)
     // walk cycle from the ground he actually covers: one footfall every 1.9 units, as his step sounds
     const moved = dist(Bw.s, Bw.l, r.s, r.l); r.s = Bw.s; r.l = Bw.l;
     const walking = dt > 0 && moved / dt > 0.5 && moved < 3 && !S.beaten && st !== "land" && st !== "jump";
@@ -1482,15 +1789,50 @@ const FurnaceMoon = (() => {
     turnBone(r, "rl", rLeg, 0, 0); turnBone(r, "ll", lLeg, 0, 0);
     turnBone(r, "rk", rKnee, 0, 0); turnBone(r, "lk", lKnee, 0, 0);
     // the arms swing against the legs
-    turnBone(r, "ra", 0, c.fwd + 0.5 * a * sw, c.arm); turnBone(r, "la", 0, c.fwd - 0.5 * a * sw, c.arm);
-    turnBone(r, "rf", 0, c.elbow, c.elbowUp); turnBone(r, "lf", 0, c.elbow, c.elbowUp);
-    turnBone(r, "head", c.head, 0, 0); turnBone(r, "mouth", c.mouth, 0, 0);
+    turnBone(r, "ra", 0, arms.R.fwd + 0.5 * a * sw, arms.R.arm); turnBone(r, "la", 0, arms.L.fwd - 0.5 * a * sw, arms.L.arm);
+    turnBone(r, "rf", 0, arms.R.elbow, arms.R.elbowUp); turnBone(r, "lf", 0, arms.L.elbow, arms.L.elbowUp);
+    turnBone(r, "head", arms.head, arms.turn, arms.tilt); turnBone(r, "mouth", arms.mouth, 0, 0);
     turnBone(r, "tail", 0, 0.3 * a * sw + 0.08 * Math.sin(S.t * 1.3), 0);
     // the back leans into each attack and rolls with his steps; the hands close into fists; the brows frown
-    turnBone(r, "spine", c.lean, 0.1 * a * sw, 0.07 * a * cw);
-    for (const f of ["2", "3", "4"]) for (const side of ["r", "l"]) { turnBone(r, side + f + "a", 0, 0, -1.1 * c.fist); turnBone(r, side + f + "b", 0, 0, -1.3 * c.fist); }
-    turnBone(r, "rt", 0, 0.9 * Math.max(0, c.fist), 0); turnBone(r, "lt", 0, -0.9 * Math.max(0, c.fist), 0);
-    turnBone(r, "rb", 0, 0, c.brow); turnBone(r, "lb", 0, 0, c.brow);
+    turnBone(r, "spine", arms.lean, 0.1 * a * sw, 0.07 * a * cw);
+    for (const f of ["2", "3", "4"]) for (const side of ["r", "l"]) { const fist = arms[side.toUpperCase()].fist; turnBone(r, side + f + "a", 0, 0, -1.1 * fist); turnBone(r, side + f + "b", 0, 0, -1.3 * fist); }
+    turnBone(r, "rt", 0, 0.9 * Math.max(0, arms.R.fist), 0); turnBone(r, "lt", 0, -0.9 * Math.max(0, arms.L.fist), 0);
+    turnBone(r, "rb", 0, 0, arms.brow); turnBone(r, "lb", 0, 0, arms.brow);
+  }
+
+  // ---- Bowser's gestures while he talks (issue #117) ----
+  // S.bowserGest = { name: weight } (set by the talking scenes) lays a gesture over the pose of his
+  // state, through the same bones: the right arm moves on its own (it talks, points, shakes a fist),
+  // both arms for a laugh or a roar. S.bowserJaw: his jaw opens and shuts with the letters of his line.
+  // The weights ease in and out, so one gesture flows into the next. Rotations only.
+  const BOWSER_GESTURES = {
+    talk:  t => ({ R: { arm: -0.3 + 0.16 * Math.sin(t * 4.6), fwd: 0.55, elbow: -1.0 + 0.25 * Math.sin(t * 3.3), elbowUp: 0.25, fist: -0.2 }, head: 0.07 * Math.sin(t * 6), tilt: 0.06 * Math.sin(t * 2.3) }),
+    point: t => ({ R: { arm: -0.12, fwd: 0.95, elbow: -0.05, elbowUp: 0, fist: 0.75 }, head: 0.12, brow: -0.55, lean: 0.12 }),
+    fist:  t => ({ R: { arm: 0.75 + 0.12 * Math.sin(t * 13), fwd: 0.2, elbow: -0.5, elbowUp: 0.6, fist: 1 }, brow: -0.7, head: 0.08 }),
+    laugh: t => ({ R: { arm: -0.85, fwd: 0.4, elbow: -1.25, elbowUp: 0, fist: 0.2 }, L: { arm: -0.85, fwd: 0.4, elbow: -1.25, elbowUp: 0, fist: 0.2 },
+      head: -0.45 + 0.07 * Math.sin(t * 17), mouth: 0.5 + 0.12 * Math.sin(t * 17), lean: -0.3 + 0.05 * Math.sin(t * 17), brow: 0.1 }),
+    up:    t => ({ R: { arm: 0.7, fwd: 0, elbow: 0, elbowUp: 0.6, fist: -0.25 }, L: { arm: 0.7, fwd: 0, elbow: 0, elbowUp: 0.6, fist: -0.25 }, head: -0.3, mouth: 0.5, brow: -0.6, lean: -0.2 })
+  };
+  const SIDE_KEYS = ["arm", "fwd", "elbow", "elbowUp", "fist"];
+  function talkGestures(r, c, dt, ease) {
+    r.gt = (r.gt || 0) + dt;
+    const W = r.gw || (r.gw = {});
+    for (const n in BOWSER_GESTURES) { const w = W[n] || 0; W[n] = w + (((S.bowserGest && S.bowserGest[n]) || 0) - w) * ease; }
+    const side = () => ({ arm: c.arm, fwd: c.fwd, elbow: c.elbow, elbowUp: c.elbowUp, fist: c.fist });
+    const out = { R: side(), L: side(), head: c.head, turn: 0, tilt: 0, mouth: c.mouth, lean: c.lean, brow: c.brow };
+    for (const n in BOWSER_GESTURES) {
+      const k = W[n];
+      if (k < 0.001) continue;
+      const g = BOWSER_GESTURES[n](r.gt);
+      for (const sd of ["R", "L"]) if (g[sd]) for (const key of SIDE_KEYS) out[sd][key] += (g[sd][key] - out[sd][key]) * k;
+      for (const key of ["mouth", "lean", "brow"]) if (g[key] !== undefined) out[key] += (g[key] - out[key]) * k;
+      if (g.head !== undefined) out.head += g.head * k;
+      if (g.tilt !== undefined) out.tilt += g.tilt * k;
+    }
+    // the jaw: open on the letters, shut between the words
+    r.jaw = (r.jaw || 0) + ((S.bowserJaw ? 0.18 + 0.32 * Math.abs(Math.sin(r.gt * 13)) : 0) - (r.jaw || 0)) * (1 - Math.exp(-dt * 25));
+    out.mouth = Math.max(out.mouth, r.jaw);
+    return out;
   }
 
   // ---- the cages, the friends and what each of them does once free ----
@@ -1526,10 +1868,18 @@ const FurnaceMoon = (() => {
     ctx.Audio.roar(); ctx.shake(0.5);
     ctx.toast("Bowser surrounds himself with fire!", 2600);
     const A = LAYOUT.arena;
-    ctx.scene("fire-ring", {
-      score: "boss", heading: "The last round", text: "A ring of fire closes in",
-      color: "warm", duration: 1.55, pauseWorld: true, start: Characters.startle,
-      frame: () => ({ pos: worldPos(A.s - 13, A.l - 14, 13), look: worldPos(A.s, A.l, 1.2) })
+    talk(ctx, "fire-ring", {
+      score: "boss", heading: "The last round", text: "A ring of fire closes in", color: "warm",
+      start() { Characters.startle(); faceHero(ctx, bowserHead()); },
+      lines: [
+        { who: "bowser", text: "Enough! Nobody hurts my family!", bowser: "up" },
+        { who: "hero", text: "Then let's finish this, Bowser!", hero: "fist", bowser: "fist" }
+      ],
+      frame(i, t) {
+        if (i === 1) return clearShot([[4.5, 0.8, -1.4], [4.5, 0.8, 1.4], [5, 2.2, -2.5], [4, 4, 0]].map(([b, hh, sd]) => faceShot(heroHead(ctx), bowserHead(), b, hh, sd)));
+        const chest = bowserHead().addScaledVector(dirAt(S.bowser.s, S.bowser.l), -1);
+        return faceShot(chest, heroHead(ctx), 11 - 0.4 * t, 2.2, 3.5);   // over the ring of fire, closing in
+      }
     });
   }
   function updateFriends(dt, ctx, hs, hl) {
@@ -1538,7 +1888,7 @@ const FurnaceMoon = (() => {
     if (S.hanging) {                                    // everyone gathers at the edge for the end
       const spots = { luigi: [-3.5, -2.5], yoshi: [-4, 2.5], toad: [-5.5, 0.8], dk: [-6.5, -4.5] };
       for (const k in friends) walkFriend(k, L.edge.s + spots[k][0], spots[k][1], dt, 7, L.edge.s, 0);
-      S.tongue.visible = false;
+      S.tongue.set(0);
       return;
     }
     for (const k in friends) {
@@ -1568,10 +1918,10 @@ const FurnaceMoon = (() => {
           S.pullT += dt;
           const m = L.shrooms[L.fireShroom], a = S.friendAt.yoshi, k2 = S.pullT < 0.4 ? S.pullT / 0.4 : Math.max(0, 1 - (S.pullT - 0.4) / 0.5);
           const d = dist(a.s, a.l, m.s, m.l);
-          S.tongue.visible = true; S.tongue.scale.set(1, 1, Math.max(0.05, d * k2));
+          S.tongue.set(Math.max(0, d - 0.5) * k2);
           placeAt(friends.yoshi, a.s, a.l, terrainH(a.s, a.l), m.s, m.l);
           if (S.pullT > 0.4) { const kk = (S.pullT - 0.4) / 0.5; S.shroomMeshes[L.fireShroom].visible = false; S.fireShroom.visible = true; put(S.fireShroom, m.s + (b.s - m.s) * kk, m.l + (b.l - m.l) * kk, terrainH(b.s, b.l) + Math.sin(kk * Math.PI) * 1.5); }
-          if (S.pullT > 0.9) { S.pullT = 0; S.tongue.visible = false; S.delivered = true; put(S.fireShroom, b.s, b.l, terrainH(b.s, b.l)); ctx.Audio.collect(); split("delivered");
+          if (S.pullT > 0.9) { S.pullT = 0; S.tongue.set(0); S.delivered = true; put(S.fireShroom, b.s, b.l, terrainH(b.s, b.l)); ctx.Audio.collect(); split("delivered");
             ctx.toast("Yoshi pulled the fire mushroom over the lava!", 2600); ctx.hint("Eat the fire mushroom when you need it: fire can't hurt you for a while.", 6000); }
         }
       } else if (k === "dk") {
@@ -1643,82 +1993,215 @@ const FurnaceMoon = (() => {
   function beatBowser(ctx) {
     clearAttackMarks();
     S.hazard = null;
-    S.dizzy.visible = false;
     S.beaten = true; S.beatenT = 0; S.wave = null; S.waveMesh.visible = false; S.fireRing.visible = false;
-    S.flames.forEach(f => { f.visible = false; });
-    bowser.inner.scale.set(1, 1, 1); bowser.inner.position.y = 0; bowser.inner.rotation.z = 0;
+    S.flames.forEach(f => { f.visible = false; }); GameFx.flameClear(); GameFx.fireballClear();
+    bowser.inner.scale.set(1, 1, 1); bowser.inner.position.set(0, 0, 0); bowser.inner.rotation.set(0, 0, 0);
     split("beaten");
-    ctx.Audio.boom(); ctx.Audio.roar(); ctx.shake(0.9);
-    ctx.Particles.spawn(worldPos(S.bowser.s, S.bowser.l, 2), 0xffe060, 60, 8);
+    // the 720 kick: where the two of them are when it starts, and the line of the kick (toward the chasm)
+    S.kick = makeKick(ctx.P);
+    S.shieldT = 0;                                                // the fight is over: the fire shield would hide the kick
+    ctx.Audio.effect("swish", { force: 0.7, duration: 0.5 });
     ctx.toast("Bowser is beaten!", 2600);
-    let cheered = false, playedFall = false;
-    ctx.scene("boss-falls", {
-      score: "win", heading: "The final blow", text: "The crater gives way",
-      color: "gold", flash: "white", duration: bossFallDuration, slow: [impactDuration, .25],
-      // updateBeaten uses game time. Advance to the next scene as soon as it sets hanging.
+    let cheered = false;
+    const played = ctx.scene("boss-falls", {
+      score: "win", heading: "The final blow", text: "A 720 kick",
+      color: "gold", duration: bossFallDuration, slow: [KICK.slow, KICK.slowScale],
+      // updateBeaten keeps the clock (real seconds) and ends the scene once he has sunk
       complete: () => S.hanging,
       progress(k) {
-        if (!cheered && k * bossFallDuration >= impactDuration) {
-          cheered = true;
-          Characters.cheer();
-        }
-        if (!playedFall && S.beatenT >= fallStart) {
-          playedFall = true;
-          ctx.cue("bossFall");
-        }
+        if (S.kick) S.kick.real = k * bossFallDuration;
+        if (!cheered && S.kick && S.kick.hit) { cheered = true; Characters.cheer(); }
       },
-      frame: k => bossFallFrame(k * bossFallDuration)
+      frame: k => kickFrame(k * bossFallDuration)
     });
+    S.kick.scene = !!played;
     env.refreshHud && env.refreshHud();
   }
-  function bossFallFrame(t) {
-    const E = LAYOUT.edge;
-    const feet = bowser.getWorldPosition(new V3());
-    const { s, l } = coordsAt(feet);
-    const look = feet.addScaledVector(dirAt(s, l), 2.8);
-    if (t < impactDuration) {
-      const angle = -.8 + 1.3 * t / impactDuration;
-      return { pos: worldPos(s - 6 * Math.cos(angle), l - 6 * Math.sin(angle), 4.4), look };
+
+  // ---- the 720 kick: one clock (real seconds since the dash) sets everyone's place ----
+  function makeKick(P) {
+    const Bw = S.bowser, from = coordsAt(P.pos), ks = Bw.s - KICK.gap, kl = Bw.l;
+    return { real: -1, scene: false, from: { s: from.s, l: from.l, h: heightAt(P.pos) }, bs: Bw.s, bl: Bw.l, bh: terrainH(Bw.s, Bw.l),
+      ks, kl, kh: terrainH(ks, kl), land: { s: ks - 0.7, l: kl }, hit: false, plunged: false, swishes: 0, snapped: false };
+  }
+  const lerp = THREE.MathUtils.lerp;
+  function fwdAt(s, l) { return GameShared.projectTangent(localPos(s + 0.5, l, 0).sub(localPos(s - 0.5, l, 0)), dirAt(s, l)).normalize(); }
+  // how far round the hero has turned (radians): wound back in the coil, part of the turn on the
+  // planted foot, the tucked turns in slow motion, then the snap accelerating into his head (4 pi)
+  function kickTurn(t) {
+    const K = KICK, full = Math.PI * 4;
+    if (t < K.settle) return 0;
+    if (t < K.coil) return K.coilTurn * smooth(K.settle, K.coil, t);
+    if (t < K.plant) return lerp(K.coilTurn, K.groundTurn, smooth(K.coil, K.plant, t));
+    const air = full * K.airTurn, slowLen = K.slow - K.plant;
+    // launch and the slow turns: a quicker start as he leaves the floor (speed 1.6 down to 0.4 of the mean)
+    const slowAt = u => (1.6 * u - 0.6 * u * u) / 1.0;
+    if (t < K.slow) return lerp(K.groundTurn, air, slowAt((t - K.plant) / slowLen));
+    // the snap starts at the speed the slow turns ended with and accelerates into his head
+    const v = (air - K.groundTurn) * 0.4 / slowLen, snapLen = K.impact - K.slow;
+    const w = clamp(v * snapLen / (full - air), 0, 1), u = clamp((t - K.slow) / snapLen, 0, 1);
+    return air + (full - air) * u * (w + (1 - w) * u);
+  }
+  // the hero: { s, l, h, pose (the clock of CINE), spin, tilt, trail, grounded }
+  function kickHero(t) {
+    const K = S.kick, ground = K.kh, top = ground + KICK.lift;
+    const a = smooth(0, KICK.settle, t);
+    let s = lerp(K.from.s, K.ks, a), l = lerp(K.from.l, K.kl, a);
+    let h = lerp(K.from.h, ground, a), pose = 0;
+    if (t >= KICK.settle) pose = .35 * smooth(KICK.settle, KICK.coil, t);
+    if (t >= KICK.coil) pose = lerp(.35, .58, (t - KICK.coil) / (KICK.plant - KICK.coil));
+    if (t >= KICK.plant) {
+      const u = clamp((t - KICK.plant) / (KICK.launch - KICK.plant), 0, 1);
+      pose = lerp(.58, .75, u);
+      h = lerp(ground, top, 1 - (1 - u) * (1 - u));                // pushed off: fast up, slowing at the top
     }
-    if (S.beatenT < fallStart) {
-      return { pos: worldPos(s - 1.6, l - 8.8, 5.1), look };
+    if (t >= KICK.launch) { pose = lerp(.75, 1.0, smooth(KICK.launch, KICK.slow, t)); h = top + KICK.rise * smooth(KICK.launch, KICK.slow, t); }
+    if (t >= KICK.slow) pose = lerp(1.0, 1.10, smooth(KICK.slow, KICK.impact, t));
+    const after = t - KICK.impact - KICK.freeze;
+    if (t >= KICK.impact) pose = 1.10;                               // held on his head
+    if (after > 0) {                                                 // the drop back to the ground, onto the kicking leg
+      const u = clamp(after / 0.55, 0, 1);
+      pose = after < 0.55 ? lerp(1.10, 1.45, u) : lerp(1.45, 1.6, clamp((after - .55) / .3, 0, 1));
+      s = lerp(K.ks, K.land.s, smooth(0, 1, u)); l = K.kl;
+      h = lerp(top + KICK.rise, terrainH(K.land.s, K.land.l), u * u);
     }
-    return {
-      pos: worldPos(E.s + 6.5, E.l - 4.2, 5),
-      look, lookRate: 24,
-      clearanceLook: worldPos(s, l, 1)
-    };
+    const tilt = -0.22 * smooth(KICK.plant, KICK.launch, t) * (1 - smooth(0, 0.5, after));
+    return { s, l, h, pose, spin: kickTurn(t), tilt,
+      trail: t > KICK.launch - 0.08 && t < KICK.impact + 0.05, grounded: t < KICK.plant || after > 0.55 };
+  }
+  // Bowser after the blow: an arc over the arena, turning over backwards, into the lava; then he sinks
+  function kickBowser(t) {
+    const K = S.kick, after = t - KICK.impact - KICK.freeze;
+    if (t < KICK.impact) return { s: K.bs, l: K.bl, h: K.bh, tumble: 0 };
+    if (after <= 0) return { s: K.bs, l: K.bl, h: K.bh, tumble: -0.35 * smooth(0, KICK.freeze, t - KICK.impact) };
+    const u = clamp(after / KICK.fly, 0, 1), endL = K.bl * 0.4;
+    const s = lerp(K.bs, KICK.at, u), l = lerp(K.bl, endL, u);
+    let h = lerp(K.bh, KICK.splashDepth - 0.6, u * u) + 4 * 8.5 * u * (1 - u);
+    const sink = t - KICK.plunge;
+    if (sink > 0) h = Math.min(h, CHASM_LAVA - 0.2 - BURN_SINK * sink);   // sinking slowly as he burns (lavaSplash)
+    return { s, l, h, tumble: -0.35 - 5.4 * u - 1.2 * smooth(0, 1, Math.max(0, sink)) };
+  }
+  // the shots: low and from the side, looking up at the kick; then beside his flight; then at the lava
+  function kickFrame(t) {
+    const K = S.kick;
+    if (!K) return null;
+    const fwd = fwdAt(K.bs, K.bl), up = dirAt(K.bs, K.bl), side = new V3().crossVectors(up, fwd).normalize();
+    const shake = (amp, f) => side.clone().multiplyScalar(amp * Math.sin(t * f)).addScaledVector(up, amp * 0.7 * Math.cos(t * f * 1.3));
+    if (t < KICK.impact + 0.45) {
+      // the camera stands low beside the line of the kick and turns slowly round, a little closer each moment
+      // the focus rises with him: his chest in the coil, the height of the kick once he is up
+      const focus = worldPos((K.ks + K.bs) / 2 - 0.6 * (1 - smooth(KICK.plant, KICK.launch, t)), K.kl,
+        K.kh + lerp(1.3, KICK.lift + 0.55, smooth(KICK.coil, KICK.launch + 0.3, t)));
+      const k = smooth(0, KICK.impact, t), hit = smooth(KICK.impact, KICK.impact + 0.08, t);
+      // close on the coil, wider as he leaves the ground, then closing in on the kick
+      const ang = 1.08 + 0.62 * k, distance = 4.4 + 1.9 * smooth(KICK.coil, KICK.launch + 0.2, t) - 1.2 * smooth(KICK.launch, KICK.impact, t) - 0.9 * hit;
+      const dir = fwd.clone().multiplyScalar(-Math.cos(ang)).addScaledVector(side, Math.sin(ang));
+      const ground = worldPos((K.ks + K.bs) / 2, K.kl, K.kh + 0.35);
+      const pos = ground.addScaledVector(dir, distance);
+      const jolt = (1 - smooth(KICK.impact, KICK.impact + 0.4, t)) * hit;
+      return { pos: pos.add(shake(0.22 * jolt, 47)), look: focus, cut: true };
+    }
+    const b = kickBowser(t), body = worldPos(b.s, b.l, b.h + 2);
+    if (t < KICK.plunge - 0.3) {
+      // beside his flight, low, trailing a little behind him
+      const pos = worldPos(b.s - 5, b.l + 12.5, terrainH(b.s - 5, b.l + 12.5) + 0.6);
+      return { pos, look: body, cut: true };
+    }
+    // down in the chasm at the level of the lava, from the side
+    const lava = worldPos(KICK.at, K.bl * 0.4, KICK.splashDepth + 2.6);
+    const sink = Math.max(0, t - KICK.plunge), jolt = Math.max(0, 1 - sink / 0.5) * (sink > 0 ? 1 : 0);
+    const pos = worldPos(KICK.at - 1.2, K.bl * 0.4 + 12, 0.15);   // the camera floor counts the lava as -0.7; a 12-unit chord sags 0.18
+    // the clearance is tested from just above the lava: the sinking body is below the camera's floor
+    return { pos: pos.add(shake(0.3 * jolt, 39)), look: lava.lerp(body, 0.35 * (1 - smooth(0, 0.6, sink))), cut: true,
+      clearanceLook: worldPos(KICK.at, K.bl * 0.4, 0.4) };
   }
 
   function updateBeaten(dt, ctx, hs, hl) {
     if (!S.beaten || S.hanging) return;
     S.beatenT += dt;
-    const Bw = S.bowser, k = smooth(0, 2.5, S.beatenT), E = LAYOUT.edge;
-    // he stumbles back to the edge and tumbles into the chasm; the rim crumbles under his son
-    // At the start of the descent his model must already be over the gap.
-    const lip = E.s + 1.3;
-    const s = k < dropProgress ? THREE.MathUtils.lerp(Bw.s, lip, k / dropProgress)
-      : THREE.MathUtils.lerp(lip, E.s + 4, (k - dropProgress) / (1 - dropProgress));
-    const h = terrainH(Bw.s, Bw.l) * (1 - k) - 14 * smooth(dropProgress, 1, k);
-    placeAt(bowser, s, Bw.l * (1 - k), h, hs, hl);
-    bowser.inner.rotation.x = -0.6 * k;
-    if (S.beatenT > 2.8) {
-      bowser.visible = false; S.hanging = true; S.jr.phase = "hang"; S.jr.t = 0;
+    const E = LAYOUT.edge, P = ctx.P;
+    if (!S.kick) S.kick = makeKick(P);                         // beaten without the dash (a debug shortcut): no scene, game clock
+    const K = S.kick;
+    // the scene's real clock; without a scene (?fx=-drama) the game clock
+    if (!K.scene) K.real = (K.real < 0 ? 0 : K.real) + dt;
+    const t = Math.max(0, K.real);
+    // the hero
+    const hero = kickHero(t), hp = worldPos(hero.s, hero.l, hero.h), hu = dirAt(hero.s, hero.l);
+    P.cine = Object.assign(P.cine || {}, { pos: hp, up: hu, face: fwdAt(hero.s, hero.l), pose: hero.pose, spin: hero.spin, tilt: hero.tilt, trail: hero.trail, grounded: hero.grounded });
+    const turns = Math.floor(Math.max(0, kickTurn(t)) / Math.PI);   // a whoosh every half turn
+    if (turns > K.swishes && t < KICK.impact) { K.swishes = turns; ctx.Audio.effect("swish", { force: 0.35 + 0.15 * turns, duration: 0.45 }); }
+    if (!K.snapped && t >= KICK.slow) { K.snapped = true; ctx.Audio.effect("punchRelease"); }
+    // Bowser
+    const b = kickBowser(t);
+    S.dizzy.visible = !K.hit;
+    if (!K.hit && t >= KICK.impact) {
+      K.hit = true;
+      const head = worldPos(K.bs, K.bl, K.bh + 3.4);
+      ctx.Audio.effect("slowHit"); ctx.Audio.boom(); ctx.Audio.roar(); ctx.shake(1);
+      Drama.pulse("white", 0.45);
+      ctx.Particles.spawn(head, 0xfff0a0, 70, 9);
+      GameFx.debris(head, 0xffd060, 14, 7, 0.6);
+      if (ctx.say) ctx.say("bowser", "Juniooor!", bowser);       // over the kick, without stopping it (issue #117)
+    }
+    placeAt(bowser, b.s, b.l, b.h, K.ks - 10, K.kl);              // he keeps facing the hero's side as he flies
+    // turning over backwards about his middle, not his feet
+    const c = 2.2, a = b.tumble;
+    bowser.inner.rotation.set(a, 0, 0.25 * Math.sin(a * 0.7));
+    bowser.inner.position.set(0, c - c * Math.cos(a), -c * Math.sin(a));
+    if (!K.plunged && t >= KICK.plunge) {                         // into the lava: the splash, and he starts to burn
+      K.plunged = true;
+      ctx.cue("bossFall");
+      lavaSplash(ctx, b.s, b.l);
+    }
+    if (S.burnT >= 0) {
+      S.burnT += dt;
+      S.burnPuff -= dt;
+      if (S.burnPuff <= 0) {                                       // smoke and sparks rise off him while he burns
+        S.burnPuff = 0.09;
+        const up = dirAt(b.s, b.l), at = worldPos(b.s + (Math.random() - 0.5) * 2, b.l + (Math.random() - 0.5) * 2, CHASM_LAVA + 0.3);
+        Dust.impact(at, up, _burnDir.set(Math.random() - 0.5, 0, Math.random() - 0.5).normalize(), 0.9, 0x2e2422);
+        ctx.Particles.spawn(at, 0xff7a24, 6, 3.2);
+      }
+    }
+    if (t >= KICK.end - 0.05) {
+      // he is gone; the hero stands where he landed, and the young villain hangs at the edge
+      bowser.visible = false; bowser.inner.position.set(0, 0, 0); bowser.inner.rotation.set(0, 0, 0);
+      P.cine = null; P.grounded = true; P.vel.set(0, 0, 0);
+      S.kick = null;
+      S.hanging = true; S.jr.phase = "hang"; S.jr.t = 0;
       jr.g.visible = true; jr.paint.visible = false;
       ctx.Audio.boom(); ctx.shake(0.4);
       ctx.toast("The young villain is slipping off the edge!", 2600);
-      ctx.scene("at-the-edge", {
-        score: "tension", heading: "The ledge is crumbling", text: "Reach out to him",
-        color: "warm", duration: 1.5,
-        frame(k) {
-          const h = terrainH(E.s - .5, E.l);
-          const pos = k < .52 ? worldPos(E.s - 5, E.l + 4, h + 2.8)
-            : worldPos(E.s + 2.4, E.l + 3.6, h + 5);
-          return { pos, look: worldPos(E.s, E.l, h + .65) };
-        }
+      updateEnding(0, ctx, E.s - 3, 0, 0);                         // he hangs there from the first frame of the scene
+      const edgeH = terrainH(E.s - .5, E.l);
+      talk(ctx, "at-the-edge", {
+        score: "tension", heading: "The ledge is crumbling", text: "Reach out to him", color: "warm",
+        start() { faceHero(ctx, worldPos(E.s, E.l, edgeH)); },
+        lines: [
+          { who: "jr", text: "Papa?! PAPAAA!", jr: "flail" },
+          { who: "jr", text: "Help! I'm slipping!", jr: "flail" }
+        ],
+        frame(i, t) {
+          const pos = i === 0 ? worldPos(E.s - 5 + 0.2 * t, E.l + 4, edgeH + 2.8) : worldPos(E.s + 2.4, E.l + 3.6, edgeH + 5);
+          return { pos, look: worldPos(E.s, E.l, edgeH + .65) };
+        },
+        finish() { ctx.hint("His brush fell into the chasm... Reach out to him:\nwalk to the edge and press Punch.", 9000); }
       });
-      ctx.hint("His brush fell into the chasm... Reach out to him:\nwalk to the edge and press Punch.", 9000);
     }
+  }
+  // the splash when he falls into the chasm: glowing drops, molten chunks, a cloud of smoke, a hiss and his roar
+  const CHASM_LAVA = -3, BURN_SINK = 3.6;                  // the chasm's lava sheet (buildLava); how fast he sinks in it
+  const _burnDir = new V3();
+  function lavaSplash(ctx, s, l) {
+    S.burnT = 0; S.burnPuff = 0;
+    const up = dirAt(s, l), at = worldPos(s, l, CHASM_LAVA + 0.2);
+    ctx.Particles.spawn(at.clone().addScaledVector(up, 0.6), 0xff8a2a, 110, 11);
+    ctx.Particles.spawn(at.clone().addScaledVector(up, 1.2), 0xffd060, 40, 7);
+    GameFx.debris(at, 0xff5a1a, 24, 11, 1.7);
+    GameFx.ripple(at, up, 6, 3);
+    Dust.land(at, up, "ash", 16, 2.2);
+    ctx.Audio.fire({ duration: 1.1, force: 1 }); ctx.Audio.boom({ force: 1.2 }); ctx.Audio.roar();
+    ctx.shake(0.5);
   }
   function updateEnding(dt, ctx, hs, hl, hh) {
     const J = S.jr, E = LAYOUT.edge;
@@ -1733,6 +2216,38 @@ const FurnaceMoon = (() => {
     J.s = E.s - 1.5 * k; J.h = terrainH(E.s - 0.5, 0) - 0.85 + 0.85 * k;
     placeAt(jr.g, J.s, 0, J.h, S.savedT < 2 ? hs : E.s + 10, S.savedT < 2 ? hl : 6);
     jr.brush.visible = S.savedT > 1.6;
+    if (S.savedT > 1.7 && !S.thanked) {                  // up on the ledge, brush in hand: they talk (issue #117)
+      S.thanked = true;
+      const pit = worldPos((LAYOUT.chasm.s0 + LAYOUT.chasm.s1) / 2, 0, CHASM_LAVA);
+      talk(ctx, "thanks", {
+        score: "home", heading: "At the edge", text: "You came back for him", color: "gold",
+        start() {
+          // he pulled the young villain up onto his own spot: a step back, so they stand face to face
+          const P = ctx.P, at = coordsAt(P.pos), js = S.jr.s;
+          if (dist(at.s, at.l, js, 0) < 2.4) {
+            const back = Math.min(at.s, js - 2.4);
+            ctx.teleport(worldPos(back, at.l, floorAt(back, at.l, heightAt(P.pos) + 1)), worldPos(js, 0, 0).sub(worldPos(back, at.l, 0)));
+          }
+          faceHero(ctx, jrHead());
+        },
+        lines: [
+          { who: "jr", text: "You... saved me? After everything?", jr: "shy" },
+          { who: "hero", text: "Nobody gets left behind.", hero: "wide", jr: "shy" },
+          { who: "bowser", voice: true, text: "Junior... I'll be back for you!", jr: "point" },
+          { who: "jr", text: "I'll paint you a road home too, Papa!", jr: "wave" },
+          { who: "hero", text: "Let's go home, everybody!", hero: "up", jr: "up", friends: "up", start: () => Characters.cheer() }
+        ],
+        frame(i, t) {
+          if (i === 0 || i === 3) return sideShot(jrHead(), heroHead(ctx), i ? -3.4 : 3.4, 0.5, 1.6, 0.2);
+          if (i === 1) return sideShot(heroHead(ctx), jrHead(), 3.6, 0.5, 1.6, 0.2);
+          if (i === 2) {                                   // from over the chasm, up at him on the edge as he hears his father below
+            const h = terrainH(E.s - .5, E.l);
+            return { pos: worldPos(E.s + 5 + 0.1 * t, E.l + 3, h + 0.8), look: jrHead() };
+          }
+          return sideShot(heroHead(ctx), jrHead(), 7, 1.6, -1.5);
+        }
+      });
+    }
     if (S.savedT > 2) {                                  // he paints the road home
       const kk = Math.min(1, (S.savedT - 2) / 2.5);
       jr.brush.rotation.x = -1.2 + 0.8 * Math.sin(S.t * 8);
@@ -1751,7 +2266,6 @@ const FurnaceMoon = (() => {
     })) ctx.Audio.victory();
     else Characters.cheer();
     ctx.toast("Mario takes the young villain's hand.", 2600);
-    ctx.hint("The young villain: \"You... saved me? Even after all that?\"\nHe gets his brush back, and paints one road home for everyone.", 9000);
   }
 
   // ---- punch: deflect, the young villain, cages, reaching out at the end ----
@@ -1833,6 +2347,7 @@ const FurnaceMoon = (() => {
     const P = ctx.P;
     S.t += dt;
     if (lavaMat) lavaMat.uniforms.time.value = S.t;
+    if (volcanoSmoke) volcanoSmoke.material.uniforms.time.value = S.t;
     const c = coordsAt(P.pos), hh = heightAt(P.pos);
     updateShrine(ctx, c.s, c.l);
     updateBridges(dt, ctx, c.s, c.l, hh);
@@ -1905,6 +2420,7 @@ const FurnaceMoon = (() => {
   function objective() {
     if (S.won || S.saved) return "Home together!";
     if (S.hanging) return "Reach out to the young villain";
+    if (S.beaten) return "The final blow";
     if (S.final) return S.shieldT > 0 ? "Dash into Bowser after his slam" : (S.delivered ? "Eat the fire mushroom" : "Get past the ring of fire");
     if (S.caged) return "Free your friends (" + Object.keys(S.freed).length + "/4)";
     if (S.capture) return "Bowser is trapping your friends!";
@@ -1948,6 +2464,7 @@ const FurnaceMoon = (() => {
       for (const k in friends) S.friendAt[k] = { s: 86, l: 0, path: [[88, 0]] };
     },
     setBowser(state) { S.bowser.state = state; S.bowser.t = 0; },
+    get bowserRig() { return bowserRig; },
     models: () => ({ jr: jr.g, bowser, luigi: friends.luigi, yoshi: friends.yoshi, toad: friends.toad, dk: friends.dk })
   };
 

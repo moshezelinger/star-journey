@@ -13,7 +13,7 @@ Furnace Moon replaces the old "Bowser's Star Garden" as the fourth and last star
 | 58..80 | Fight 1. He stands on a pillar, swings his brush (the warning) and rolls a ball down the slope. A punch just before it arrives sends it back; the paint covers his eyes, he stumbles down, and a punch hits him. Three hits | Wait for the swing, then deflect |
 | 81 | A paint wall, gone once he flees to his father | |
 | 86..124 | Fight 2. The villain lands, breaks the rim and locks the four friends in basalt cages around the arena. See below | |
-| 130 | The crater edge. The young villain hangs there after his father falls; the hero reaches out (Punch next to him). He gets his brush back and paints a rainbow road home. Victory screen | |
+| 130 | The crater edge. The young villain hangs there after his father falls into the lava of the chasm (the 720 kick); the hero reaches out (Punch next to him). He gets his brush back and paints a rainbow road home. Victory screen | |
 
 Checkpoints: `landing` 0, `shore` 44, `arena` 59, `crater` 86. Falling into lava returns to the last one, without losing a heart. Hearts at zero also return there, and everything already done in the fight stays done.
 
@@ -23,7 +23,7 @@ Checkpoints: `landing` 0, `shore` 44, `arena` 59, `crater` 86. Falling into lava
 - **His attacks, in turn:** a charge (he paws the ground for 1 s, locks onto where the hero stands, then runs straight), fire breath (his mouth glows for 1 s, then a sweep of fire along the ground; jump over it or stay away), and a ground slam (he crouches, jumps, and a shockwave runs out along the ground; jump over it).
 - **Weight in his attacks** (issue #63). His model has no animation clips, so `bowser.inner` (lean, bounce, squash) carries it, and the timings, the reach and the moments of the hits stay as they were:
   - *Charge:* while he paws the ground he rears back and scrapes up ash; just before the run he drops his head. He reaches top speed over 0.45 s (`CHARGE_ACCEL`), bounces and rolls with each stride and leans more the faster he goes, and brakes over the last 2.2 units (`CHARGE_BRAKE`) with ash sprayed forward. The run keeps its length. Crashing into a cage throws him back 1.5 units with his head snapped back.
-  - *Fire breath:* while he breathes in his chest swells and he rears back. The fire leaves his mouth at 26 units/s (`FLAME_SPEED`) up to 9.6 (`FLAME_REACH`), from the mouth down to the ground, wider and thinner toward the tip, and fades in the last 0.3 s. It hurts only as far as it has reached.
+  - *Fire breath:* while he breathes in his chest swells and he rears back. The fire leaves his mouth at 26 units/s (`FLAME_SPEED`) up to 9.6 (`FLAME_REACH`), from the mouth down to the ground, wider and thinner toward the tip, and fades in the last 0.3 s. It hurts only as far as it has reached. It looks like a stream of fire and smoke, not balls (`GameFx.flame` in `js/effects.js`, issue #94; `?fx=-flame` brings back the old balls); `node tools/flame-frames.js` shoots it from behind the hero and from the side. The fireballs of the fire rain burn too and leave a trail of fire and smoke (`GameFx.fireball`, `node tools/fireball-frames.js`).
   - *Slam:* a deep crouch with a forward lean; the jump climbs 4 units in 0.4 s, slowing like a thrown body, and drives down in 0.2 s (`slamHeight`); stretched in the air, flattened on landing, then a few wobbles back up. The landing throws a ring of ash (`Dust.land`) and chips of rock (`GameFx.debris`).
   - The ash is the shared `Dust` pool and the chips the shared debris: no new mesh. `node tools/bowser-check.js` (14 checks; `--shots` writes `tools/out/bowser-*.png`).
 - **Opening a cage:** stand in front of a cage and jump aside when he charges. He runs into it and cracks it himself (orange glow). A power punch next to a cracked cage opens it. A normal punch does nothing. After each friend he gets faster (`rage` 1 to 4), but the friend now helps.
@@ -33,6 +33,54 @@ Checkpoints: `landing` 0, `shore` 44, `arena` 59, `crater` 86. Falling into lava
   - The dinosaur pulls the marked mushroom over the lava with his tongue (once it is marked) and leaves it on the near bank. It grows back 4 s after being eaten.
   - The big ape lifts three stone slabs. 9 coins under them unlock the **dash**.
 - **The last round** (all four free): a ring of fire surrounds him. It hurts without the fire mushroom (20 s of protection). He only slams now, and pants for 2.4 s after each slam (dizzy stars). Only a dash into him during that pause beats him; walking into him does not. A dash counts until the hero lands, so one that ran out of speed just before reaching him still hits.
+- **The 720 kick** (the final blow): the dash that beats him starts a scene (`boss-falls`, 7 s, timing in `KICK` in `js/furnace-moon.js`, real seconds). It follows how the kick is taught (sources: a [540 kick guide](https://guides.brit.co/guides/do-a-540-kick), the [540 kick article](https://en.wikipedia.org/wiki/540_kick), a [720 kick note](https://taekwondopreschool.com/whirlkick720.html)): a coil on the ground, a plant on the ball of the foot with part of the turn still on the ground, a launch with the arms and the lead knee thrown up, a tight tuck in the air, the leg opening at the very end, a landing on the kicking leg.
+  - 0 to 0.25: he settles 3.2 units in front of Bowser.
+  - 0.25 to 1.15, the coil: knees bent, weight back, hips, chest and both arms wound to the right, the body turned back 0.4 rad.
+  - 1.15 to 1.45, the plant: the deepest crouch, on the ball of the feet, a turn of 1.35 rad on the ground.
+  - 1.45 to 1.72, the launch: the arms thrown up, the legs push off, the toes point, the lead knee drives up; up to 2.6 above the ground.
+  - 1.72 to 3.45: both legs tucked tight and the arms pulled in to the chest, turning in slow motion (to 82% of the 720). The dash ribbon follows the kicking shoe. A whoosh every half turn.
+  - 3.45 to 3.6: the knee comes up and out to the side (the chamber), the last turn snaps round, starting at the speed of the slow turns and accelerating, and the leg straightens into his head, the arms wide.
+  - 3.6: the impact holds for 0.14 s: a white flash, a shake, sparks and chips, his roar.
+  - Then the hero drops and lands on the kicking leg first, and Bowser flies over the arena in an arc 8.5 high, turning over backwards about his middle, into the lava of the chasm (`s` 134.6), splashes and burns as he sinks (below). Then the young villain hangs on the edge as before.
+  - The world runs at 0.14 of its speed from the dash until the snap (`slow` of the scene): the coil, the plant and the turns are all in slow motion.
+  - The shots (`kickFrame`): low beside the line of the kick, looking up, turning slowly round; close on the coil, wider as he leaves the ground, closing in on the kick, with a jolt at the hit; then low beside his flight; then down in the chasm just above the lava, looking along it. Each shot is a hard cut (`cut: true`, an option of a scene's frame in `index.html`).
+  - The hero: the level moves him through `P.cine` (`cineHero` in `index.html`); his body follows the pose clock of `CINE` (`poseCine`: foot targets for both legs by two-bone IK, the knees by poles, the shoes flat or pointed, the arms by direction and reach, the spine and the head that keeps its eyes on Bowser). `node tools/kick720-pose.js` draws each key from the side and the front (`docs/frames/kick720-poses.jpg`).
+  - No new meshes: the ribbon is the dash's, the impact is `Particles` and `GameFx.debris`. Draw calls 27 to 34, triangles 118 to 158 thousand (`node tools/kick720-frames.js --sheet`, `docs/frames/kick720-sheet.jpg`). Video: `docs/video/kick-720.mp4`.
+- **His fall into the lava:** the 720 kick throws him into the chasm. When he reaches its lava (height `CHASM_LAVA`, -3) there is a splash (glowing drops, molten chunks, rings, a cloud of ash, a hiss with a boom and his roar), and he sinks slowly (`BURN_SINK`, 3.6 units/s) while he burns: his materials glow deep red (`BURN_GLOW`) and blacken, with smoke and sparks rising off him. No new mesh: the shared `Particles`, `GameFx` and `Dust` pools and his own materials (`lavaSplash` and `updateBeaten` in `js/furnace-moon.js`).
+
+## The villains talk (issue #117)
+
+Moshe, 5.12.2026: "Add gestures on star 4 too, at the start of the fight with the young villain, in the fight with Bowser and at the end, in the victory. Put in parts where Bowser speaks, for drama and a bond with the villain."
+
+![The villains talk](frames/furnace-talk.jpg)
+
+Six talking scenes. Each line shows in a speech bubble over the speaker (`js/dialogue.js`), is said aloud in his voice where the browser can speak (the voices of `js/story.js`), and waits for **Next ▶** once it is typed and said, as in the story scenes. A tap, Space, Enter, the right arrow or Punch is Next (the first press shows a line still being typed in full); Escape or Skip scene skips the whole talk. The world waits, but the characters breathe and gesture. A voice from out of sight (Bowser in his citadel, or under the lava) has a bubble at the top with no tail.
+
+| Moment | Who | Line | Gestures |
+|---|---|---|---|
+| Fight 1 starts (`pillar`) | Young Villain | You got past my bridges?! | a fist |
+| | Mario | Give my friends back! | points at him |
+| | Bowser, from the citadel | Junior! Paint that pest! | the young villain: arms up |
+| | Young Villain | Watch me, Papa! | waves |
+| Bowser lands (`boss-speech`, before the capture) | Bowser | Who made my little boy cry?! | points with his right arm; the friends cower |
+| | Mario | He scattered all my friends! | a fist; Bowser talks with his hand |
+| | Bowser | Then I'll lock them up myself! Gwahaha! | laughs, head back; the friends cower |
+| The last round (`fire-ring`) | Bowser | Enough! Nobody hurts my family! | both arms up |
+| | Mario | Then let's finish this, Bowser! | a fist; Bowser shakes his fist |
+| The 720 kick (`boss-falls`) | Bowser | Juniooor! | over the kick, without stopping it |
+| The edge (`at-the-edge`) | Young Villain | Papa?! PAPAAA! / Help! I'm slipping! | flails his arms |
+| The rescue (`thanks`) | Young Villain | You... saved me? After everything? | shy |
+| | Mario | Nobody gets left behind. | open arms |
+| | Bowser, from the chasm | Junior... I'll be back for you! | the young villain points down |
+| | Young Villain | I'll paint you a road home too, Papa! | waves |
+| | Mario | Let's go home, everybody! | arms up; the young villain and the friends cheer |
+
+- **The scene:** `talkScene` in `index.html`, reached by levels as `ctx.talk(id, { lines, act, frame, ... })`; `act(i, t, dt)` runs every frame with the line and its seconds. `talk()` in `js/furnace-moon.js` adds the gestures of each line (they ease in over 0.35 s while the last ones ease out) and the camera (`faceShot`, `sideShot`, and `clearShot`, which picks a shot no friend stands in front of). A scene with `next` makes `Drama.advance` go to the next line; any other scene is skipped as before.
+- **Bowser's voice:** `bowser` in `VOICES` (`js/dialogue.js`: deep, slow, rough) and in `VOICE` (`js/story.js`: pitch 0.1, rate 0.78).
+- **Bowser's gestures:** `BOWSER_GESTURES` and `talkGestures` in `js/furnace-moon.js`, laid over the pose of his state through the same bones: talk, point and fist move the right arm alone, laugh and up both. His jaw opens and shuts with the letters of his line (`S.bowserJaw`, `Dialogue.talking`).
+- **The hero:** `ctx.heroGesture` sets his gestures (`HERO_GESTURES`, issue #92) for the scene; he turns to whoever he talks to. In the rescue he steps back if he stands where the young villain is pulled up.
+- **The checks:** `__dbg.autoTalk` (set by `tools/harness.js`) reads every line at once, so the other checks are not held by the talks; `node tools/furnace-talk-check.js` reads them at the real pace (`--shots` writes `tools/out/talk-*.png`).
+- No meshes: the bubbles are HTML, the gestures are rotations of existing parts.
 
 ## Music
 

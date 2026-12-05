@@ -21,6 +21,14 @@ async function main() {
         c.ok("Play works from the keyboard", await h.page.evaluate(() => __dbg.state === "STORY" && __dbg.story.kind === "intro"));
         await h.page.evaluate(() => __dbg.skipStory());
         c.ok("after the opening, play starts", await h.page.evaluate(() => __dbg.state === "PLAYING"));
+        await frame(h.page);
+        c.ok("starting play restores world landmarks and belt scale", await h.page.evaluate(() => {
+          const positions = scene.getObjectByName("cosmos-nearby-landmarks").geometry.attributes.position;
+          const belt = scene.getObjectByName("cosmos-asteroid-belt");
+          return new THREE.Vector3().fromBufferAttribute(positions, 0).equals(Cosmos.sectors[0].landmark) &&
+            new THREE.Vector3().fromBufferAttribute(positions, 6).equals(Cosmos.sectors[2].landmark) &&
+            belt.position.equals(Cosmos.sectors[1].landmark) && belt.scale.equals(new THREE.Vector3(1,1,1));
+        }));
         const flights = await h.page.evaluate(() => {
           const lengths = [];
           __dbg.pause = true;
