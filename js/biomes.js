@@ -19,6 +19,13 @@
      bio.allows(s, l, k)   may a plant ("plant", "tree") or a stone ("rock") stand here?
      bio.sample(s, l)      the weights and the height at a spot (for the checks)
    ?fx=-biomes turns it all off: make() returns null and every star is as it was.
+
+   Streams and lakes (the second step of issue #93): each green star has a few streams that run
+   down from its mountains into lakes. The ground is dug out under them (bio.height), the shores
+   are painted (bio.tint), and bio.buildWater(ground) makes one mesh of water for the whole star
+   (ground: the star's own shaped geometry, so the water fits the ground as it is drawn).
+   frame.base(s, l) is the level's own ground there, so the water lies level on the real ground.
+   ?fx=-water leaves the land as it was without them.
    ============================================================ */
 const Biomes = (() => {
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -64,6 +71,14 @@ const Biomes = (() => {
   //   mountain blob, so low foothills can stand near the route and the high peaks further out.
   // Seen from the route, ground shows only out to 35..45 units (the star curves away), so the
   // sand starts close to the walkable edge and the mountains rise within about 120 units.
+  // water: look (deep and shallow water; shore, bed and the green round desert water), lakes
+  //   [{ s, l, r, depth }] (r the radius of the open water, depth at the middle) and streams
+  //   [{ pts: [[s, l], ...], w: [source, mouth] half widths, depth, lake }]: a stream runs from
+  //   its first point down to the lake `lake`, its last point inside that lake; `from` names a lake it leaves. Water stays out
+  //   of the play belt, star 1's rings, star 2's ridge (s 30 to 35, all round) and star 3's
+  //   pools (bands of s all round the star). On star 1, where the hero walks up to 100 units off
+  //   the route all round the star, all of it is 0.5 deep (to his knee); a stream in a lake lies no
+  //   deeper than the lake.
   const MAPS = {
     // Wind Gardens: snowy mountains on the right, golden dunes on the left, green plains behind
     wind: {
@@ -77,7 +92,21 @@ const Biomes = (() => {
         { kind: "desert", look: "dunes", height: 3.2,
           blobs: [[0, -60, 44], [-85, -95, 65], [170, -95, 65], [90, -110, 70], [260, -115, 80], [-200, -120, 90],
                   [60, -200, 100], [-120, -220, 100], [330, -210, 110], [0, -330, 130], [480, -160, 100]] }
-      ]
+      ],
+      water: {
+        look: { shallow: 0x7fd4dc, deep: 0x2a74c0, shore: 0xd8c690, bed: 0x8c7d5e, lush: 0x67b24e },
+        lakes: [
+          { s: 20, l: 52, r: 8, depth: 0.5 },          // at the foot of the foothills, right of the route
+          { s: -22, l: -55, r: 7, depth: 0.5 },        // an oasis in the dunes, left of the landing
+          { s: -530, l: 35, r: 20, depth: 0.5 },       // the big lake on the far plain
+          { s: -18, l: 152, r: 10, depth: 0.5 }        // in a valley among the peaks
+        ],
+        rivers: [
+          { pts: [[10, 93], [17, 83], [27, 74], [26, 62], [20, 52]], w: [4, 4.6], depth: 0.5, lake: 0 },
+          { pts: [[-312, 125], [-320, 121], [-345, 112], [-390, 95], [-440, 75], [-485, 55], [-530, 35]], w: [4, 5.5], depth: 0.5, lake: 2 },
+          { pts: [[0, 105], [-10, 111], [-10, 121], [-11, 132], [-15, 143], [-18, 152]], w: [4, 4.6], depth: 0.5, lake: 3 }
+        ]
+      }
     },
     // Basalt Mines: a red desert with mesas behind the landing and on to the far side, dark
     // basalt peaks on the left, a golden savanna on the right, the jungle all round the route
@@ -91,7 +120,21 @@ const Biomes = (() => {
           blobs: [[25, -92, 44, 0.9], [105, -100, 50], [185, -98, 50, 0.9], [270, -130, 75], [-60, -140, 70, 0.8], [100, -200, 80, 0.7], [300, -215, 70, 0.6]] },
         { kind: "plain", look: "savanna",
           blobs: [[40, 105, 55], [125, 110, 60], [215, 110, 65], [300, 140, 80], [-60, 140, 70], [100, 200, 80], [300, 215, 70]] }
-      ]
+      ],
+      water: {
+        look: { shallow: 0x62c9c4, deep: 0x1f6f9a, shore: 0xd6bd86, bed: 0x7a5a40, lush: 0x4f9a3c },
+        lakes: [
+          { s: -330, l: 15, r: 12, depth: 1.8 },        // an oasis among the mesas
+          { s: 85, l: 135, r: 12, depth: 1.6 },         // a watering hole in the savanna
+          { s: 110, l: -150, r: 10, depth: 1.4 },       // in the valley behind the basalt peaks
+          { s: 300, l: 190, r: 6, depth: 1 }            // the spring the savanna river leaves
+        ],
+        rivers: [
+          { pts: [[150, -100], [148, -112], [147, -124], [138, -136], [124, -145], [110, -150]], w: [4, 4.6], depth: 1.2, lake: 2 },
+          { pts: [[80, -201], [76, -189], [74, -178], [84, -166], [98, -156], [110, -150]], w: [4, 4.6], depth: 1.2, lake: 2 },
+          { pts: [[300, 190], [260, 175], [210, 165], [160, 150], [120, 140], [85, 135]], w: [4, 5], depth: 1.3, lake: 1, from: 3 }
+        ]
+      }
     },
     // Ink Swamp: pale salt flats on the left, a misty ridge on the right and beyond the gate,
     // the swamp plains behind
@@ -104,7 +147,19 @@ const Biomes = (() => {
         { kind: "mountain", look: "misty", height: 36,
           blobs: [[10, 82, 40, 0.9], [90, 88, 46], [165, 85, 46, 0.9], [250, 20, 55], [270, 90, 65, 0.9], [330, 0, 80, 0.8],
                   [-60, 130, 70, 0.7], [100, 190, 80, 0.6]] }
-      ]
+      ],
+      water: {
+        look: { shallow: 0x4f9a90, deep: 0x1d4652, shore: 0x9a9470, bed: 0x4a4434, lush: 0x55784a },
+        lakes: [
+          { s: -330, l: 10, r: 18, depth: 2 },        // the dark lake on the swamp plain behind
+          { s: -20, l: -140, r: 11, depth: 1.2, look: { shallow: 0x8fe0d8, deep: 0x3aa6ac, shore: 0xf2efe4, lush: null } },   // a salt lake
+          { s: 246, l: -18, r: 9, depth: 1.4 }         // under the ridge beyond the gate
+        ],
+        rivers: [
+          { pts: [[-78, 127], [-84, 114], [-94, 108], [-112, 100], [-150, 80], [-200, 60], [-260, 35], [-330, 10]], w: [4, 5.5], depth: 1.4, lake: 0 },
+          { pts: [[266, 12], [259, 0], [253, -11], [246, -18]], w: [4, 4.6], depth: 1.2, lake: 2 }
+        ]
+      }
     }
   };
 
@@ -126,6 +181,7 @@ const Biomes = (() => {
     const map = MAPS[theme];
     if (!map || (typeof FX !== "undefined" && FX.biomes === false)) return null;
     const { R, dirAt, coordsOf } = frame;
+    const base = frame.base || (() => 0);          // the level's own ground (its route height)
     const noise = perlin(map.seed);
     const belt = map.belt, valleys = map.valleys || [];
     const areas = map.areas.map(a => {
@@ -181,9 +237,12 @@ const Biomes = (() => {
     }
 
     // everything at one spot: o.h (the masked height) and what the colour needs
-    const o = { h: 0, hm: 0, hd: 0, fm: 0, wm: 0, wd: 0, wp: 0, dune: 0, mesa: 0, mask: 0, plain: null, desert: null, mountain: null };
+    // wet: how far past the nearest shore (negative under the water, 99 far from any), wf: that
+    // stream or lake, wl: its water level there
+    const o = { h: 0, hm: 0, hd: 0, fm: 0, wm: 0, wd: 0, wp: 0, dune: 0, mesa: 0, mask: 0, plain: null, desert: null, mountain: null, wet: 99, wf: null, wl: 0 };
     function evalAt(x, y, z, s, l) {
       o.h = o.hm = o.hd = o.fm = o.wm = o.wd = o.wp = o.dune = o.mesa = 0; o.desert = o.mountain = o.plain = null;
+      o.wet = 99; o.wf = null;
       const mask = o.mask = beltMask(s, l);
       if (mask <= 0) return o;
       const px = x * R, py = y * R, pz = z * R;
@@ -221,8 +280,191 @@ const Biomes = (() => {
       // the sand stays out of the valleys and gives way where a mountain rises
       if (o.desert) o.hd *= mask * valleyMask(s, false) * (1 - smooth(0.15, 0.6, o.wm));
       o.h = o.hm + o.hd;
+      if (wat) dig(x, y, z, s, l);
       return o;
     }
+
+    // ---- streams and lakes ----
+    // A stream is at least 4 units wide on each side of its line: the nearest corner of a coarse
+    // triangle is up to 2.2 units away, and a narrower bed slips between corners, so the drawn
+    // ground would cover the water here and there and a stream would read as a row of beads.
+    // A lake's water level is the lowest ground round it, FREE lower; a stream's is the lowest ground
+    // across its bed and the first 2 units of its banks (with the lakes already dug), FREE lower
+    // again, and never rises downstream, and a lake is no higher than a stream entering it. Under the
+    // water the ground is a bowl `depth` deep; past the shore it climbs back over BANK units. The
+    // sheet of water reaches SHEET units under the banks, more than one coarse triangle (about 4
+    // units), and past the shore it keeps at least a unit under the ground as drawn (it bends down
+    // where the land falls away), so its edge never shows.
+    const BANK = 6, FREE = 0.45, SHEET = 4.5, CELL = 16;
+    let wat = null;
+    function bowl(d, hw, lv, depth, h0) {
+      if (d < hw) { const k = d / hw, k2 = k * k; return Math.min(h0, lv - depth * (1 - k2 * k2)); }   // a flat bed, a short shore
+      const x = (d - hw) / BANK;
+      if (x >= 1 || h0 <= lv) return h0;
+      return lv + (h0 - lv) * x * (2 - x);
+    }
+    const cellKey = (x, y, z) => ((Math.floor(x / CELL) + 512) * 1024 + (Math.floor(y / CELL) + 512)) * 1024 + (Math.floor(z / CELL) + 512);
+    // a lake's shore wanders by about a fifth of its radius
+    const shoreAt = (k, x, y, z) => k.r * (1 + 0.16 * noise(x / 9 + k.seed, y / 9, z / 9) + 0.08 * noise(x / 4, y / 4 + k.seed, z / 4));
+    function dig(x, y, z, s, l) {
+      const qx = x * R, qy = y * R, qz = z * R;
+      let h0 = NaN, h = 0;
+      for (const k of wat.lakes) {
+        const dx = qx - k.x, dy = qy - k.y, dz = qz - k.z, d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 > k.reach2) continue;
+        if (h0 !== h0) h = h0 = base(s, l) + o.h;
+        const d = Math.sqrt(d2), hw = shoreAt(k, qx, qy, qz);
+        h = Math.min(h, bowl(d, hw, k.lv, k.depth, h0));
+        if (d - hw < o.wet) { o.wet = d - hw; o.wf = k; o.wl = k.lv; }
+      }
+      // each stream digs by its nearest stretch alone: the round end of a lower stretch reaches back
+      // up the stream, and on a steep run its lower level cut a hole under the water above
+      const list = wat.grid.get(cellKey(qx, qy, qz)), best = wat.best;
+      if (list) {
+        best.fill(-1);
+        for (let j = 0; j < list.length; j++) {
+          const g = wat.segs[list[j]];
+          const ex = g.bx - g.ax, ey = g.by - g.ay, ez = g.bz - g.az;
+          let t = ((qx - g.ax) * ex + (qy - g.ay) * ey + (qz - g.az) * ez) / g.len2;
+          t = t < 0 ? 0 : t > 1 ? 1 : t;
+          const dx = qx - g.ax - ex * t, dy = qy - g.ay - ey * t, dz = qz - g.az - ez * t, d2 = dx * dx + dy * dy + dz * dz;
+          const r = 3 * g.river.index;
+          if (d2 > g.reach2 || (best[r] >= 0 && d2 >= best[r + 1])) continue;
+          best[r] = list[j]; best[r + 1] = d2; best[r + 2] = t;
+        }
+        for (let r = 0; r < best.length; r += 3) {
+          if (best[r] < 0) continue;
+          const g = wat.segs[best[r]], t = best[r + 2];
+          if (h0 !== h0) h = h0 = base(s, l) + o.h;
+          const d = Math.sqrt(best[r + 1]), hw = g.hwA + (g.hwB - g.hwA) * t, lv = g.lvA + (g.lvB - g.lvA) * t;
+          h = Math.min(h, bowl(d, hw, lv, g.dA + (g.dB - g.dA) * t, h0));
+          if (d - hw < o.wet) { o.wet = d - hw; o.wf = g.river; o.wl = lv; }
+        }
+      }
+      if (h0 === h0) o.h += h - h0;
+    }
+    // the ground as it is without the water, base included, at a unit direction
+    function landAt(v) { const c = coordsOf(v); return base(c.s, c.l) + evalAt(v.x, v.y, v.z, c.s, c.l).h; }
+    // the same with the lakes dug, their water FREE under the ground: a stream that reaches a lake
+    // down a steep bank comes down the bank, instead of hanging over the lake's cut at its old height
+    function landBy(lakes, v) {
+      let h = landAt(v);
+      const qx = v.x * R, qy = v.y * R, qz = v.z * R;
+      for (const k of lakes) {
+        const dx = qx - k.x, dy = qy - k.y, dz = qz - k.z, d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 <= k.reach2) h = bowl(Math.sqrt(d2), shoreAt(k, qx, qy, qz), k.lv + FREE, 0, h);
+      }
+      return h;
+    }
+    function makeWater(wm) {
+      const W = { look: wm.look, lakes: [], rivers: [], segs: [], grid: new Map() };
+      const v = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
+      const tangents = (n) => { e1.set(0.31, 0.77, 0.56).cross(n).normalize(); e2.crossVectors(n, e1); };
+      // lakes: the level is the lowest ground over the water and its banks
+      wm.lakes.forEach((k, i) => {
+        const c = dirAt(k.s, k.l, new THREE.Vector3());
+        const lake = { kind: "lake", index: i, s: k.s, l: k.l, r: k.r, depth: k.depth, look: Object.assign({}, wm.look, k.look || {}),
+          dir: c, x: c.x * R, y: c.y * R, z: c.z * R, seed: 31.7 * (i + 1), lv: Infinity };
+        lake.outer = k.r * 1.3 + SHEET;                       // the sheet's radius
+        lake.reach2 = Math.pow(k.r * 1.3 + BANK, 2);
+        tangents(c);
+        for (let j = 0; j <= 8; j++) {
+          const rr = (k.r * 1.25 + 2) * j / 8, n = j === 0 ? 1 : 24;
+          for (let a = 0; a < n; a++) {
+            const th = a / n * Math.PI * 2;
+            v.copy(c).addScaledVector(e1, Math.cos(th) * rr / R).addScaledVector(e2, Math.sin(th) * rr / R).normalize();
+            lake.lv = Math.min(lake.lv, landAt(v) - FREE);
+          }
+        }
+        W.lakes.push(lake);
+      });
+      // streams: a smooth line through the points, a gentle wander, every 2 units
+      wm.rivers.forEach((rv, i) => {
+        const curve = new THREE.CatmullRomCurve3(rv.pts.map(([s, l]) => new THREE.Vector3(s, l, 0)), false, "centripetal");
+        const lake = W.lakes[rv.lake], len0 = curve.getLength(), n = Math.max(8, Math.round(len0 / 2));
+        const P = [];
+        for (let j = 0; j <= n; j++) { const p = curve.getPointAt(j / n); P.push(dirAt(p.x, p.y, new THREE.Vector3())); }
+        const river = { kind: "river", index: i, look: W.look, depth: rv.depth, lake, from: rv.from === undefined ? null : W.lakes[rv.from],
+          pts: [], u: [0], hw: [], lv: [], side: [] };
+        // the wander: sideways by up to 3 units on level ground, none at the two ends and none down a
+        // slope (there the points follow the gully, and a stream pushed out of it cuts a ravine)
+        let u = 0;
+        const U = [0], H = P.map(p => landAt(p));
+        for (let j = 1; j <= n; j++) { u += P[j].distanceTo(P[j - 1]) * R; U.push(u); }
+        const tan = new THREE.Vector3(), side = new THREE.Vector3();
+        const sideAt = (j, out) => {
+          tan.copy(P[Math.min(n, j + 1)]).sub(P[Math.max(0, j - 1)]);
+          return out.crossVectors(P[j], tan).normalize();
+        };
+        const Q = P.map((p, j) => {
+          const a = Math.max(0, j - 2), b = Math.min(n, j + 2), slope = Math.abs(H[b] - H[a]) / Math.max(0.1, U[b] - U[a]);
+          const amp = 3 * smooth(0, 18, U[j]) * smooth(0, 18, u - U[j]) * (1 - smooth(0.04, 0.15, slope));
+          return p.clone().addScaledVector(sideAt(j, side), amp * noise(U[j] / 23 + 4.3 * i, 1.7, 2.9) / R).normalize();
+        });
+        let len = 0;
+        Q.forEach((q, j) => {
+          if (j) len += q.distanceTo(Q[j - 1]) * R;
+          river.pts.push(q); river.u[j] = len;
+          tan.copy(Q[Math.min(n, j + 1)]).sub(Q[Math.max(0, j - 1)]);
+          river.side.push(new THREE.Vector3().crossVectors(q, tan).normalize());   // across the wandering line
+        });
+        river.len = len;
+        // levels: the lowest ground across the bed and the banks (and just above the source)
+        let lv = Infinity, enter = n + 1;
+        for (let j = 0; j <= n; j++) {
+          const hw = rv.w[0] + (rv.w[1] - rv.w[0]) * river.u[j] / len;
+          river.hw.push(hw);
+          let low = Infinity;
+          for (const off of [0, 0.5 * hw, hw, hw + 2]) for (const sg of off ? [-1, 1] : [1]) {
+            v.copy(Q[j]).addScaledVector(river.side[j], sg * off / R).normalize();
+            low = Math.min(low, landBy(W.lakes, v));
+          }
+          if (j === 0) {                                       // the ground just above the source
+            tan.copy(Q[0]).sub(Q[1]).normalize();
+            for (const back of [hw, hw + 2]) { v.copy(Q[0]).addScaledVector(tan, back / R).normalize(); low = Math.min(low, landBy(W.lakes, v)); }
+          }
+          lv = Math.min(lv, low - FREE);
+          if (enter > n && Q[j].distanceTo(lake.dir) * R < lake.r * 0.85) enter = j;
+          river.lv.push(lv);
+        }
+        river.enter = enter;
+        if (enter <= n) lake.lv = Math.min(lake.lv, river.lv[enter]);
+        W.rivers.push(river);
+      });
+      // in its lake a stream lies just under the lake's water and no deeper than the lake, and a
+      // stream that leaves a lake lies under that lake's water
+      for (const river of W.rivers) {
+        river.dep = river.pts.map(q => W.lakes.reduce((dp, k) => q.distanceTo(k.dir) * R < k.r * 0.85 ? Math.min(dp, k.depth - 0.03) : dp, river.depth));
+        for (let j = river.enter; j < river.pts.length; j++) river.lv[j] = river.lake.lv - 0.03;
+        if (river.from) for (let j = 0; j < river.pts.length; j++) river.lv[j] = Math.min(river.lv[j], river.from.lv - 0.03);
+      }
+      // the stretches, filed in a grid of 16 unit cells
+      for (const river of W.rivers) {
+        const Q = river.pts;
+        for (let j = 0; j < Q.length - 1; j++) {
+          const a = Q[j], b = Q[j + 1];
+          const g = { river, ax: a.x * R, ay: a.y * R, az: a.z * R, bx: b.x * R, by: b.y * R, bz: b.z * R,
+            hwA: river.hw[j], hwB: river.hw[j + 1], lvA: river.lv[j], lvB: river.lv[j + 1], dA: river.dep[j], dB: river.dep[j + 1] };
+          g.len2 = Math.max(1e-9, (g.bx - g.ax) ** 2 + (g.by - g.ay) ** 2 + (g.bz - g.az) ** 2);
+          const reach = Math.max(g.hwA, g.hwB) + BANK;
+          g.reach2 = reach * reach;
+          const id = W.segs.push(g) - 1;
+          const lo = (p, q) => Math.floor((Math.min(p, q) - reach) / CELL), hi = (p, q) => Math.floor((Math.max(p, q) + reach) / CELL);
+          for (let cx = lo(g.ax, g.bx); cx <= hi(g.ax, g.bx); cx++)
+            for (let cy = lo(g.ay, g.by); cy <= hi(g.ay, g.by); cy++)
+              for (let cz = lo(g.az, g.bz); cz <= hi(g.az, g.bz); cz++) {
+                const key = ((cx + 512) * 1024 + (cy + 512)) * 1024 + (cz + 512);
+                let list = W.grid.get(key);
+                if (!list) W.grid.set(key, list = []);
+                list.push(id);
+              }
+        }
+      }
+      W.best = new Float64Array(3 * W.rivers.length);        // per stream: its nearest stretch, d², t
+      return W;
+    }
+    const wmap = (typeof FX === "undefined" || FX.water !== false) ? map.water : null;
+    if (wmap) wat = makeWater(wmap);
 
     const _v = new THREE.Vector3();
     function height(s, l) {
@@ -276,6 +518,12 @@ const Biomes = (() => {
         _c.lerp(col(L.snow), snow);
         c.lerp(_c, smooth(0.02, 0.3, e.wm) * m);
       }
+      if (e.wf) {                                              // the water's edge
+        const L = e.wf.look, d = e.wet;
+        if (L.lush && (e.desert || e.plain)) c.lerp(col(L.lush), 0.75 * smooth(BANK + 10, BANK * 0.5, d) * m);   // green round water in the dry land
+        c.lerp(col(L.shore), 0.9 * smooth(BANK * 0.75, 0.6, d) * m);                    // a beach of sand or pebbles
+        if (d < 0) c.lerp(col(L.bed), smooth(0, -2, d) * m);                             // the bed under the water
+      }
       return c;
     }
 
@@ -291,7 +539,7 @@ const Biomes = (() => {
       const k = coordsOf(v);
       if (beltMask(k.s, k.l) <= 0) return out;
       const e = evalAt(v.x, v.y, v.z, k.s, k.l);
-      if (!e.mountain && !e.desert) return out;
+      if (!e.mountain && !e.desert && e.wet > BANK + 1) return out;
       _t1.set(0.31, 0.77, 0.56).cross(v).normalize(); _t2.crossVectors(v, _t1);
       const p1 = at(v, E, 0, new THREE.Vector3()), p2 = at(v, -E, 0, new THREE.Vector3());
       at(v, 0, E, _a); at(v, 0, -E, _b);
@@ -305,7 +553,8 @@ const Biomes = (() => {
       const d = dirAt(s, l, new THREE.Vector3());
       const e = evalAt(d.x, d.y, d.z, s, l);
       return { desert: e.desert ? e.wd : 0, mountain: e.mountain ? e.wm : 0, plain: e.plain ? e.wp : 0,
-        height: e.h, rockFrac: e.fm, mask: e.mask, desertLook: e.desert ? e.desert.look : null, mountainLook: e.mountain ? e.mountain.look : null };
+        height: e.h, rockFrac: e.fm, mask: e.mask, desertLook: e.desert ? e.desert.look : null, mountainLook: e.mountain ? e.mountain.look : null,
+        wet: e.wet };                                  // how far past the nearest shore (negative in the water, 99 far from any)
     }
     // what the hero's feet hit: sand ("dirt" for the sound and the dust), rock and snow ("rock")
     function surface(s, l) {
@@ -321,13 +570,200 @@ const Biomes = (() => {
       if (beltMask(s, l) <= 0) return true;
       const d = dirAt(s, l, _v);
       const e = evalAt(d.x, d.y, d.z, s, l);
+      if (e.wet < 1.5) return false;                           // nothing stands in the water
       if (kind === "rock") return true;
       if (e.desert && e.wd > 0.3) return false;
       if (e.mountain && e.fm > (e.mountain.L.rockLine - 0.06)) return false;
       return true;
     }
 
-    return { theme, map, height, heightDir, tint, normal, allows, surface, sample, beltMask };
+    // the water over (s, l): its level and the dug ground under it, or null on dry land
+    function waterAt(s, l) {
+      if (!wat || beltMask(s, l) <= 0) return null;
+      const d = dirAt(s, l, _v);
+      const e = evalAt(d.x, d.y, d.z, s, l);
+      return e.wet < 0 ? { level: e.wl, ground: base(s, l) + e.h, kind: e.wf.kind, index: e.wf.index } : null;
+    }
+
+    // One mesh for all the water of the star, in the planet's own frame (its centre at the origin):
+    // a ribbon along each stream, five vertices across, and a round sheet for each lake. Each
+    // vertex is coloured by the depth of the water over the dug ground, light at the shore.
+    // The ground as the star draws it, along a unit direction: the height over the base sphere where
+    // the ray from the centre meets the star's own triangle. Only the triangles near the vertices
+    // listed in `ids` (their directions in N) are filed, by 8 unit cells.
+    function drawnGround(geo, N, ids) {
+      const pos = geo.attributes.position.array, idx = geo.index ? geo.index.array : null;
+      const tris = idx ? idx.length / 3 : pos.length / 9, CL = 8;
+      const cell = (x, y, z) => ((Math.floor(x * R / CL) + 64) * 128 + (Math.floor(y * R / CL) + 64)) * 128 + (Math.floor(z * R / CL) + 64);
+      const near = (k, f) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) f(k + (a * 128 + b) * 128 + c); };
+      const wanted = new Set();
+      for (const i of ids) near(cell(N[3 * i], N[3 * i + 1], N[3 * i + 2]), k => wanted.add(k));
+      const at = (t, c) => 3 * (idx ? idx[3 * t + c] : 3 * t + c);
+      const cells = new Map();
+      for (let t = 0; t < tris; t++) {                         // a triangle is filed by its first corner
+        const a = at(t, 0), x = pos[a], y = pos[a + 1], z = pos[a + 2], f = 1 / Math.sqrt(x * x + y * y + z * z);
+        const k = cell(x * f, y * f, z * f);
+        if (!wanted.has(k)) continue;
+        const list = cells.get(k);
+        if (list) list.push(t); else cells.set(k, [t]);
+      }
+      const A = new THREE.Vector3(), B = new THREE.Vector3(), Cc = new THREE.Vector3(), n = new THREE.Vector3(), e = new THREE.Vector3();
+      const turn = (u, p, q) => u.x * (p.y * q.z - p.z * q.y) + u.y * (p.z * q.x - p.x * q.z) + u.z * (p.x * q.y - p.y * q.x);
+      return (u) => {
+        let out = null;
+        near(cell(u.x, u.y, u.z), k => {
+          const list = out === null && cells.get(k);
+          if (list) for (const t of list) {
+            A.fromArray(pos, at(t, 0)); B.fromArray(pos, at(t, 1)); Cc.fromArray(pos, at(t, 2));
+            const s1 = turn(u, A, B), s2 = turn(u, B, Cc), s3 = turn(u, Cc, A);
+            if ((s1 < 0 || s2 < 0 || s3 < 0) && (s1 > 0 || s2 > 0 || s3 > 0)) continue;   // u outside the corners
+            n.subVectors(B, A).cross(e.subVectors(Cc, A));
+            out = n.dot(A) / n.dot(u) - R;
+            return;
+          }
+        });
+        return out;
+      };
+    }
+
+    // ground: the star's own geometry, shaped (its triangles in the planet's frame), so that the
+    // sheet's edge goes under the ground as it is drawn
+    function buildWater(ground) {
+      if (!wat) return null;
+      const P = [], N = [], C = [], F = [], I = [], dry = [], hug = [];
+      const lakeOver = (x) => wat.lakes.find(k => Math.hypot(x.x * R - k.x, x.y * R - k.y, x.z * R - k.z) < shoreAt(k, x.x * R, x.y * R, x.z * R) + 1);
+      const cc = new THREE.Color(), v = new THREE.Vector3(), w = new THREE.Vector3();
+      const vert = (dir, lv, look, u, across, flowing, full, past) => {
+        const k = coordsOf(dir), g = base(k.s, k.l) + heightDir(dir), depth = lv - g;
+        cc.copy(col(look.shallow)).lerp(col(look.deep), smooth(0.05, 0.85 * full, depth));
+        if (past) dry.push(P.length / 3, lv, g);
+        P.push(dir.x * (R + lv), dir.y * (R + lv), dir.z * (R + lv)); N.push(dir.x, dir.y, dir.z);
+        C.push(cc.r, cc.g, cc.b); F.push(u, across, flowing);
+        return P.length / 3 - 1;
+      };
+      const quad = (a, b, c, d) => I.push(a, c, b, b, c, d);
+      const ACROSS = [-1, -0.65, -0.4, 0, 0.4, 0.65, 1];
+      for (const rv of wat.rivers) {
+        const n = rv.pts.length, sections = [];
+        // the sheet starts a little above the source, under the rising ground
+        const back = new THREE.Vector3().copy(rv.pts[0]).sub(rv.pts[1]).normalize();
+        for (const k of [1, 0.66, 0.33]) {
+          const reach = (rv.hw[0] + SHEET) * k;
+          sections.push({ dir: rv.pts[0].clone().addScaledVector(back, reach / R).normalize(), side: rv.side[0], hw: rv.hw[0], lv: rv.lv[0], u: -reach });
+        }
+        for (let j = 0; j < n; j++) sections.push({ dir: rv.pts[j], side: rv.side[j], hw: rv.hw[j], lv: rv.lv[j], u: rv.u[j], dep: rv.dep[j] });
+        let prev = -1;
+        for (const sc of sections) {
+          const first = P.length / 3;
+          for (const a of ACROSS) {
+            const off = a * (sc.hw + SHEET), past = Math.abs(off) > sc.hw || sc.u < 0;
+            v.copy(sc.dir).addScaledVector(sc.side, off / R).normalize();
+            const i = vert(v, sc.lv, rv.look, sc.u, a, 1, rv.depth, past);
+            if (!past) { const k = lakeOver(v); hug.push(i, a === 0 ? 1 : 0, sc.dep, k ? k.lv : NaN); }
+          }
+          if (prev >= 0) for (let k = 0; k < ACROSS.length - 1; k++) quad(prev + k, prev + k + 1, first + k, first + k + 1);
+          prev = first;
+        }
+      }
+      const RINGS = 7, AROUND = 40;
+      for (const k of wat.lakes) {
+        const c = k.dir, e1 = new THREE.Vector3(0.31, 0.77, 0.56).cross(c).normalize(), e2 = new THREE.Vector3().crossVectors(c, e1);
+        const mid = vert(c, k.lv, k.look, 0, 0, 0, k.depth), ring0 = P.length / 3;
+        for (let j = 1; j <= RINGS; j++) for (let a = 0; a < AROUND; a++) {
+          const th = a / AROUND * Math.PI * 2, rr = k.outer * j / RINGS;
+          w.copy(c).addScaledVector(e1, Math.cos(th) * rr / R).addScaledVector(e2, Math.sin(th) * rr / R).normalize();
+          vert(w, k.lv, k.look, 0, 0, 0, k.depth, rr > shoreAt(k, w.x * R, w.y * R, w.z * R));
+        }
+        const at = (j, a) => ring0 + (j - 1) * AROUND + (a % AROUND);
+        for (let a = 0; a < AROUND; a++) I.push(mid, at(1, a), at(1, a + 1));
+        for (let j = 1; j < RINGS; j++) for (let a = 0; a < AROUND; a++) quad(at(j, a), at(j, a + 1), at(j + 1, a), at(j + 1, a + 1));
+      }
+      // past the shore a vertex goes a unit under the ground, as drawn or as the height function has
+      // it, whichever is lower: where the land falls away beside a stream the sheet bends down under
+      // it, and where the coarse mesh cuts the corner at the top of a steep bank (by up to 3 units)
+      // the sheet does not stand out over the drawn bank
+      const ids = [];
+      for (let j = 0; j < dry.length; j += 3) ids.push(dry[j]);
+      for (let j = 0; j < hug.length; j += 4) ids.push(hug[j]);
+      const drawnAt = ground ? drawnGround(ground, N, ids) : null;
+      // a stream's water hugs the bed as drawn: the coarse mesh cannot follow a cascade down a steep
+      // face, and there its bed lies up to 2 units under the level or pokes up through the water. So
+      // at each vertex the water is 0.1 shallower than the stream's depth over the drawn bed (between
+      // vertices the two meshes part by about that much), and in the middle it stays at least 0.15
+      // over the bed, so the stream never breaks. In a lake it lies under the lake's water, and rises
+      // only where the drawn bank stands over that water (where the lake itself cannot show)
+      if (drawnAt) for (let j = 0; j < hug.length; j += 4) {
+        const o = 3 * hug[j], gd = drawnAt(v.fromArray(N, o)), mid = hug[j + 1], lake = hug[j + 3];
+        if (gd === null) continue;
+        const lv = Math.hypot(P[o], P[o + 1], P[o + 2]) - R;
+        let h = lv;
+        if (lake === lake) { if (mid && gd > lake + 0.05) h = gd + 0.15; }
+        else h = mid ? Math.min(Math.max(lv, gd + 0.15), gd + hug[j + 2] - 0.1) : Math.min(lv, gd + hug[j + 2] - 0.1);
+        P[o] = N[o] * (R + h); P[o + 1] = N[o + 1] * (R + h); P[o + 2] = N[o + 2] * (R + h);
+      }
+      for (let j = 0; j < dry.length; j += 3) {
+        const o = 3 * dry[j], gd = drawnAt ? drawnAt(v.fromArray(N, o)) : null;
+        const h = Math.min(dry[j + 1], (gd === null ? dry[j + 2] : Math.min(dry[j + 2], gd)) - 1);
+        P[o] = N[o] * (R + h); P[o + 1] = N[o + 1] * (R + h); P[o + 2] = N[o + 2] * (R + h);
+      }
+      // every triangle faces out of the star
+      const A = new THREE.Vector3(), B2 = new THREE.Vector3(), C2 = new THREE.Vector3();
+      for (let t = 0; t < I.length; t += 3) {
+        A.fromArray(P, I[t] * 3); B2.fromArray(P, I[t + 1] * 3); C2.fromArray(P, I[t + 2] * 3);
+        const nx = B2.sub(A).cross(C2.sub(A));
+        if (nx.dot(A) < 0) { const tmp = I[t + 1]; I[t + 1] = I[t + 2]; I[t + 2] = tmp; }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
+      geo.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3));
+      geo.setAttribute("color", new THREE.Float32BufferAttribute(C, 3));
+      geo.setAttribute("aFlow", new THREE.Float32BufferAttribute(F, 3));
+      geo.setIndex(I);
+      const mesh = new THREE.Mesh(geo, waterMaterial());
+      mesh.name = theme + " water";
+      mesh.userData.noCast = true;
+      const u = mesh.material.userData.uniforms;
+      mesh.onBeforeRender = (renderer, scene) => {
+        u.uTime.value = performance.now() / 1000;
+        if (scene.fog) u.uSky.value.copy(scene.fog.color);
+      };
+      return mesh;
+    }
+
+    const info = wat && {
+      lakes: wat.lakes.map(k => ({ s: k.s, l: k.l, r: k.r, level: k.lv, depth: k.depth, outer: k.outer })),
+      rivers: wat.rivers.map(rv => ({ lake: rv.lake.index, len: rv.len, depth: rv.depth, enter: rv.enter,
+        pts: rv.pts.map((q, j) => { const c = coordsOf(q); return { s: c.s, l: c.l, level: rv.lv[j], hw: rv.hw[j], u: rv.u[j], depth: rv.dep[j] }; }) }))
+    };
+    return { theme, map, height, heightDir, tint, normal, allows, surface, sample, beltMask, waterAt, buildWater, water: info,
+      sheet: SHEET, bank: BANK };
+  }
+
+  // The water's look: the colour of each vertex (deep in the middle, light at the shore), bands
+  // that run with a stream's current, a slow shimmer on the lakes, and the sky's colour at a low
+  // angle (the scene fog's colour, so it follows the time of day).
+  function waterMaterial() {
+    const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.2, metalness: 0.05 });
+    const uni = { uTime: { value: 0 }, uSky: { value: new THREE.Color(0xbfe3ff) } };
+    m.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, uni);
+      sh.vertexShader = sh.vertexShader
+        .replace("#include <common>", "#include <common>\nattribute vec3 aFlow;\nvarying vec3 vFlow;\nvarying vec3 vWp;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvFlow = aFlow;\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+      sh.fragmentShader = sh.fragmentShader
+        .replace("#include <common>", "#include <common>\nuniform float uTime;\nuniform vec3 uSky;\nvarying vec3 vFlow;\nvarying vec3 vWp;")
+        .replace("#include <color_fragment>", [
+          "#include <color_fragment>",
+          "float run = sin((vFlow.x - uTime * 2.4) * 0.8 + 1.7 * sin(vFlow.x * 0.13 + vFlow.y * 2.1)) * sin(vFlow.y * 3.0 + vFlow.x * 0.31);",
+          "float still = sin(dot(vWp, vec3(0.53, 0.31, 0.41)) + uTime * 0.9) * sin(dot(vWp, vec3(-0.29, 0.47, 0.37)) - uTime * 0.7);",
+          "diffuseColor.rgb *= 1.0 + 0.14 * mix(still, run, vFlow.z);"].join("\n"))
+        .replace("#include <emissivemap_fragment>", [
+          "#include <emissivemap_fragment>",
+          "float fres = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.0);",
+          "totalEmissiveRadiance += uSky * fres * 0.3;"].join("\n"));
+    };
+    m.userData.uniforms = uni;
+    return m;
   }
 
   // The ground as the coarse sphere draws it, for land the hero can reach (star 1 lets him walk

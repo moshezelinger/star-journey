@@ -54,7 +54,7 @@ const WindGardens = (() => {
     N = def.spawnDir.clone().normalize();
     T = GameShared.projectTangent(new V3(0, 0, 1), N);   // same heading the camera starts with
     B = new V3().crossVectors(T, N).normalize();         // Mario's right
-    bio = typeof Biomes !== "undefined" ? Biomes.make("wind", { R, dirAt, coordsOf }) : null;
+    bio = typeof Biomes !== "undefined" ? Biomes.make("wind", { R, dirAt, coordsOf, base: routeH }) : null;
   }
   function dirAt(s, l, out) {
     const a = s / R, c = l / R, ca = Math.cos(c);
@@ -180,10 +180,10 @@ const WindGardens = (() => {
       const hb = bio && !hidden ? bio.height(c.s, c.l) : 0;
       v.multiplyScalar(R + (hidden ? -45 : routeH(c.s) + hb));
       pos.setXYZ(i, v.x, v.y, v.z);
-      if (bio) { vs[i] = c.s; vl[i] = c.l; relief[i] = hidden ? 2 : hb > 0 ? 1 : 0; }
+      if (bio) { vs[i] = c.s; vl[i] = c.l; relief[i] = hidden ? 2 : hb !== 0 ? 1 : 0; }   // dunes and hills up, stream beds and lakes down
     }
     pos.needsUpdate = true;
-    // the triangles of dune and foothill within the hero's reach (|l| <= 100, the world edge)
+    // the triangles of dune, foothill, stream and lake within the hero's reach (|l| <= 100, the world edge)
     if (bio) ground = Biomes.meshGround(pos, R, vs, vl, i =>
       relief[i] < 2 && relief[i + 1] < 2 && relief[i + 2] < 2 && (relief[i] | relief[i + 1] | relief[i + 2]) === 1 &&
       Math.min(Math.abs(vl[i]), Math.abs(vl[i + 1]), Math.abs(vl[i + 2])) < 106, dirAt);
@@ -193,7 +193,7 @@ const WindGardens = (() => {
       cen.set(0, 0, 0);
       for (let k = 0; k < 3; k++) cen.x += pos.getX(i + k), cen.y += pos.getY(i + k), cen.z += pos.getZ(i + k);
       cen.normalize();
-      const c = coordsOf(cen), h = terrainH(c.s, c.l);
+      const c = coordsOf(cen), h = routeH(c.s);           // the trench and the canyon (not a stream bed)
       let set = null;
       if (h < -1.5) {
         const k = clamp(-h / LAYOUT.canyon.depth, 0, 1);

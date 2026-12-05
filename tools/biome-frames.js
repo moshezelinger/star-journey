@@ -1,6 +1,6 @@
 "use strict";
-// Frames of the land around the route: deserts, mountains, plains and rivers on the three green
-// stars and the volcano on the Furnace Moon (docs/biomes.md). Ground views from the route
+// Frames of the land around the route: deserts, mountains, plains, streams and lakes on the three
+// green stars and the volcano on the Furnace Moon (docs/biomes.md). Ground views from the route
 // (ahead, left, right, behind) with draw calls and triangles, and views of each whole star from
 // space, lit from the camera's side.
 //   node tools/biome-frames.js [label] [--query "?fx=-biomes"]
@@ -20,7 +20,8 @@ const LABEL = args[0] || "now";
 const LV = ["WindGardens", "BasaltMines", "InkSwamp", "FurnaceMoon"];
 // [s, l, look, fight]: look is fwd (+s), left (-l), right (+l) or back (-s)
 const VIEWS = [
-  [[0, 0, "fwd"], [0, 0, "left"], [0, 0, "right"], [0, 0, "back"], [36, 0, "left"], [36, 0, "right"], [88, 0, "right"], [128, -3, "left"]],
+  [[0, 0, "fwd"], [0, 0, "left"], [0, 0, "right"], [0, 0, "back"], [36, 0, "left"], [36, 0, "right"], [88, 0, "right"], [128, -3, "left"],
+    [20, 36, "right"], [-22, -40, "left"]],                      // off the route: the lake under the foothills, the oasis
   [[0, 0, "fwd"], [0, 0, "left"], [0, 0, "right"], [0, 0, "back"], [101, 0, "left"], [101, 0, "right"], [140, 0, "fwd"], [165, 0, "back"]],
   [[0, 0, "fwd"], [0, 0, "left"], [0, 0, "right"], [0, 0, "back"], [108, 0, "left"], [108, 0, "right"], [150, 0, "fwd"], [176, 0, "fwd"]],
   [[0, 0, "fwd"], [0, 0, "left"], [0, 0, "right"], [50, 0, "left"], [62, 0, "fwd"], [88, 0, "fwd", true], [103, 0, "left", true], [103, 0, "back", true]]

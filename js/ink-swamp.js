@@ -64,7 +64,7 @@ const InkSwamp = (() => {
     N = def.spawnDir.clone().normalize();
     T = GameShared.projectTangent(new V3(0, 0, 1), N);
     B = new V3().crossVectors(T, N).normalize();
-    bio = typeof Biomes !== "undefined" ? Biomes.make("swamp", { R, dirAt, coordsOf }) : null;
+    bio = typeof Biomes !== "undefined" ? Biomes.make("swamp", { R, dirAt, coordsOf, base: routeH }) : null;
   }
   function dirAt(s, l, out) {
     const a = s / R, c = l / R, ca = Math.cos(c);

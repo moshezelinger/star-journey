@@ -1,8 +1,8 @@
 "use strict";
-// Deserts, mountains and plains on the three green stars, the volcano on the Furnace Moon
-// (issue #93, docs/biomes.md). Opens the game twice, with ?fx=-biomes,-volcano and without,
-// and compares: the play belt must not change by a hair, the new land must be where the
-// plan puts it and must be seen.
+// Deserts, mountains and plains on the three green stars, their streams and lakes, the volcano
+// on the Furnace Moon (issue #93, docs/biomes.md). Opens the game with ?fx=-biomes,-volcano, then
+// as it is, then with ?fx=-water, and compares: the play belt must not change by a hair, the new
+// land and water must be where the plan puts them and must be seen.
 //   node tools/biome-check.js
 const H = require("./harness");
 
@@ -194,10 +194,12 @@ function landingCounts() {
       return hit ? hit.point.distanceTo(p.center) : null;
     };
     // a start from which the ground along +s rises and falls by lo..hi within 20 units
+    const bio = W.biome(), dry = (s, l) => bio.sample(s, l).wet > 8;          // away from streams and lakes
     const find = (s0, s1, l0, l1, lo, hi) => {
       for (let s = s0; s <= s1; s += 2) for (let l = l0; l <= l1; l += 3) {
-        let a = Infinity, b = -Infinity;
-        for (let k = 0; k <= 20; k++) { const h = W.terrainH(s + k, l); a = Math.min(a, h); b = Math.max(b, h); }
+        let a = Infinity, b = -Infinity, ok = true;
+        for (let k = 0; k <= 20; k++) { const h = W.terrainH(s + k, l); a = Math.min(a, h); b = Math.max(b, h); ok = ok && dry(s + k, l); }
+        if (!ok) continue;
         if (b - a >= lo && b - a <= hi) return [s, l];
       }
       return null;
@@ -277,15 +279,237 @@ function landingCounts() {
     r.built && r.fight2Ahead.overHole === 0 && r.fight2Side.overHole === 0 && r.fight2Back.overHole === 0,
     r.built && { ahead: r.fight2Ahead, aside: r.fight2Side.overHole, back: r.fight2Back });
 
-  // 8. budget: no draw call added on the green stars, at most three on the Furnace Moon, and no view over the ceiling
+  // 8. budget: at most one draw call added on a green star (its water), at most three on the Furnace
+  // Moon, and no view over the ceiling
   const rows = Bcounts.map((b, k) => ({ star: b.star, look: b.look, calls: [Acounts[k].calls, b.calls], tris: [Acounts[k].tris, b.tris] }));
-  c.ok("draw calls from the landings: none added on stars 1 to 3, at most 3 on star 4",
-    rows.every(x => x.calls[1] <= x.calls[0] + (x.star === 4 ? 3 : 0)), rows.map(x => `${x.star} ${x.look}: ${x.calls[0]} -> ${x.calls[1]}`).join(", "));
+  c.ok("draw calls from the landings: at most 1 added on stars 1 to 3 (the water), at most 3 on star 4",
+    rows.every(x => x.calls[1] <= x.calls[0] + (x.star === 4 ? 3 : 1)), rows.map(x => `${x.star} ${x.look}: ${x.calls[0]} -> ${x.calls[1]}`).join(", "));
   c.ok("no landing view over 350 draw calls or 350k triangles (unless it already was)",
     rows.every(x => (x.calls[1] <= 350 || x.calls[0] > 350) && (x.tris[1] <= 350000 || x.tris[0] > 350000)),
     rows.map(x => `${x.star} ${x.look}: ${x.tris[0]} -> ${x.tris[1]}`).join(", "));
 
-  c.ok("no page errors", h.errors.length === 0 && Aerrors.length === 0, h.errors.concat(Aerrors));
+  // 9. streams and lakes (the second step of issue #93)
+  r = await ev(([LV]) => {
+    const d = window.__dbg, out = [];
+    LV.forEach((name, i) => {
+      window.goToStar(i); d.step(20);
+      const L = d[name].debug, bio = L.biome(), p = d.planets[i], W = bio && bio.water, R = p.radius;
+      if (!W || !p.water) { out.push(null); return; }
+      const body = p.group.children[0], ray = new THREE.Raycaster(), v = new THREE.Vector3();
+      const unit = (s, l) => L.worldPos(s, l, 0).sub(p.center).normalize();
+      const coords = (u) => L.coordsOf(p.center.clone().addScaledVector(u, R));
+      const drawnAt = (u, o) => {                  // the drawn ground (or the water: o) over the base sphere at a unit direction
+        ray.set(p.center.clone().addScaledVector(u, R + 80), u.clone().negate());
+        const hit = ray.intersectObject(o || body)[0];
+        return hit ? hit.point.distanceTo(p.center) - R : null;
+      };
+      // looking down at a point: is the water's surface what shows, and how deep is it over the drawn ground
+      const look = (u) => { const g = drawnAt(u), w = drawnAt(u, p.water); return g === null ? null : { g, w, shows: w !== null && w > g + 0.02 }; };
+      // a. each stream: its level never rises, it ends in its lake, and all along it the drawn
+      // ground lies under the water (no bead, no break)
+      // deepest: over the hero's reach on star 1 (|l| up to 100, the world edge); hang: the most the
+      // water stands over the drawn ground beyond its own depth (water hanging over a hole)
+      let deepest = 0, hang = -Infinity, hangAt = null;
+      const deep = (x, q, allow) => {
+        if (!x || x.w === null) return;
+        if (Math.abs(q.l) < 104) deepest = Math.max(deepest, x.w - x.g);
+        if (x.w - x.g - allow > hang) { hang = x.w - x.g - allow; hangAt = [+q.s.toFixed(1), +q.l.toFixed(1)]; }
+      };
+      const streams = W.rivers.map(rv => {
+        let rise = 0, n = 0, dryAt = [], thin = Infinity;
+        rv.pts.forEach((q, j) => {
+          if (j) rise = Math.max(rise, q.level - rv.pts[j - 1].level);
+          const x = look(unit(q.s, q.l));
+          if (!x) return;
+          // in a lake the water is the lake's, as deep as the lake
+          n++; deep(x, q, W.lakes.reduce((a, k) => unit(k.s, k.l).distanceTo(unit(q.s, q.l)) * R < k.r * 1.25 ? Math.max(a, k.depth) : a, q.depth));
+          if (x.w !== null) thin = Math.min(thin, x.w - x.g);
+          if (!x.shows) dryAt.push([+q.s.toFixed(1), +q.l.toFixed(1), x.w === null ? null : +(x.w - x.g).toFixed(2)]);
+        });
+        return { len: Math.round(rv.len), drop: +(rv.pts[0].level - rv.pts[rv.pts.length - 1].level).toFixed(1), rise: +rise.toFixed(4),
+          inLake: rv.enter < rv.pts.length, n, dry: dryAt.length, first: dryAt.slice(0, 3), thinnest: +thin.toFixed(2) };
+      });
+      // b. each lake: the drawn ground lies under the water over its middle (out to 0.6 of its radius)
+      const lakes = W.lakes.map(k => {
+        const c = unit(k.s, k.l), e1 = new THREE.Vector3(0.31, 0.77, 0.56).cross(c).normalize(), e2 = new THREE.Vector3().crossVectors(c, e1);
+        let n = 0, dry = 0;
+        for (const f of [0, 0.3, 0.6]) for (let a = 0; a < (f ? 12 : 1); a++) {
+          v.copy(c).addScaledVector(e1, Math.cos(a * 0.5236) * k.r * f / R).addScaledVector(e2, Math.sin(a * 0.5236) * k.r * f / R).normalize();
+          const x = look(v); if (!x) continue;
+          n++; if (!x.shows) dry++;
+          deep(x, { s: k.s, l: k.l }, k.depth);
+        }
+        return { r: k.r, level: +k.level.toFixed(2), n, dry };
+      });
+      // c. no sheet in the air: every vertex of the water that stands over the drawn ground is over water
+      const pos = p.water.geometry.attributes.position;
+      let above = 0, stray = 0, firstStray = null;
+      for (let j = 0; j < pos.count; j++) {
+        v.fromBufferAttribute(pos, j);
+        const h = v.length() - R; v.normalize();
+        const g = drawnAt(v); if (g === null) continue;
+        if (h > g + 0.02) {
+          above++;
+          const cc = coords(v), wet = bio.sample(cc.s, cc.l).wet;
+          if (wet > 1) { stray++; if (!firstStray) firstStray = { s: +cc.s.toFixed(1), l: +cc.l.toFixed(1), over: +(h - g).toFixed(2), wet: +wet.toFixed(2) }; }
+        }
+      }
+      // d. nothing stands in the water: every instanced plant, tuft and stone of the star
+      let inst = 0, wetInst = 0, firstWet = null;
+      instancesOf(p.group, (m, k, pt) => {
+        const cc = L.coordsOf(pt); inst++;
+        if (bio.sample(cc.s, cc.l).wet < 1) { wetInst++; if (!firstWet) firstWet = [+cc.s.toFixed(1), +cc.l.toFixed(1), m.geometry.type]; }
+      });
+      // e. from space (as tools/biome-frames.js looks: landing, left, right, back at 2.7 radii) a
+      // stream and a lake are seen: a ray from the camera reaches their water first
+      const up0 = unit(0, 0), ahead = unit(R * Math.PI / 2, 0), right = unit(0, R * Math.PI / 2 * 0.999);
+      const cams = [up0.clone().multiplyScalar(0.8).addScaledVector(ahead, 0.6), right.clone().multiplyScalar(-0.85).addScaledVector(up0, 0.5),
+        right.clone().multiplyScalar(0.85).addScaledVector(up0, 0.5), up0.clone().multiplyScalar(-0.8).addScaledVector(ahead, -0.6)].map(x => x.normalize());
+      const seenFrom = (target, level) => {
+        const t = p.center.clone().addScaledVector(target, R + level);
+        return cams.some(cd => {
+          const eye = p.center.clone().addScaledVector(cd, R * 2.7), dir = t.clone().sub(eye), dist = dir.length();
+          ray.set(eye, dir.normalize()); ray.far = dist + 1;
+          const hit = ray.intersectObjects([body, p.water])[0];
+          ray.far = Infinity;
+          return !!hit && hit.object === p.water && hit.point.distanceTo(t) < 2;
+        });
+      };
+      const seenLakes = W.lakes.filter(k => seenFrom(unit(k.s, k.l), k.level)).length;
+      const seenStreams = W.rivers.filter(rv => [0.3, 0.5, 0.7].some(f => { const q = rv.pts[Math.floor(f * rv.enter)]; return seenFrom(unit(q.s, q.l), q.level); })).length;
+      out.push({ name, streams, lakes, sheet: { verts: pos.count, above, stray, firstStray }, inst, wetInst, firstWet, seenLakes, seenStreams,
+        tris: p.water.geometry.index.count / 3, deepest: +deepest.toFixed(3), hang: +hang.toFixed(3), hangAt });
+    });
+    return out;
+  }, [LV]);
+  r.forEach((x, i) => {
+    if (!x) { c.ok(`${LV[i]}: streams and lakes are built`, false, x); return; }
+    c.ok(`${x.name}: at least two streams and two lakes`, x.streams.length >= 2 && x.lakes.length >= 2, { streams: x.streams.length, lakes: x.lakes.length, tris: x.tris });
+    c.ok(`${x.name}: every stream runs downhill all the way (its level never rises) and ends in its lake`,
+      x.streams.every(s => s.rise <= 1e-9 && s.inLake && s.drop >= 0), x.streams.map(s => `${s.len} long, drop ${s.drop}, rise ${s.rise}, in lake ${s.inLake}`).join("; "));
+    c.ok(`${x.name}: looking down, water shows along every stream, the drawn ground stays under it`, x.streams.every(s => s.dry === 0 && s.n > 10),
+      x.streams.map(s => `${s.n} points, ${s.dry} covered${s.dry ? " " + JSON.stringify(s.first) : ""} (thinnest ${s.thinnest})`).join("; "));
+    c.ok(`${x.name}: water shows over the middle of every lake`, x.lakes.every(k => k.dry === 0 && k.n >= 25), x.lakes.map(k => `r ${k.r}: ${k.dry}/${k.n} covered`).join("; "));
+    c.ok(`${x.name}: no sheet of water in the air (every vertex over the drawn ground is over water)`, x.sheet.stray === 0 && x.sheet.above > 100, x.sheet);
+    c.ok(`${x.name}: no water hangs over a hole (over the drawn ground it is at most its own depth, + 0.2)`, x.hang <= 0.2, { hang: x.hang, at: x.hangAt });
+    c.ok(`${x.name}: no plant, tuft or stone stands in the water`, x.wetInst === 0 && x.inst > 100, { instances: x.inst, wet: x.wetInst, first: x.firstWet });
+    c.ok(`${x.name}: from space a stream and a lake are seen`, x.seenLakes >= 1 && x.seenStreams >= 1, { lakes: `${x.seenLakes}/${x.lakes.length}`, streams: `${x.seenStreams}/${x.streams.length}` });
+    // (+ 0.02: the planet's flat triangles sag under the true sphere by up to 2 cm, index.html)
+    if (i === 0) c.ok(`${x.name}: within the hero's reach (|l| up to 100) no water is deeper than 0.5 over the drawn ground`, x.deepest <= 0.52, { deepest: x.deepest });
+  });
+
+  // 10. star 1: from the route the stream down the foothills is seen (s 36 looking right, as in the
+  // frames: from there a line of sight to the stream meets its water first, not a tree, the ground or
+  // grass), and the hero wades into its lake and across the stream: he stands on the drawn bed, the
+  // water no deeper than 0.5 at his feet
+  r = await ev(() => {
+    const d = window.__dbg, W = d.WindGardens.debug, p = d.planets[0], bio = W.biome(), R = p.radius;
+    window.goToStar(0); d.step(30); d.setInvuln(99);
+    const body = p.group.children[0], ray = new THREE.Raycaster(), up = new THREE.Vector3();
+    const drawn = (pos, o) => {
+      up.copy(pos).sub(p.center).normalize();
+      ray.set(p.center.clone().addScaledVector(up, R + 80), up.clone().negate());
+      const hit = ray.intersectObject(o || body)[0];
+      return hit ? hit.point.distanceTo(p.center) : null;
+    };
+    const shown = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
+    const rv = bio.water.rivers[0], lake = bio.water.lakes[rv.lake];
+    d.place(36, 0, W.terrainH(36, 0) + 0.2);
+    // no story scene or cue card over the view (as tools/biome-frames.js)
+    for (let k = 0; k < 40 && (d.story.playing || Drama.locked); k++) { d.step(20); if (d.story.playing) d.skipStory(); Drama.dismiss(); }
+    d.place(36, 0, W.terrainH(36, 0) + 0.2); d.DayCycle.setMoment("noon");
+    const dir = W.worldPos(36, 1, 0).sub(W.worldPos(36, 0, 0)).normalize();
+    for (let k = 0; k < 45; k++) { camDir.copy(dir); d.step(1); }
+    updatePlanetDetail(); camera.updateMatrixWorld();         // the star's detail (its water among it) shown, as in play
+    // every vertex of the water in the frame: does a line of sight reach it (the star's faint glow
+    // shell is see-through, and hidden things are not seen)?
+    const frustum = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const pos = p.water.geometry.attributes.position, vv = new THREE.Vector3();
+    let seen = 0, tried = 0;
+    for (let j = 0; j < pos.count; j++) {
+      vv.fromBufferAttribute(pos, j).add(p.center);
+      if (!frustum.containsPoint(vv)) continue;
+      const v = vv.clone().sub(camera.position), dist = v.length();
+      ray.set(camera.position, v.normalize()); ray.far = dist + 0.5;
+      const hit = ray.intersectObject(p.group, true).find(x => x.object !== p.glow && shown(x.object));
+      ray.far = Infinity; tried++;
+      if (hit && hit.object === p.water) seen++;
+    }
+    // walk from (s, l) toward (s2, l2) for a number of frames, and measure
+    const wade = (s, l, s2, l2, frames) => {
+      d.place(s, l, W.terrainH(s, l) + 0.3); d.step(20);
+      const to = W.worldPos(s2, l2, 0);
+      let physics = 0, wet = 0, deepest = 0, sink = 0, n = 0;
+      d.keys.KeyW = true;
+      for (let i = 0; i < frames; i++) {
+        camDir.copy(to).sub(d.P.pos).projectOnPlane(d.P.up).normalize(); d.step(1);
+        const g = drawn(d.P.pos); if (g === null) continue;
+        const c = W.coordsOf(d.P.pos), feet = d.P.pos.distanceTo(p.center);
+        physics = Math.max(physics, Math.abs(R + W.terrainH(c.s, c.l) - g));
+        sink = Math.max(sink, g - feet);
+        const w = drawn(d.P.pos, p.water);                // the water's surface over his feet
+        if (w !== null && w > feet + 0.02 && d.P.grounded) { wet++; deepest = Math.max(deepest, w - feet); }
+        n++;
+      }
+      d.keys.KeyW = false;
+      return { steps: n, inWater: wet, physics: +physics.toFixed(3), sink: +sink.toFixed(3), deepest: +deepest.toFixed(3) };
+    };
+    const lakeWade = wade(lake.s, lake.l - lake.r - 6, lake.s, lake.l + lake.r + 6, 160);
+    // across the stream where it runs out over the foot of the foothills (the first point below the
+    // cascade that falls 0.1 to 0.4 per unit), from 11 units on one side to 11 on the other. In the
+    // cascade itself (60 degrees and more) the sheet leans, and straight up from the feet the water
+    // reads deeper than it is across (docs/biomes.md)
+    const fall = (j) => (rv.pts[j - 1].level - rv.pts[j + 1].level) / (rv.pts[j + 1].u - rv.pts[j - 1].u);
+    let m = 1;
+    while (m < rv.enter - 2 && !(fall(m) > 0.1 && fall(m) < 0.4 && rv.pts[m].u > rv.len * 0.4)) m++;
+    const a = rv.pts[m - 1], b = rv.pts[m + 1], q = rv.pts[m];
+    let ts = b.s - a.s, tl = b.l - a.l; const tn = Math.hypot(ts, tl); ts /= tn; tl /= tn;
+    const off = q.hw + 7;
+    const streamWade = wade(q.s - tl * off, q.l + ts * off, q.s + tl * off, q.l - ts * off, 140);
+    streamWade.at = [+q.s.toFixed(1), +q.l.toFixed(1), +q.level.toFixed(1)]; streamWade.fall = +fall(m).toFixed(2);
+    return { seen, tried, lakeWade, streamWade };
+  });
+  c.ok("Wind Gardens: from the route (s 36, looking right) the stream down the foothills is seen", r.seen >= 8, { seen: r.seen, inFrame: r.tried });
+  for (const [what, x] of [["the lake at the foot of the foothills", r.lakeWade], ["the stream where it runs out over the foot of the foothills", r.streamWade]])
+    c.ok(`Wind Gardens: the hero wades into ${what} on the drawn bed, the water at most 0.5 deep at his feet`,
+      x.inWater > 15 && x.physics < 0.05 && x.sink < 0.05 && x.deepest <= 0.52 && x.deepest > 0.2, x);
+
+  // ---------- C: ?fx=-water: the land exactly as it was without the water ----------
+  // each point with how far it lies past the reach of the nearest water (its banks, plus one
+  // triangle of the coarse mesh, which on star 1 the hero stands on where the ground was dug)
+  const grid = ([LV]) => LV.map((name, i) => {
+    const d = window.__dbg, L = d[name].debug, bio = L.biome(), p = d.planets[i], R = p.radius, out = [], M = 2500;
+    const unit = (s, l) => L.worldPos(s, l, 0).sub(p.center).normalize(), feats = [];
+    if (bio.water) {
+      for (const k of bio.water.lakes) feats.push([unit(k.s, k.l), k.r * 1.3 + bio.bank + 5]);
+      for (const rv of bio.water.rivers) for (const q of rv.pts) feats.push([unit(q.s, q.l), q.hw + bio.bank + 6]);
+    }
+    const past = (u) => feats.reduce((m, [f, reach]) => Math.min(m, f.distanceTo(u) * R - reach), 99);
+    for (let k = 0; k < M; k++) {
+      const z = 1 - 2 * (k + 0.5) / M, rr = Math.sqrt(1 - z * z), a = k * 2.399963, u = new THREE.Vector3(rr * Math.cos(a), z, rr * Math.sin(a));
+      const c = L.coordsOf(p.center.clone().addScaledVector(u, R));
+      out.push([L.terrainH(c.s, c.l), past(u)]);
+    }
+    if (bio.water) for (const rv of bio.water.rivers) for (const q of rv.pts) out.push([L.terrainH(q.s, q.l), -1]);
+    return { pts: out, water: !!p.water };
+  });
+  const Bgrid = await ev(grid, [LV]);
+  const wo = await H.open({ query: "?fx=-water" });
+  const Cgrid = await wo.page.evaluate(grid, [LV]);
+  const Cerrors = wo.errors.slice();
+  await wo.close();
+  LV.forEach((name, i) => {
+    let far = 0, same = 0, raised = 0, n = Math.min(Bgrid[i].pts.length, Cgrid[i].pts.length);
+    for (let k = 0; k < Cgrid[i].pts.length && k < 2500; k++) {
+      const [hb, past] = Bgrid[i].pts[k], hc = Cgrid[i].pts[k][0];
+      if (past > 0) { far++; if (hb === hc) same++; }
+    }
+    for (let k = 0; k < n; k++) if (Bgrid[i].pts[k][0] > Cgrid[i].pts[k][0] + 1e-9) raised++;
+    c.ok(`${name}: ?fx=-water gives the land as it was: identical away from the water, never higher by it`,
+      !Cgrid[i].water && Bgrid[i].water && far > 1500 && same === far && raised === 0, { far, same, raised, points: n });
+  });
+
+  c.ok("no page errors", h.errors.length === 0 && Aerrors.length === 0 && Cerrors.length === 0, h.errors.concat(Aerrors, Cerrors));
   const failed = c.report();
   await h.close();
   process.exit(failed ? 1 : 0);

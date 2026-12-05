@@ -683,6 +683,9 @@ function buildPlanet(def, index) {
   // ---- decorations per theme ----
   if (LV) {
     LV.build(p, group, { mat: mat, rng: rng, makeBeam: makeBeam, tint: tint });
+    // streams and lakes off the route (js/biomes.js): one mesh of water for the star
+    const water = bio && bio.buildWater ? bio.buildWater(bodyGeo) : null;
+    if (water) { group.add(water); p.water = water; }
     // sun shadows (issue #5): solid scenery casts and receives; the ground only receives
     if (FX.shadows) group.traverse(o => {
       if (!o.isMesh) return;
