@@ -91,12 +91,25 @@ const H = require("./harness");
     f.setBowser("inhale");
     for (let i = 0; i < 80; i++) { d.setInvuln(2); d.step(1); }
     const breathing = f.state.glow, mats = (f.state.glowMats || []).length;
+    const fire = { pieces: s().flame, mesh: s().meshes.includes("fx flame"), balls: f.state.flames.filter(m => m.visible).length };
     for (let i = 0; i < 900 && f.bowser.state !== "idle"; i++) { d.setInvuln(2); d.step(1); }
     for (let i = 0; i < 120; i++) { d.setInvuln(2); d.step(1); }
-    return { embers, dashing, trailAfter, before: +before.toFixed(2), breathing: +breathing.toFixed(2), after: +(f.state.glow || 0).toFixed(3), mats };
+    fire.after = s().flame; fire.meshAfter = s().meshes.includes("fx flame");
+    // the fire rain: each fireball leaves a trail of fire and smoke, gone after the rain
+    for (let i = 0; i < 900 && f.bowser.state !== "idle"; i++) { d.setInvuln(2); d.step(1); }
+    f.state.bowser.attack = 3; f.state.bowser.t = 99;                    // ATTACKS[3] is "rain"
+    for (let i = 0; i < 200 && !(f.bowser.state === "rain" && f.bowser.t > 0.9); i++) { d.setInvuln(2); d.step(1); }
+    fire.trail = s().fireballs;
+    for (let i = 0; i < 900 && f.bowser.state !== "idle"; i++) { d.setInvuln(2); d.step(1); }
+    for (let i = 0; i < 90; i++) { d.setInvuln(2); f.state.bowser.t = 0; d.step(1); }
+    fire.trailAfter = s().fireballs;
+    return { fire, embers, dashing, trailAfter, before: +before.toFixed(2), breathing: +breathing.toFixed(2), after: +(f.state.glow || 0).toFixed(3), mats };
   });
   c.ok("star 4: embers rise over the lava", r.embers, r);
   c.ok("star 4: the dash leaves a ribbon, gone after the landing", r.dashing && !r.trailAfter, r);
+  c.ok("star 4: his fire is one stream of flame pieces (not the old balls), gone after the breath",
+    r.fire.pieces > 40 && r.fire.mesh && r.fire.balls === 0 && r.fire.after === 0 && !r.fire.meshAfter, r.fire);
+  c.ok("star 4: the fireballs of the fire rain leave a trail of fire and smoke, gone after", r.fire.trail > 40 && r.fire.trailAfter === 0, r.fire);
   c.ok("star 4: Bowser glows while he breathes fire, and stops after", r.before < 0.05 && r.breathing > 0.6 && r.after < 0.05 && r.mats > 0, r);
 
   // one draw call each: every effect is a single object with one material and no children

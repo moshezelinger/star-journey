@@ -35,7 +35,7 @@ const POSES = [
       Object.assign(Bw, { s: A.s, l: A.l, ds: 1, dl: 0, left: 99 }); f.setBowser("idle"); d.step(40);
       if (extra === "walk") { Bw.s = A.s - 6; d.step(1); }
       if (extra === "charge") Object.assign(Bw, { s: A.s - 14, l: A.l });
-      f.state.flames.forEach(m => { m.visible = false; });     // a fire breath cut short leaves its flames behind
+      f.state.flames.forEach(m => { m.visible = false; }); GameFx.flameClear();     // a fire breath cut short leaves its flames behind
       f.setBowser(state);
       if (extra === "charge") Object.assign(Bw, { ds: 1, dl: 0, left: 99 });
       if (extra === "fissure") f.state.hazard = { kind: "fissure", spots: [], end: 9, a: 0, reach: 8 };
