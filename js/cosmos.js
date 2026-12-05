@@ -318,10 +318,113 @@ const Cosmos = (() => {
     return mesh;
   }
 
+
+  // Local coordinates keep the texture attached to the spinning rocks. The belt
+  // remains one instanced draw, and uses the existing sun instead of another light.
+  function asteroidSurface(material) {
+    material.extensions = Object.assign({}, material.extensions, { derivatives: true });
+    material.customProgramCacheKey = () => "cosmos-asteroid-rock-v1";
+    material.onBeforeCompile = shader => {
+      shader.uniforms.asteroidSun = { value: SUN };
+      shader.vertexShader = shader.vertexShader.replace("#include <common>", `
+        #include <common>
+        uniform vec3 asteroidSun;
+        varying vec3 vAsteroidLocal;
+        varying vec3 vAsteroidLight;
+        varying float vAsteroidSeed;
+      `).replace("#include <project_vertex>", `
+        vAsteroidLocal = transformed;
+        mat4 asteroidTransform = modelMatrix;
+        vAsteroidSeed = 0.0;
+        #ifdef USE_INSTANCING
+          asteroidTransform = modelMatrix * instanceMatrix;
+          vAsteroidSeed = fract(dot(instanceMatrix[3].xyz, vec3(0.137, 0.219, 0.173)));
+        #endif
+        vec3 asteroidLight = normalize(asteroidSun - asteroidTransform[3].xyz);
+        vAsteroidLight = vec3(
+          dot(asteroidLight, normalize(asteroidTransform[0].xyz)),
+          dot(asteroidLight, normalize(asteroidTransform[1].xyz)),
+          dot(asteroidLight, normalize(asteroidTransform[2].xyz)));
+        #include <project_vertex>
+      `);
+      shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `
+        #include <common>
+        varying vec3 vAsteroidLocal;
+        varying vec3 vAsteroidLight;
+        varying float vAsteroidSeed;
+        float asteroidHash(vec3 p) {
+          p = fract(p * 0.1031);
+          p += dot(p, p.yzx + 33.33);
+          return fract((p.x + p.y) * p.z);
+        }
+        float asteroidNoise(vec3 p) {
+          vec3 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(mix(asteroidHash(i), asteroidHash(i+vec3(1,0,0)), f.x),
+                mix(asteroidHash(i+vec3(0,1,0)), asteroidHash(i+vec3(1,1,0)), f.x), f.y),
+            mix(mix(asteroidHash(i+vec3(0,0,1)), asteroidHash(i+vec3(1,0,1)), f.x),
+                mix(asteroidHash(i+vec3(0,1,1)), asteroidHash(i+vec3(1,1,1)), f.x), f.y), f.z);
+        }
+        // Dark basin, sunlit inner wall and broken raised rim, without extra meshes.
+        float asteroidCrater(vec3 p, vec3 center, float radius, vec3 lightDir, float pixel) {
+          vec3 delta = p - normalize(center);
+          float d = length(delta) / radius;
+          float edge = max(0.05, pixel / radius);
+          float basin = 1.0 - smoothstep(0.65-edge, 0.90+edge, d);
+          float rim = smoothstep(0.73-edge, 0.93, d) * (1.0-smoothstep(1.01, 1.20+edge, d));
+          float wall = dot(delta, lightDir) / max(length(delta), 0.001);
+          float visible = 1.0 - smoothstep(0.25, 0.75, pixel/radius);
+          return visible * (-0.28*basin - 0.22*wall*rim + 0.11*rim);
+        }
+      `).replace("#include <color_fragment>", `
+        #include <color_fragment>
+        vec3 rockP = normalize(vAsteroidLocal);
+        vec3 rockL = normalize(vAsteroidLight);
+        float rockPixel = max(length(dFdx(rockP)), length(dFdy(rockP)));
+        vec3 rockSeed = vec3(vAsteroidSeed * 29.0);
+        float coarse = asteroidNoise(rockP * 4.5 + rockSeed);
+        float mediumFade = 1.0-smoothstep(0.20, 0.65, rockPixel*14.0);
+        float fineFade = 1.0-smoothstep(0.20, 0.65, rockPixel*43.0);
+        float grit = 0.0;
+        if (mediumFade > 0.0) grit += (asteroidNoise(rockP*14.0+rockSeed)-0.5)*0.45*mediumFade;
+        if (fineFade > 0.0) grit += (asteroidNoise(rockP*43.0+rockSeed)-0.5)*0.30*fineFade;
+        float craters = asteroidCrater(rockP, vec3(0.8,0.5,0.4), 0.36, rockL, rockPixel)
+          + asteroidCrater(rockP, vec3(-0.8,0.4,0.3), 0.27, rockL, rockPixel)
+          + asteroidCrater(rockP, vec3(0.2,-0.9,0.5), 0.30, rockL, rockPixel)
+          + asteroidCrater(rockP, vec3(0.2,0.4,-1.0), 0.40, rockL, rockPixel)
+          + asteroidCrater(rockP, vec3(-0.5,-0.6,-0.6), 0.20, rockL, rockPixel);
+        float sunlight = 0.34 + 0.85*max(0.0, dot(rockP, rockL));
+        float stone = max(0.35, 0.93 + (coarse-0.5)*0.52 + grit + craters);
+        diffuseColor.rgb *= sunlight * stone;
+        diffuseColor.rgb *= mix(vec3(0.88,0.94,1.03), vec3(1.09,1.02,0.91), coarse);
+      `);
+    };
+    return material;
+  }
+
+  function asteroidGeometry() {
+    if (!FX.asteroidTexture) return new THREE.IcosahedronGeometry(1, 0);
+    const geo = new THREE.IcosahedronGeometry(1, QUALITY.name === "low" ? 0 : 1);
+    const pos = geo.attributes.position;
+    // Equal source positions get equal displacement, so duplicated face vertices
+    // cannot split along a seam. Instance rotations and scaling vary the outline.
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      const radius = 0.93 + 0.12*Math.sin(5*x + 3*y - 2*z) + 0.08*Math.cos(4*z - 3*x + y);
+      pos.setXYZ(i, x*radius, y*radius, z*radius);
+    }
+    pos.needsUpdate = true;
+    geo.computeBoundingSphere();
+    return geo;
+  }
+
   function asteroidBelt(rand) {
     const material = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, fog: false });
     const count = QUALITY.name === "low" ? 53 : 112;
-    const mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), material, count);
+    if (FX.asteroidTexture) asteroidSurface(material);
+    const mesh = new THREE.InstancedMesh(asteroidGeometry(), material, count);
+    mesh.name = "cosmos-asteroid-belt";
     const rock = new THREE.Object3D(), color = new THREE.Color();
     for (let i = 0; i < count; i++) {
       const theta = rand() * TAU, r = 45 + Math.pow(rand(), 0.64) * 153;
