@@ -55,12 +55,6 @@
   /* HUD */
   #hud { position:fixed; inset:0; z-index:10; pointer-events:none; display:none; }
   #hud.on { display:block; }
-  #shards {
-    position:absolute; top:calc(14px + env(safe-area-inset-top)); left:16px;
-    font-family:'Baloo 2', cursive; font-size:22px; color:#fff2c0;
-    text-shadow:0 2px 10px rgba(0,0,0,.8);
-  }
-  #shards.boss { color:#ff9b7a; }
   #hearts {
     position:absolute; top:calc(48px + env(safe-area-inset-top)); left:16px;
     font-size:22px; letter-spacing:2px; text-shadow:0 2px 10px rgba(0,0,0,.8);
@@ -77,37 +71,64 @@
     pointer-events:auto; font-size:20px; padding:6px 12px; border-radius:14px;
     background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.2); cursor:pointer;
   }
-  /* a hint stays until its OK button (or Enter) is pressed, so it can be read at any pace */
-  #hint {
-    position:absolute; bottom:24%; left:50%; transform:translateX(-50%);
-    width:max-content; max-width:min(92vw, 720px); box-sizing:border-box; text-align:center;
-    font-size:clamp(19px, 4.6vw, 24px); font-weight:600; color:#f4f6ff; background:rgba(12,10,28,.8);
-    padding:14px 20px 12px; border-radius:16px; border:1px solid rgba(255,255,255,.22); backdrop-filter:blur(6px);
-    text-shadow:0 1px 2px rgba(0,0,0,.6);
-    opacity:0; visibility:hidden; transition:opacity .4s ease, visibility 0s linear .4s; white-space:pre-line; line-height:1.5;
+  /* Guidance stays in the upper-right HUD. Only the dismiss button takes input. */
+  #guidance {
+    position:absolute; top:calc(90px + env(safe-area-inset-top));
+    right:max(12px, env(safe-area-inset-right)); width:min(300px, 33vw);
+    display:grid; gap:6px; color:#f4f6ff;
   }
-  #hint.show { opacity:1; visibility:visible; pointer-events:auto; transition:opacity .4s ease; }
+  body:not(.desktop) #guidance { top:calc(54px + env(safe-area-inset-top)); }
+  #guidanceGoal, #hint, #toast {
+    border:1px solid rgba(198,210,255,.28); border-radius:10px;
+    background:rgba(12,14,31,.92); padding:8px 12px;
+    overflow-wrap:anywhere;
+  }
+  #guidanceGoal { display:flex; align-items:center; justify-content:space-between; gap:4px; padding-block:0; }
+  #shards { padding-block:8px; font-size:16px; font-weight:700; line-height:1.28; color:#fff2c0; }
+  #shards.boss { color:#ff9b7a; }
+  #hint {
+    display:none; font-size:19px; line-height:1.35; white-space:pre-line;
+    border-inline-start:3px solid #a9c9ff;
+  }
+  #hint.show { display:block; }
   #hintSay { display:none; color:#ffe9a0; margin-bottom:6px; }
   #hintSay.on { display:block; }
   #hintOk {
-    display:block; margin:12px auto 0; min-width:96px; min-height:44px; padding:6px 24px;
-    font-family:'Baloo 2', cursive; font-size:20px; font-weight:700; border:none; border-radius:999px; cursor:pointer;
-    color:#2b1a45; background:linear-gradient(180deg,#ffe9a8,#ffc04d); box-shadow:0 4px 0 #c4802a;
+    display:none; flex:none; width:44px; height:44px; margin-inline-end:-8px;
+    border:0; border-radius:8px; background:transparent; color:#e1e9ff;
+    font:inherit; font-size:24px; cursor:pointer;
   }
-  #hintOk:active { transform:translateY(3px); box-shadow:0 1px 0 #c4802a; }
-  /* a landscape phone: the box goes up under the hearts, OK beside the text, so the hero and the buttons stay clear */
-  @media (max-height: 500px) {
-    #hint { bottom:auto; top:calc(74px + env(safe-area-inset-top)); max-width:min(78vw, 640px);
-      font-size:17px; line-height:1.4; padding:8px 10px 8px 16px; display:flex; align-items:center; gap:12px; text-align:left; }
-    #hintBody { flex:1; }
-    #hintOk { margin:0; flex:none; min-height:40px; font-size:18px; padding:4px 18px; }
-  }
+  #guidance:has(#hint.show) #hintOk { display:block; pointer-events:auto; }
+  #hintOk:hover, #hintOk:focus-visible { background:rgba(198,210,255,.15); }
   #toast {
-    position:absolute; top:22%; left:50%; transform:translateX(-50%);
-    font-family:'Baloo 2', cursive; font-size:clamp(20px,6vw,30px); color:#ffe9a0;
-    text-shadow:0 0 18px rgba(255,190,90,.6); opacity:0; transition:opacity .4s ease;
+    font-size:15px; line-height:1.3; font-weight:700; color:#ffe9a0;
+    opacity:0; visibility:hidden; transition:opacity .2s ease, visibility .2s;
   }
-  #toast.show { opacity:1; }
+  #toast.show { opacity:1; visibility:visible; }
+  @media (max-width: 800px), (max-height: 500px) {
+    #guidance { gap:4px; width:min(250px, 34vw); }
+    #guidanceGoal, #hint, #toast { padding-inline:8px; }
+    #shards, #hint, #toast { font-size:14px; }
+    #hint { padding-block:6px; line-height:1.28; }
+    #hintSay { margin-bottom:4px; }
+    #hintOk { margin-inline-end:-6px; }
+    body:not(.desktop) #toast {
+      position:fixed; width:min(220px, 32vw);
+      top:calc(82px + env(safe-area-inset-top)); left:max(12px, env(safe-area-inset-left));
+    }
+  }
+  @media (max-height: 340px) {
+    #shards, #hint, #toast { font-size:13px; }
+    body:not(.desktop) #guidance {
+      top:calc(82px + env(safe-area-inset-top)); left:max(12px, env(safe-area-inset-left)); right:auto;
+    }
+    body:not(.desktop) #toast {
+      top:calc(54px + env(safe-area-inset-top)); right:max(12px, env(safe-area-inset-right)); left:auto;
+    }
+  }
+  @media (orientation: portrait) and (max-width: 600px) {
+    #guidance { width:46vw; }
+  }
 
   /* Touch controls */
   #stickBase {
@@ -205,9 +226,10 @@
 #fightBars i:first-child { top: 0; transform-origin: top; }
 #fightBars i:last-child { bottom: 0; transform-origin: bottom; }
 #storyCue.active { visibility: visible; }
-body.story-playing #hint, body.story-playing #toast, body.story-playing #controlsHint,
+body.story-playing #guidance, #hud.in-flight :is(#guidanceGoal, #hint) { display:none; }
+body.story-playing #controlsHint,
 body.story-playing #jumpBtn, body.story-playing #punchBtn, body.story-playing #camReset { visibility: hidden; }
-body.story-playing #hearts, body.story-playing #shards, body.story-playing #planetName { opacity: .38; }
+body.story-playing #hearts, body.story-playing #planetName { opacity: .38; }
 #storyCue::before, #storyCue::after { content: ""; position: absolute; left: 0; right: 0; height: var(--cue-band); background: #090b16; }
 #storyCue::before { top: 0; }
 #storyCue::after { bottom: 0; }
@@ -264,11 +286,16 @@ body.story-scene #storyCueCard { padding-left: 160px; padding-right: 160px; }   
 <!-- HUD -->
 <div id="hud">
   <div id="planetName"><span id="planetTitle">Wind Gardens</span><span id="planetRegion"></span></div>
-  <div id="shards">⭐ 0 / 5</div>
   <div id="hearts"></div>
   <button id="hudSound">🔊</button>
-  <div id="hint"><div id="hintBody"><div id="hintSay"></div><div id="hintText"></div></div><button type="button" id="hintOk" title="OK (Enter)">OK &#10003;</button></div>
-  <div id="toast"></div>
+  <aside id="guidance" aria-label="Stage guidance">
+    <div id="guidanceGoal">
+      <div id="shards">⭐ 0 / 5</div>
+      <button type="button" id="hintOk" aria-label="Dismiss hint" title="Dismiss hint (Enter)">×</button>
+    </div>
+    <div id="hint" role="status"><div id="hintSay"></div><div id="hintText"></div></div>
+    <div id="toast" role="status"></div>
+  </aside>
   <div class="flight-status">
     <strong id="flightRoute"></strong>
     <span id="flightSector"></span>
@@ -298,6 +325,7 @@ body.story-scene #storyCueCard { padding-left: 160px; padding-right: 160px; }   
 <script src="js/tuning.js"></script>
 <script src="js/grain.js"></script>
 <script src="js/biomes.js"></script>
+<script src="js/swamp-fog.js"></script>
 <script src="js/day-cycle.js"></script>
 <script src="js/cosmos.js"></script>
 <script src="js/flight-camera.js"></script>
@@ -540,6 +568,7 @@ const PLANET_DEFS = [
 // Star levels: each theme with its own module answers the same hooks (terrain, physics, punch, camera, HUD).
 const LEVELS = { wind: WindGardens, mines: BasaltMines, swamp: InkSwamp, furnace: FurnaceMoon };
 function levelOf(p) { return (p && LEVELS[p.def.theme]) || null; }
+SwampFog.install(PLANET_DEFS.find(def => def.theme === "swamp"));
 
 const planets = [];
 const UP_Y = new THREE.Vector3(0, 1, 0);
@@ -803,8 +832,7 @@ PLANET_DEFS.forEach(buildPlanet);
 // Full detail on the ground and near the endpoints of a space flight.
 function updatePlanetDetail() {
   for (const p of planets) {
-    // the story scenes (js/story.js) show the stars without their detail; the opening ends in a fade
-    // to black, and Wind Gardens' detail comes back under it as play starts
+    // Show the landing meadow during the last stretch of the opening flight.
     const story = state === S.STORY || (state === S.VICTORY && Story.kind);
     let near = p === active || P.pos.distanceTo(p.center) - p.radius < p.radius * 1.5 ||
       (state === S.TRANSITION && transition && planets[transition.next] === p);
@@ -815,7 +843,7 @@ function updatePlanetDetail() {
       // the next star shows its trees and buildings while it stands whole ahead (issue #51)
       if (p === planets[transition.next] && P.pos.distanceTo(p.center) < p.radius * 3.2) near = true;
     }
-    if (story) near = false;
+    if (story) near = p === planets[0] && Story.windArrival;
     if (p.clouds && cosmos) p.clouds.visible = state !== S.MENU;
     if (p.detail.visible !== near) p.detail.visible = near;
   }
@@ -1607,6 +1635,7 @@ const ui = {
   fade: document.getElementById("fade"),
   skip: document.getElementById("skip"),
   storyNext: document.getElementById("storyNext"),
+  cueSkip: document.getElementById("storyCueSkip"),
   stickBase: document.getElementById("stickBase"),
   stickKnob: document.getElementById("stickKnob")
 };
@@ -1668,10 +1697,13 @@ window.addEventListener("keydown", e => {
   if (Drama.locked) {
     if (e.code === "Space" && e.target === document.getElementById("storyCueSkip")) return;
     if (e.code === "Space") e.preventDefault();
-    if (!e.repeat && ["Space", "KeyJ", "KeyF", "KeyK", "Escape"].includes(e.code)) Drama.dismiss();
+    // a scene that talks (talkScene): Space, Enter, the right arrow or Punch is Next; Escape skips it
+    if (!e.repeat && e.code === "Escape") Drama.dismiss();
+    else if (!e.repeat && (["Space", "KeyJ", "KeyF", "KeyK"].includes(e.code) || (Drama.talking && ["Enter", "NumpadEnter", "ArrowRight"].includes(e.code)))) Drama.advance();
     return;
   }
-  if ((e.code === "Enter" || e.code === "NumpadEnter") && ui.hint.classList.contains("show")) { e.preventDefault(); hintOff(); return; }
+  if ((e.code === "Enter" || e.code === "NumpadEnter") && ui.hintOk.getClientRects().length &&
+      (!e.target.closest?.("button") || e.target === ui.hintOk)) { e.preventDefault(); hintOff(); return; }
   keys[e.code] = true;
   if (e.code === "Space") { e.preventDefault(); if (!e.repeat) { jumpQueued = true; jumpHeld = true; } }
   if (["KeyJ", "KeyF", "KeyK"].includes(e.code) && !e.repeat && state === S.PLAYING) pressPunch(e.code);
@@ -1743,7 +1775,8 @@ document.addEventListener("touchstart", e => {
   }
   if (Drama.locked) {
     if (e.target === ui.hudSound) return;
-    Drama.dismiss(); e.preventDefault(); return;
+    if (e.target === ui.cueSkip) Drama.dismiss(); else Drama.advance();
+    e.preventDefault(); return;
   }
   if (state !== S.PLAYING && state !== S.TRANSITION) return;
   for (const t of e.changedTouches) {
@@ -1795,7 +1828,7 @@ let mouseDown = false, mouseLastX = 0;
 let mouseLastY = 0;
 renderer.domElement.addEventListener("mousedown", e => {
   if (state === S.STORY) { Story.next(); return; }
-  if (Drama.locked) { if (e.button === 0) Drama.dismiss(); return; }
+  if (Drama.locked) { if (e.button === 0) Drama.advance(); return; }
   mouseDown = true; mouseLastX = e.clientX; mouseLastY = e.clientY;
 });
 window.addEventListener("mouseup", () => { mouseDown = false; });
@@ -1917,6 +1950,60 @@ function playScene(id, options) {
   });
 }
 
+// A scene in a level where the characters talk (issue #117): one line at a time in a speech
+// bubble over the speaker (js/dialogue.js), said aloud in his voice where the browser can speak
+// (the voices of js/story.js), with Next once the line is typed and said, as in the story scenes.
+// A tap, Space or Enter is Next; Escape or Skip scene skips them all. The world waits (pauseWorld),
+// but the characters breathe and gesture: act(i, t, dt) runs every frame with the line i and the
+// seconds t since it began, and sets gestures (Characters.gesture, ctx.heroGesture, Bowser's own).
+// lines: [{ who, text, obj() }] (obj: the object the bubble rides on; none or hidden: a voice
+// from out of sight, the bubble at the top with no tail); frame(i, t) gives the camera.
+let talkGesture = null, talking = false;
+function talkScene(id, o) {
+  const lines = o.lines, voice = Story.voice;
+  let i = -1, lt = 0, ready = false, ended = false, clock = 0;
+  const begin = n => {
+    i = n; lt = 0; ready = false;
+    const L = lines[i], sound = Audio.on && voice.available;
+    const obj = L.obj ? L.obj() : null;
+    Dialogue.say(L.who, L.text, obj && obj.visible ? obj : null, { keep: true, quiet: sound });
+    if (sound) voice.say(L.who, L.text, clock);
+    ui.storyNext.classList.remove("on");
+    if (L.start) L.start();
+  };
+  const next = () => {
+    if (ended) return;
+    if (!Dialogue.done) { Dialogue.finish(); return; }                // the whole line at once
+    voice.stop();
+    if (i < lines.length - 1) begin(i + 1); else ended = true;
+  };
+  return playScene(id, {
+    score: o.score, heading: o.heading, text: o.text, color: o.color, flash: o.flash,
+    duration: 1e6, pauseWorld: true,
+    start() {
+      talkGesture = null; talking = true;
+      P.vel.set(0, 0, 0);                                             // he stands still to talk
+      if (o.start) o.start();
+      begin(0);
+    },
+    progress(k, time, dt) {
+      clock = time; lt += dt;
+      if (o.act) o.act(i, lt, dt);
+      if (!Audio.on && voice.busy) voice.stop();                       // Sound switched off mid-line
+      if (!ready && Dialogue.done && !voice.speaking(clock)) { ready = true; ui.storyNext.classList.add("on"); }
+      if (window.__dbg && __dbg.autoTalk && lt > 0.02) { voice.stop(); Dialogue.finish(); next(); }   // the checks: a reader who reads at once
+    },
+    next,
+    complete: () => ended,
+    finish() {
+      voice.stop(); Dialogue.clear(); talkGesture = null; talking = false;
+      ui.storyNext.classList.remove("on");
+      if (o.finish) o.finish();
+    },
+    frame: (k, time) => o.frame ? o.frame(i, lt) : null
+  });
+}
+
 function heroFrame(back, height, side) {
   const look = P.pos.clone().addScaledVector(P.up, 1);
   const right = new THREE.Vector3().crossVectors(camDir, P.up).normalize();
@@ -2023,6 +2110,7 @@ function clearStory() {
   SlowMo.clear();
   gateTrail = null;
   Drama.clear();
+  Dialogue.clear(); talkGesture = null; talking = false; ui.storyNext.classList.remove("on");
   clearSceneInput();
   for (const p of planets) if (p.gate) {
     p.gate.ring.scale.setScalar(1);
@@ -2035,6 +2123,10 @@ const wgEnv = {
   P: P, t: 0, grounded: false, isTouch: isTouch,
   Audio: Audio, Particles: Particles, toast: toast, hint: hint,
   cue(id) { return Drama.sound(id, Audio); }, scene: playScene, celebrateAbility, subjectFrame, revealGate,
+  // a scene where the characters talk, and the hero's gestures in it (issue #117)
+  talk: talkScene, heroGesture(g) { talkGesture = g; }, get hero() { return player; },
+  // a line said over the play, without stopping it (Bowser's cry as the kick sends him flying)
+  say(who, text, obj) { Dialogue.say(who, text, obj && obj.visible ? obj : null); },
   hurt: hurtWind, die: hazardDeath, teleport: teleportPlayer, restoreHealth() { P.health = 3; updateHud(); }, fade: fadeFlash,
   shake(v) { camShake = Math.max(camShake, v); }, refreshHud() { updateHud(); },
   // the hero's blow landed on an opponent at `at` (world); knockout: it is down (js/slowmo.js, issue #90)
@@ -2089,15 +2181,18 @@ function beginStory(kind) {
   Story.start(kind);
   applySky();
 }
-function endStory(kind) {
+function endStory(kind, skipped) {
   ui.skip.classList.remove("on");
   document.body.classList.remove("story-scene");
   if (kind === "intro") {
     clearStory();
     Story.stop();
     landOnPlanet(0);
+    P.face.copy(camDir);
+    poseHero(0, P.up);
     startTime = performance.now();
-    fadeFlash();
+    if (skipped) fadeFlash();
+    else camFollow.copy(camera.position);
     enterPlay();
   } else {
     state = S.VICTORY;           // the homecoming holds its last shot (updateVictory)
@@ -2107,10 +2202,20 @@ function endStory(kind) {
 }
 Dialogue.attach({ Audio, camera });
 ui.skip.addEventListener("click", e => { e.stopPropagation(); if (state === S.STORY) Story.skip(true); });
-ui.storyNext.addEventListener("click", e => { e.stopPropagation(); if (state === S.STORY) Story.next(); });
+ui.storyNext.addEventListener("click", e => { e.stopPropagation(); if (state === S.STORY) Story.next(); else if (Drama.locked) Drama.advance(); });
 Story.attach({
-  scene, camera, planets, player, playerRig, P, Audio, Particles, toast, hint, fade: fadeFlash,
+  scene, camera, planets, player, playerRig, P, Audio, Particles, toast, hint,
   poseHero(dt, up) { poseHero(dt, up); },
+  reducedMotion: () => reduceMotion.matches,
+  arrivalSky: applySky,
+  landingFollow() {
+    return heroFrame(camZoom * Math.cos(camPitch), camZoom * Math.sin(camPitch) - 1, 0);
+  },
+  touchdown(pos, up) {
+    const surface = WindGardens.surfaceAt(pos);
+    Audio.land({ surface, mass: 1, force: 1 });
+    Dust.land(pos, up, surface, 16, 1);
+  },
   // the narrator's line in the story card (js/drama.js), without its music phrase: the narrator's voice is the sound
   card(o) { return Drama.play("narration", Audio, Object.assign({}, o, { score: "none", flash: false })); },
   cardOff() { Drama.clear(); },
@@ -2158,7 +2263,7 @@ function landOnPlanet(index, dirOverride) {
 
 // Each world has a day-night cycle; the opening screen shows it from space.
 function applySky() {
-  DayCycle.setEnabled(!!levelOf(active) && state !== S.MENU && state !== S.STORY && !Story.kind);
+  DayCycle.setEnabled(Story.windArrival || (!!levelOf(active) && state !== S.MENU && state !== S.STORY && !Story.kind));
 }
 function resetGame() {
   clearStory();
@@ -2200,8 +2305,8 @@ function enterPlay() {
   applySky();
   ui.hud.classList.add("on");
   hint(isTouch
-    ? "Left stick: move. Jump: tap, and tap again in the air.\nPunch button: smash. Find Luigi's lantern!"
-    : "WASD: move. Space: jump, and again in the air.\nJ or F: punch. Find Luigi's lantern!", 8000);
+    ? "Left stick to move. Tap Jump twice for a double jump.\nTap Punch to smash."
+    : "WASD to move. Space to jump, then Space again in midair.\nJ or F to punch.", 8000);
 }
 
 // Quick jump to any star (for play-testing): the menu row, the tuning panel, or Shift+1..4 in the game.
@@ -2737,6 +2842,67 @@ function poseHero(dt, up, climb) {
       playerRig.position.y += clamp(attackSole.delta.y, -.11, rearShoe ? .067 : .11) * plantWeight;
     }
     if (climb) poseClimb(b, rest, climb);
+    if (P.gesture) for (const G of Array.isArray(P.gesture) ? P.gesture : [P.gesture]) if (G.k > 0 && HERO_GESTURES[G.name]) heroGesture(b, rest, G);
+  }
+}
+
+// ---------- the hero's gestures (issue #92) ----------
+// P.gesture = { name, k } (set by the story scenes, js/story.js, and the flights between stars)
+// lays a gesture over the pose at weight k; a list of them is laid in layers, each blended over
+// the ones before it, so one gesture fades into the next. Each upper arm is aimed along a
+// direction in the hero's own frame (x left, y up, z forward), the way the uppercut aims its
+// arm: the measured shoulder-to-elbow line is turned onto it, so no Euler guess on this rig.
+// The elbow bends by its local Z (mirrored L/R), a fist curls the fingers. fly lays the whole
+// body forward about the waist; flat legs and pointed toes. Rotations only.
+const HERO_GESTURES = {
+  wave:  t => ({ R: [-0.42 - 0.3 * Math.sin(t * 10), 0.88, 0.12], eR: 0.3 }),
+  point: () => ({ R: [-0.12, 0.12, 1], eR: 0.04, L: [0.25, -0.95, 0.05], eL: 0.4 }),
+  talk:  t => ({ R: [-0.4, -0.62 + 0.12 * Math.sin(t * 5.3), 0.62], eR: 1.25 + 0.2 * Math.sin(t * 4.1) }),
+  fist:  t => ({ R: [-0.3, 0.95, 0.12 + 0.1 * Math.sin(t * 14)], eR: 0.12, fistR: 1 }),
+  up:    t => ({ R: [-0.32, 0.94, 0.1 + 0.08 * Math.sin(t * 12)], L: [0.32, 0.94, 0.1 + 0.08 * Math.sin(t * 12 + 1)], eR: 0.15, eL: 0.15 }),
+  wide:  () => ({ R: [-0.88, 0.32, 0.36], L: [0.88, 0.32, 0.36], eR: 0.2, eL: 0.2 }),
+  fly:   () => ({ R: [-0.12, 0.3, 1], eR: 0.05, fistR: 1, L: [0.3, -0.85, -0.45], eL: 0.15, fistL: 0.6, lay: 1.05 }),
+  brace: t => ({ R: [-0.78, -0.15, 0.6], L: [0.78, -0.15, 0.6], eR: 0.35, eL: 0.35, knees: 0.75 }),
+  cower: () => ({ R: [-0.32, -0.08, 0.95], L: [0.32, -0.08, 0.95], eR: 1.75, eL: 1.75, fistR: 0.8, fistL: 0.8, back: 0.22 })
+};
+const _gDir = new THREE.Vector3(), _gQ = new THREE.Quaternion();
+function aimHeroArm(A, E, dir, w) {
+  E.getWorldPosition(armFrom);
+  A.getWorldPosition(armTo);
+  armFrom.sub(armTo).normalize();
+  playerRig.getWorldQuaternion(_gQ);
+  armTo.set(dir[0], dir[1], dir[2]).normalize().applyQuaternion(_gQ);
+  if (armFrom.lengthSq() < .5) return;
+  A.parent.getWorldQuaternion(armParent).invert();
+  armFrom.applyQuaternion(armParent);
+  armTo.applyQuaternion(armParent);
+  armLift.setFromUnitVectors(armFrom, armTo).slerp(armIdentity, 1 - w);
+  A.quaternion.premultiply(armLift);
+  A.updateMatrixWorld(true);
+}
+function heroGesture(b, rest, G) {
+  const g = HERO_GESTURES[G.name](clock.elapsedTime), k = clamp(G.k, 0, 1);
+  if (g.lay) {                       // lie forward about the waist (0.8 up), as if flying
+    const a = g.lay * k;
+    playerRig.rotation.x += a;
+    playerRig.position.y += 0.8 * (1 - Math.cos(a));
+    playerRig.position.z -= 0.8 * Math.sin(a);
+    for (const n of ["KneeL_04", "KneeR_07"]) if (b[n]) b[n].rotation.z += (rest[n].z - b[n].rotation.z) * k;
+    if (b.FootL_05) b.FootL_05.rotation.z += -0.5 * k;
+    if (b.FootR_08) b.FootR_08.rotation.z += -0.5 * k;
+  }
+  if (g.back) playerRig.rotation.x -= g.back * k;
+  if (g.knees) {
+    if (b.KneeL_04) b.KneeL_04.rotation.z += (rest.KneeL_04.z + g.knees - b.KneeL_04.rotation.z) * k;
+    if (b.KneeR_07) b.KneeR_07.rotation.z += (rest.KneeR_07.z - g.knees - b.KneeR_07.rotation.z) * k;
+  }
+  playerRig.updateMatrixWorld(true);
+  for (const [s, A, E, sign] of [["R", b.ArmR_026, b.ElbowR_027, 1], ["L", b.ArmL_018, b.ElbowL_019, -1]]) {
+    if (!g[s] || !A || !E) continue;
+    const eRest = s === "R" ? rest.ElbowR_027.z : rest.ElbowL_019.z;
+    E.rotation.z += (eRest + sign * (g["e" + s] || 0) - E.rotation.z) * k;
+    aimHeroArm(A, E, g[s], k);
+    if (g["fist" + s]) curlHand(b, rest, s, g["fist" + s] * k);
   }
 }
 
@@ -2784,6 +2950,12 @@ function updatePlaying(dt) {
     const level = levelOf(active);
     if (level && !Drama.pauseWorld) level.update(dt, wgFrame());
     if (P.cine) cineHero(dt);
+    else if (talking) {                   // a talking scene (issue #117): he turns to whoever he faces and gestures
+      P.gesture = talkGesture;
+      orientPlayer(P.up, P.face, 0.12);
+      poseHero(dt, P.up);
+      P.gesture = null;
+    }
     return;
   }
   // camera yaw from input
@@ -3032,6 +3204,7 @@ function updatePlaying(dt) {
   if (moving) P.face.copy(moveDir);
 
   const previousStep = Math.floor((P.walkPhase + Math.PI / 2) / Math.PI);
+  P.gesture = null;                 // the scenes' and the flights' gestures (issue #92) stay out of play
   poseHero(dt, up);
   // footsteps (issue #34): a sound and a print each time a foot comes down
   const stepSpeed = new THREE.Vector3().copy(P.vel).sub(up.clone().multiplyScalar(P.vel.dot(up))).length();
@@ -3229,6 +3402,21 @@ function updateCameraFollow(dt, extra) {
   camera.lookAt(look);
 }
 
+// The hero's pose on the way (issue #92). Before, poseHero did not run during a flight and he froze
+// in the last pose of play, often mid-step. Now: a fist up at the launch, then he lies forward with
+// a fist ahead, brings his feet down and his arms out as the next star comes near (from 1.9 radii
+// to 1.25), and flinches when the young villain's paint hits him (the ambush out of star 2).
+function poseFlight(tr, pos, dt) {
+  const ss = THREE.MathUtils.smoothstep, next = planets[tr.next];
+  const brace = 1 - ss(pos.distanceTo(next.center) / next.radius, 1.25, 1.9);
+  const fist = ss(tr.t, 0, 0.2) * (1 - ss(tr.t, 0.9, 1.5));
+  const hit = tr.ambush && tr.ambush.hitT !== undefined ? tr.t - tr.ambush.hitT : -1;
+  const flinch = hit < 0 ? 0 : ss(hit, 0, 0.12) * (1 - ss(hit, 0.8, 1.3));
+  P.vel.set(0, 0, 0); P.grounded = false; P.climbing = false; P.punchT = 0;
+  P.gesture = [{ name: "fly", k: ss(tr.t, 0.7, 1.5) * (1 - brace) }, { name: "fist", k: fist }, { name: "brace", k: brace }, { name: "cower", k: flinch }];
+  poseHero(dt, P.up);
+}
+
 function updateTransition(dt) {
   const tr = transition;
   tr.t += dt;
@@ -3265,6 +3453,7 @@ function updateTransition(dt) {
     }
     orientPlayer(P.up, dir, 1 - Math.pow(0.85, dt * 60));
   }
+  poseFlight(tr, pos, dt);
 
   // the next star's own sky comes back as the hero enters its air, by the distance (2 radii), not the clock
   const next = planets[tr.next];
@@ -3318,8 +3507,8 @@ function updateAmbush(tr, k, pos, dt) {
   villain.brush.rotation.x = -0.28 - 1.65 * windup + 3.05 * swing;
   villain.tip.material.emissiveIntensity = 0.6 + 1.5 * windup * (1 - swing);
   if (FX.drama && !reduceMotion.matches) {
-    const recoil = Math.sin(Math.PI * THREE.MathUtils.smoothstep(a.hitTime == null ? 0 : tr.t - a.hitTime, 0, .48));
-    playerRig.rotation.set(.16 * approach * (1 - leave) - .42 * recoil, .92 * approach * (1 - leave), -.2 * recoil);
+    const turn = a.hitT === undefined ? 1 : 1 - THREE.MathUtils.smoothstep(tr.t - a.hitT, 0, .18);
+    playerRig.rotation.y += .92 * approach * (1 - leave) * turn;
   }
 
   if (a.stage === 0) {
@@ -3340,7 +3529,7 @@ function updateAmbush(tr, k, pos, dt) {
     villainPaint.position.copy(pos).add(a.brushOffset).lerp(target, hit);
     villainPaint.scale.set(1.22, 0.81, 0.81);
     if (hit >= 1) {
-      a.stage = 3; a.hitTime = tr.t; villainPaint.visible = false; P.painted = true;
+      a.stage = 3; a.hitT = tr.t; villainPaint.visible = false; P.painted = true;
       Particles.spawn(target, 0xb050ff, 40, 4);
       Audio.boom();
       if (!Drama.sound("curse", Audio)) Audio.hurt();
@@ -3382,6 +3571,7 @@ function updatePlayFrame(dt, gameDt = dt) {
   updatePlaying(gameDt);
   if (state === S.PLAYING) updateCameraFollow(dt, P.grounded ? 0 : 1.2);
   Drama.tick(dt);
+  Dialogue.update(dt);                     // the bubbles of a talking scene in a level (issue #117)
   if (state === S.PLAYING) updateGateTrail(dt);
 }
 
@@ -3436,7 +3626,8 @@ function animate() {
   updateAvatar();
   // the characters notice the hero: they turn their heads to him when he is near
   const storyAttention = state === S.PLAYING && Drama.locked ? camShotLook : null;
-  Characters.look(storyAttention || (state === S.PLAYING ? lookPoint.copy(P.pos).addScaledVector(P.up, 1.3) : state === S.STORY ? Story.lookPoint(lookPoint) : null), !!storyAttention);
+  Characters.look(storyAttention || (state === S.PLAYING ? lookPoint.copy(P.pos).addScaledVector(P.up, 1.3) : state === S.STORY ? Story.lookPoint(lookPoint) : null),
+    !!storyAttention || state === S.STORY, state === S.STORY ? Story.lookSkip : null);   // in a story scene they look across the village (issue #92)
   const worldIsRunning = state === S.PLAYING && !dbgPause && !Drama.pauseWorld;
   Characters.update(gameDt, worldIsRunning ? playCharacterStep : null);
   if (!worldIsRunning) Audio.effects?.stopLoops();
@@ -3448,12 +3639,14 @@ function animate() {
   updatePlanetDetail();
   const flying = !!(cosmos && state === S.TRANSITION && transition && transition.route);
   // space after the first 0.5 to 2 s; the next star's sky as the hero enters its air (issue #51)
-  const space = flying ? THREE.MathUtils.smoothstep(transition.t, 0.5, 2) * (1 - (transition.air || 0)) : 0;
+  const space = flying ? THREE.MathUtils.smoothstep(transition.t, 0.5, 2) * (1 - (transition.air || 0))
+    : Story.windArrival ? Story.arrivalSpace : 0;
   ui.hud.classList.toggle("in-flight", flying);
   const skyPlanet = flying && transition.arrivalSky ? planets[transition.next] : active;
   const spaceSun = cosmos && (flying || state === S.MENU) ? Cosmos.sun : null;
   const bossSky = FX.bossSky && state === S.PLAYING && levelOf(active) === FurnaceMoon && FurnaceMoon.bossSky();
-  DayCycle.apply(camera, P.pos, skyPlanet.center, space, spaceSun, bossSky);
+  const swampFog = FX.swampMist && state === S.PLAYING && levelOf(active) === InkSwamp ? InkSwamp.fogDensity() : 0;
+  DayCycle.apply(camera, P.pos, skyPlanet.center, space, spaceSun, bossSky, swampFog);
   if (cosmos) cosmos.update(camera, t, renderer.getPixelRatio(), space, sunDisc.visible, bossSky, state === S.MENU);
   updateHeroShadow();
   heroNightGlow();

@@ -269,9 +269,11 @@ async function openPaused(query) {
       f.giveDeflect();
       f.skipToJrFight();
       d.place(61, 0, f.terrainH(61, 0) + .2);
+      d.autoTalk = false;                      // the pillar is a talking scene (issue #117): hold it on its first line to frame it
       d.step(65);
       const angle = camera.getWorldDirection(new THREE.Vector3()).angleTo(Drama.shot.look.clone().sub(camera.position)) * 180 / Math.PI;
       const pillar = Drama.id;
+      d.autoTalk = true;
       d.step(50);
       f.skipToBowser();
       d.place(86, 0, .3);

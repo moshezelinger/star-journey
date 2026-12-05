@@ -49,6 +49,9 @@ async function open(opts) {
   // Layout checks use the game's CSS fallback fonts when Google Fonts is unreachable.
   await context.route("https://fonts.googleapis.com/**", r => r.fulfill({ contentType: "text/css", body: "" }));
   if (opts.init) await context.addInitScript(opts.init);   // runs before the game's scripts
+  // a fake clock (Playwright's): time flows as usual until the script pauses it and moves it on
+  // itself (clock.runFor), so a video can be captured frame by frame at the game's real pace
+  if (opts.clock) await context.clock.install(opts.clock === true ? {} : opts.clock);
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
@@ -56,6 +59,9 @@ async function open(opts) {
   const t0 = Date.now();
   await page.goto("http://127.0.0.1:" + port + "/" + (opts.query || ""), { waitUntil: "load" });
   const loadMs = Date.now() - t0;
+  // the talking scenes in a level (issue #117) wait for Next: by default the checks read every line
+  // at once (a reader who taps as soon as a line starts); tools/furnace-talk-check.js reads at the real pace
+  if (opts.autoTalk !== false) await page.evaluate(() => { if (window.__dbg) window.__dbg.autoTalk = true; });
   if (opts.play !== false) {
     await page.click("#playBtn");
     await skipIntro(page);

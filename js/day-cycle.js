@@ -127,7 +127,7 @@ const DayCycle = (() => {
   const _up = new V3(), _glow = new THREE.Color(), _spaceDir = new V3(), _lightDir = new V3();
   const spaceSky = col(0x05060f), spaceSun = col(0xffedc9);
   // focus: the point the shadow map centres on (the hero); center: the planet centre
-  function apply(camera, focus, center, space = 0, sunPosition = null, bossSky = false) {
+  function apply(camera, focus, center, space = 0, sunPosition = null, bossSky = false, swampFog = 0) {
     if (!refs) return;
     const { scene, sun, hemi, rim, stars, sunDisc } = refs;
     const shadows = on && space < 0.75;
@@ -137,6 +137,10 @@ const DayCycle = (() => {
       sun.target.position.set(0, 0, 0);                                       // other planets and the menu: the old night sky
       scene.background.setHex(0x05060f);
       scene.fog.near = 1e6; scene.fog.far = 1e6 + 1;
+      if (swampFog) {
+        SwampFog.apply(camera, focus, center, t, 0, scene.fog, swampFog);
+        scene.background.lerp(scene.fog.color, swampFog);
+      }
       sun.color.setHex(0xfff1d0); sun.intensity = 1.05; sun.position.set(60, 90, 40);
       hemi.color.setHex(0xbcd8ff); hemi.groundColor.setHex(0x231b3a); hemi.intensity = 0.85; hemi.position.set(0, 1, 0);
       rim.intensity = 0.5;
@@ -193,11 +197,14 @@ const DayCycle = (() => {
     const starLight = bossSky ? 0.38 : THREE.MathUtils.lerp(k.stars, 1, space);
     stars.material.opacity = 0.9 * starLight;
     stars.visible = starLight > 0.01;
+    if (dome) dome.material.uniforms.horizon.value.copy(scene.fog.color);
+    if (swampFog) SwampFog.apply(camera, focus, center, t, nightK, scene.fog, swampFog);
     if (dome) {
       const u = dome.material.uniforms;
+      SwampFog.shadeSky(dome.material, scene.fog, swampFog);
       dome.position.copy(camera.position);
       u.top.value.copy(scene.background);
-      u.horizon.value.copy(scene.fog.color);
+      u.horizon.value.lerp(scene.fog.color, swampFog);
       if (center) _up.copy(camera.position).sub(center).normalize(); else _up.copy(C);
       u.up.value.copy(_up);
       u.sunDir.value.copy(sunDir);
