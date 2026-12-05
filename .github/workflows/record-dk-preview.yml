@@ -13,13 +13,13 @@ jobs:
       - uses: actions/checkout@v4
       - run: npm install --prefix tools --no-audit --no-fund
       - run: cd tools && npx playwright install --with-deps chromium
-      - name: Capture actual game frames at 24 fps
+      - name: Capture actual game frames at 12 fps
         run: |
           mkdir -p tools/out/dk-video
           node <<'JS'
           const H = require('./tools/harness');
           (async () => {
-            const h = await H.open({viewport:{width:960,height:540}});
+            const h = await H.open({viewport:{width:800,height:450}});
             try {
               const p = h.page;
               await p.evaluate(() => {
@@ -29,15 +29,19 @@ jobs:
                 const bm=d.BasaltMines.debug;
                 d.place(128.6,0,bm.floorH(128.6)+0.05);
                 d.setInvuln(60); d.step(10);
-                // Enter the same rescue update state as the successful cart arrival.
-                bm.state.rescued=true; bm.state.rescueT=0; bm.state.rescueCount=1;
+                bm.luigiReady(); bm.setSwitch(true);
+                d.P.hasPower=true;
+                d.place(109.9,0,9.05,true); d.step(10); d.powerPunch(); d.step(24);
+                d.place(104,7,9.05); d.step(1);
+                for(let i=0;i<720&&!bm.rescued;i++)d.step(1);
+                if(!bm.rescued)throw Error("Rescue did not start");
               });
               await p.waitForTimeout(1000);
-              for(let i=0;i<264;i++) {
+              for(let i=0;i<132;i++) {
                 await p.evaluate(i => {
                   const d=window.__dbg;
-                  d.step(1,1/24);
-                  return new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+                  d.step(1,1/12);
+                  return new Promise(r=>requestAnimationFrame(r));
                 },i);
                 await p.screenshot({path:'tools/out/dk-video/'+String(i).padStart(4,'0')+'.jpg',type:'jpeg',quality:85});
               }
@@ -45,7 +49,7 @@ jobs:
             } finally {await h.close();}
           })().catch(e=>{console.error(e);process.exitCode=1;});
           JS
-          ffmpeg -y -framerate 24 -i tools/out/dk-video/%04d.jpg -c:v libx264 -pix_fmt yuv420p -movflags +faststart tools/out/dk-rescue.mp4
+          ffmpeg -y -framerate 12 -i tools/out/dk-video/%04d.jpg -c:v libx264 -pix_fmt yuv420p -movflags +faststart tools/out/dk-rescue.mp4
       - uses: actions/upload-artifact@v4
         with:
           name: dk-rescue-video
