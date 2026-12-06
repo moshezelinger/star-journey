@@ -163,7 +163,7 @@ const Dialogue = (() => {
     while (c.i < c.text.length && c.i < Math.floor(c.shown)) {
       const ch = c.text[c.i];
       c.i++; changed = true;
-      if (/\p{L}/u.test(ch) && !c.quiet) blip(c.v, ch, c.n++, c.i / c.text.length, c.mood);
+      // Text-only dialogue: no synthetic character sounds while letters appear.
       const stop = STOP[ch];
       if (stop && c.i < c.text.length) { c.wait = stop; c.shown = c.i; break; }
     }
