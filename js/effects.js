@@ -468,6 +468,7 @@ const GameFx = (() => {
       mv.xy += position.xy * size * vec2(1.0, 1.25);
       gl_Position = projectionMatrix * mv;
     }`;
+  const FIREBALL = { rate: 110, size: 1.2, spread: 0.28, life: [0.55, 1.0] };
   const bal = { n: 384, head: 0, mesh: null, last: -9, acc: 0, up: { value: new V3(0, 1, 0) } };
   function buildFireballs() {
     const base = new THREE.PlaneGeometry(1, 1);
@@ -483,16 +484,19 @@ const GameFx = (() => {
     scene.add(bal.mesh);
   }
   // One frame of a flying fireball at pos (world), up = the star's up there. Returns false when it is off.
-  function fireball(pos, up, dt) {
+  // opts (optional): rate (pieces a second), size, spread (how far from pos a piece is born), life [min, max];
+  // small, slow ones make the wisps of fire and smoke at Bowser's mouth while he breathes in.
+  function fireball(pos, up, dt, opts) {
+    const o = opts || FIREBALL;
     if (!bal.mesh || !on("flame")) return false;
     bal.up.value.copy(up);
     const P = bal.mesh.geometry.attributes.aP, A = bal.mesh.geometry.attributes.aB;
-    let n = Math.floor(bal.acc += dt * 110); bal.acc -= n;
+    let n = Math.floor(bal.acc += dt * o.rate); bal.acc -= n;
     while (n-- > 0) {
       const j = bal.head; bal.head = (bal.head + 1) % bal.n;
-      _t.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(0.28).add(pos);
+      _t.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(o.spread).add(pos);
       P.setXYZ(j, _t.x, _t.y, _t.z);
-      A.setXYZW(j, time - Math.random() * dt, rnd(0.55, 1.0), Math.random(), rnd(0.9, 1.4));
+      A.setXYZW(j, time - Math.random() * dt, rnd(o.life[0], o.life[1]), Math.random(), o.size * rnd(0.75, 1.15));
     }
     P.needsUpdate = A.needsUpdate = true;
     bal.last = time + 1.05; bal.mesh.visible = true;
