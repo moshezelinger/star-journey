@@ -32,6 +32,12 @@ const Story = (() => {
   // village coordinates: x along SIDE, z along FRONT, h above the ground
   function dirAt(x, z) { return UP.clone().multiplyScalar(R).addScaledVector(SIDE, x).addScaledVector(FRONT, z).normalize(); }
   function surf(x, z, h) { return C.clone().addScaledVector(dirAt(x, z), R + (h || 0)); }
+  // a true direction at polar angle theta from the village pole (dirAt(x,z) cannot reach past
+  // about a third of the sphere: it is a tangent-plane projection, not a map of the whole globe).
+  // Used only to scatter far decoration broadly (Moshe 6.12), never for the village's own fixed spots.
+  function dirAtAngle(theta, phi) {
+    return UP.clone().multiplyScalar(Math.cos(theta)).addScaledVector(SIDE, Math.sin(theta) * Math.cos(phi)).addScaledVector(FRONT, Math.sin(theta) * Math.sin(phi));
+  }
   const _m = new THREE.Matrix4(), _r = new V3(), _f = new V3();
   function orient(obj, up, fwd) {
     _f.copy(fwd).addScaledVector(up, -fwd.dot(up));
@@ -302,10 +308,20 @@ const Story = (() => {
     return out;
   }
 
+  // hills and valleys on the far side, away from the village (0 inside r=16, full past r=24):
+  // its own topography, next to the mushrooms and pipes (Moshe 6.12)
+  function terrainH(x, z) {
+    const r = Math.hypot(x, z), k = smooth(16, 24, r);
+    if (k <= 0) return 0;
+    const hill = Math.sin(x * 0.15 + 1.3) * Math.cos(z * 0.13 - 0.6) + 0.5 * Math.sin(x * 0.07 - z * 0.09 + 2.1);
+    return k * hill * 1.6;
+  }
+
   function buildGround() {
     const geo = new THREE.SphereGeometry(R, 72, 48);
     const p = geo.attributes.position, n = p.count, col = new Float32Array(n * 3);
-    const grass = new THREE.Color(0x6cc35a), deep = new THREE.Color(0x4a9a48), sand = new THREE.Color(0xe2c88e), c = new THREE.Color(), d = new V3();
+    const grass = new THREE.Color(0x6cc35a), deep = new THREE.Color(0x4a9a48), sand = new THREE.Color(0xe2c88e);
+    const rock = new THREE.Color(0xa08654), marsh = new THREE.Color(0x2a6e82), c = new THREE.Color(), d = new V3();
     for (let i = 0; i < n; i++) {
       d.fromBufferAttribute(p, i).normalize();
       const patch = 0.5 + 0.5 * Math.sin(d.x * 9.1) * Math.sin(d.y * 7.3 + 1.2) * Math.sin(d.z * 8.2 + 0.4);
@@ -313,7 +329,12 @@ const Story = (() => {
       // a sandy path from the front of the village to the door
       const x = d.dot(SIDE) * R, z = d.dot(FRONT) * R, near = d.dot(UP);
       if (near > 0.8 && Math.abs(x) < 1.1 + 0.08 * Math.max(0, z) && z > -4.2 && z < 9) c.lerp(sand, 0.85);
+      // the far side's hills (rocky) and valleys (marsh), so the star is not only green
+      const bump = terrainH(x, z);
+      if (bump > 0.12) c.lerp(rock, clamp((bump - 0.12) / 1.3, 0, 1) * 0.9);
+      else if (bump < -0.12) c.lerp(marsh, clamp((-bump - 0.12) / 1.3, 0, 1) * 0.85);
       col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+      p.setXYZ(i, d.x * (R + bump), d.y * (R + bump), d.z * (R + bump));
     }
     geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
     const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 }));
@@ -325,8 +346,17 @@ const Story = (() => {
     const parts = [], castleParts = [], houseParts = [], tmp = new THREE.Object3D();
     let out = parts;
     // piece(geometry, colour, x, z, h, fx, fz, local offset, local rotation y, scale)
+    // x may be a direction (THREE.Vector3): placed anywhere on the globe, not just where dirAt(x,z)
+    // can reach (about a third of the sphere), with a stable but arbitrary facing — used only for
+    // the far scatter, never for the village's own fixed spots (Moshe 6.12)
     const piece = (geo, color, x, z, h, ox, oy, oz, ry, s) => {
-      stand(tmp, x, z, 0, x, z + 1);
+      if (x instanceof V3) {
+        const lx = x.dot(SIDE) * R, lz = x.dot(FRONT) * R;
+        tmp.position.copy(C).addScaledVector(x, R + terrainH(lx, lz));
+        let fwd = new V3().crossVectors(x, SIDE);
+        if (fwd.lengthSq() < 1e-6) fwd.crossVectors(x, FRONT);
+        orient(tmp, x, fwd);
+      } else stand(tmp, x, z, terrainH(x, z), x, z + 1);
       const g = geo.index ? geo.toNonIndexed() : geo.clone();
       const local = new THREE.Matrix4().compose(new V3(ox || 0, (oy || 0) + (h || 0), oz || 0), new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), ry || 0), new V3(1, 1, 1).multiplyScalar(s || 1));
       tmp.updateMatrix();
@@ -386,20 +416,23 @@ const Story = (() => {
     out = parts;
     // trees: a few close to the village, more around the little planet
     const trees = [];
-    const tree = (x, z, s, tint) => {
-      trees.push([x, z]);
-      piece(new THREE.CylinderGeometry(0.22, 0.32, 1.6, 7), 0x7a5232, x, z, 0, 0, 0.8 * s, 0, 0, s);
-      piece(new THREE.IcosahedronGeometry(1.35, 0), tint || 0x3f9a45, x, z, 0, 0, 2.3 * s, 0, x, s);
-      piece(new THREE.IcosahedronGeometry(0.95, 0), tint || 0x4fae52, x, z, 0, 0.15, 3.25 * s, 0.1, z, s);
+    // anchor is [x, z] near the village, or a direction (THREE.Vector3) anywhere on the globe
+    const tree = (anchor, s, tint) => {
+      const dir = anchor instanceof V3, ax = dir ? anchor : anchor[0], az = dir ? null : anchor[1];
+      const lx = dir ? anchor.dot(SIDE) * R : anchor[0], lz = dir ? anchor.dot(FRONT) * R : anchor[1];
+      trees.push([lx, lz]);
+      piece(new THREE.CylinderGeometry(0.22, 0.32, 1.6, 7), 0x7a5232, ax, az, 0, 0, 0.8 * s, 0, 0, s);
+      piece(new THREE.IcosahedronGeometry(1.35, 0), tint || 0x3f9a45, ax, az, 0, 0, 2.3 * s, 0, lx, s);
+      piece(new THREE.IcosahedronGeometry(0.95, 0), tint || 0x4fae52, ax, az, 0, 0.15, 3.25 * s, 0.1, lz, s);
     };
-    tree(-5.4, -4.4, 1.1); tree(5.8, -6.2, 1.25); tree(-7.6, 1.8, 0.9, 0x5aa83e); tree(7.4, 1.2, 1.0); tree(-3.2, -9.5, 1.3); tree(9.5, -3.5, 0.85, 0x5aa83e);
+    tree([-5.4, -4.4], 1.1); tree([5.8, -6.2], 1.25); tree([-7.6, 1.8], 0.9, 0x5aa83e); tree([7.4, 1.2], 1.0); tree([-3.2, -9.5], 1.3); tree([9.5, -3.5], 0.85, 0x5aa83e);
     let seed = 11; const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
     for (let i = 0; i < 26; i++) {      // around the far side, so the star looks lived on from space
       const a = rand() * Math.PI * 2, r = 14 + rand() * 46;
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
       if (dirAt(x, z).dot(UP) > 0.93) continue;
       if (Math.hypot(x - CX, z - CZ) < 6.5) continue;
-      if (rand() < 0.75) tree(x, z, 0.9 + rand() * 0.7, rand() < 0.5 ? 0x3f9a45 : 0x5aa83e);
+      if (rand() < 0.75) tree([x, z], 0.9 + rand() * 0.7, rand() < 0.5 ? 0x3f9a45 : 0x5aa83e);
       else piece(new THREE.DodecahedronGeometry(0.9 + rand() * 0.8, 0), 0x8a8f9a, x, z, 0, 0, 0.3, 0, rand() * 3);
     }
     // flowers along the path and around the house
@@ -415,16 +448,19 @@ const Story = (() => {
     // mushrooms in three heights: half the hero's height, his height, and twice it (Moshe 3.12)
     const BODY = 1.6, CAPS = [0xe23a30, 0xe23a30, 0xe23a30, 0xf2c230, 0x3a7ae0, 0x40b050];
     const placed = [];
-    const mushroom = (x, z, H, cap, turn) => {
+    // anchor is [x, z] near the village, or a direction (THREE.Vector3) anywhere on the globe
+    const mushroom = (anchor, H, cap, turn) => {
+      const dir = anchor instanceof V3, ax = dir ? anchor : anchor[0], az = dir ? null : anchor[1];
+      const lx = dir ? anchor.dot(SIDE) * R : anchor[0], lz = dir ? anchor.dot(FRONT) * R : anchor[1];
       const rc = 0.42 * H, base = 0.58 * H;
-      piece(new THREE.CylinderGeometry(0.1 * H, 0.15 * H, base + 0.05 * H, 7, 1, true), 0xf6ecd6, x, z, 0, 0, base / 2, 0);
-      piece(new THREE.SphereGeometry(rc, 9, 3, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.8, 1), cap, x, z, 0, 0, base, 0, turn);
-      piece(new THREE.CircleGeometry(rc, 9).rotateX(Math.PI / 2), 0xe6d2aa, x, z, 0, 0, base, 0);
+      piece(new THREE.CylinderGeometry(0.1 * H, 0.15 * H, base + 0.05 * H, 7, 1, true), 0xf6ecd6, ax, az, 0, 0, base / 2, 0);
+      piece(new THREE.SphereGeometry(rc, 9, 3, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.8, 1), cap, ax, az, 0, 0, base, 0, turn);
+      piece(new THREE.CircleGeometry(rc, 9).rotateX(Math.PI / 2), 0xe6d2aa, ax, az, 0, 0, base, 0);
       for (let k = 0; k < 5; k++) {                                  // white spots on the cap
         const e = k === 4 ? Math.PI / 2 : 0.6, a = turn + k * 1.57;
-        piece(new THREE.OctahedronGeometry(0.085 * H, 0), 0xfffbf2, x, z, 0, rc * Math.cos(e) * Math.cos(a) * 0.97, base + 0.8 * rc * Math.sin(e), rc * Math.cos(e) * Math.sin(a) * 0.97);
+        piece(new THREE.OctahedronGeometry(0.085 * H, 0), 0xfffbf2, ax, az, 0, rc * Math.cos(e) * Math.cos(a) * 0.97, base + 0.8 * rc * Math.sin(e), rc * Math.cos(e) * Math.sin(a) * 0.97);
       }
-      placed.push([x, z, H]);
+      placed.push([lx, lz, H]);
     };
     const clear = (x, z, H) => {
       if (Math.abs(x) < 1.9 && z > -4.6 && z < 12) return false;        // the path
@@ -440,13 +476,109 @@ const Story = (() => {
       return true;
     };
     let mseed = 29; const mrand = () => { mseed = (mseed * 16807) % 2147483647; return mseed / 2147483647; };
-    for (let i = 0; i < 700 && placed.length < 150; i++) {
-      const near = i < 350, a = mrand() * Math.PI * 2, r = near ? 3.5 + mrand() * 12 : 15 + mrand() * 45;
-      const x = Math.cos(a) * r, z = Math.sin(a) * r - (near ? 2 : 0);
+    for (let i = 0; i < 350 && placed.length < 90; i++) {
+      const a = mrand() * Math.PI * 2, r = 3.5 + mrand() * 12;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r - 2;
       const H = BODY * [0.5, 1, 2][Math.floor(mrand() * 3)] * (0.9 + mrand() * 0.2);
       if (!clear(x, z, H)) continue;
-      mushroom(x, z, H, CAPS[Math.floor(mrand() * CAPS.length)], mrand() * 6);
+      mushroom([x, z], H, CAPS[Math.floor(mrand() * CAPS.length)], mrand() * 6);
     }
+    // the far side, over far more of the globe than a flat (x, z) coordinate could ever reach
+    // (about 21° to 135° from the village pole, true directions, not a tangent-plane distance) —
+    // so the star is not just a thin decorated rim around an empty green ball (Moshe 6.12)
+    const THETA_MIN = 0.37, THETA_MAX = 2.35, cosMin = Math.cos(THETA_MIN), cosMax = Math.cos(THETA_MAX);
+    for (let i = 0; i < 1400 && placed.length < 260; i++) {
+      const theta = Math.acos(cosMin + (cosMax - cosMin) * mrand()), phi = mrand() * Math.PI * 2;
+      const dir = dirAtAngle(theta, phi), lx = dir.dot(SIDE) * R, lz = dir.dot(FRONT) * R;
+      let H = BODY * [0.5, 1, 2][Math.floor(mrand() * 3)] * (0.9 + mrand() * 0.2);
+      if (mrand() < 0.1) H *= 3.15;                      // rare giants (Moshe 5.12, shrunk a quarter 6.12)
+      if (!clear(lx, lz, H)) continue;
+      mushroom(dir, H, CAPS[Math.floor(mrand() * CAPS.length)], mrand() * 6);
+    }
+    // giant pipes, the far side's own landmark (Moshe 5.12): branching trunks and winding tunnels,
+    // every mouth open (no caps) so a character could walk through — unused today, kept as
+    // topography a future map on this star could build on. Inner radius is Mario's own half-width
+    // (0.45, the clearance index.html gives him elsewhere, e.g. camPullIn), not a giant's girth.
+    // More of them than mushrooms alone would read as a landmark, scattered in among the mushrooms
+    // on the far side's hills and valleys (6.12).
+    const PIPE_R = 0.46;
+    const pipeQuat = new THREE.Quaternion(), pipeDir = new V3(), pipeMid = new V3(), pipeTip = new V3(), AXIS_Y = new V3(0, 1, 0);
+    // anchor is [x, z] near the village, or a direction (THREE.Vector3) anywhere on the globe
+    const pipePiece = (geo, color, ox, oy, oz, quat, anchor) => {
+      if (anchor instanceof V3) {
+        const lx = anchor.dot(SIDE) * R, lz = anchor.dot(FRONT) * R;
+        tmp.position.copy(C).addScaledVector(anchor, R + terrainH(lx, lz));
+        let fwd = new V3().crossVectors(anchor, SIDE);
+        if (fwd.lengthSq() < 1e-6) fwd.crossVectors(anchor, FRONT);
+        orient(tmp, anchor, fwd);
+      } else {
+        const [x, z] = anchor;
+        stand(tmp, x, z, terrainH(x, z), x, z + 1);
+      }
+      const g = geo.index ? geo.toNonIndexed() : geo.clone();
+      const local = new THREE.Matrix4().compose(new V3(ox, oy, oz), quat, new V3(1, 1, 1));
+      tmp.updateMatrix();
+      g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(tmp.matrix, local));
+      out.push(vcolor(g, color));
+    };
+    const PIPE = 0x3fa33a, PIPE_RIM = 0x2a7a2a;
+    const pipeRim = (anchor, center, dir) => {              // a short flared mouth at an open end
+      pipeQuat.setFromUnitVectors(AXIS_Y, dir);
+      const rimLen = PIPE_R * 0.9;
+      pipeMid.copy(center).addScaledVector(dir, rimLen / 2);
+      pipePiece(new THREE.CylinderGeometry(PIPE_R * 1.3, PIPE_R, rimLen, 10, 1, true), PIPE_RIM, pipeMid.x, pipeMid.y, pipeMid.z, pipeQuat, anchor);
+    };
+    function branchPipe(anchor, trunkH, branches) {
+      pipePiece(new THREE.CylinderGeometry(PIPE_R, PIPE_R * 1.3, trunkH, 10, 1, true), PIPE, 0, trunkH / 2, 0, new THREE.Quaternion(), anchor);
+      for (const [tilt, az, len] of branches) {
+        pipeDir.set(Math.sin(tilt) * Math.cos(az), Math.cos(tilt), Math.sin(tilt) * Math.sin(az));
+        pipeQuat.setFromUnitVectors(AXIS_Y, pipeDir);
+        pipeMid.set(0, trunkH, 0).addScaledVector(pipeDir, len / 2);
+        pipePiece(new THREE.CylinderGeometry(PIPE_R, PIPE_R, len, 10, 1, true), PIPE, pipeMid.x, pipeMid.y, pipeMid.z, pipeQuat, anchor);
+        pipeTip.set(0, trunkH, 0).addScaledVector(pipeDir, len);
+        pipeRim(anchor, pipeTip, pipeDir);
+      }
+    }
+    function windingPipe(anchor, mirror, s) {               // a winding tunnel that dips back into the ground
+      const pts = [
+        new V3(-mirror * 2.3 * s, 0.05, -2.7 * s), new V3(-mirror * 1.2 * s, 1.5 * s, -1.2 * s),
+        new V3(0, 2.1 * s, 0.2 * s),
+        new V3(mirror * 1.2 * s, 1.4 * s, 1.5 * s), new V3(mirror * 2.3 * s, 0.05, 2.9 * s)
+      ];
+      const curve = new THREE.CatmullRomCurve3(pts);
+      pipePiece(new THREE.TubeGeometry(curve, 28, PIPE_R, 10, false), PIPE, 0, 0, 0, new THREE.Quaternion(), anchor);
+      pipeRim(anchor, pts[0], curve.getTangentAt(0).multiplyScalar(-1));
+      pipeRim(anchor, pts[4], curve.getTangentAt(1));
+    }
+    let pseed = 71; const prand = () => { pseed = (pseed * 16807) % 2147483647; return pseed / 2147483647; };
+    const pipePlaced = [];
+    // scattered over the same wide reach as the far mushrooms (21° to 135° from the pole), so the
+    // pipes are not confined to the old, much smaller rim either (Moshe 6.12)
+    for (let i = 0, pipes = 0; i < 1200 && pipes < 22; i++) {
+      const theta = Math.acos(cosMin + (cosMax - cosMin) * prand()), phi = prand() * Math.PI * 2;
+      const dir = dirAtAngle(theta, phi), lx = dir.dot(SIDE) * R, lz = dir.dot(FRONT) * R;
+      if (!clear(lx, lz, 4.5) || pipePlaced.some(([px, pz]) => Math.hypot(lx - px, lz - pz) < 7)) continue;
+      if (prand() < 0.5) {
+        const n = prand() < 0.6 ? 2 : 3, trunkH = 2.3 + prand() * 1.6, branches = [];
+        for (let k = 0; k < n; k++) branches.push([Math.PI * (0.22 + prand() * 0.12), (k / n) * Math.PI * 2 + prand(), 2.4 + prand() * 1.6]);
+        branchPipe(dir, trunkH, branches);
+      } else windingPipe(dir, prand() < 0.5 ? 1 : -1, 0.85 + prand() * 0.3);
+      pipePlaced.push([lx, lz]);
+      pipes++;
+    }
+    // a winding river across the far side's valleys (Moshe 6.12, follow-up: "add a winding river"):
+    // a single blue tube, its waypoints true spherical directions like the far mushrooms and pipes,
+    // each settled a little below the ground it sits over so it reads as a bed, not a pipe on top.
+    (function buildRiver() {
+      const RIVER = 0x2f7fc1, RIVER_R = 0.75;
+      const waypoints = [[0.55, 0.85], [0.78, 1.15], [1.05, 1.35], [1.35, 1.55], [1.6, 1.8], [1.9, 2.0], [2.15, 2.25]];
+      const pts = waypoints.map(([theta, phi]) => {
+        const dir = dirAtAngle(theta, phi), lx = dir.dot(SIDE) * R, lz = dir.dot(FRONT) * R;
+        return C.clone().addScaledVector(dir, R + terrainH(lx, lz) - 0.3);
+      });
+      const geo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 60, RIVER_R, 8, false);
+      out.push(vcolor(geo.index ? geo.toNonIndexed() : geo, RIVER));
+    })();
     const m =new THREE.Mesh(mergeGeos(parts), new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85 }));
     G.add(m);
     const mat = m.material;
