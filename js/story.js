@@ -153,7 +153,7 @@ const Story = (() => {
       [9.3,  "brother", "up",    3.6],            // "Wheee! A rainbow slide!"
       [13.5, "dino",    "up",    2.6],            // "Yoshi! Yoshi!"
       [16.8, "toad",    "hop",   3.4],            // "We're home! We're really home!"
-      [16.9, "hero",    "up",    3.2],
+      [16.9, "hero",    "up",    2.1],            // (then the high five, FIVE)
       [21.5, "ape",     "drum",  3.2],            // "Banana party!": he beats his chest
       [24.6, "jr",      "shy",   3.4, "hero"],    // "Can I stay too?"
       [27.7, "hero",    "wide",  3.6, "jr"],      // "Of course! Welcome home."
@@ -161,11 +161,16 @@ const Story = (() => {
     ]
   };
   const WAVE_AT = 31.9;                            // the homecoming: everyone waves as the camera pulls away
+  // the homecoming: a high five between the brothers once they are home (real seconds): they turn
+  // to each other, step closer, slap right hands at `slap` (the hero, the shorter, jumps up to it:
+  // a hop of `jump` over `air` seconds), and step back before "Banana party!"
+  const FIVE = { at: 19.0, dur: 2.2, slap: 19.95, who: ["hero", "brother"], step: 0.42, jump: { hero: 0.32, brother: 0.05 }, air: 0.26 };
   // the whole body under each gesture (the body pivot of each character, the hero's rig): y lifts,
   // rx leans forward, rz sways; t in seconds. The mushroom friend's model has no skeleton, so this
   // is all of his gestures; his talking and waving sway a little more (BODY_TOAD).
   const BODY = {
     hop:   t => ({ y: Math.abs(Math.sin(t * 8.5)) * 0.32 }),
+    five:  () => ({ rx: -0.05 }),
     up:    t => ({ y: Math.abs(Math.sin(t * 9)) * 0.16, rz: 0.05 * Math.sin(t * 4.5) }),
     talk:  t => ({ y: Math.abs(Math.sin(t * 7)) * 0.025, rz: 0.04 * Math.sin(t * 3) }),
     show:  t => ({ y: Math.abs(Math.sin(t * 7)) * 0.02, rx: 0.06 }),
@@ -635,7 +640,7 @@ const Story = (() => {
     env.poseHero(dt, up);
     const r = env.playerRig, b = run && run.heroBody;
     r.position.y += lift || 0;
-    if (b) { r.position.y += b.y; r.rotation.x += b.rx; r.rotation.z += b.rz; r.rotation.y += b.ry; }
+    if (b) { r.position.x += b.x; r.position.y += b.y; r.position.z += b.z; r.rotation.x += b.rx; r.rotation.z += b.rz; r.rotation.y += b.ry; }
   }
 
   // ---------------- gestures and behaviour (issue #92) ----------------
@@ -683,24 +688,35 @@ const Story = (() => {
     }
     // the brothers reach for each other as they meet in the air
     if (run.kind === "intro" && run.meet > 0) { put("brother", "reach", run.meet); put("hero", "reach", run.meet); }
+    // 5. the high five at home, over everything (they look at each other, not at the speaker)
+    if (run.kind === "ending") {
+      const [a, b] = FIVE.who, five = actW(real, FIVE.at, FIVE.dur);
+      if (five > 0 && run.fly[a] && run.fly[a].home && run.fly[b] && run.fly[b].home) { put(a, "five", five, b); put(b, "five", five, a); }
+    }
     return out;
   }
   const _fp = new V3();
-  // the turn toward another character (face), about his own up, at most 1.2 rad
-  function faceYaw(obj, face) {
+  // the turn toward another character (face), about his own up, at most 1.2 rad (free: the whole angle)
+  function faceYaw(obj, face, free) {
     const o = objOf(face);
     if (!o) return 0;
     o.getWorldPosition(_fp); obj.worldToLocal(_fp);
-    return clamp(Math.atan2(_fp.x, _fp.z), -1.2, 1.2);
+    const yaw = Math.atan2(_fp.x, _fp.z);
+    return free ? yaw : clamp(yaw, -1.2, 1.2);
   }
   function bodyOf(who, layers) {
-    const b = { y: 0, rx: 0, rz: 0, ry: 0 }, tt = run.clock, amp = who === "toad" ? BODY_TOAD : null;
+    const b = { y: 0, rx: 0, rz: 0, ry: 0, x: 0, z: 0 }, tt = run.clock, amp = who === "toad" ? BODY_TOAD : null;
     for (const [name, k, face] of layers) {
       if (BODY[name]) {
         const m = BODY[name](tt), a = amp && amp[name] || 1;
         b.y += ((m.y || 0) * a - b.y) * k; b.rx += ((m.rx || 0) * a - b.rx) * k; b.rz += ((m.rz || 0) * a - b.rz) * k;
       }
-      if (face) b.ry += (faceYaw(objOf(who), face) - b.ry) * k;     // a layer without a face keeps the turn of those under it
+      if (face) b.ry += (faceYaw(objOf(who), face, name === "five") - b.ry) * k;     // a layer without a face keeps the turn of those under it (the high five: all the way round)
+      if (name === "five" && face) {                                 // a step toward the other, a little more at the slap
+        const d = FIVE.step * k + 0.18 * Math.exp(-Math.pow((run.real - FIVE.slap) / 0.13, 2)), yaw = faceYaw(objOf(who), face, true);
+        b.x += Math.sin(yaw) * d; b.z += Math.cos(yaw) * d;
+        b.y += (FIVE.jump[who] || 0) * Math.max(0, 1 - Math.pow((run.real - FIVE.slap) / FIVE.air, 2));
+      }
     }
     return b;
   }
@@ -714,7 +730,7 @@ const Story = (() => {
       if (w === "hero") continue;
       Characters.gesture(cast[w], p[w].map(([n, k]) => [n, k]));
       const b = bodyOf(w, p[w]), body = bodies[w];
-      body.position.y = b.y; body.rotation.set(b.rx, b.ry, b.rz);
+      body.position.set(b.x, b.y, b.z); body.rotation.set(b.rx, b.ry, b.rz);
     }
   }
   function clearGestures() {
@@ -906,7 +922,12 @@ const Story = (() => {
     const jp = run.plan && run.plan.jr, gk = n => jp ? jp.reduce((m, [g, k]) => g === n ? Math.max(m, k) : m, 0) : 0;
     const shy = gk("shy"), joy = gk("up");
     cast.jrBrush.rotation.x = (-1.2 + 0.6 * Math.sin(t * 6)) * (1 - shy) * (1 - joy) - 0.1 * shy + (-2.0 + 0.3 * Math.sin(t * 9)) * joy * (1 - shy);
-    const fh = run.fly.hero, hop = run.real > 16.8 && run.real < 20.6 ? Math.abs(Math.sin((run.real - 16.8) * 5.2)) * 0.7 * (1 - smooth(20.1, 20.6, run.real)) : 0;
+    const fh = run.fly.hero, hop = run.real > 16.8 && run.real < FIVE.at ? Math.abs(Math.sin((run.real - 16.8) * 5.2)) * 0.7 * (1 - smooth(FIVE.at - 0.4, FIVE.at, run.real)) : 0;
+    if (run.real >= FIVE.slap && run.plan && run.plan.brother.some(([n]) => n === "five")) once("five", () => {
+      const hand = env.player.userData.bones && env.player.userData.bones.HandR_028;
+      if (hand) env.Particles.spawn(hand.getWorldPosition(new V3()), 0xfff2a0, 16, 3);
+      A.click();
+    });
     poseHero(dt, fh && fh.up ? fh.up : UP, !(fh && fh.home) || hop > 0.05, hop);
     // pull back to space: the Home Star with the rainbow arching down to it
     if (t >= 12) {

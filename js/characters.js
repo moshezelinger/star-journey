@@ -403,6 +403,8 @@ const Characters = (() => {
     flail: (main, t, s) => ({ x: -1.3 + 1.2 * Math.sin(t * 9 + (s > 0 ? Math.PI : 0)), z: s * (1.0 + 0.45 * Math.sin(t * 7 + s * 2)), e: -0.5 }),
     // the free arm reaches out to the side, the hand open (the brother to the hero, in the air)
     reach: (main, t, s) => main ? { x: -1.25 + 0.08 * Math.sin(t * 5), z: s * 1.05, e: -0.1 } : null,
+    // the free hand up high, open, a little inward: a high five
+    five:  (main, t, s) => main ? { x: -2.0, z: -s * 0.12, e: -0.15 } : null,
     // both fists beat the chest in turn (the big ape: "Banana party!")
     drum:  (main, t, s) => { const hit = Math.max(0, Math.sin(t * 13 + (s > 0 ? Math.PI : 0))); return { x: -1.5 - 0.3 * hit, z: -s * (0.3 + 0.5 * hit), e: -1.4 }; }
   };

@@ -6,6 +6,7 @@
 // - as the young villain comes down the friends start and look up at him; in the whirl of paint
 //   they hold their arms before their faces;
 // - a friend flung into space moves his arms all along the way, not one fixed pose;
+// - at home the brothers give each other a high five (close, face to face, right hands meeting), then step back;
 // - at the end of the homecoming everyone waves;
 // - between stars the hero's pose changes along the way: a fist up at the launch, a fist ahead
 //   in the middle, feet down and arms out before the landing; he flinches when the paint hits;
@@ -195,9 +196,38 @@ const H = require("./harness");
   await ev(() => { window.__dbg.pause = true; });
   let endMoved = true;
   const endListen = {};
+  // the high five at home: the brothers, face to face and close, right hands up and meeting (the
+  // hero jumps to it); the bodies, the hands and how each faces the other, in world units
+  const fiveAt = async (t) => { await atReal(t, 4); return ev(() => {
+    const S = window.__dbg.Story.debug, V = THREE.Vector3, bro = S.bodies.brother;
+    const rig = Characters.rigs().find(r => { for (let p = r.root; p; p = p.parent) if (p === S.cast.brother) return true; return false; });
+    const hand = new V(); player.userData.bones.HandR_028.getWorldPosition(hand);
+    const arm = rig.walk.arms.filter(A => A).sort((a, b) => a.rotation.x - b.rotation.x)[0], root = arm.getWorldPosition(new V());
+    let end = root.clone(), far = 0;                               // the brother's hand: the end of his raised arm
+    arm.updateWorldMatrix(true, true);
+    arm.traverse(o => { if (!o.isMesh) return; o.geometry.computeBoundingBox(); const bb = o.geometry.boundingBox;
+      const p = o.localToWorld(new V((bb.min.x + bb.max.x) / 2, bb.min.y, (bb.min.z + bb.max.z) / 2)); if (p.distanceTo(root) > far) { far = p.distanceTo(root); end = p; } });
+    const hb = playerRig.getWorldPosition(new V()), bb = bro.getWorldPosition(new V());
+    const up = S.UP, ground = player.getWorldPosition(new V()), r2 = v => +v.toFixed(2);
+    const inHero = playerRig.worldToLocal(bb.clone()).normalize(), inBro = bro.worldToLocal(hb.clone()).normalize();
+    return { bodies: r2(hb.distanceTo(bb)), hands: r2(hand.distanceTo(end)), faceHero: r2(inHero.z), faceBro: r2(inBro.z), broArm: r2(arm.rotation.x),
+      heroHand: r2(hand.clone().sub(ground).dot(up)), jump: r2(hb.clone().sub(ground).dot(up)),
+      plan: [...(S.plan.hero || []), ...(S.plan.brother || [])].filter(([n]) => n === "five").length };
+  }); };
+  let fived = false;
   for (const [at, who] of lines.ending) {
     let before = null;
     const samples = [];
+    if (!fived && at > 20.5) {
+      fived = true;
+      const rest5 = await fiveAt(18.7), slap = await fiveAt(19.97);
+      c.ok("the high five at home: the brothers face each other close by, right hands up and meeting, the hero jumping to it",
+        slap.plan === 2 && slap.bodies < 1 && slap.bodies < rest5.bodies - 0.5 && slap.faceHero > 0.9 && slap.faceBro > 0.9 && slap.hands < 0.3 && slap.broArm < -1.8 && slap.jump > 0.15 && slap.heroHand > 1.2,
+        { before: rest5, slap });
+      await shot("12a-high-five");
+      const after = await fiveAt(21.3);
+      c.ok("after the high five they step back (bodies apart again, no gesture left)", after.plan === 0 && after.bodies > 1.4, after);
+    }
     if (who !== "hero") { await atReal(at - 0.15, 4); before = await pose(); await atReal(at + 0.5); samples.push([await pose(), await headOf(who)]); }
     await atReal(at + 1.0);
     if (who !== "hero") samples.push([await pose(), await headOf(who)]);
