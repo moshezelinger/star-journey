@@ -152,7 +152,7 @@ const Story = (() => {
       [13.5, "dino",    "up",    2.6],            // "Yoshi! Yoshi!"
       [16.8, "toad",    "hop",   3.4],            // "We're home! We're really home!"
       [16.9, "hero",    "up",    3.2],
-      [21.5, "ape",     "up",    3.2],            // "Banana party!"
+      [21.5, "ape",     "drum",  3.2],            // "Banana party!": he beats his chest
       [24.6, "jr",      "shy",   3.4, "hero"],    // "Can I stay too?"
       [27.7, "hero",    "wide",  3.6, "jr"],      // "Of course! Welcome home."
       [29.6, "jr",      "up",    2.3]
@@ -173,7 +173,8 @@ const Story = (() => {
     point: () => ({ rx: 0.12 }),
     cower: t => ({ rx: -0.2, y: -0.04, rz: 0.03 * Math.sin(t * 31) }),
     flail: t => ({ rz: 0.35 * Math.sin(t * 9), rx: 0.25 * Math.sin(t * 7) }),
-    wide:  () => ({ rx: -0.06 })
+    wide:  () => ({ rx: -0.06 }),
+    drum:  t => ({ y: Math.abs(Math.sin(t * 6.5)) * 0.06, rx: -0.12 })
   };
   const BODY_TOAD = { talk: 3, show: 3, wave: 2.5, wide: 2 };
   // how long a voice takes to say a sentence (at rate 0.85, about 2.2 words a second); also the

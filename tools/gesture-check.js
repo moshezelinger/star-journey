@@ -195,6 +195,13 @@ const H = require("./harness");
     if (who !== "hero" && before && at > 16) endListen["ending " + at + " " + who] = listeners(who, before, samples);
     if (at === 4.5) await shot("8-follow-the-rainbow");
     if (at === 24.6) await shot("9-can-i-stay");
+    if (at === 21.5) {
+      // "Banana party!": the big ape beats his chest, both fists up before it, in turn
+      const p = (await pose()).ape, beat = await sway("ape", 8);
+      c.ok("\"Banana party!\": the big ape beats his chest (both arms up before it, moving)", p.arms.length >= 2 && p.arms.every(([x]) => x < -1.2) && beat > 0.25,
+        { arms: p.arms.map(a => a.map(v => +v.toFixed(2))), beat: +beat.toFixed(2) });
+      await shot("12-banana-party");
+    }
     if (at === 27.7) {
       const hw = await heroPose();
       const gap = (p) => Math.hypot(p.hR[0] - p.hL[0], p.hR[1] - p.hL[1], p.hR[2] - p.hL[2]);

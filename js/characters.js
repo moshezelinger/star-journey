@@ -399,7 +399,9 @@ const Characters = (() => {
     up:    (main, t, s) => ({ x: -2.7 + 0.15 * Math.sin(t * 12 + s), z: s * 0.32, e: -0.2 }),
     wide:  (main, t, s) => ({ x: -0.9, z: s * 1.05, e: -0.15 }),
     shy:   (main, t, s) => ({ x: -0.42, z: -s * 0.32, e: -0.75 }),
-    flail: (main, t, s) => ({ x: -1.3 + 1.2 * Math.sin(t * 9 + (s > 0 ? Math.PI : 0)), z: s * (1.0 + 0.45 * Math.sin(t * 7 + s * 2)), e: -0.5 })
+    flail: (main, t, s) => ({ x: -1.3 + 1.2 * Math.sin(t * 9 + (s > 0 ? Math.PI : 0)), z: s * (1.0 + 0.45 * Math.sin(t * 7 + s * 2)), e: -0.5 }),
+    // both fists beat the chest in turn (the big ape: "Banana party!")
+    drum:  (main, t, s) => { const hit = Math.max(0, Math.sin(t * 13 + (s > 0 ? Math.PI : 0))); return { x: -1.5 - 0.3 * hit, z: -s * (0.3 + 0.5 * hit), e: -1.4 }; }
   };
   // the head: x nods (down when positive), y turns, z tilts
   const HEADS = {
@@ -409,7 +411,8 @@ const Characters = (() => {
     up:   (t) => ({ x: -0.22, y: 0, z: 0.06 * Math.sin(t * 7) }),
     wave: (t) => ({ x: -0.05, y: 0, z: 0.1 * Math.sin(t * 5.5) }),
     shy:  (t) => ({ x: 0.36, y: 0.22, z: 0.12 }),
-    flail: (t) => ({ x: -0.15, y: 0.2 * Math.sin(t * 6), z: 0 })
+    flail: (t) => ({ x: -0.15, y: 0.2 * Math.sin(t * 6), z: 0 }),
+    drum: (t) => ({ x: -0.28, y: 0, z: 0.08 * Math.sin(t * 6.5) })
   };
   const _g0 = { x: 0, y: 0, z: 0 };
   function gesture(obj, name, k) {
