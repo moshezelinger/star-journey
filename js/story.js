@@ -89,37 +89,37 @@ const Story = (() => {
   // (js/dialogue.js), a new line replaces the last
   const LINES = {
     intro: [
-      [5.5,  "brother", "Look, bro! The lantern works!"],
-      [10.5, "hero",    "Our little star is the best!"],
-      [17.8, "dino",    "Yoshi?!"],
-      [20.3, "jr",      "Too happy! Way too happy!"],
-      [24.7, "jr",      "One sweep of my brush..."],
-      [29.0, "toad",    "Whoa! It's pulling me!"],
-      [32.9, "ape",     "Ooh-ooh!"],
-      [35.4, "brother", "Mariooo!"],
-      [37.8, "hero",    "I'll find you all and bring you home!"]
+      [5.5,  "brother", "תראה, אחי! הפנס עובד!"],
+      [10.5, "hero",    "הכוכב הקטן שלנו הכי טוב בעולם!"],
+      [17.8, "dino",    "יושי?!"],
+      [20.3, "jr",      "יותר מדי שמחים! הרבה יותר מדי!"],
+      [24.7, "jr",      "משיכה אחת במכחול שלי..."],
+      [29.0, "toad",    "וואו! משהו מושך אותי!"],
+      [32.9, "ape",     "אוּ־אוּ!"],
+      [35.4, "brother", "מריווו!"],
+      [37.8, "hero",    "אני אמצא את כולכם ואחזיר אתכם הביתה!"]
     ],
     ending: [
-      [4.5,  "hero",    "Follow the rainbow, everybody!"],
-      [9.3,  "brother", "Wheee! A rainbow slide!"],
-      [13.5, "dino",    "Yoshi! Yoshi!"],
-      [16.8, "toad",    "We're home! We're really home!"],
-      [21.5, "ape",     "Banana party!"],
-      [24.6, "jr",      "Can I stay too?"],
-      [27.7, "hero",    "Of course! Welcome home."]
+      [4.5,  "hero",    "כולם, אחריי על הקשת!"],
+      [9.3,  "brother", "ווייי! מגלשת קשת!"],
+      [13.5, "dino",    "יושי! יושי!"],
+      [16.8, "toad",    "הגענו הביתה! באמת חזרנו!"],
+      [21.5, "ape",     "מסיבת בננות!"],
+      [24.6, "jr",      "גם אני יכול להישאר?"],
+      [27.7, "hero",    "בטח! ברוך הבא הביתה."]
     ]
   };
   // the narrator: [real seconds, heading, text, colour]; the text shows in the story card
   // (js/drama.js) and is read aloud by the browser's own voice (Voices below)
   const NARRATION = {
     intro: [
-      [0.4,  "The Home Star", "Once, all the friends lived together on one little star.", "gold"],
-      [15.0, "The young villain", "Then the young villain came!", "violet"],
-      [43.2, "To Wind Gardens", "Each friend landed on a different star.", "blue"]
+      [0.4,  "כוכב הבית", "פעם כל החברים גרו יחד על כוכב אחד קטן.", "gold"],
+      [15.0, "באוזר ג׳וניור", "ואז הגיע באוזר ג׳וניור!", "violet"],
+      [43.2, "בדרך לגני הרוח", "כל אחד מהחברים נחת על כוכב אחר.", "blue"]
     ],
     ending: [
-      [0.3,  "The road home", "The young villain painted a rainbow road home.", "blue"],
-      [31.9, "The end", "And all the friends lived together again, on their little Home Star.", "gold"]
+      [0.3,  "הדרך הביתה", "באוזר ג׳וניור צייר דרך הביתה בצבעי הקשת.", "blue"],
+      [31.9, "סוף", "וכל החברים שוב חיו יחד על כוכב הבית הקטן שלהם.", "gold"]
     ]
   };
   // Gestures and behaviour (issue #92): what each character does with his hands and body, on the
@@ -199,8 +199,8 @@ const Story = (() => {
     function pick(sy) {
       if (!listening && sy.addEventListener) { listening = true; sy.addEventListener("voiceschanged", () => { voice = null; }); }
       if (voice) return voice;
-      const en = (sy.getVoices ? sy.getVoices() : []).filter(v => /^en([-_]|$)/i.test(v.lang));
-      voice = en.find(v => /natural|google|samantha|daniel|serena|karen|aria|jenny/i.test(v.name)) || en.find(v => v.localService) || en[0] || null;
+      const hebrew = (sy.getVoices ? sy.getVoices() : []).filter(v => /^(he|iw)([-_]|$)/i.test(v.lang));
+      voice = hebrew.find(v => v.localService) || hebrew[0] || null;
       return voice;
     }
     return {
@@ -212,7 +212,7 @@ const Story = (() => {
         const o = VOICE[who] || VOICE.narrator;
         sy.cancel();
         const u = new SpeechSynthesisUtterance(text);
-        u.lang = "en-US"; u.rate = o.rate; u.pitch = o.pitch;
+        u.lang = "he-IL"; u.rate = o.rate; u.pitch = o.pitch;
         const v = pick(sy); if (v) u.voice = v;
         u.onend = u.onerror = () => { if (utter === u) utter = null; };
         utter = u;

@@ -8,15 +8,15 @@ const Cosmos = (() => {
   const GALACTIC_POLE = new V3(0.44, 0.82, -0.36).normalize();
   const SUN = new V3(-1069, 147, -1684);
   const SECTORS = [
-    { name: "Comet Passage", landmark: new V3(209, 320, 219) },
-    { name: "Basalt Belt", landmark: new V3(575, 515, -150) },
-    { name: "Ink Nebula", landmark: new V3(200, 825, -875) },
-    { name: "Black Sun Reach", landmark: new V3(1070, 465, -1700) }
+    { name: "מעבר השביט", landmark: new V3(209, 320, 219) },
+    { name: "חגורת הבזלת", landmark: new V3(575, 515, -150) },
+    { name: "ערפילית הדיו", landmark: new V3(200, 825, -875) },
+    { name: "מרחב השמש השחורה", landmark: new V3(1070, 465, -1700) }
   ];
   const CORRIDORS = [
-    { name: "Comet Passage · Basalt Belt", through: [[277, 443, 272], [508, 590, 55]], seconds: 5.5 },
-    { name: "Basalt Belt · Ink Nebula", through: [[550, 585, -265], [267, 980, -820]], seconds: 7.1 },
-    { name: "Ink Nebula · Black Sun Reach", through: [[452, 875, -1120], [754, 560, -1470], [941, 510, -1705]], seconds: 6.5 }
+    { name: "מעבר השביט · חגורת הבזלת", through: [[277, 443, 272], [508, 590, 55]], seconds: 5.5 },
+    { name: "חגורת הבזלת · ערפילית הדיו", through: [[550, 585, -265], [267, 980, -820]], seconds: 7.1 },
+    { name: "ערפילית הדיו · מרחב השמש השחורה", through: [[452, 875, -1120], [754, 560, -1470], [941, 510, -1705]], seconds: 6.5 }
   ];
 
   function flight(index, start, startDir, end, endDir) {

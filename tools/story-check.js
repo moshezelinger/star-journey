@@ -69,7 +69,7 @@ const H = require("./harness");
   const b1 = await bubble();
   await atReal(6.6);
   const b2 = await bubble();
-  c.ok("a speech bubble with the brother's name types his line letter by letter", b1.line && b1.line.name === "Luigi" && b2.line && b2.line.who === "brother" &&
+  c.ok("a speech bubble with the brother's name types his line letter by letter", b1.line && b1.line.name === "לואיג׳י" && b2.line && b2.line.who === "brother" &&
     b1.line.shown.length > 0 && b2.line.shown.length > b1.line.shown.length && b2.line.text.startsWith(b2.line.shown), { first: b1.line, then: b2.line });
   c.ok("without speech in the browser, each typed letter beeps in his voice", b2.blips > b1.blips, { before: b1.blips, after: b2.blips });
   let hd = await headAt("brother");
@@ -204,7 +204,7 @@ const H = require("./harness");
   await shot("9-pullback");
   await at(20);
   r = await ev(() => ({ state: window.__dbg.state, shown: !document.getElementById("victory").classList.contains("hidden"), title: document.querySelector("#victory h2").textContent }));
-  c.ok("the homecoming ends on the victory screen", r.state === "VICTORY" && r.shown && /home/i.test(r.title), r);
+  c.ok("the homecoming ends on the victory screen", r.state === "VICTORY" && r.shown && r.title === "כולם חזרו הביתה!", r);
   await shot("10-victory");
   await ev(() => document.getElementById("menuBtn").click());
   r = await ev(() => ({ state: window.__dbg.state, home: window.__dbg.Story.debug.cast.brother.parent.visible }));
@@ -224,7 +224,7 @@ const H = require("./harness");
   // told to wait (auto = false).
   await ev(() => {
     const fake = { said: [], cancels: 0, auto: true, speaking: false, pending: false, getVoices: () => [], addEventListener() {},
-      speak(u) { if (u.text.trim()) this.said.push({ text: u.text, pitch: u.pitch, rate: u.rate }); if (this.auto && u.onend) u.onend(); },
+      speak(u) { if (u.text.trim()) this.said.push({ text: u.text, pitch: u.pitch, rate: u.rate, lang: u.lang }); if (this.auto && u.onend) u.onend(); },
       cancel() { this.cancels++; } };
     Object.defineProperty(window, "speechSynthesis", { configurable: true, value: fake });
   });
@@ -260,8 +260,8 @@ const H = require("./harness");
     c.ok(kind + ": every text comes, in order (" + p.beats.length + ")", w.seen.map(x => x.text).join("|") === p.beats.map(b => b.text).join("|"), w.seen.map(x => x.text));
     const loose = w.seen.filter(x => !x.held || !x.button || x.buttonStays);
     c.ok(kind + ": at each text the scene waits for Next, with the Next button showing", loose.length === 0, loose);
-    const wrong = p.beats.filter((b, i) => { const x = w.said[i], v = p.VOICE[b.who]; return !x || x.text !== b.text || Math.abs(x.pitch - v.pitch) > 1e-3 || Math.abs(x.rate - v.rate) > 1e-3; });   // the browser keeps them as 32-bit numbers
-    c.ok(kind + ": each text is said aloud in its speaker's voice", wrong.length === 0 && w.said.length === p.beats.length, { wrong, said: w.said.length });
+    const wrong = p.beats.filter((b, i) => { const x = w.said[i], v = p.VOICE[b.who]; return !x || x.text !== b.text || x.lang !== "he-IL" || Math.abs(x.pitch - v.pitch) > 1e-3 || Math.abs(x.rate - v.rate) > 1e-3; });   // the browser keeps them as 32-bit numbers
+    c.ok(kind + ": each text is said aloud in Hebrew in its speaker's voice", wrong.length === 0 && w.said.length === p.beats.length, { wrong, said: w.said.length });
     const narr = p.beats.filter(b => b.who === "narrator");
     c.ok(kind + ": each narrator sentence shows in the story card", narr.every(b => w.cards.some(k => k.heading === b.heading && k.text === b.text)), w.cards);
     c.ok(kind + ": with a speaking voice the typing beeps stay quiet", w.blips === 0, w.blips);
