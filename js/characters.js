@@ -246,6 +246,18 @@ const Characters = (() => {
     return c;
   }
   function addBlink(c, g) { c.blink.push({ g, next: 1 + Math.random() * 3, t: -1 }); }
+  // A mouth that opens while the character speaks (mouth()): a dark opening with a tongue on its
+  // own part, hung from its top edge under the lips (y, z on the head), w wide, h deep when fully
+  // open, d thick. It scales down from that edge; while closed it is hidden (no draw call).
+  function addMouth(c, head, o) {
+    const m = group(head, 0, o.y, o.z);
+    part()
+      .ball(0x3a1216, { at: [0, -o.h / 2, 0], size: [o.w, o.h / 2, o.d], seg: [12, 8] })
+      .ball(0xd8606a, { at: [0, -o.h * 0.78, o.d * 0.35], size: [o.w * 0.6, o.h * 0.2, o.d * 0.55], seg: [10, 6] })
+      .build(m, { noShadow: true });
+    m.visible = false; m.scale.y = 0.05;
+    c.mouth = m; c.mouthO = 0;
+  }
   // fit a built body to a height: scale the inner group and stand its lowest point on y = 0
   function fit(inner, height) {
     inner.updateMatrixWorld(true);
@@ -442,6 +454,17 @@ const Characters = (() => {
       out.x += (h.x - out.x) * G.k; out.y += (h.y - out.y) * G.k; out.z += (h.z - out.z) * G.k;
     }
     c.head.rotation.x += out.x; c.head.rotation.y += out.y; c.head.rotation.z += out.z;
+  }
+
+  // the mouth of the characters under obj that have one (addMouth), toward open (0..1) over dt:
+  // js/story.js gives the speaker the opening of the letter being typed, the others 0
+  function mouth(obj, open, dt) {
+    if (!obj) return;
+    for (const c of live) if (c.mouth && under(c.root, obj)) {
+      c.mouthO += (open - c.mouthO) * Math.min(1, dt * 22);
+      c.mouth.visible = c.mouthO > 0.05;
+      c.mouth.scale.y = Math.max(0.05, c.mouthO);
+    }
   }
 
   // a seat on a mount (the brother on the dinosaur, star 3) follows the body of whichever mount
@@ -850,6 +873,7 @@ const Characters = (() => {
     c.friend = true;                   // cheers with the hero (cheer())
     c.head = head;                     // it turns to look at the hero (look())
     addBlink(c, eyeG);
+    addMouth(c, head, { y: 0.04, z: 0.2, w: 0.06, h: 0.085, d: 0.026 });     // under the mustache
     c.walk = { legs, arms: [o.lantern ? null : arms[0].sw, arms[1].sw], elbows: [o.lantern ? null : arms[0].el, arms[1].el],
       stride: 1.3, full: 4, amp: 0.65, bob: inner, bobBase: inner.position.y, bobAmt: 0.03 * k, lean: 0.13, dip: 0.09 * k,
       // the hero's cross (strike): his units to this body's, thigh and shin+boot, upper arm and
@@ -1267,6 +1291,7 @@ const Characters = (() => {
     const c = rig(g, inner);
     c.head = head;                     // it turns to look at the hero (look())
     addBlink(c, eyeG);
+    addMouth(c, head, { y: -0.125, z: 0.318, w: 0.072, h: 0.09, d: 0.03 });     // under the fangs
     c.breathe = inner; c.breatheAmt = 0.02;
     c.walk = { legs, arms: [armL.sw, null], stride: 0.7, full: 3, amp: 0.6, bob: inner, bobBase: 0, bobAmt: 0.04 };
     const _h = new V3();
@@ -1569,7 +1594,7 @@ const Characters = (() => {
   }
 
   return {
-    update, drive, part, eyes, attach, mount, look, cheer, startle, gesture,
+    update, drive, part, eyes, attach, mount, look, cheer, startle, gesture, mouth,
     gestures: Object.keys(GESTURES).concat("cower"),
     brother, mushroomWalker, wingedTurtle, basaltBeetle, mineMonkey, youngVillain, inkSquid, bigApe, dinosaur, mushroomFriend, swampSnapper,
     get count() { return live.length; },

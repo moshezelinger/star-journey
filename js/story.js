@@ -262,6 +262,9 @@ const Story = (() => {
     if (g && !g.acked && !g.ready && beatReady(g)) { g.ready = true; env.showNext(true); }
     while (run.beat < run.beats.length && run.real >= run.beats[run.beat].at && (!run.gate || run.gate.acked)) startBeat(run.beats[run.beat++]);
     Dialogue.update(run.dt);
+    // the speaker's mouth moves with the letters as they are typed; the others' stay shut
+    const sp = Dialogue.speaking;
+    for (const w of WHO) if (w !== "hero") Characters.mouth(cast[w], sp && sp.obj === cast[w] ? sp.open : 0, run.dt);
   }
   // Next: finishes the typing of a line still being typed; otherwise lets the scene go on
   function next() {
@@ -736,7 +739,7 @@ const Story = (() => {
   function clearGestures() {
     if (env.P) env.P.gesture = null;
     if (run) run.heroBody = null;
-    for (const w in bodies) { bodies[w].position.set(0, 0, 0); bodies[w].rotation.set(0, 0, 0); Characters.gesture(cast[w], null); }
+    for (const w in bodies) { bodies[w].position.set(0, 0, 0); bodies[w].rotation.set(0, 0, 0); Characters.gesture(cast[w], null); Characters.mouth(cast[w], 0, 1); }
   }
   function flyCharacter(obj, pos, prev, up) {
     obj.position.copy(pos);

@@ -6,6 +6,7 @@
 // - as the young villain comes down the friends start and look up at him; in the whirl of paint
 //   they hold their arms before their faces;
 // - a friend flung into space moves his arms all along the way, not one fixed pose;
+// - the brother's and the young villain's mouths move while each says a line, and stay shut otherwise;
 // - at home the brothers give each other a high five (close, face to face, right hands meeting), then step back;
 // - at the end of the homecoming everyone waves;
 // - between stars the hero's pose changes along the way: a fist up at the launch, a fist ahead
@@ -116,6 +117,19 @@ const H = require("./harness");
     }
     return rows;
   };
+  // the mouths (the brother, the young villain): every frame of the scene, how open each is and
+  // whether he is the one saying a line
+  await ev(() => {
+    const mouth = Characters.mouth, S = window.__dbg.Story.debug, log = window.__mouths = [];
+    const rigOf = o => Characters.rigs().find(r => { if (!r.mouth) return false; for (let p = r.root; p; p = p.parent) if (p === o) return true; return false; });
+    Characters.mouth = function (obj, open, dt) {
+      mouth.apply(this, arguments);
+      for (const who of ["brother", "jr"]) if (obj === S.cast[who]) {
+        const r = rigOf(obj), sp = Dialogue.speaking;
+        if (r) log.push([+S.real.toFixed(3), who, +r.mouthO.toFixed(3), r.mouth.visible, !!(sp && sp.obj === obj)]);
+      }
+    };
+  });
   const listen = {};
   let introMoved = true;
   for (const [at, who] of lines.intro) {
@@ -135,6 +149,19 @@ const H = require("./harness");
     if (at === 20.3) await shot("4-too-happy");
   }
   c.ok("the opening: every line's speaker moves out of his rest pose within a second of his line", introMoved, moved);
+  // the mouth moves while its owner says a line (opens wide and shuts again, several times) and
+  // stays shut, hidden, the rest of the time (others speaking, or after his line)
+  const mouths = await ev(() => window.__mouths), mouthOf = {};
+  for (const who of ["brother", "jr"]) {
+    const rows = mouths.filter(r => r[1] === who), talk = rows.filter(r => r[4]);
+    const ends = talk.map(r => r[0]), quiet = rows.filter(r => !r[4] && !ends.some(t => Math.abs(r[0] - t) < 0.4));
+    let opens = 0, up = false;
+    for (const [, , o] of talk) { if (!up && o > 0.6) { opens++; up = true; } else if (up && o < 0.25) up = false; }
+    mouthOf[who] = { talkFrames: talk.length, opens, maxTalk: Math.max(...talk.map(r => r[2])), minTalk: Math.min(...talk.map(r => r[2])),
+      quietFrames: quiet.length, maxQuiet: Math.max(0, ...quiet.map(r => r[2])), shownQuiet: quiet.filter(r => r[3]).length };
+  }
+  c.ok("the brother's and the young villain's mouths open and shut while each says his lines, and stay shut otherwise",
+    Object.values(mouthOf).every(m => m.talkFrames > 20 && m.opens >= 4 && m.maxTalk > 0.8 && m.minTalk < 0.2 && m.quietFrames > 60 && m.maxQuiet < 0.06 && m.shownQuiet === 0), mouthOf);
   const turnedToward = (rows) => rows.filter(([, a0, a1]) => a1 < a0 - 8 || a1 < 15).length;
   const lookRows = Object.entries(listen).filter(([, rows]) => rows.length >= 2);
   c.ok("the opening: when a friend speaks (and two or more can see him), at least two listeners turn their heads to him",
