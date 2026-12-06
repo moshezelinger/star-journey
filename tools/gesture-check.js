@@ -11,7 +11,7 @@
 // - at the end of the homecoming everyone waves;
 // - between stars the hero's pose changes along the way: a fist up at the launch, a fist ahead
 //   in the middle, feet down and arms out before the landing; he flinches when the paint hits;
-//   after the landing he stands and walks as usual.
+//   on the new star he looks around and raises a fist, then stands and walks as usual (moving ends it at once).
 //   node tools/gesture-check.js            -> checks only
 //   node tools/gesture-check.js --shots    -> also writes tools/out/gesture-*.png
 const H = require("./harness");
@@ -212,10 +212,14 @@ const H = require("./harness");
   const hf = await heroPose();
   c.ok("the hero flies down to Wind Gardens lying forward with a fist ahead", hf.lay > 0.7 && hf.hR[2] > hf.head[2], hf);
   await shot("7-hero-flies");
-  // play starts clean
-  await ev(() => { const d = window.__dbg; for (let i = 0; i < 60 * 90 && d.state === "STORY"; i++) { if (d.Story.waiting) d.Story.next(); d.step(1); } d.step(10); });
+  // on star 1 (the opening watched to its end) he arrives as on every star: a look around and a
+  // fist; then play goes on clean
+  await ev(() => { const d = window.__dbg; for (let i = 0; i < 60 * 90 && d.state === "STORY"; i++) { if (d.Story.waiting) d.Story.next(); d.step(1); } d.step(20); });
+  const arrive1 = await heroPose();
+  c.ok("when play starts on star 1 he looks around (upright, his rig not turned)", arrive1.gesture.some(g => g.startsWith("look")) && Math.abs(arrive1.lay) < 0.05 && Math.abs(arrive1.turn) < 0.05, arrive1);
+  await ev(() => window.__dbg.step(120));
   const playPose = await heroPose();
-  c.ok("when play starts the hero carries no gesture: standing upright, rig not turned", playPose.gesture.length === 0 && Math.abs(playPose.lay) < 0.05 && Math.abs(playPose.turn) < 0.05, playPose);
+  c.ok("then he carries no gesture: standing upright, rig not turned", playPose.gesture.length === 0 && Math.abs(playPose.lay) < 0.05 && Math.abs(playPose.turn) < 0.05, playPose);
 
   // ---- the homecoming ----
   await ev(() => { window.goToStar(3); window.__dbg.step(30); finishJourney(); const d = window.__dbg; for (let i = 0; i < 60 * 4 && d.state === "VICTORY"; i++) d.step(1); });
@@ -313,9 +317,24 @@ const H = require("./harness");
       if (!near && d < 1.2) near = bones();
     }
     out.launch = launch; out.mid = mid; out.near = near;
-    // after the landing: a few frames of play
-    for (let i = 0; i < 90; i++) __dbg.step(1);
+    // after the landing: he looks around (the arrival scene), raises a fist, then plays as usual;
+    // the head's turn is measured against its turn once the arrival is over
+    const headQ = () => { player.updateMatrixWorld(true); return player.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(player.userData.bones.Head_011.getWorldQuaternion(new THREE.Quaternion())); };
+    const now = () => Object.assign(bones(), { gesture: (P.gesture || []).filter(g => g.k > 0.05).map(g => g.name + ":" + g.k.toFixed(2)), scene: Drama.id, t: P.arrival === null ? null : +P.arrival.toFixed(2) });
+    let lookQ = null, lookYaw = 0;
+    for (let i = 0; i < 150; i++) {
+      __dbg.step(1);
+      if (P.arrival !== null && P.arrival >= 0.28 && P.arrival < 0.7) { const q = headQ(); if (!lookQ) { out.look = now(); lookQ = []; } lookQ.push(q); }
+      if (P.arrival !== null && P.arrival >= 1.25 && !out.fist) out.fist = now();
+    }
     out.after = Object.assign(bones(), { gesture: !!P.gesture, state: __dbg.state });
+    const q0 = headQ();
+    out.look.yaw = +Math.max(...lookQ.map(q => q.angleTo(q0))).toFixed(2);
+    // the arrival again, now outside a scene: a step forward ends it at once
+    P.arrival = 0.3; __dbg.step(2);
+    const before = !!P.gesture;
+    keys["KeyW"] = true; __dbg.step(2); keys["KeyW"] = false;
+    out.cancel = { before, after: !!P.gesture, arrival: P.arrival };
     // the ambush on the flight out of star 2: the paint hits and he flinches
     __dbg.goTo(1);
     P.painted = false;
@@ -342,7 +361,11 @@ const H = require("./harness");
   c.ok("in the middle of the flight he lies forward with a fist ahead", mid && mid.lay > 0.7 && mid.hR[2] > mid.head[2], mid);
   c.ok("near the next star his feet come down and his arms go out (upright, knees bent)", near && near.lay < 0.25 && near.knee > 0.4 && Math.abs(near.hR[0] - near.hL[0]) > 0.6, near);
   c.ok("his pose changes along the flight (not frozen)", launch && mid && near && launch.hR.join() !== mid.hR.join() && mid.hR.join() !== near.hR.join(), { launch: launch && launch.hR, mid: mid && mid.hR, near: near && near.hR });
-  c.ok("after the landing he stands and walks as usual (no gesture, upright)", after.state === "PLAYING" && !after.gesture && Math.abs(after.lay) < 0.05, after);
+  const { look, fist, cancel } = flight;
+  c.ok("on landing on a new star he looks around (the head turns to the side) in the arrival scene", look && look.scene === "arrival" && look.gesture.some(g => g.startsWith("look")) && look.yaw > 0.4, look);
+  c.ok("then he raises a fist over his head", fist && fist.gesture.some(g => g.startsWith("fist")) && fist.hR[1] > fist.head[1], fist);
+  c.ok("after the arrival he stands and walks as usual (no gesture, upright)", after.state === "PLAYING" && !after.gesture && Math.abs(after.lay) < 0.05, after);
+  c.ok("moving ends the arrival's gesture at once", cancel.before && !cancel.after && cancel.arrival === null, cancel);
   c.ok("in the young villain's ambush he flinches when the paint hits (hands before his face)", flinch && flinch.gesture.some(g => g.startsWith("cower")) && flinch.hR[1] > flinch.sR[1] - 0.15 && flinch.hR[2] > flinch.sR[2], flinch);
   const { wipe, wipeHands } = flight, gap3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   const sweep = wipeHands && wipeHands.length ? Math.max(...wipeHands) - Math.min(...wipeHands) : 0;

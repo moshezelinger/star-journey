@@ -951,7 +951,7 @@ const Story = (() => {
     poseHero(dt, UP, false);
   }
 
-  function finish() {
+  function finish(skipped) {      // skipped: Skip pressed (the opening then has no arrival on star 1)
     if (!run || run.done) return;
     run.done = true;
     Dialogue.clear();
@@ -966,7 +966,7 @@ const Story = (() => {
       env.playerRig.position.y = 0;
       rainbow.tubes.forEach(tb => tb.geometry.setDrawRange(0, Infinity));
     }
-    env.onEnd(run.kind);
+    env.onEnd(run.kind, !!skipped);
   }
 
   function update(dt) {
@@ -986,7 +986,7 @@ const Story = (() => {
     if (run && !run.done) { run.dt = dt; beats(); }
   }
   // a tap or a key: straight to the end of the scene (not in its first moment, so the tap on Play does not skip it)
-  function skip(force) { if (run && !run.done && (force || run.real > 0.3)) { Voices.stop(); env.showNext(false); finish(); } }
+  function skip(force) { if (run && !run.done && (force || run.real > 0.3)) { Voices.stop(); env.showNext(false); finish(true); } }
 
   return {
     attach(e) { env = e; },

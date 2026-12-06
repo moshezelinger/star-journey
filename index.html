@@ -982,7 +982,8 @@ const P = {
   flutterT: 0,       // star 3: the dinosaur's flutter time left
   dashT: 0, dashed: false,   // star 4: the dash out of a double jump (time left, used in this jump)
   coins: 0,          // coins carry across the stars (abilities in stars 3 and 4)
-  painted: false     // hit by the young villain's paint on the way from star 2 (the opening of star 3)
+  painted: false,    // hit by the young villain's paint on the way from star 2 (the opening of star 3)
+  arrival: null      // seconds since he landed on a new star (his look around and fist, ARRIVAL), or null
 };
 const PUNCH_TIME = 0.38;
 const UPPERCUT_TIME = 0.74, UPPERCUT_WINDUP = 0.15, FIRE_TAP_WINDOW = 0.24;
@@ -1995,7 +1996,7 @@ function beginStory(kind) {
   Story.start(kind);
   applySky();
 }
-function endStory(kind) {
+function endStory(kind, skipped) {
   ui.skip.classList.remove("on");
   document.body.classList.remove("story-scene");
   if (kind === "intro") {
@@ -2005,6 +2006,7 @@ function endStory(kind) {
     startTime = performance.now();
     fadeFlash();
     enterPlay();
+    if (!skipped) P.arrival = 0;                  // watched to the end: he looks around star 1 and raises a fist
   } else {
     state = S.VICTORY;           // the homecoming holds its last shot (updateVictory)
     applySky();
@@ -2186,6 +2188,7 @@ function goToMenu() {
 
 function startTransition(nextIndex) {
   state = S.TRANSITION;
+  P.arrival = null;
   stickEnd();
   if (!Drama.sound("launch", Audio)) Audio.launch();
   Drama.pulse("blue");
@@ -2640,8 +2643,20 @@ const HERO_GESTURES = {
   // the right hand up high, open, a little inward: a high five (his brother, at home)
   five:  () => ({ R: [0.1, 0.82, 0.56], eR: 0.05, fistR: 0 }),
   // the back of the hand wipes across the face, side to side (the paint, after the ambush)
-  wipe:  t => ({ R: [-0.22 + 0.55 * Math.sin(t * 8), -0.05, 0.95], eR: 1.7, L: [0.3, -0.85, 0.3], eL: 0.3, back: 0.08 })
+  wipe:  t => ({ R: [-0.22 + 0.55 * Math.sin(t * 8), -0.05, 0.95], eR: 1.7, L: [0.3, -0.85, 0.3], eL: 0.3, back: 0.08 }),
+  // the head (and a little of the chest) turns to his left, to his right and back: a look around
+  look:  t => ({ head: 0.75 * Math.sin(t * 7.4) })
 };
+// The arrival on a new star (issue #92): the hero looks around, left and right, then raises a
+// fist; the fist comes down by `end`. It plays during the arrival scene (the world paused) and
+// on into play, where moving, jumping or a punch ends it at once. Star 1 has it at the end of the
+// opening (unless the opening was skipped). t: seconds since the landing.
+const ARRIVAL = { end: 1.85 };
+function arrivalGesture(t) {
+  const ss = THREE.MathUtils.smoothstep;
+  return [{ name: "look", k: ss(t, 0.05, 0.22) * (1 - ss(t, 0.78, 0.95)), t: t - 0.08 },
+    { name: "fist", k: ss(t, 0.82, 1.1) * (1 - ss(t, 1.5, ARRIVAL.end)), t }];
+}
 const _gDir = new THREE.Vector3(), _gQ = new THREE.Quaternion();
 function aimHeroArm(A, E, dir, w) {
   E.getWorldPosition(armFrom);
@@ -2669,6 +2684,7 @@ function heroGesture(b, rest, G) {
     if (b.FootR_08) b.FootR_08.rotation.z += -0.5 * k;
   }
   if (g.back) playerRig.rotation.x -= g.back * k;
+  if (g.head) { turnBone(b.Head_011, HERO_UP, g.head * k); turnBone(b.Spine2_010, HERO_UP, g.head * 0.3 * k); }
   if (g.knees) {
     if (b.KneeL_04) b.KneeL_04.rotation.z += (rest.KneeL_04.z + g.knees - b.KneeL_04.rotation.z) * k;
     if (b.KneeR_07) b.KneeR_07.rotation.z += (rest.KneeR_07.z - g.knees - b.KneeR_07.rotation.z) * k;
@@ -2696,6 +2712,9 @@ function updatePlaying(dt) {
     jumpQueued = false; resetPunchInput();
     const level = levelOf(active);
     if (level && !Drama.pauseWorld) level.update(dt, wgFrame());
+    if (P.arrival !== null && Drama.id === "arrival") {        // the arrival scene: he looks around, a fist up
+      P.arrival += dt; P.gesture = arrivalGesture(P.arrival); poseHero(dt, P.up);
+    }
     return;
   }
   // camera yaw from input
@@ -2943,6 +2962,11 @@ function updatePlaying(dt) {
 
   const previousStep = Math.floor((P.walkPhase + Math.PI / 2) / Math.PI);
   P.gesture = null;                 // the scenes' and the flights' gestures (issue #92) stay out of play
+  if (P.arrival !== null) {         // but for the end of the arrival on a star, until he moves
+    P.arrival += dt;
+    if (moving || !P.grounded || P.punchT > 0 || P.arrival > ARRIVAL.end) P.arrival = null;
+    else P.gesture = arrivalGesture(P.arrival);
+  }
   poseHero(dt, up);
   // footsteps (issue #34): a sound and a print each time a foot comes down
   const stepSpeed = new THREE.Vector3().copy(P.vel).sub(up.clone().multiplyScalar(P.vel.dot(up))).length();
@@ -3209,6 +3233,7 @@ function updateTransition(dt) {
     villain.g.visible = false; villainPaint.visible = false;
     landOnPlanet(tr.next, tr.endDir);
     state = S.PLAYING;
+    P.arrival = 0;                                // he looks around his new star and raises a fist
     hintOff();                                    // a hint from the last star does not follow the hero
     if (!playScene("arrival", {
       score: active.def.theme, heading: "Star " + (tr.next + 1), text: active.name, color: "blue",
