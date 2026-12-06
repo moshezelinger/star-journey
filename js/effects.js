@@ -347,10 +347,12 @@ const GameFx = (() => {
     uniform float uTime, uSpeed, uLen;
     uniform vec3 uSpine[9];
     uniform vec3 uSide, uUp;
-    varying vec2 vUv; varying float vK; varying float vSeed; varying float vR;
+    varying vec2 vUv; varying float vK; varying float vSeed; varying float vR; varying float vSpark;
     void main() {
       float age = uTime - aB.x, k = age / aB.y;
       vK = k; vSeed = aB.z; vUv = position.xy + 0.5;
+      // about one piece in eight is a spark: a small hot speck thrown out of the stream in an arc
+      vSpark = step(fract(aB.z * 91.7), 0.12);
       if (k < 0.0 || k > 1.0) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
       // out along the spine at the stream's speed; near its own end it slows and lingers
       float end = uLen * (0.72 + 0.33 * fract(aB.z * 7.31));
@@ -365,7 +367,9 @@ const GameFx = (() => {
       // (a wave runs down the whole stream, and each piece flutters on its own)
       c += uSide * (s1 * 2.0 * w + 0.045 * r * sin(uTime * 9.0 - r * 0.9) + 0.035 * r * sin(uTime * 17.0 + aB.z * 6.0));
       c += uUp * (s2 * w * 0.7 + 1.5 * k * k + 1.1 * smoothstep(0.6, 1.0, k));
-      float size = aB.w * (0.35 + 0.9 * r / uLen + 0.45 * k);
+      // a spark leaves the stream sideways and up, and falls back as it dies
+      c += vSpark * (uSide * s1 * 9.0 * k + uUp * (7.0 * k - 8.0 * k * k));
+      float size = mix(aB.w * (0.35 + 0.9 * r / uLen + 0.45 * k), 0.24 * (1.0 - 0.45 * k), vSpark);
       vec4 mv = viewMatrix * vec4(c, 1.0);
       mv.xy += position.xy * size * vec2(1.0, 1.25);       // a little taller than wide: tongues of fire
       gl_Position = projectionMatrix * mv;
@@ -373,7 +377,7 @@ const GameFx = (() => {
     }`;
   const FLAME_FS = `
     uniform float uTime, uSmoke;
-    varying vec2 vUv; varying float vK; varying float vSeed; varying float vR;
+    varying vec2 vUv; varying float vK; varying float vSeed; varying float vR; varying float vSpark;
     float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float noise(vec2 p) {
       vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -381,6 +385,12 @@ const GameFx = (() => {
     }
     void main() {
       vec2 p = vUv - 0.5;
+      if (vSpark > 0.5) {
+        float g = smoothstep(0.5, 0.1, length(p)) * (1.0 - vK);
+        if (g < 0.01) discard;
+        gl_FragColor = vec4(mix(vec3(1.0, 0.95, 0.6), vec3(1.0, 0.45, 0.08), vK) * g * 1.4, 0.0);
+        return;
+      }
       // the pattern runs upward through the piece, so its edge licks up like a flame
       vec2 o = vec2(vSeed * 17.0, vSeed * 9.0 - uTime * 3.4);
       float n = 0.62 * noise(vUv * 3.2 + o) + 0.38 * noise(vUv * 7.5 + o * 1.7);
@@ -422,7 +432,7 @@ const GameFx = (() => {
     uSide.value.copy(side); uUp.value.copy(up); uLen.value = len; uSpeed.value = speed;
     if (power > 0) {
       const A = flm.mesh.geometry.attributes.aB, travel = len / speed;
-      flm.acc += dt * 240 * power;
+      flm.acc += dt * 270 * power;
       while (flm.acc > 1) {
         flm.acc -= 1;
         const j = flm.head; flm.head = (flm.head + 1) % flm.n;
@@ -457,8 +467,9 @@ const GameFx = (() => {
   const BALL_VS = `
     attribute vec3 aP; attribute vec4 aB;          // where it was born; birth, life, seed, size
     uniform float uTime; uniform vec3 uUp;
-    varying vec2 vUv; varying float vK; varying float vSeed; varying float vR;
+    varying vec2 vUv; varying float vK; varying float vSeed; varying float vR; varying float vSpark;
     void main() {
+      vSpark = 0.0;
       float age = uTime - aB.x, k = age / aB.y;
       vK = k; vSeed = aB.z; vUv = position.xy + 0.5; vR = 0.5 * k;
       if (k < 0.0 || k > 1.0) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
