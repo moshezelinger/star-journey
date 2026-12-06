@@ -1628,7 +1628,7 @@ const WindGardens = (() => {
     hooks.toast("לואיג׳י!", 2400);
     hooks.hint("מצאתם את לואיג׳י! למטה התגלגלה עגלה ועליה האותיות DK.", 7000);
     if (!hooks.scene("brother-found", {
-      score: "reunion", heading: "מעל תחנת הרוח", text: "הפנס הוביל אתכם לכאן",
+      score: "reunion", heading: "מעל תחנת הרוח", text: "העששית הובילה אתכם לכאן",
       duration: 1.55, frame: () => cameraShot(P)
     })) env.Audio.victory();
     else Characters.cheer();
@@ -1883,7 +1883,7 @@ const WindGardens = (() => {
   function objective() {
     if (S.rescued) return S.rescueT > 5.4 ? "לואיג׳י ניצל! היכנסו לשער" : "לואיג׳י ניצל!";
     if (S.climbReady) return "טפסו בסולם אל לואיג׳י";
-    return "מצאו את הפנס של לואיג׳י";
+    return "מצאו את העששית של לואיג׳י";
   }
 
   // ---- debug / test access ----

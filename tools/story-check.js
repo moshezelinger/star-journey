@@ -71,7 +71,7 @@ const H = require("./harness");
   const b2 = await bubble();
   c.ok("a speech bubble with the brother's name types his line letter by letter", b1.line && b1.line.name === "לואיג׳י" && b2.line && b2.line.who === "brother" &&
     b1.line.shown.length > 0 && b2.line.shown.length > b1.line.shown.length && b2.line.text.startsWith(b2.line.shown), { first: b1.line, then: b2.line });
-  c.ok("without speech in the browser, each typed letter beeps in his voice", b2.blips > b1.blips, { before: b1.blips, after: b2.blips });
+  c.ok("without browser speech, subtitles type silently", b2.blips === b1.blips, { before: b1.blips, after: b2.blips });
   let hd = await headAt("brother");
   c.ok("the bubble is on screen, just over his head", inside(b2) && b2.rect.y + b2.rect.h < hd.y && b2.rect.y + b2.rect.h > hd.y - 80 && hd.x > b2.rect.x && hd.x < b2.rect.x + b2.rect.w, { rect: b2.rect, head: hd });
   await shot("2a-speech");
@@ -210,21 +210,13 @@ const H = require("./harness");
   r = await ev(() => ({ state: window.__dbg.state, home: window.__dbg.Story.debug.cast.brother.parent.visible }));
   c.ok("Main Menu leaves the Home Star hidden", r.state === "MENU" && !r.home, r);
 
-  // ---- the voices: each one makes sound, without clipping ----
-  r = await ev(async () => { const out = {};
-    for (const who in Dialogue.VOICES) { const a = await Dialogue.debug.render(who, "Hello there, friend! Are you ready?", 22050);
-      let peak = 0, sum = 0; for (const x of a) { peak = Math.max(peak, Math.abs(x)); sum += x * x; }
-      out[who] = { peak: +peak.toFixed(2), rms: +Math.sqrt(sum / a.length).toFixed(3) }; }
-    return out; });
-  c.ok("every character's voice is heard and does not clip", Object.values(r).every(v => v.rms > 0.004 && v.peak < 0.9), r);
-
   // ---- Next, and a voice for each speaker (issue #31, Moshe 2.12: "a button to go on to the next
   // text, so we do not miss parts while reading"; "a sound of each character") ----
   // A fake speech engine records what is said and in which voice; it ends each line at once unless
   // told to wait (auto = false).
   await ev(() => {
     const fake = { said: [], cancels: 0, auto: true, speaking: false, pending: false, getVoices: () => [], addEventListener() {},
-      speak(u) { if (u.text.trim()) this.said.push({ text: u.text, pitch: u.pitch, rate: u.rate, lang: u.lang }); if (this.auto && u.onend) u.onend(); },
+      speak(u) { this.said.push({ text: u.text, pitch: u.pitch, rate: u.rate, lang: u.lang }); if (this.auto && u.onend) u.onend(); },
       cancel() { this.cancels++; } };
     Object.defineProperty(window, "speechSynthesis", { configurable: true, value: fake });
   });
@@ -260,19 +252,22 @@ const H = require("./harness");
     c.ok(kind + ": every text comes, in order (" + p.beats.length + ")", w.seen.map(x => x.text).join("|") === p.beats.map(b => b.text).join("|"), w.seen.map(x => x.text));
     const loose = w.seen.filter(x => !x.held || !x.button || x.buttonStays);
     c.ok(kind + ": at each text the scene waits for Next, with the Next button showing", loose.length === 0, loose);
-    const wrong = p.beats.filter((b, i) => { const x = w.said[i], v = p.VOICE[b.who]; return !x || x.text !== b.text || x.lang !== "he-IL" || Math.abs(x.pitch - v.pitch) > 1e-3 || Math.abs(x.rate - v.rate) > 1e-3; });   // the browser keeps them as 32-bit numbers
-    c.ok(kind + ": each text is said aloud in Hebrew in its speaker's voice", wrong.length === 0 && w.said.length === p.beats.length, { wrong, said: w.said.length });
+    c.ok(kind + ": no text is sent to the browser speech engine", w.said.length === 0, w.said);
     const narr = p.beats.filter(b => b.who === "narrator");
     c.ok(kind + ": each narrator sentence shows in the story card", narr.every(b => w.cards.some(k => k.heading === b.heading && k.text === b.text)), w.cards);
-    c.ok(kind + ": with a speaking voice the typing beeps stay quiet", w.blips === 0, w.blips);
+    c.ok(kind + ": subtitles have no synthetic character sounds", w.blips === 0, w.blips);
     c.ok(kind + ": after the last Next the scene ends", w.state !== "STORY", w.state);
   };
   await ev(() => { goToMenu(); startGame(); });
   judge("opening", await gates(), await plan("intro"));
   await ev(() => { window.goToStar(3); window.__dbg.step(30); finishJourney(); const d = window.__dbg; for (let i = 0; i < 60 * 4 && d.state === "VICTORY"; i++) d.step(1); });
   judge("homecoming", await gates(), await plan("ending"));
-  r = await ev(() => { const V = window.__dbg.Story.debug.VOICE; const k = Object.values(V).map(v => v.pitch + "/" + v.rate); return { n: k.length, distinct: new Set(k).size, V }; });
-  c.ok("each speaker has his own voice (pitch and speed)", r.n === r.distinct && r.n === 8, r);   // with Bowser's, for star 4's talks (issue #117)
+  r = await ev(() => { const v = window.__dbg.Story.voice, sy = window.speechSynthesis;
+    sy.said.length = 0; window.__dbg.Story.unlockSpeech();
+    const accepted = v.say("bowser", "בדיקת דיבוב", 0);
+    return { accepted, available: v.available, busy: v.busy, speaking: v.speaking(0), calls: sy.said.length };
+  });
+  c.ok("shared level dialogue and Play never activate speech", !r.accepted && !r.available && !r.busy && !r.speaking && r.calls === 0, r);
 
   // Next while a line is still typing shows it in full; a tap is Next, not a skip; the Next button
   r = await ev(() => { const d = window.__dbg; goToMenu(); startGame(); for (let i = 0; i < 60 * 12 && !(d.Story.debug.gate && d.Story.debug.gate.who === "brother"); i++) { if (d.Story.waiting) d.Story.next(); d.step(1); }
@@ -305,7 +300,7 @@ const H = require("./harness");
   r = await ev(() => { const d = window.__dbg, sy = window.speechSynthesis; sy.auto = false; goToMenu(); startGame(); d.step(60 * 2); return { speaking: d.Story.speaking, cancels: sy.cancels }; });
   await page.keyboard.press("Escape");
   const after = await ev(() => { const sy = window.speechSynthesis; sy.auto = true; return { speaking: window.__dbg.Story.speaking, cancels: sy.cancels, state: window.__dbg.state }; });
-  c.ok("a skip stops the voice", r.speaking && !after.speaking && after.cancels > r.cancels && after.state === "PLAYING", { before: r, after });
+  c.ok("skipping silent dialogue resumes play", !r.speaking && !after.speaking && after.state === "PLAYING", { before: r, after });
 
   // ---- cost ----
   const worst = Object.values(costs).reduce((a, b) => ({ calls: Math.max(a.calls, b.calls), tris: Math.max(a.tris, b.tris) }), { calls: 0, tris: 0 });

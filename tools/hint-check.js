@@ -67,7 +67,7 @@ const vis = (page) => page.evaluate(() => {
     c.ok("a plain cheer shows at the right edge", v.toast && v.toastLeft > v.W * .64);
     await page.waitForTimeout(1500);
     c.ok("and fades by itself", !(await vis(page)).toast);
-    const goals = [/פנס/, /חבטות/, /מריו/, /מכתש/];
+    const goals = [/עששית/, /חבטות/, /מריו/, /מכתש/];
     await page.evaluate(() => { window.__dbg.pause = true; });
     for (let i = 0; i < goals.length; i++) {
       await page.evaluate(i => { goToStar(i); hint("Current route hint."); }, i);

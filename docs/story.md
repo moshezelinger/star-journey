@@ -160,3 +160,11 @@ Measured (headless Chromium, 1280x720), draw calls / triangles: space 30/144k, v
 With the mushrooms, the Toad houses and the castle (3.12.2026): space 54/215k, village 57/290k, the young villain 75/297k, the whirl 75/297k, the scatter 77/298k, the flight 37/229k, the landing 35/226k, the rainbow 55/221k, home 72/320k, the pull back 64/137k. The worst frame is 77 draw calls and 320k triangles, still within the budget, but with only 30k triangles to spare. Play frames are unchanged: the Home Star is hidden there.
 
 Not checked: a real phone, and a child watching it.
+
+## Text-only dialogue (Moshe, 6.12.2026)
+
+This supersedes the earlier voice requirements above. Character dialogue and narrator cards
+remain visible, with typing, Next and Skip. Browser speech and the synthetic per-letter
+character sounds are disabled throughout the opening, homecoming and level conversations.
+Music and gameplay sound effects retain their existing controls. Luigi’s lantern is called
+״עששית״ in the opening, navigation objective and reunion card.
