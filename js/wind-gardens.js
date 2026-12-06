@@ -1546,7 +1546,7 @@ const WindGardens = (() => {
     hooks.hint("You found Luigi! Something with the letters DK rolled in below.", 7000);
     if (!hooks.scene("brother-found", {
       score: "reunion", heading: "Above the windmill", text: "The lantern led you here",
-      duration: 1.55, frame: () => cameraShot(P)
+      duration: 1.55, frame: () => cameraShot(P), act: { hero: "wave" }     // he waves back to his brother
     })) env.Audio.victory();
     else Characters.cheer();
     env.Particles.spawn(luigi.g.getWorldPosition(new V3()).add(new V3(0, 2, 0)), 0xffe08a, 40, 5);

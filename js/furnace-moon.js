@@ -1494,6 +1494,9 @@ const FurnaceMoon = (() => {
   }
 
   // ---- the cages, the friends and what each of them does once free ----
+  // the gesture each friend makes in the scene as his cage bursts (Characters.gesture; the
+  // mushroom friend's model has no arms: he only cheers)
+  const FREE_GESTURE = { luigi: "wave", yoshi: "up", dk: "drum", toad: "wave" };
   function freeCage(i, ctx, up, fwd) {
     const c = LAYOUT.cages[i];
     S.cages[i] = "open"; cageSolids[i].gone = true; S.cageMeshes[i].g.visible = false;
@@ -1503,6 +1506,11 @@ const FurnaceMoon = (() => {
     if (!ctx.scene("cage-" + c.who, {
       score: "solve", heading: "Basalt cage broken", text: "A friend is free",
       color: "gold", duration: 1.05, pauseWorld: true,
+      act: { hero: "fist", friend: [friends[c.who], FREE_GESTURE[c.who]] },   // the friend's own way of saying "free!"
+      progress() {                                 // he turns to the hero for it (the world is paused; play turns him back)
+        const at = dirAt(S.friendAt[c.who].s, S.friendAt[c.who].l);
+        faceObj(friends[c.who], at, GameShared.projectTangent(fwd.clone().negate(), at).normalize());
+      },
       frame: () => ctx.subjectFrame(worldPos(c.s, c.l, 1.6), 5.5, 1.85, -1.5)
     })) ctx.Audio.victory();
     else Characters.cheer();

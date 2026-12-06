@@ -320,21 +320,21 @@ const H = require("./harness");
     // after the landing: he looks around (the arrival scene), raises a fist, then plays as usual;
     // the head's turn is measured against its turn once the arrival is over
     const headQ = () => { player.updateMatrixWorld(true); return player.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(player.userData.bones.Head_011.getWorldQuaternion(new THREE.Quaternion())); };
-    const now = () => Object.assign(bones(), { gesture: (P.gesture || []).filter(g => g.k > 0.05).map(g => g.name + ":" + g.k.toFixed(2)), scene: Drama.id, t: P.arrival === null ? null : +P.arrival.toFixed(2) });
+    const now = () => Object.assign(bones(), { gesture: (P.gesture || []).filter(g => g.k > 0.05).map(g => g.name + ":" + g.k.toFixed(2)), scene: Drama.id, t: P.act ? +P.act.t.toFixed(2) : null });
     let lookQ = null, lookYaw = 0;
     for (let i = 0; i < 150; i++) {
       __dbg.step(1);
-      if (P.arrival !== null && P.arrival >= 0.28 && P.arrival < 0.7) { const q = headQ(); if (!lookQ) { out.look = now(); lookQ = []; } lookQ.push(q); }
-      if (P.arrival !== null && P.arrival >= 1.25 && !out.fist) out.fist = now();
+      if (P.act && P.act.t >= 0.28 && P.act.t < 0.7) { const q = headQ(); if (!lookQ) { out.look = now(); lookQ = []; } lookQ.push(q); }
+      if (P.act && P.act.t >= 1.25 && !out.fist) out.fist = now();
     }
     out.after = Object.assign(bones(), { gesture: !!P.gesture, state: __dbg.state });
     const q0 = headQ();
     out.look.yaw = +Math.max(...lookQ.map(q => q.angleTo(q0))).toFixed(2);
     // the arrival again, now outside a scene: a step forward ends it at once
-    P.arrival = 0.3; __dbg.step(2);
+    P.act = arrivalAct(); P.act.t = 0.3; __dbg.step(2);
     const before = !!P.gesture;
     keys["KeyW"] = true; __dbg.step(2); keys["KeyW"] = false;
-    out.cancel = { before, after: !!P.gesture, arrival: P.arrival };
+    out.cancel = { before, after: !!P.gesture, act: P.act };
     // the ambush on the flight out of star 2: the paint hits and he flinches
     __dbg.goTo(1);
     P.painted = false;
@@ -365,13 +365,78 @@ const H = require("./harness");
   c.ok("on landing on a new star he looks around (the head turns to the side) in the arrival scene", look && look.scene === "arrival" && look.gesture.some(g => g.startsWith("look")) && look.yaw > 0.4, look);
   c.ok("then he raises a fist over his head", fist && fist.gesture.some(g => g.startsWith("fist")) && fist.hR[1] > fist.head[1], fist);
   c.ok("after the arrival he stands and walks as usual (no gesture, upright)", after.state === "PLAYING" && !after.gesture && Math.abs(after.lay) < 0.05, after);
-  c.ok("moving ends the arrival's gesture at once", cancel.before && !cancel.after && cancel.arrival === null, cancel);
+  c.ok("moving ends the arrival's gesture at once", cancel.before && !cancel.after && cancel.act === null, cancel);
   c.ok("in the young villain's ambush he flinches when the paint hits (hands before his face)", flinch && flinch.gesture.some(g => g.startsWith("cower")) && flinch.hR[1] > flinch.sR[1] - 0.15 && flinch.hR[2] > flinch.sR[2], flinch);
   const { wipe, wipeHands } = flight, gap3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   const sweep = wipeHands && wipeHands.length ? Math.max(...wipeHands) - Math.min(...wipeHands) : 0;
   c.ok("then he wipes the paint off his face (the right hand before it, going from side to side)",
     wipe && wipe.gesture.some(g => g.startsWith("wipe")) && gap3(wipe.hR, wipe.head) < 0.45 && wipe.hR[2] > wipe.head[2] - 0.05 && sweep > 0.08,
     wipe && { hR: wipe.hR, head: wipe.head, gap: +gap3(wipe.hR, wipe.head).toFixed(2), sweep: +sweep.toFixed(2), gesture: wipe.gesture });
+
+  // ---- the short scenes inside the levels ----
+  // in the middle of each scene: the hero's act (his hand up) and, where there is one, the freed
+  // friend's gesture (the big ape beats his chest, turned to the hero); after it nothing is left
+  const sceneNow = (friendKey) => ev((friendKey) => {
+    const d = window.__dbg, b = player.userData.bones, V = THREE.Vector3; player.updateMatrixWorld(true);
+    const W = n => player.worldToLocal(b[n].getWorldPosition(new V())).toArray().map(x => +x.toFixed(2));
+    const o = friendKey && eval("(" + friendKey + ")")();
+    let friend = null;
+    if (o) {
+      const show = x => { for (let p = x; p; p = p.parent) { if (!p.visible) return false; if (p.isScene) return true; } return false; };
+      const rig = Characters.rigs().find(r => r.walk && r.walk.arms.length && show(r.probe) && (() => { for (let p = r.root; p; p = p.parent) if (p === o) return true; return false; })());
+      const at = o.getWorldPosition(new V()), up = at.clone().sub(d.active.center).normalize();
+      const fwd = new V(0, 0, 1).transformDirection(o.matrixWorld), to = P.pos.clone().sub(at);
+      to.addScaledVector(up, -to.dot(up)).normalize(); fwd.addScaledVector(up, -fwd.dot(up)).normalize();
+      friend = { gest: rig && rig.gest ? rig.gest.map(g => g.name).join() : null, arms: rig ? rig.walk.arms.map(A => A && +A.rotation.x.toFixed(2)) : [], facing: +fwd.dot(to).toFixed(2) };
+    }
+    return { scene: Drama.id, act: P.act && P.act.scene, gesture: (P.gesture || []).filter(g => g.k > 0.05).map(g => g.name), hR: W("HandR_028"), head: W("Head_011"), friend };
+  }, friendKey ? friendKey.toString() : null);
+  const inScene = async (setup, id, friendKey) => {
+    await ev(([setup, id]) => { eval("(" + setup + ")")(); const d = window.__dbg;
+      for (let i = 0; i < 60 * 25 && Drama.id !== id; i++) { d.setInvuln(2); d.step(1); }
+      d.step(Math.round(Drama.id === id ? 45 : 0)); }, [setup.toString(), id]);
+    await frames(24);
+    return sceneNow(friendKey);
+  };
+  const afterScene = (friendKey) => ev(async (fk) => { const d = window.__dbg; for (let i = 0; i < 120; i++) d.step(1); await new Promise(r => { let i = 0; const f = () => (++i >= 6 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+    const o = fk && eval("(" + fk + ")")();
+    const rigs = o ? Characters.rigs().filter(r => { for (let p = r.root; p; p = p.parent) if (p === o) return true; return false; }) : [];
+    return { scene: Drama.id, act: P.act && P.act.scene, gesture: !!P.gesture, friendGest: rigs.some(r => r.gest) }; }, friendKey ? friendKey.toString() : null);
+  const levelScenes = {};
+  await ev(() => { window.goToMenu(); window.__dbg.goTo(0); window.__dbg.step(20); });
+  levelScenes.brother = await inScene(() => { const d = window.__dbg, wg = d.WindGardens.debug; d.WindGardens.reset(); d.health = 3;
+    const lp = wg.coordsOf(wg.leverPos()); d.place(lp.s - 1.9, lp.l, 0.3); d.step(30); d.setInvuln(99); wg.setBladeAngle(Math.PI - 0.13); d.punch(); d.step(120);
+    const b = wg.coordsOf(wg.bladeBase()); d.place(b.s - 1.5, b.l, 0.3); d.step(60); }, "brother-found");
+  await shot("13-brother-found");
+  levelScenes.brotherAfter = await afterScene();
+  const mineApe = () => window.__dbg.BasaltMines.debug.models().dk;
+  levelScenes.mine = await inScene(() => { const d = window.__dbg; d.goTo(1); d.step(20); const bm = d.BasaltMines.debug;
+    d.BasaltMines.reset(); d.P.hasPower = true; d.health = 3; d.setInvuln(0); bm.luigiReady(); bm.setSwitch(true);
+    d.place(109.9, 0, 9.05, true); d.step(10); d.powerPunch(); d.step(24); d.place(104, 7, 9.05); d.step(1); }, "mine-rescue", mineApe);
+  await shot("14-ape-free");
+  levelScenes.mineAfter = await afterScene(mineApe);
+  const cageApe = () => window.__dbg.FurnaceMoon.debug.models().dk;
+  levelScenes.cage = await inScene(() => { const d = window.__dbg; window.goToStar(3); d.step(30); const f = d.FurnaceMoon.debug;
+    d.FurnaceMoon.reset(); f.skipToBowser(); d.place(86, 0, 0.2);
+    for (let i = 0; i < 60 * 16 && !(f.state.capture && f.state.capture.i === 1 && Drama.id === "boss-capture"); i++) d.step(1);
+    Drama.dismiss(); d.step(200);
+    const cg = f.layout.cages[1]; d.health = 3;
+    const bw0 = f.bowser, toS = bw0.s - cg.s, toL = bw0.l - cg.l, n = Math.hypot(toS, toL) || 1, ps = cg.s + toS / n * 2.6, pl = cg.l + toL / n * 2.6;
+    for (let k = 0; k < 600 && f.bowser.state !== "idle"; k++) { d.setInvuln(2); d.step(1); }
+    f.setBowser("snort"); let cracked = false;
+    for (let k = 0; k < 60 * 6 && !cracked; k++) { d.setInvuln(2); if (f.bowser.state === "snort") d.place(ps, pl, f.terrainH(ps, pl) + 0.05); else if (f.bowser.state === "charge") d.place(ps - toL / n * 4, pl + toS / n * 4, 0.3); d.step(1); cracked = f.cages[1] === "cracked"; }
+    const ns = cg.s + toS / n * 2.2, nl = cg.l + toL / n * 2.2; d.place(ns, nl, f.terrainH(ns, nl) + 0.05); d.step(2);
+    d.P.face.copy(f.worldPos(cg.s, cg.l, 0).sub(f.worldPos(ns, nl, 0))).normalize(); d.camDir.copy(d.P.face);
+    d.powerPunch(); }, "cage-dk", cageApe);
+  await shot("15-cage-ape");
+  levelScenes.cageAfter = await afterScene(cageApe);
+  const { brother: sb, mine: sm, cage: sc } = levelScenes, handUp = x => x.hR[1] > x.head[1];
+  const drums = x => x.friend && x.friend.gest === "drum" && x.friend.arms.filter(a => a !== null).every(a => a < -1.2) && x.friend.facing > 0.7;
+  c.ok("star 1, the brother found: the hero waves back to him (his act in the scene, the hand over his head)", sb.scene === "brother-found" && sb.act === "brother-found" && sb.gesture.includes("wave") && handUp(sb), sb);
+  c.ok("star 2, the big ape free: he turns to the hero and beats his chest, the hero raises both arms", sm.scene === "mine-rescue" && sm.gesture.includes("up") && handUp(sm) && drums(sm), sm);
+  c.ok("star 4, a cage bursts: the freed ape beats his chest turned to the hero, the hero raises a fist", sc.scene === "cage-dk" && sc.gesture.includes("fist") && handUp(sc) && drums(sc), sc);
+  c.ok("after each of these scenes the hero and the friend carry no gesture", [levelScenes.brotherAfter, levelScenes.mineAfter, levelScenes.cageAfter].every(a => !a.scene && !a.act && !a.gesture && !a.friendGest),
+    { brother: levelScenes.brotherAfter, mine: levelScenes.mineAfter, cage: levelScenes.cageAfter });
 
   c.ok("no page errors", h.errors.length === 0, h.errors);
   const failed = c.report();

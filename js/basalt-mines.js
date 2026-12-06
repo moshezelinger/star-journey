@@ -1032,13 +1032,21 @@ const BasaltMines = (() => {
         ctx.Particles.spawn(worldPos(137.4, 0, floorH(137.4) + 2), 0x8a8070, 40, 6);
       }
     } else if (S.dk.state === "holding") {
-      S.dk.state = "walk";
+      S.dk.state = "free"; S.dk.t = 0;
       ctx.scene("mine-rescue", {
         score: "reunion", heading: "The roof holds", text: "The way out is clear",
+        act: { friend: [dk.g, "drum"], hero: "up" },                     // free: the big ape beats his chest
         duration: 1.5, frame: () => ctx.subjectFrame(dk.g.getWorldPosition(new V3()).addScaledVector(dirAt(S.dk.s, 0), 1.45), 8, 1.7, -1.6)
       });
       ctx.toast("DK joins the journey!", 2600);
       ctx.hint("Follow DK out of the mine, back to the daylight.", 6000);
+    }
+    if (S.dk.state === "free") {                     // free (the scene): a few steps out, past the props, then he turns
+      S.dk.t += dt;                                  // to the hero and beats his chest, and goes on
+      if (S.dk.t < 0.6) { S.dk.s += 5 * dt; placeAt(dk.g, S.dk.s, 0, terrainH(S.dk.s, 0), S.dk.s + 3, 0); }
+      else placeAt(dk.g, S.dk.s, 0, terrainH(S.dk.s, 0), hs, hl);
+      dkSolid.gone = true;
+      if (S.dk.t >= 1.6) S.dk.state = "walk";
     }
     if (S.dk.state === "walk") {                     // DK walks out ahead and waits by the launch pad
       S.dk.s = Math.min(LAYOUT.pad.s - 2.5, S.dk.s + 5 * dt);
