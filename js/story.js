@@ -563,6 +563,19 @@ const Story = (() => {
       pipePlaced.push([lx, lz]);
       pipes++;
     }
+    // a winding river across the far side's valleys (Moshe 6.12, follow-up: "add a winding river"):
+    // a single blue tube, its waypoints true spherical directions like the far mushrooms and pipes,
+    // each settled a little below the ground it sits over so it reads as a bed, not a pipe on top.
+    (function buildRiver() {
+      const RIVER = 0x2f7fc1, RIVER_R = 0.75;
+      const waypoints = [[0.55, 0.85], [0.78, 1.15], [1.05, 1.35], [1.35, 1.55], [1.6, 1.8], [1.9, 2.0], [2.15, 2.25]];
+      const pts = waypoints.map(([theta, phi]) => {
+        const dir = dirAtAngle(theta, phi), lx = dir.dot(SIDE) * R, lz = dir.dot(FRONT) * R;
+        return C.clone().addScaledVector(dir, R + terrainH(lx, lz) - 0.3);
+      });
+      const geo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 60, RIVER_R, 8, false);
+      out.push(vcolor(geo.index ? geo.toNonIndexed() : geo, RIVER));
+    })();
     const m =new THREE.Mesh(mergeGeos(parts), new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85 }));
     G.add(m);
     const mat = m.material;
