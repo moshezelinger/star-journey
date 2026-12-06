@@ -136,9 +136,11 @@ const Story = (() => {
     intro: [
       [5.5,  "brother", "show",  3.6],            // "Look, bro! The lantern works!": he holds it out
       [6.6,  "toad",    "hop",   1.5],
+      [6.6,  "toad",    "up",    1.5],            // the mushroom friend jumps with both arms up
       [10.5, "hero",    "wide",  3.2],            // "Our little star is the best!"
       [11.0, "dino",    "up",    2.2],
       [11.3, "toad",    "hop",   2.0],
+      [11.3, "toad",    "up",    2.0],
       [11.7, "ape",     "up",    2.0],
       [15.2, "hero",    "cower", 1.8, "jr"],      // the young villain comes down
       [17.8, "dino",    "cower", 2.4, "jr"],      // "Yoshi?!"
@@ -153,6 +155,7 @@ const Story = (() => {
       [9.3,  "brother", "up",    3.6],            // "Wheee! A rainbow slide!"
       [13.5, "dino",    "up",    2.6],            // "Yoshi! Yoshi!"
       [16.8, "toad",    "hop",   3.4],            // "We're home! We're really home!"
+      [16.8, "toad",    "up",    3.4],
       [16.9, "hero",    "up",    2.1],            // (then the high five, FIVE)
       [21.5, "ape",     "drum",  3.2],            // "Banana party!": he beats his chest
       [24.6, "jr",      "shy",   3.4, "hero"],    // "Can I stay too?"
@@ -166,8 +169,7 @@ const Story = (() => {
   // a hop of `jump` over `air` seconds), and step back before "Banana party!"
   const FIVE = { at: 19.0, dur: 2.2, slap: 19.95, who: ["hero", "brother"], step: 0.42, jump: { hero: 0.32, brother: 0.05 }, air: 0.26 };
   // the whole body under each gesture (the body pivot of each character, the hero's rig): y lifts,
-  // rx leans forward, rz sways; t in seconds. The mushroom friend's model has no skeleton, so this
-  // is all of his gestures; his talking and waving sway a little more (BODY_TOAD).
+  // rx leans forward, rz sways; t in seconds.
   const BODY = {
     hop:   t => ({ y: Math.abs(Math.sin(t * 8.5)) * 0.32 }),
     five:  () => ({ rx: -0.05 }),
@@ -183,7 +185,6 @@ const Story = (() => {
     wide:  () => ({ rx: -0.06 }),
     drum:  t => ({ y: Math.abs(Math.sin(t * 6.5)) * 0.06, rx: -0.12 })
   };
-  const BODY_TOAD = { talk: 3, show: 3, wave: 2.5, wide: 2 };
   // how long a voice takes to say a sentence (at rate 0.85, about 2.2 words a second); also the
   // fallback when the browser never says it has finished
   const speakTime = (text, rate) => 0.4 + text.split(/\s+/).length / (2.2 * (rate || 0.85) / 0.85);
@@ -708,11 +709,11 @@ const Story = (() => {
     return free ? yaw : clamp(yaw, -1.2, 1.2);
   }
   function bodyOf(who, layers) {
-    const b = { y: 0, rx: 0, rz: 0, ry: 0, x: 0, z: 0 }, tt = run.clock, amp = who === "toad" ? BODY_TOAD : null;
+    const b = { y: 0, rx: 0, rz: 0, ry: 0, x: 0, z: 0 }, tt = run.clock;
     for (const [name, k, face] of layers) {
       if (BODY[name]) {
-        const m = BODY[name](tt), a = amp && amp[name] || 1;
-        b.y += ((m.y || 0) * a - b.y) * k; b.rx += ((m.rx || 0) * a - b.rx) * k; b.rz += ((m.rz || 0) * a - b.rz) * k;
+        const m = BODY[name](tt);
+        b.y += ((m.y || 0) - b.y) * k; b.rx += ((m.rx || 0) - b.rx) * k; b.rz += ((m.rz || 0) - b.rz) * k;
       }
       if (face) b.ry += (faceYaw(objOf(who), face, name === "five") - b.ry) * k;     // a layer without a face keeps the turn of those under it (the high five: all the way round)
       if (name === "five" && face) {                                 // a step toward the other, a little more at the slap

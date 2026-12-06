@@ -102,7 +102,7 @@ const H = require("./harness");
       moved[kind + " " + at + " hero"] = { hand: +d.toFixed(2), gesture: hp.gesture };
       return d > 0.12;
     }
-    const p = (await pose())[who], a = armMove(p, rest[who]), b = bodyMove(p, rest[who]), s = await sway(who, 6, who === "toad");
+    const p = (await pose())[who], a = armMove(p, rest[who]), b = bodyMove(p, rest[who]), s = await sway(who, 6);
     moved[kind + " " + at + " " + who] = { arm: +a.toFixed(2), body: +b.toFixed(3), sway: +s.toFixed(3) };
     return a > 0.3 || b > 0.04 || s > 0.04;
   };
@@ -145,7 +145,15 @@ const H = require("./harness");
     if (!(await speakerMoved("intro", at, who))) introMoved = false;
     if (who !== "hero" && before) listen["intro " + at + " " + who] = listeners(who, before, samples);
     if (at === 5.5) await shot("1-lantern");
-    if (at === 10.5) await shot("2-best-star");
+    if (at === 10.5) {
+      await shot("2-best-star");
+      // the mushroom friend's model has a skeleton of its own (js/models.js): he jumps with both arms up
+      await atReal(12.3);
+      const tp = (await pose()).toad;
+      c.ok("the mushroom friend's arms move (the skeleton built for his model): both up as he jumps for joy",
+        tp.arms.length === 2 && tp.arms.every(([x]) => x < -2) && armMove(tp, rest.toad) > 2, { arms: tp.arms.map(a => a.map(v => +v.toFixed(2))), rest: rest.toad.arms });
+      await shot("2b-toad-up");
+    }
     if (at === 20.3) await shot("4-too-happy");
   }
   c.ok("the opening: every line's speaker moves out of his rest pose within a second of his line", introMoved, moved);
@@ -183,12 +191,12 @@ const H = require("./harness");
   const up = await pose(), jrHead = await headOf("jr");
   const upRows = ["brother", "ape", "dino"].map(k => [k, +angleTo(pre[k].look, jrHead).toFixed(1), +angleTo(up[k].look, jrHead).toFixed(1)]);
   c.ok("then they turn round and look up at him while he hovers over the house (two or more heads turn toward him)", turnedToward(upRows) >= 2, upRows);
-  c.ok("the mushroom friend (no skeleton) turns his whole body toward him", Math.abs(up.toad.body[2]) > 0.6, { turn: +up.toad.body[2].toFixed(2) });
+  c.ok("the mushroom friend turns his whole body toward him", Math.abs(up.toad.body[2]) > 0.6, { turn: +up.toad.body[2].toFixed(2) });
   await shot("3-villain");
   // the whirl of paint: arms before the faces
   await atScript(14.2, 30);
   const whirl = await pose();
-  const guard = ["brother", "ape", "dino"].map(k => [k, +whirl[k].startle.toFixed(2), +armMove(whirl[k], rest[k]).toFixed(2)]);
+  const guard = ["brother", "ape", "dino", "toad"].map(k => [k, +whirl[k].startle.toFixed(2), +armMove(whirl[k], rest[k]).toFixed(2)]);
   c.ok("in the whirl of paint the friends hold their arms before their faces", guard.every(([, s, a]) => s > 0.8 && a > 0.6) && whirl.toad.body[1] < -0.1,
     { guard, toadLean: +whirl.toad.body[1].toFixed(2) });
   await shot("5-whirl");
@@ -288,11 +296,10 @@ const H = require("./harness");
   await atReal(34, 30);
   const bye = await pose(), heroBye = await heroPose();
   const waving = {};
-  for (const k of ["brother", "ape", "dino", "jr"]) waving[k] = +(await sway(k, 8)).toFixed(2);
-  waving.toad = +(await sway("toad", 8, true)).toFixed(3);
+  for (const k of ["brother", "ape", "dino", "toad", "jr"]) waving[k] = +(await sway(k, 8)).toFixed(2);
   c.ok("at the end of the homecoming everyone waves: arms up and moving, the hero's hand over his head",
-    ["brother", "ape", "dino", "jr"].every(k => armMove(bye[k], rest[k]) > 1 && waving[k] > 0.25) && waving.toad > 0.04 && heroBye.hR[1] > heroBye.head[1],
-    { waving, arms: Object.fromEntries(["brother", "ape", "dino", "jr"].map(k => [k, +armMove(bye[k], rest[k]).toFixed(2)])), heroHand: heroBye.hR, heroHead: heroBye.head });
+    ["brother", "ape", "dino", "toad", "jr"].every(k => armMove(bye[k], rest[k]) > 1 && waving[k] > 0.25) && heroBye.hR[1] > heroBye.head[1],
+    { waving, arms: Object.fromEntries(["brother", "ape", "dino", "toad", "jr"].map(k => [k, +armMove(bye[k], rest[k]).toFixed(2)])), heroHand: heroBye.hR, heroHead: heroBye.head });
   await shot("11-goodbye");
 
   // ---- the flights between stars ----
