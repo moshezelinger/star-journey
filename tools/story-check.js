@@ -69,7 +69,7 @@ const H = require("./harness");
   const b1 = await bubble();
   await atReal(6.6);
   const b2 = await bubble();
-  c.ok("a speech bubble with the brother's name types his line letter by letter", b1.line && b1.line.name === "Luigi" && b2.line && b2.line.who === "brother" &&
+  c.ok("a speech bubble with the brother's name types his line letter by letter", b1.line && b1.line.name === "לואיג׳י" && b2.line && b2.line.who === "brother" &&
     b1.line.shown.length > 0 && b2.line.shown.length > b1.line.shown.length && b2.line.text.startsWith(b2.line.shown), { first: b1.line, then: b2.line });
   c.ok("without speech in the browser, each typed letter beeps in his voice", b2.blips > b1.blips, { before: b1.blips, after: b2.blips });
   let hd = await headAt("brother");
@@ -105,8 +105,45 @@ const H = require("./harness");
   c.ok("the camera follows the hero on his way to Wind Gardens", r.fromHome > 200 && r.toWind > 0, r);
   await shot("6-flight");
 
-  costs.landing = await at(22.25);
+  r = await ev(() => {
+    const d = window.__dbg, p = d.planets[0];
+    let clearance = Infinity, cameraClearance = Infinity;
+    for (let i = 0; i < 60 * 15 && !d.P.grounded && d.state === "STORY"; i++) {
+      if (d.Story.waiting) d.Story.next();
+      d.step(1);
+      if (!d.P.grounded) {
+        clearance = Math.min(clearance, d.P.pos.distanceTo(p.center) - p.radius);
+        cameraClearance = Math.min(cameraClearance, (d.camera.position.distanceTo(p.center) - p.radius));
+      }
+    }
+    return { clearance, cameraClearance, grounded: d.P.grounded, state: d.state,
+      contact: d.P.pos.distanceTo(p.center) - p.radius };
+  });
+  c.ok("flight and camera stay outside Wind Gardens until contact",
+    r.clearance > 0 && r.cameraClearance > 0 && r.grounded && r.state === "STORY" && Math.abs(r.contact) < .02, r);
+  costs.landing = await at(23.2);
+  r = await ev(() => ({ pitch: playerRig.rotation.x, visible: planets[0].detail.visible,
+    hud: document.getElementById("hud").classList.contains("on") }));
+  c.ok("the hero lies in the detailed meadow before the HUD returns", r.pitch < -1.4 && r.visible && !r.hud, r);
   await shot("6b-landing");
+  await at(24.35);
+  const firstHeadTurn = await ev(() => player.userData.bones.Head_011.rotation.x - player.userData.restRot.Head_011.x);
+  await at(24.95);
+  const secondHeadTurn = await ev(() => player.userData.bones.Head_011.rotation.x - player.userData.restRot.Head_011.x);
+  c.ok("the hero looks both ways while recovering", firstHeadTurn > .3 && secondHeadTurn < -.2, { firstHeadTurn, secondHeadTurn });
+  costs.reveal = await at(27.25);
+  r = await ev(() => {
+    const target = WindGardens.windmillView();
+    const mill = target.clone().project(camera);
+    const ray = new THREE.Vector3();
+    const clear = Array.from({ length: 16 }, (_, i) => WindGardens.cameraFloor(
+      ray.lerpVectors(camera.position, target, i / 16)
+    )).every(({ h, floor }) => h > floor);
+    return { pitch: playerRig.rotation.x, clear, mill: { x: mill.x, y: mill.y, z: mill.z } };
+  });
+  c.ok("the hero gets upright and the camera frames the windmill", Math.abs(r.pitch) < .02 && r.clear &&
+    Math.abs(r.mill.x) < .8 && Math.abs(r.mill.y) < .75 && Math.abs(r.mill.z) < 1, r);
+  await shot("6c-windmill");
   await at(30);
   r = await ev(() => { const d = window.__dbg, p0 = d.planets[0]; const spawn = p0.center.clone().addScaledVector(p0.def.spawnDir.clone().normalize(), p0.radius);
     return { state: d.state, star: d.active.name, off: +d.P.pos.distanceTo(spawn).toFixed(2), home: d.Story.debug.cast.brother.parent.visible,
@@ -115,6 +152,14 @@ const H = require("./harness");
   c.ok("the Home Star is hidden again, the HUD is back", !r.home && r.hud && !r.skip, r);
   r = await bubble();
   c.ok("no bubble is left once play starts", !r.line, r.line);
+
+  await ev(() => startGame());
+  await at(23.2);
+  await page.keyboard.press("Escape");
+  r = await ev(() => ({ state: __dbg.state, pitch: playerRig.rotation.x,
+    off: __dbg.P.pos.distanceTo(WindGardens.worldPos(0, 0, 0)) }));
+  c.ok("skipping while the hero is down restores the standing pose and control", r.state === "PLAYING" &&
+    Math.abs(r.pitch) < .02 && r.off < .02, r);
 
   // skip with a key in the middle
   await ev(() => { startGame(); });
@@ -159,7 +204,7 @@ const H = require("./harness");
   await shot("9-pullback");
   await at(20);
   r = await ev(() => ({ state: window.__dbg.state, shown: !document.getElementById("victory").classList.contains("hidden"), title: document.querySelector("#victory h2").textContent }));
-  c.ok("the homecoming ends on the victory screen", r.state === "VICTORY" && r.shown && /home/i.test(r.title), r);
+  c.ok("the homecoming ends on the victory screen", r.state === "VICTORY" && r.shown && r.title === "כולם חזרו הביתה!", r);
   await shot("10-victory");
   await ev(() => document.getElementById("menuBtn").click());
   r = await ev(() => ({ state: window.__dbg.state, home: window.__dbg.Story.debug.cast.brother.parent.visible }));
@@ -179,7 +224,7 @@ const H = require("./harness");
   // told to wait (auto = false).
   await ev(() => {
     const fake = { said: [], cancels: 0, auto: true, speaking: false, pending: false, getVoices: () => [], addEventListener() {},
-      speak(u) { if (u.text.trim()) this.said.push({ text: u.text, pitch: u.pitch, rate: u.rate }); if (this.auto && u.onend) u.onend(); },
+      speak(u) { if (u.text.trim()) this.said.push({ text: u.text, pitch: u.pitch, rate: u.rate, lang: u.lang }); if (this.auto && u.onend) u.onend(); },
       cancel() { this.cancels++; } };
     Object.defineProperty(window, "speechSynthesis", { configurable: true, value: fake });
   });
@@ -215,8 +260,8 @@ const H = require("./harness");
     c.ok(kind + ": every text comes, in order (" + p.beats.length + ")", w.seen.map(x => x.text).join("|") === p.beats.map(b => b.text).join("|"), w.seen.map(x => x.text));
     const loose = w.seen.filter(x => !x.held || !x.button || x.buttonStays);
     c.ok(kind + ": at each text the scene waits for Next, with the Next button showing", loose.length === 0, loose);
-    const wrong = p.beats.filter((b, i) => { const x = w.said[i], v = p.VOICE[b.who]; return !x || x.text !== b.text || Math.abs(x.pitch - v.pitch) > 1e-3 || Math.abs(x.rate - v.rate) > 1e-3; });   // the browser keeps them as 32-bit numbers
-    c.ok(kind + ": each text is said aloud in its speaker's voice", wrong.length === 0 && w.said.length === p.beats.length, { wrong, said: w.said.length });
+    const wrong = p.beats.filter((b, i) => { const x = w.said[i], v = p.VOICE[b.who]; return !x || x.text !== b.text || x.lang !== "he-IL" || Math.abs(x.pitch - v.pitch) > 1e-3 || Math.abs(x.rate - v.rate) > 1e-3; });   // the browser keeps them as 32-bit numbers
+    c.ok(kind + ": each text is said aloud in Hebrew in its speaker's voice", wrong.length === 0 && w.said.length === p.beats.length, { wrong, said: w.said.length });
     const narr = p.beats.filter(b => b.who === "narrator");
     c.ok(kind + ": each narrator sentence shows in the story card", narr.every(b => w.cards.some(k => k.heading === b.heading && k.text === b.text)), w.cards);
     c.ok(kind + ": with a speaking voice the typing beeps stay quiet", w.blips === 0, w.blips);
@@ -227,7 +272,7 @@ const H = require("./harness");
   await ev(() => { window.goToStar(3); window.__dbg.step(30); finishJourney(); const d = window.__dbg; for (let i = 0; i < 60 * 4 && d.state === "VICTORY"; i++) d.step(1); });
   judge("homecoming", await gates(), await plan("ending"));
   r = await ev(() => { const V = window.__dbg.Story.debug.VOICE; const k = Object.values(V).map(v => v.pitch + "/" + v.rate); return { n: k.length, distinct: new Set(k).size, V }; });
-  c.ok("each speaker has his own voice (pitch and speed)", r.n === r.distinct && r.n === 7, r);
+  c.ok("each speaker has his own voice (pitch and speed)", r.n === r.distinct && r.n === 8, r);   // with Bowser's, for star 4's talks (issue #117)
 
   // Next while a line is still typing shows it in full; a tap is Next, not a skip; the Next button
   r = await ev(() => { const d = window.__dbg; goToMenu(); startGame(); for (let i = 0; i < 60 * 12 && !(d.Story.debug.gate && d.Story.debug.gate.who === "brother"); i++) { if (d.Story.waiting) d.Story.next(); d.step(1); }

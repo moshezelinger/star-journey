@@ -153,7 +153,11 @@ const Drama = (() => {
     if (current) {
       current.time += dt;
       skip.hidden = current.time < SKIP_DELAY;
-      if (current.progress) current.progress(Math.min(1, current.time / current.duration));
+      if (current.caption) {
+        const text = current.caption(current.time);
+        if (title.textContent !== text) title.textContent = text;
+      }
+      if (current.progress) current.progress(Math.min(1, current.time / current.duration), current.time, dt);
       if (current.time >= current.duration || current.complete?.()) end(false);
     }
   }
@@ -177,6 +181,12 @@ const Drama = (() => {
   function dismiss() {
     if (current && current.time >= SKIP_DELAY) end(true);
   }
+  // a tap, Space or Enter: a scene that talks (index.html, talkScene) goes on to its next line;
+  // any other scene is skipped, as before. Escape and the Skip button always skip (dismiss).
+  function advance() {
+    if (current && current.next) { if (current.time >= SKIP_DELAY) current.next(); }
+    else dismiss();
+  }
   skip.addEventListener("click", dismiss);
 
   function timeScale() {
@@ -188,14 +198,15 @@ const Drama = (() => {
   }
 
   return {
-    play, sound, pulse, tick, clear, dismiss, stopScore, timeScale,
+    play, sound, pulse, tick, clear, dismiss, advance, stopScore, timeScale,
     get locked() { return !!current; },
+    get talking() { return !!(current && current.next); },
     get pauseWorld() { return !!(current && current.pauseWorld); },
     get id() { return current && current.id; },
     get lastCue() { return lastCue; },
     get shot() {
       if (!current || !current.frame) return null;
-      const shot = current.frame(motion.matches ? .5 : current.time / current.duration);
+      const shot = current.frame(motion.matches ? .5 : current.time / current.duration, current.time, motion.matches);
       return shot && { ...shot, kind: "story-" + current.id };
     },
     get ducking() { return !!phrase && phrase.ctx.currentTime < phrase.end; }

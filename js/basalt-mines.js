@@ -817,7 +817,7 @@ const BasaltMines = (() => {
         e.state = "stuck"; e.t = 0; speed = 0;
         ctx.Audio.boom(); ctx.shake(0.12);
         ctx.Particles.spawn(worldPos(e.s + e.fs * 1.2, e.l + e.fl * 1.2, 0.4), 0x8a8070, 14, 3);
-        once("beetleStuck", ctx, P.hasPower ? "It's stuck! Hit its glowing back with a Power Punch." : "It's stuck! Its back is cracked.");
+        once("beetleStuck", ctx, P.hasPower ? "החיפושית נתקעה! תנו אגרוף עוצמה לגב הזוהר שלה." : "החיפושית נתקעה! השריון שלה סדוק בגב.");
       }
     } else if (e.state === "stuck") {
       if (e.t > TUNE.beetle.stuckTime) { e.state = "recover"; e.t = 0; }
@@ -882,7 +882,7 @@ const BasaltMines = (() => {
       if (Math.hypot(hs - st.s, hl - st.l) < st.r + 0.55 && hh - f < 2 * st.r + 0.1 && P.invuln <= 0) {
         ctx.Audio.effect("wall", { pos: P.pos, mass: 1.6, force: 1.1 });
         ctx.hurt(GameShared.projectTangent(localPos(hs - 3, hl, 0).sub(localPos(hs, hl, 0)), dirAt(hs, hl)));
-        once("stoneHit", ctx, "Duck into the alcoves with the lanterns when the stones come!");
+        once("stoneHit", ctx, "כשהאבנים מתגלגלות, תפסו מחסה בגומחות עם הפנסים!");
       }
       keep.push(st);
     }
@@ -917,8 +917,8 @@ const BasaltMines = (() => {
           ctx.Audio.effect("metalCrash", { pos: worldPos(p.s, p.l, floorH(p.s) + 1) }); ctx.shake(0.25);
           ctx.Particles.spawn(worldPos(p.s, p.l, floorH(p.s) + 1.5), 0xc8955a, 26, 5);
           ctx.cue("wrong");
-          ctx.toast("Crash! Wrong tunnel.", 1800);
-          ctx.hint("The thuds come from the straight tunnel.\nWalk up to Luigi to switch the track, then free the cart again.", 7000);
+          ctx.toast("בום! זו המנהרה הלא נכונה.", 1800);
+          ctx.hint("החבטות מגיעות מהמנהרה הישרה.\nגשו ללואיג׳י כדי להחליף מסילה, ואז שחררו שוב את העגלה.", 7000);
         }
       } else {
         c.s += c.v * dt;
@@ -952,7 +952,7 @@ const BasaltMines = (() => {
       S.luigiLatch = true; S.switchStraight = !S.switchStraight; S.switchCount++; S.pullT = 0;
       const lever = LAYOUT.lever;
       ctx.Audio.effect("lever", { pos: worldPos(lever.s, lever.l, LAYOUT.floorTop + 0.7) });
-      ctx.toast(S.switchStraight ? "Luigi: Straight ahead, to the thuds!" : "Luigi: Track to the right.", 1800);
+      ctx.toast(S.switchStraight ? "לואיג׳י: ישר קדימה, לכיוון החבטות!" : "לואיג׳י: המסילה פונה ימינה.", 1800);
     }
     if (d > 3.6) S.luigiLatch = false;
     S.pullT = (S.pullT || 0) + dt;
@@ -1009,9 +1009,9 @@ const BasaltMines = (() => {
     if (S.rescued) return;
     S.rescued = true; S.rescueT = 0; S.rescueCount++;
     split("rescue");
-    ctx.toast("The beams reached DK!", 2400);
+    ctx.toast("הקורות הגיעו לדונקי קונג!", 2400);
     if (!ctx.scene("mine-cart", {
-      score: "solve", heading: "Basalt Mines", text: "The cart brought a spare beam",
+      score: "solve", heading: "מכרות הבזלת", text: "העגלה הביאה קורה חלופית",
       duration: 2.05, frame: () => cameraShot(ctx.P)
     })) ctx.Audio.gate();
   }
@@ -1039,11 +1039,11 @@ const BasaltMines = (() => {
     } else if (S.dk.state === "holding") {
       S.dk.state = "walk";
       ctx.scene("mine-rescue", {
-        score: "reunion", heading: "The roof holds", text: "The way out is clear",
+        score: "reunion", heading: "התקרה מחזיקה מעמד", text: "הדרך החוצה פנויה",
         duration: 1.5, frame: () => ctx.subjectFrame(dk.g.getWorldPosition(new V3()).addScaledVector(dirAt(S.dk.s, 0), 1.45), 8, 1.7, -1.6)
       });
-      ctx.toast("DK joins the journey!", 2600);
-      ctx.hint("Follow DK out of the mine, back to the daylight.", 6000);
+      ctx.toast("דונקי קונג מצטרף למסע!", 2600);
+      ctx.hint("צאו בעקבות דונקי קונג מהמכרה, בחזרה אל אור היום.", 6000);
     }
     if (S.dk.state === "walk") {                     // DK walks out ahead and waits by the launch pad
       S.dk.s = Math.min(LAYOUT.pad.s - 2.5, S.dk.s + 5 * dt);
@@ -1059,9 +1059,9 @@ const BasaltMines = (() => {
     if (j.state === "off") {
       if (S.rescued && S.dk.state !== "holding" && hs > 152) {
         j.state = "aim"; j.t = 0; jr.g.visible = true;
-        ctx.toast("The young villain!", 2400);
+        ctx.toast("באוזר ג׳וניור!", 2400);
         if (!ctx.scene("mine-villain", {
-          score: "danger", heading: "At the launch pad", text: "Watch the brush",
+          score: "danger", heading: "במשטח השיגור", text: "שימו לב למכחול",
           color: "violet", duration: 1.7, start: Characters.startle, frame: () => cameraShot(P)
         })) ctx.Audio.roar();
         split("villain");
@@ -1074,7 +1074,7 @@ const BasaltMines = (() => {
       jr.g.position.addScaledVector(jr.g.position.clone().normalize(), Math.max(0, 1.6 - j.t * 3));
       jr.brush.rotation.x = -1.2 * smooth(0, 1, j.t);
       jr.tip.material.emissiveIntensity = 0.6 + 1.4 * smooth(0.5, 1.8, j.t);
-      if (j.t > 0.8 && !j.taunt) { j.taunt = true; ctx.hint("He is aiming his brush at you!\nThen he laughs and flies off along the launch path...", 5000); ctx.Audio.fire(); }
+      if (j.t > 0.8 && !j.taunt) { j.taunt = true; ctx.hint("הוא מכוון אליכם את המכחול!\nואז הוא צוחק וממריא לאורך מסלול השיגור...", 5000); ctx.Audio.fire(); }
       if (j.t > 2.4) { j.state = "leave"; j.t = 0; ctx.Particles.spawn(jr.tip.getWorldPosition(new V3()), 0xb050ff, 20, 3); }
     } else if (j.state === "leave") {
       placeAt(jr.g, J.s, J.l, 1.5 * j.t * j.t * 4, hs, hl);
@@ -1083,8 +1083,8 @@ const BasaltMines = (() => {
       if (j.t > 0.8 && !S.gateOpen) {
         S.gateOpen = true;
         ctx.revealGate();
-        ctx.toast("He flew off! The gate is open.", 2600);
-        ctx.hint("Step into the gate with Luigi and DK.\nWatch out for him on the way!", 6000);
+        ctx.toast("הוא עף מכאן! השער פתוח.", 2600);
+        ctx.hint("היכנסו לשער עם לואיג׳י ודונקי קונג.\nהיזהרו מבאוזר ג׳וניור בדרך!", 6000);
       }
     }
   }
@@ -1121,7 +1121,7 @@ const BasaltMines = (() => {
         if (b.kind === "wall") {
           b.broken++; refreshSpurWall();             // only one slab per completed swing
           const left = sp.wallLayers - b.broken;
-          ctx.toast(left === 0 ? "Wall open!" : `${b.broken}/${sp.wallLayers} layers broken · ${left} left`, 2200);
+          ctx.toast(left === 0 ? "נפתח מעבר בקיר!" : `שברתם ${b.broken} מתוך ${sp.wallLayers} שכבות · נותרו ${left}`, 2200);
         } else {
           b.solid.gone = true; b.mesh.visible = false;
         }
@@ -1129,14 +1129,14 @@ const BasaltMines = (() => {
         Dust.impact(wp, up, fwd, 1.45, 0xc9bcb4);
         GameFx.debris(wp, 0x55505e, b.kind === "wall" || b.kind === "grotto" ? 18 : 12, 6, 1.3);          // chunks that fall and bounce
         if (b.gold) GameFx.debris(wp, 0xffc23a, 5, 5, 0.8);
-        if (b.gold) { for (const c of S.veinCoins) { c.holder.visible = true; c.revealed = true; } ctx.toast("A gold vein! Coins!", 1600); ctx.Audio.collect(); }
-        if (b.kind === "grotto") ctx.toast("A hidden grotto!", 1600);
-        if (b.kind === "block") { S.cart.state = "rolling"; S.cart.v = 0.5; S.cart.t = 0; ctx.toast("The cart is rolling!", 1400); }
+        if (b.gold) { for (const c of S.veinCoins) { c.holder.visible = true; c.revealed = true; } ctx.toast("עורק זהב! מטבעות!", 1600); ctx.Audio.collect(); }
+        if (b.kind === "grotto") ctx.toast("מערה נסתרת!", 1600);
+        if (b.kind === "block") { S.cart.state = "rolling"; S.cart.v = 0.5; S.cart.t = 0; ctx.toast("העגלה מתגלגלת!", 1400); }
       } else {
         ctx.Audio.effect("wall", { pos: wp, force: 0.95 });
         Dust.impact(wp, up, fwd, 0.78);
         P.vel.addScaledVector(fwd, -6);
-        once("tooHard", ctx, P.hasPower ? "Too hard for a quick punch.\nHold Punch until your fist glows, then let go!" : "Clang! This rock is too hard. Maybe the glowing glove can help.", 6500);
+        once("tooHard", ctx, P.hasPower ? "הסלע קשה מדי לאגרוף מהיר.\nהחזיקו את כפתור האגרוף עד שהאגרוף יזהר, ואז שחררו." : "קלאנג! הסלע קשה מדי. אולי הכפפה הזוהרת תעזור.", 6500);
       }
     }
     // the beetle: armour in front, a cracked back when it is stuck
@@ -1157,7 +1157,7 @@ const BasaltMines = (() => {
           Dust.impact(bp.clone().add(center), up, fwd, 0.8);
           ctx.strike(bp.clone().add(center), false);
           if (e.state !== "stuck") { e.knock = power ? 3 : 1.5; }
-          once("beetleArmour", ctx, e.state === "stuck" ? "Hold Punch to charge, then hit its cracked back!" : "Its front is armoured. Step aside so it misses and gets stuck.", 6500);
+          once("beetleArmour", ctx, e.state === "stuck" ? "החזיקו את כפתור האגרוף לטעינה, ואז הכו בגב הסדוק!" : "השריון מגן עליה מלפנים. זוזו הצידה כשהיא מסתערת כדי שתפספס ותיתקע.", 6500);
         }
       }
     }
@@ -1172,8 +1172,8 @@ const BasaltMines = (() => {
         hit++; S.beamWarns++; S.beamWarnT = 1.2;
         ctx.Audio.boom(); ctx.shake(0.45);
         Dust.impact(dp.clone().add(center), up, fwd, 0.94, 0xc9bcb4);
-        ctx.toast("Careful! The roof is shaking.", 1800);
-        ctx.hint("Don't break DK's beam, it holds up the roof!\nFind another beam for him.", 7000);
+        ctx.toast("זהירות! התקרה רועדת.", 1800);
+        ctx.hint("הקורה של דונקי קונג מחזיקה את התקרה.\nמצאו לו קורה אחרת בלי לשבור אותה.", 7000);
       }
     }
     return hit;
@@ -1193,12 +1193,12 @@ const BasaltMines = (() => {
       if (Math.hypot(hs - LAYOUT.shrine.s, hl - LAYOUT.shrine.l) < 1.7 && hh < 2.5) {
         P.hasPower = true; S.shrine.visible = false;
         shrineSolid.gone = true;
-        if (!ctx.celebrateAbility("Power Punch", "gold", 0xffa040)) {
+        if (!ctx.celebrateAbility("אגרוף עוצמה", "gold", 0xffa040)) {
           ctx.Audio.victory();
           ctx.Particles.spawn(worldPos(LAYOUT.shrine.s, 0, 1.5), 0xffa040, 40, 5);
         }
-        ctx.toast("Power Punch!", 2400);
-        ctx.hint(ctx.isTouch ? "Hold the Punch button until your fist glows, then let go.\nA Power Punch breaks cracked rock." : "Hold J (or F) until your fist glows, then let go.\nA Power Punch breaks cracked rock.", 9000);
+        ctx.toast("אגרוף עוצמה!", 2400);
+        ctx.hint(ctx.isTouch ? "החזיקו את כפתור האגרוף עד שהאגרוף יזהר, ואז שחררו.\nאגרוף עוצמה שובר סלע סדוק." : "החזיקו את J או F עד שהאגרוף יזהר, ואז שחררו.\nאגרוף עוצמה שובר סלע סדוק.", 9000);
         split("glove");
       }
     }
@@ -1209,8 +1209,8 @@ const BasaltMines = (() => {
         c.taken = true; c.holder.visible = false; S.coins++;
         P.coins = (P.coins || 0) + 1;                  // coins carry over to stars 3 and 4 (abilities)
         ctx.Audio.collect();
-        if (P.coins % 10 === 0 && P.health < 3) { P.health++; ctx.cue("heart"); ctx.toast("10 coins: a heart back!", 1600); }
-        else if (P.coins % 10 === 0) ctx.toast(P.coins + " coins!", 1200);
+        if (P.coins % 10 === 0 && P.health < 3) { P.health++; ctx.cue("heart"); ctx.toast("10 מטבעות החזירו לכם לב!", 1600); }
+        else if (P.coins % 10 === 0) ctx.toast(P.coins + " מטבעות!", 1200);
         ctx.Particles.spawn(worldPos(c.s, c.l, terrainH(c.s, c.l) + 1), 0xffd84a, 8, 2.5);
         env.refreshHud && env.refreshHud();
       }
@@ -1220,16 +1220,16 @@ const BasaltMines = (() => {
   // ---- hints, checkpoints, splits ----
   function updateHints(P, ctx, s, l) {
     const h = (k, cond, text, ms) => { if (cond) once(k, ctx, text, ms); };
-    h("land", s < 6 && S.t > 1, "Boom, boom, boom... three thuds from inside the mountain!\nLuigi: \"Someone is knocking. I'll find a way in!\"", 7000);
-    h("glove", s > 5 && s < 12 && !P.hasPower, "A glowing glove on the shrine. Grab it!");
+    h("land", s < 6 && S.t > 1, "בום, בום, בום... שלוש חבטות מתוך ההר!\nלואיג׳י: ״מישהו דופק. אני אמצא דרך להיכנס!״", 7000);
+    h("glove", s > 5 && s < 12 && !P.hasPower, "כפפה זוהרת על המזבח. אספו אותה!");
     h("spurWall", s > 27 && s < wallFront + 0.4 && P.hasPower && !spurWall.solid.gone,
-      "Three layers of cracked rock.\nOne Power Punch per layer: hold Punch, then let go.");
-    h("valley", s > 35 && s < 40, "A basalt beetle. Its front is armoured.\nStep aside when it charges, so it misses.", 7000);
-    h("grotto", s > 47 && s < 56 && l < -4, "Gold glints in the cracked wall on the left...");
-    h("mine", s > 57 && s < 62, "Monkeys up on the beams roll stones down the track.\nWait in the alcoves with lanterns, then run to the next one.", 8000);
-    h("junction", s > 101 && s < 106, "The cart is full of beams, held by a basalt block.\nListen: which tunnel do the thuds come from?", 8000);
-    h("luigi", s > 106 && s < 116 && !S.switchCount, "Walk up to Luigi to switch the track.", 6000);
-    h("dk", s > 124 && !S.rescued, "DK holds the last beam under the cracked roof.\nDon't break it. Bring him the beams from the cart!", 8000);
+      "שלוש שכבות של סלע סדוק.\nלכל שכבה צריך אגרוף עוצמה אחד: החזיקו את כפתור האגרוף ואז שחררו.");
+    h("valley", s > 35 && s < 40, "חיפושית בזלת! השריון מגן עליה מלפנים.\nכשהיא מסתערת, זוזו הצידה כדי שתפספס.", 7000);
+    h("grotto", s > 47 && s < 56 && l < -4, "משהו זהוב מנצנץ בקיר הסדוק משמאל...");
+    h("mine", s > 57 && s < 62, "הקופים שעל הקורות מגלגלים אבנים במורד המסילה.\nחכו בגומחה עם פנס ואז רוצו לבאה.", 8000);
+    h("junction", s > 101 && s < 106, "העגלה מלאה קורות וגוש בזלת חוסם אותה.\nהקשיבו: מאיזו מנהרה מגיעות החבטות?", 8000);
+    h("luigi", s > 106 && s < 116 && !S.switchCount, "גשו ללואיג׳י כדי להחליף מסילה.", 6000);
+    h("dk", s > 124 && !S.rescued, "דונקי קונג מחזיק את הקורה האחרונה מתחת לתקרה הסדוקה.\nהביאו לו את הקורות מהעגלה ושמרו על הקורה שלו.", 8000);
   }
   function split(name) {
     if (S.splits.some(x => x.name === name)) return;
@@ -1346,11 +1346,11 @@ const BasaltMines = (() => {
   function dayAxis() { const a = dirAt(90, 0), b = dirAt(91, 0); return { up: a, forward: b.sub(a) }; }
 
   function objective() {
-    if (S.gateOpen) return "Enter the gate";
-    if (S.rescued) return S.dk.state === "holding" ? "DK is safe!" : "Out to the daylight";
-    if (!env || !env.P || !env.P.hasPower) return "Follow the thuds";
-    if (S.cart && S.cart.state !== "parked") return "Free DK";
-    return "Find who is knocking";
+    if (S.gateOpen) return "היכנסו לשער";
+    if (S.rescued) return S.dk.state === "holding" ? "דונקי קונג ניצל!" : "החוצה אל אור היום";
+    if (!env || !env.P || !env.P.hasPower) return "עקבו אחרי החבטות";
+    if (S.cart && S.cart.state !== "parked") return "שחררו את דונקי קונג";
+    return "גלו מי דופק";
   }
   function hudText() { const n = (env && env.P && env.P.coins) || 0; return "🍌 " + objective() + (n ? "   🪙 " + n : ""); }
 

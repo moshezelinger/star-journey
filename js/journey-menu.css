@@ -7,8 +7,8 @@
   gap:clamp(13px, 2.7vh, 26px);
   padding:max(24px, env(safe-area-inset-top)) max(5vw, env(safe-area-inset-right))
     max(16px, env(safe-area-inset-bottom)) max(5vw, env(safe-area-inset-left));
-  text-align:left;
-  background:linear-gradient(90deg, rgba(5,8,21,.92) 0%, rgba(5,8,21,.73) 25%, transparent 62%),
+  text-align:start;
+  background:linear-gradient(270deg, rgba(5,8,21,.92) 0%, rgba(5,8,21,.73) 25%, transparent 62%),
     linear-gradient(0deg, rgba(5,8,21,.96), transparent 39%);
 }
 #menu.hidden { display:none; }
@@ -21,7 +21,7 @@
   font-family:'Baloo 2', system-ui, sans-serif;
   font-size:clamp(47px, 7.35vw, 110px);
   line-height:.91;
-  letter-spacing:-.066em;
+  letter-spacing:normal;
   text-shadow:0 4px 30px #070b1a;
 }
 #menu h1 span { display:block; color:#ffe5a4; }
@@ -45,7 +45,7 @@
   box-shadow:0 4px 0 #91603b, 0 8px 24px #f5b66536;
 }
 #playBtn .play-arrow {
-  width:0; height:0; border-block:6px solid transparent; border-left:9px solid currentColor;
+  width:0; height:0; border-block:6px solid transparent; border-right:9px solid currentColor;
 }
 .journey-route {
   grid-area:route; align-self:end;
@@ -59,7 +59,7 @@
 #starPick { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:8px; }
 #starPick button {
   display:flex; align-items:center; gap:11px; min-width:0; min-height:53px;
-  padding:8px 10px; color:var(--ink); text-align:left; cursor:pointer;
+  padding:8px 10px; color:var(--ink); text-align:start; cursor:pointer;
   border:1px solid transparent; border-radius:8px; background:rgba(147,177,231,.075);
   font-family:inherit;
 }
@@ -91,7 +91,7 @@
 .journey-links summary::-webkit-details-marker { display:none; }
 .journey-links details[open] summary { color:var(--ink); border-color:#ffe2a2; }
 .journey-links details > p {
-  position:absolute; z-index:1; left:max(5vw, env(safe-area-inset-left)); bottom:68px;
+  position:absolute; z-index:1; right:max(5vw, env(safe-area-inset-right)); bottom:68px;
   width:min(520px, 90vw); padding:16px; border-radius:10px; border:1px solid var(--edge);
   background:#0c1224; color:#d5e0fc; line-height:1.55;
 }
@@ -109,7 +109,7 @@
   background:rgba(5,10,23,.82); text-shadow:0 1px 4px #080c1d;
 }
 #hud.in-flight .flight-status { display:flex; }
-#hud.in-flight :is(#hearts, #shards, #jumpBtn, #punchBtn, #camReset, #controlsHint, #hint, #planetName) { visibility:hidden; }
+#hud.in-flight :is(#hearts, #jumpBtn, #punchBtn, #camReset, #controlsHint, #planetName) { visibility:hidden; }
 #flightRoute { font-size:13px; color:#ffdfa1; }
 #flightSector { font-size:11px; color:#d7e2ff; }
 #flightProgress { width:100%; height:4px; accent-color:#8be7d5; }
