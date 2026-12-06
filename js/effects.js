@@ -407,7 +407,7 @@ const GameFx = (() => {
       vec3 rgb = mix(col * 0.62, vec3(0.1, 0.045, 0.035), smoke) * a * (1.0 - 0.5 * smoke);
       gl_FragColor = vec4(rgb, a * mix(0.08, 0.5, smoke));
     }`;
-  const flm = { n: 192, head: 0, mesh: null, last: -9, acc: 0 };
+  const flm = { n: 192, head: 0, mesh: null, last: -9, acc: 0, start: 0, lastOn: -9 };
   const uSpine = { value: Array.from({ length: 9 }, () => new V3()) }, uSide = { value: new V3(1, 0, 0) }, uUp = { value: new V3(0, 1, 0) };
   const uSpeed = { value: 26 }, uLen = { value: 10 };
   function buildFlame() {
@@ -425,11 +425,15 @@ const GameFx = (() => {
   // One frame of the stream: spine = 9 world points from the mouth to the tip, side and up (unit vectors)
   // at the mouth, power 0..1 (how much fire comes out now), speed in units per second.
   // Returns false when the effect is off (?fx=-flame): the level then draws its own fire.
-  function flame(spine, side, up, power, dt, speed) {
+  // ground (optional): 9 world points on the ground under the spine, for the glow the fire casts there.
+  function flame(spine, side, up, power, dt, speed, ground) {
     if (!flm.mesh || !on("flame")) return false;
     let len = 0;
     for (let i = 0; i < 9; i++) { uSpine.value[i].copy(spine[i]); if (i) len += spine[i].distanceTo(spine[i - 1]); }
     uSide.value.copy(side); uUp.value.copy(up); uLen.value = len; uSpeed.value = speed;
+    if (power > 0 && time - flm.lastOn > 0.3) flm.start = time;        // a new breath: its fire starts at the mouth
+    if (power > 0) flm.lastOn = time;
+    if (ground && glw.mesh) groundGlow(ground, side, power, Math.min(1, speed * (time - flm.start) / len));
     if (power > 0) {
       const A = flm.mesh.geometry.attributes.aB, travel = len / speed;
       flm.acc += dt * 270 * power;
@@ -444,8 +448,52 @@ const GameFx = (() => {
     flm.mesh.visible = true;
     return true;
   }
+  // the glow the fire casts on the ground under it: a strip along the ground points, lit as far as the fire
+  // has reached, flickering, fading in at the mouth's end (the fire is still in the air there) and fading out
+  // over half a second after the breath. Additive, one small mesh (16 triangles).
+  const GLOW_FS = `
+    uniform float uTime, uGlow, uFront;
+    varying vec2 vUv;
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float noise(vec2 p) {
+      vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+    }
+    void main() {
+      float across = smoothstep(1.0, 0.0, abs(vUv.y - 0.5) * 2.0);
+      float along = smoothstep(0.12, 0.4, vUv.x) * smoothstep(uFront + 0.02, uFront - 0.12, vUv.x) * smoothstep(1.0, 0.85, vUv.x);
+      float n = noise(vec2(vUv.x * 14.0 - uTime * 5.0, vUv.y * 4.0 + uTime * 2.0));
+      float a = uGlow * across * along * (0.55 + 0.45 * n) * 0.8;
+      if (a < 0.01) discard;
+      gl_FragColor = vec4(mix(vec3(1.0, 0.3, 0.05), vec3(1.0, 0.7, 0.25), across * n), a);
+    }`;
+  const glw = { mesh: null, k: 0, glow: { value: 0 }, front: { value: 0 } };
+  function buildGlow() {
+    const g = new THREE.BufferGeometry(), uv = [], idx = [];
+    for (let i = 0; i < 9; i++) { uv.push(i / 8, 0, i / 8, 1); if (i < 8) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(18 * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+    glw.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+      fragmentShader: GLOW_FS, uniforms: { uTime, uGlow: glw.glow, uFront: glw.front }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    glw.mesh.frustumCulled = false; glw.mesh.name = "fx flame glow"; glw.mesh.visible = false;
+    scene.add(glw.mesh);
+  }
+  function groundGlow(ground, side, power, front) {
+    const P = glw.mesh.geometry.attributes.position;
+    for (let i = 0; i < 9; i++) {
+      const w = 0.8 + 0.24 * i, p = ground[i];
+      P.setXYZ(i * 2, p.x + side.x * w, p.y + side.y * w, p.z + side.z * w);
+      P.setXYZ(i * 2 + 1, p.x - side.x * w, p.y - side.y * w, p.z - side.z * w);
+    }
+    P.needsUpdate = true;
+    if (power > 0) glw.k = Math.max(glw.k, power);
+    glw.front.value = power > 0 ? front : glw.front.value;
+    glw.glow.value = glw.k; glw.mesh.visible = glw.k > 0.01;
+  }
   // the stream stops at once (a reset, the end of the fight)
   function flameClear() {
+    if (glw.mesh) { glw.k = 0; glw.mesh.visible = false; }
     if (!flm.mesh) return;
     const A = flm.mesh.geometry.attributes.aB;
     A.array.fill(-99); A.needsUpdate = true;
@@ -522,7 +570,7 @@ const GameFx = (() => {
   // ---------- setup and the frame ----------
   function init(sc, cam, rend) {
     scene = sc; camera = cam; renderer = rend;
-    buildRipples(); buildDebris(); buildStreaks(); buildTrail(); buildFlame(); buildFireballs();
+    buildRipples(); buildDebris(); buildStreaks(); buildTrail(); buildFlame(); buildGlow(); buildFireballs();
   }
   // the star the hero is on: build its own effects once, show only those
   let theme = null;
@@ -557,6 +605,10 @@ const GameFx = (() => {
     if (rip.mesh && rip.mesh.visible && time - rip.last > 1.6) rip.mesh.visible = false;
     if (str.mesh && str.mesh.visible && time - str.last > 1.4) str.mesh.visible = false;
     if (flm.mesh && flm.mesh.visible && time > flm.last) flm.mesh.visible = false;
+    if (glw.mesh && glw.mesh.visible) {                      // the ground glow dies down after the breath
+      if (time - flm.lastOn > 0.05) glw.k = Math.max(0, glw.k - dt * 2.2);
+      glw.glow.value = glw.k; if (glw.k <= 0.01) glw.mesh.visible = false;
+    }
     if (bal.mesh && bal.mesh.visible && time > bal.last) bal.mesh.visible = false;
     if (fly.pts) fly.pts.visible = theme === "swamp" && uNight.value > 0.01;
     updateDebris(dt);
@@ -570,7 +622,7 @@ const GameFx = (() => {
       debris: deb.list.filter(d => d.alive).length, debrisLow: deb.list.filter(d => d.alive).reduce((m, d) => Math.min(m, deb.planet ? d.p.distanceTo(deb.planet.center) - deb.planet.radius : 0), Infinity),
       embers: shown(lava.embers), fireflies: shown(fly.pts), night: +uNight.value.toFixed(2),
       trail: !!(trl.mesh && trl.mesh.visible), flame: flameCount(), fireballs: flameCount(bal), spawned: Object.assign({}, spawned),
-      meshes: [rip.mesh, str.mesh, trl.mesh, flm.mesh, bal.mesh, deb.mesh, lava.embers, fly.pts].filter(o => shown(o)).map(o => o.name)
+      meshes: [rip.mesh, str.mesh, trl.mesh, flm.mesh, glw.mesh, bal.mesh, deb.mesh, lava.embers, fly.pts].filter(o => shown(o)).map(o => o.name)
     };
   }
   return { init, setStar, update, ripple, debris, wind, trail, flame, flameClear, fireball, fireballClear, stats };

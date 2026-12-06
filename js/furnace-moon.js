@@ -1342,17 +1342,20 @@ const FurnaceMoon = (() => {
   // the ground about 5.5 ahead and on along it to the tip of the reach, in the direction he blows now.
   // Returns false when the effect is switched off (?fx=-flame): the old balls show instead.
   const _mouth = new V3();
+  const flameGround = Array.from({ length: 9 }, () => new V3());
   const flameSpine = Array.from({ length: 9 }, () => new V3()), _fSide = new V3(), _fUp = new V3();
   function blowFlame(Bw, a, power, dt) {
     const gnd = terrainH(Bw.s, Bw.l), tip = 1.4 + FLAME_REACH;
     for (let i = 0; i < 9; i++) {
       const r = 1.2 + (tip - 1.2) * i / 8, s = Bw.s + Math.cos(a) * r, l = Bw.l + Math.sin(a) * r;
       const down = smooth(1.2, 5.5, r);
-      flameSpine[i].copy(worldPos(s, l, (gnd + 3) * (1 - down) + (terrainH(s, l) + 0.6) * down));
+      const h = terrainH(s, l);
+      flameSpine[i].copy(worldPos(s, l, (gnd + 3) * (1 - down) + (h + 0.6) * down));
+      flameGround[i].copy(worldPos(s, l, h + 0.06));
     }
     dirAt(Bw.s, Bw.l, _fUp);
     _fSide.subVectors(flameSpine[8], flameSpine[0]).cross(_fUp).normalize();
-    return GameFx.flame(flameSpine, _fSide, _fUp, power, dt, FLAME_SPEED);
+    return GameFx.flame(flameSpine, _fSide, _fUp, power, dt, FLAME_SPEED, flameGround);
   }
   const CHARGE_ACCEL = 0.45, CHARGE_BRAKE = 2.2;      // seconds to top speed, units of braking at the end of a charge
   const ATTACKS = ["snort", "inhale", "snort", "rain", "snort", "fissure", "snort", "crouch"];
