@@ -258,10 +258,15 @@ const H = require("./harness");
     for (let f = 1; transition && f < 60 * 60; f++) {
       updateTransition(step);
       if (!transition) break;
-      if (ta.ambush && ta.ambush.hitT !== undefined && ta.t - ta.ambush.hitT >= 0.4) {
+      if (ta.ambush && ta.ambush.hitT !== undefined && ta.t - ta.ambush.hitT >= 0.4 && !out.flinch) {
         out.flinch = Object.assign(bones(), { gesture: P.gesture.filter(g => g.k > 0.05).map(g => g.name + ":" + g.k.toFixed(2)) });
-        break;
       }
+      // then he wipes the paint off his face: the hand before it, going from side to side
+      const since = ta.ambush && ta.ambush.hitT !== undefined ? ta.t - ta.ambush.hitT : -1;
+      if (since >= 1.8 && !out.wipe) out.wipe = Object.assign(bones(), { gesture: P.gesture.filter(g => g.k > 0.05).map(g => g.name + ":" + g.k.toFixed(2)) });
+      if (since >= 1.8 && !out.wipeHands) out.wipeHands = [];
+      if (out.wipeHands && since < 2.45) out.wipeHands.push(bones().hR[0]);
+      if (since >= 2.45) break;
     }
     return out;
   });
@@ -272,6 +277,11 @@ const H = require("./harness");
   c.ok("his pose changes along the flight (not frozen)", launch && mid && near && launch.hR.join() !== mid.hR.join() && mid.hR.join() !== near.hR.join(), { launch: launch && launch.hR, mid: mid && mid.hR, near: near && near.hR });
   c.ok("after the landing he stands and walks as usual (no gesture, upright)", after.state === "PLAYING" && !after.gesture && Math.abs(after.lay) < 0.05, after);
   c.ok("in the young villain's ambush he flinches when the paint hits (hands before his face)", flinch && flinch.gesture.some(g => g.startsWith("cower")) && flinch.hR[1] > flinch.sR[1] - 0.15 && flinch.hR[2] > flinch.sR[2], flinch);
+  const { wipe, wipeHands } = flight, gap3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const sweep = wipeHands && wipeHands.length ? Math.max(...wipeHands) - Math.min(...wipeHands) : 0;
+  c.ok("then he wipes the paint off his face (the right hand before it, going from side to side)",
+    wipe && wipe.gesture.some(g => g.startsWith("wipe")) && gap3(wipe.hR, wipe.head) < 0.45 && wipe.hR[2] > wipe.head[2] - 0.05 && sweep > 0.08,
+    wipe && { hR: wipe.hR, head: wipe.head, gap: +gap3(wipe.hR, wipe.head).toFixed(2), sweep: +sweep.toFixed(2), gesture: wipe.gesture });
 
   c.ok("no page errors", h.errors.length === 0, h.errors);
   const failed = c.report();

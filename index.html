@@ -2634,7 +2634,9 @@ const HERO_GESTURES = {
   wide:  () => ({ R: [-0.88, 0.32, 0.36], L: [0.88, 0.32, 0.36], eR: 0.2, eL: 0.2 }),
   fly:   () => ({ R: [-0.12, 0.3, 1], eR: 0.05, fistR: 1, L: [0.3, -0.85, -0.45], eL: 0.15, fistL: 0.6, lay: 1.05 }),
   brace: t => ({ R: [-0.78, -0.15, 0.6], L: [0.78, -0.15, 0.6], eR: 0.35, eL: 0.35, knees: 0.75 }),
-  cower: () => ({ R: [-0.32, -0.08, 0.95], L: [0.32, -0.08, 0.95], eR: 1.75, eL: 1.75, fistR: 0.8, fistL: 0.8, back: 0.22 })
+  cower: () => ({ R: [-0.32, -0.08, 0.95], L: [0.32, -0.08, 0.95], eR: 1.75, eL: 1.75, fistR: 0.8, fistL: 0.8, back: 0.22 }),
+  // the back of the hand wipes across the face, side to side (the paint, after the ambush)
+  wipe:  t => ({ R: [-0.22 + 0.55 * Math.sin(t * 8), -0.05, 0.95], eR: 1.7, L: [0.3, -0.85, 0.3], eL: 0.3, back: 0.08 })
 };
 const _gDir = new THREE.Vector3(), _gQ = new THREE.Quaternion();
 function aimHeroArm(A, E, dir, w) {
@@ -2652,7 +2654,7 @@ function aimHeroArm(A, E, dir, w) {
   A.updateMatrixWorld(true);
 }
 function heroGesture(b, rest, G) {
-  const g = HERO_GESTURES[G.name](clock.elapsedTime), k = clamp(G.k, 0, 1);
+  const g = HERO_GESTURES[G.name](G.t !== undefined ? G.t : clock.elapsedTime), k = clamp(G.k, 0, 1);   // G.t: the caller's own clock
   if (g.lay) {                       // lie forward about the waist (0.8 up), as if flying
     const a = g.lay * k;
     playerRig.rotation.x += a;
@@ -3132,15 +3134,18 @@ function updateCameraFollow(dt, extra) {
 // The hero's pose on the way (issue #92). Before, poseHero did not run during a flight and he froze
 // in the last pose of play, often mid-step. Now: a fist up at the launch, then he lies forward with
 // a fist ahead, brings his feet down and his arms out as the next star comes near (from 1.9 radii
-// to 1.25), and flinches when the young villain's paint hits him (the ambush out of star 2).
+// to 1.25), and flinches when the young villain's paint hits him (the ambush out of star 2),
+// then wipes the paint off his face.
 function poseFlight(tr, pos, dt) {
   const ss = THREE.MathUtils.smoothstep, next = planets[tr.next];
   const brace = 1 - ss(pos.distanceTo(next.center) / next.radius, 1.25, 1.9);
   const fist = ss(tr.t, 0, 0.2) * (1 - ss(tr.t, 0.9, 1.5));
   const hit = tr.ambush && tr.ambush.hitT !== undefined ? tr.t - tr.ambush.hitT : -1;
   const flinch = hit < 0 ? 0 : ss(hit, 0, 0.12) * (1 - ss(hit, 0.8, 1.3));
+  const wipe = hit < 0 ? 0 : ss(hit, 1.0, 1.3) * (1 - ss(hit, 2.5, 2.9)) * (1 - brace);   // then he wipes the paint off his face
   P.vel.set(0, 0, 0); P.grounded = false; P.climbing = false; P.punchT = 0;
-  P.gesture = [{ name: "fly", k: ss(tr.t, 0.7, 1.5) * (1 - brace) }, { name: "fist", k: fist }, { name: "brace", k: brace }, { name: "cower", k: flinch }];
+  P.gesture = [{ name: "fly", k: ss(tr.t, 0.7, 1.5) * (1 - brace) * (1 - 0.55 * wipe) }, { name: "fist", k: fist }, { name: "brace", k: brace }, { name: "cower", k: flinch }, { name: "wipe", k: wipe }];
+  for (const G of P.gesture) G.t = tr.t;                    // on the flight's clock
   poseHero(dt, P.up);
 }
 
