@@ -64,7 +64,7 @@ The ground views of Wind Gardens before the water: `frames/biomes/water-before-g
 `buildVolcanoes()` in `js/furnace-moon.js` builds two from the table `VOLCANOES`, both on the crater walls, clear of the lava lake and the chasm, which both run round the moon:
 
 - **The first** on the left between the two fights (s 82, l -66). It replaces the left one of the three small cones (s 100, l -38). Foot 36 units in radius; the summit stands 49 units over the base sphere, about 37 over the wall under it.
-- **The second, taller** (Moshe, 6.12.2026: the half-built cone on the right should become a volcano too, a taller one) on the right of the slope and the bridges (s 66, l 70). It replaces the right cone near the route (s 60, l 37). Foot 39 units, crater 52 over the wall, its lava breach facing the route and the landing. The wall of the landing rim hides it from the landing itself; from the slope, the bridges and the shore it fills the right of the view. The small far cone (s 150, l 34) stays.
+- **The second, taller** (Moshe, 6.12.2026: the half-built cone on the right should become a volcano too, a taller one) on the right of the slope and the bridges (s 68, l 77). It replaces the right cone near the route (s 60, l 37). Foot 46 units, crater 78 over the wall, about twice the height of the first (Moshe asked twice for a taller one), its lava breach facing the route and the landing. The wall of the landing rim hides it from the landing itself; from the slope, the bridges and the shore it fills the right of the view. The small far cone (s 150, l 34) stays.
 
 Each one has:
 
@@ -74,6 +74,8 @@ Each one has:
 - **Eruptions** (both in one batch, 57 billboards each): every volcano erupts on its own clock (the first every 14 s, the second every 19 s, out of step). A flash rises over the rim and fades in about 2 s; 56 lava bombs leave the crater over 1.6 s, about half as a fountain over the mouth and the rest flung far up the sky, and fall on ballistic arcs until they meet the slope, drawn stretched along their flight and cooling from yellow to dark red. The smoke let out during the eruption is bigger, darker, rises faster and glows longer. All of it moves in the shader on the level's clock (`eruptAge` gives the same clock to JavaScript and the checks): no work on the CPU per frame.
 
 The batches that the shader moves carry their own bounds round both volcanoes and are culled like any mesh.
+
+![The second volcano made taller (78 over the wall): from the bridges at 0.5 and 1.8 s into an eruption, from the shore and from fight 1](frames/biomes/east-volcano-taller.jpg)
 
 ![An eruption of the second volcano, from the bridges, at 0.5, 1.6 and 3 s, and of the first from the shore](frames/biomes/eruption.jpg)
 

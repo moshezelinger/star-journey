@@ -373,7 +373,7 @@ const FurnaceMoon = (() => {
   // the smoke of both (one batch of billboards) and the eruptions of both (one batch of billboards).
   const VOLCANOES = [
     { name: "Furnace Moon volcano", s: 82, l: -66, r: 36, top: 36, mouth: 6.5, depth: 7, lip: 1.3, breach: 0.9, lean: -0.35, period: 14, phase: 3 },
-    { name: "Furnace Moon east volcano", s: 66, l: 70, r: 39, top: 52, mouth: 7.5, depth: 8, lip: 1.6, breach: 4.1, lean: 0.35, period: 19, phase: 12 }
+    { name: "Furnace Moon east volcano", s: 68, l: 77, r: 46, top: 78, mouth: 8.5, depth: 9, lip: 1.6, breach: 4.1, lean: 0.35, period: 19, phase: 12 }
   ];
   const ERUPT = { bombs: 56 };                  // lava bombs per eruption
   let volcanoSmoke = null, volcanoBurst = null;
