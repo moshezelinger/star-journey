@@ -3,7 +3,7 @@
 /* ============================================================
    Furnace Moon - star 4, the last one (issue #21). Story: game-design/four-planets.md.
    The smallest star. From the rim of the landing crater the whole of it shows:
-   a lava lake, three low volcanoes and the villain's citadel. Both fights happen
+   a lava lake, two tall erupting volcanoes on its walls, a low cone and the villain's citadel. Both fights happen
    on two sides of the same crater.
    Route (arc length `s` from the landing, `l` positive to the right):
      s   0        landing on the crater rim; the friends land with the hero
@@ -346,7 +346,7 @@ const FurnaceMoon = (() => {
     const ventG = new THREE.CircleGeometry(0.5, 7); ventG.rotateX(-Math.PI / 2);
     const vi = placeInstanced(ventG, new THREE.MeshBasicMaterial({ color: 0xff6a20 }), vents); vi.userData.noCast = true;
   }
-  // three low volcanoes behind the crater walls, and the citadel beyond the chasm
+  // low cones behind the crater walls (only the far right one with the volcanoes on), and the citadel beyond the chasm
   function buildScenery() {
     const cone = (s, l, r, hgt) => {
       const g = new THREE.Group();
@@ -354,7 +354,7 @@ const FurnaceMoon = (() => {
       const mouth = add(g, new THREE.Mesh(new THREE.CircleGeometry(r * 0.22, 12), lavaMat), 0, hgt - 0.3, 0); mouth.rotation.x = -Math.PI / 2;
       group.add(put(g, s, l, terrainH(s, l) - 1));
     };
-    cone(60, 37, 9, 9); if (!FX.volcano) cone(100, -38, 11, 11); cone(150, 34, 8, 8);   // the volcano stands where the left cone was
+    if (!FX.volcano) { cone(60, 37, 9, 9); cone(100, -38, 11, 11); } cone(150, 34, 8, 8);   // the two volcanoes stand where these cones were
     const C = LAYOUT.citadel, g = new THREE.Group();
     add(g, box(18, 6, 10, 0x2a2228), 0, 3, 0);
     for (const x of [-9, 9]) { add(g, cyl(2, 2.4, 12, 8, 0x2a2228), x, 6, 0); add(g, new THREE.Mesh(kitGeometry("roof", () => new THREE.ConeGeometry(2.6, 3, 8)), kitMaterial(0x8a1a14)), x, 13.5, 0); }
@@ -364,15 +364,23 @@ const FurnaceMoon = (() => {
     group.add(put(g, C.s, C.l, terrainH(C.s, C.l) - 0.2));
   }
 
-  // ---- the volcano (issue #93): a tall cone on the left of the crater, between the two fights ----
-  // Its foot sits on the crater wall (|l| > 31), clear of the lava lake and of the chasm (both run
-  // round the moon). Seen from the landing and the slope ahead and to the left, beside the hero in
-  // the fights. Three draw calls: the rock (one mesh, vertex colours), the lava (the crater lake and
-  // the streams in one mesh, the lava shader) and the smoke (one batch of billboards).
-  const VOLCANO = { s: 82, l: -66, r: 36, top: 36, mouth: 6.5, depth: 7, lip: 1.3, breach: 0.9 };
-  let volcanoSmoke = null;
-  function volcanoH(rho, th) {               // height of the cone above the local ground at polar (rho, th)
-    const V = VOLCANO, lip = V.lip * (1 + 0.35 * Math.sin(th * 5 + 1.3));
+  // ---- the volcanoes (issue #93): two tall cones on the crater walls, one on each side ----
+  // The first stands left of the crater, between the two fights; the second, taller, right of the
+  // landing, where a small cone stood. Their feet sit on the crater walls (|l| > 31), clear of the
+  // lava lake and of the chasm (both run round the moon). Each erupts on its own clock: a flash in
+  // the crater, lava bombs flung up and falling back on the slopes, and a burst of dark smoke.
+  // Draw calls: a rock mesh each (vertex colours), the lava of both (one mesh, the lava shader),
+  // the smoke of both (one batch of billboards) and the eruptions of both (one batch of billboards).
+  const VOLCANOES = [
+    { name: "Furnace Moon volcano", s: 82, l: -66, r: 36, top: 36, mouth: 6.5, depth: 7, lip: 1.3, breach: 0.9, lean: -0.35, period: 14, phase: 3 },
+    { name: "Furnace Moon east volcano", s: 66, l: 70, r: 39, top: 52, mouth: 7.5, depth: 8, lip: 1.6, breach: 4.1, lean: 0.35, period: 19, phase: 12 }
+  ];
+  const ERUPT = { bombs: 56 };                  // lava bombs per eruption
+  let volcanoSmoke = null, volcanoBurst = null;
+  // seconds since a volcano's last eruption began (the shaders use the same clock)
+  function eruptAge(V, t) { const x = (t + V.phase) % V.period; return x < 0 ? x + V.period : x; }
+  function volcanoH(V, rho, th) {             // height of the cone above the local ground at polar (rho, th)
+    const lip = V.lip * (1 + 0.35 * Math.sin(th * 5 + 1.3));
     const notch = Math.exp(-Math.pow((((th - V.breach) % 6.2832) + 9.4248) % 6.2832 - 3.1416, 2) / 0.09);   // the breach the lava pours from
     if (rho < V.mouth) {
       const k = Math.pow(Math.max(0, 1 - (rho / V.mouth) * (rho / V.mouth)), 0.6);
@@ -382,8 +390,156 @@ const FurnaceMoon = (() => {
     const gully = 1 + 0.06 * Math.sin(th * 11 + 2 * Math.sin(th * 3)) * smooth(0.05, 0.4, u);
     return (V.top + lip - 2.2 * notch * Math.max(0, 1 - u * 4)) * Math.pow(1 - u, 1.5) * gully - 3 * u * u;   // sunk 3 below at the foot
   }
-  function buildVolcano() {
-    const V = VOLCANO, c0 = dirAt(V.s, V.l), fr = frameAt(c0);
+  function buildVolcanoes() {
+    const lp = [], luv = [], li = [], smokeAttr = { puff: [], origin: [], up: [], lean: [], clock: [] }, burstAttr = { seed: [], origin: [], up: [], fwd: [], clock: [] };
+    for (const V of VOLCANOES) buildVolcano(V, lp, luv, li, smokeAttr, burstAttr);
+    // ---- lava of both: the crater lakes and the streams ----
+    const lgeo = new THREE.BufferGeometry();
+    lgeo.setAttribute("position", new THREE.Float32BufferAttribute(lp, 3));
+    lgeo.setAttribute("uv", new THREE.Float32BufferAttribute(luv, 2));
+    lgeo.setIndex(li);
+    const lmat = makeLavaMat();
+    lmat.uniforms.time = lavaMat.uniforms.time;           // the same clock as the lake of the crater
+    lmat.side = THREE.DoubleSide; lmat.polygonOffset = true; lmat.polygonOffsetFactor = -2; lmat.polygonOffsetUnits = -2;
+    const lava = new THREE.Mesh(lgeo, lmat);
+    lava.name = "Furnace Moon volcano lava"; lava.userData.noCast = true;
+    group.add(lava);
+    // both batches move their quads in the shader, so they get bounds that hold both volcanoes
+    let mid = new V3(); for (let i = 0; i < smokeAttr.origin.length; i += 3) mid.add(new V3().fromArray(smokeAttr.origin, i));
+    mid.divideScalar(smokeAttr.origin.length / 3);
+    const bounds = (pad) => { let r = 0; for (let i = 0; i < smokeAttr.origin.length; i += 3) r = Math.max(r, new V3().fromArray(smokeAttr.origin, i).distanceTo(mid)); return new THREE.Sphere(mid.clone(), r + pad); };
+    const quad = (attrs, count) => {
+      const g = new THREE.InstancedBufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0], 3));
+      g.setIndex([0, 1, 2, 0, 2, 3]);
+      for (const [k, a] of Object.entries(attrs)) g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(a), a.length / count));
+      g.instanceCount = count;
+      return g;
+    };
+
+    // ---- smoke: billboards that rise from the craters, swell, lean with the wind and fade; the puffs
+    // let out during an eruption are bigger, darker and lit by the lava ----
+    const nSmoke = smokeAttr.puff.length / 3;
+    const sgeo = quad(smokeAttr, nSmoke);
+    const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { time: { value: 0 }, daylight: { value: 1 } }]);
+    const smat = new THREE.ShaderMaterial({
+      uniforms, fog: true, transparent: true, depthWrite: false,
+      vertexShader: `
+        attribute vec3 puff, origin, up, lean; attribute vec2 clock;
+        uniform float time;
+        varying vec2 vPoint; varying float vAge, vSeed, vBurst;
+        #include <fog_pars_vertex>
+        void main() {
+          float age = fract(time * 0.055 + puff.x);
+          float born = time - age / 0.055;                          // when this puff left the crater
+          float since = mod(born + clock.y, clock.x);
+          float burst = exp(-since * 0.7) * step(0.0, born);
+          vec3 side = normalize(cross(up, lean));
+          vec3 at = origin + up * (age * (40.0 + 18.0 * burst)) + lean * (age * age * 24.0) + side * ((puff.y - 0.5) * (6.0 + 10.0 * burst) * age);
+          vec4 mvPosition = modelViewMatrix * vec4(at, 1.0);
+          float size = (5.0 + 20.0 * sqrt(age) + 4.0 * puff.z) * (1.0 + 0.7 * burst);
+          mvPosition.xy += position.xy * size;
+          gl_Position = projectionMatrix * mvPosition;
+          vPoint = position.xy * 2.0; vAge = age; vSeed = puff.z; vBurst = burst;
+          #include <fog_vertex>
+        }`,
+      fragmentShader: `
+        uniform float daylight;
+        varying vec2 vPoint; varying float vAge, vSeed, vBurst;
+        #include <fog_pars_fragment>
+        void main() {
+          vec2 p = vPoint;
+          float r = length(p) + 0.12 * sin(atan(p.y, p.x) * 5.0 + vSeed * 6.0);
+          float body = 1.0 - smoothstep(0.45, 1.0, r);
+          float alpha = body * smoothstep(0.0, 0.08, vAge) * (1.0 - smoothstep(0.45, 1.0, vAge)) * mix(0.62, 0.85, vBurst);
+          if (alpha < 0.01) discard;
+          float lit = smoothstep(-0.9, 0.8, p.y);
+          vec3 smoke = mix(vec3(0.16, 0.13, 0.13), vec3(0.42, 0.38, 0.37), (lit * 0.7 + vAge * 0.3) * (1.0 - 0.6 * vBurst));
+          float glow = (1.0 - smoothstep(0.0, 0.22 + 0.25 * vBurst, vAge)) * (1.0 - lit) * (0.8 + 0.2 * vBurst);
+          smoke = mix(smoke, vec3(0.95, 0.42, 0.12), glow);           // glow of the lava from below
+          smoke *= mix(0.45, 1.0, daylight);
+          gl_FragColor = vec4(smoke, alpha);
+          #include <fog_fragment>
+        }`
+    });
+    sgeo.boundingSphere = bounds(70);
+    volcanoSmoke = new THREE.Mesh(sgeo, smat);
+    volcanoSmoke.name = "Furnace Moon volcano smoke"; volcanoSmoke.userData.noCast = true;
+    volcanoSmoke.onBeforeRender = () => { uniforms.daylight.value = DayCycle.state.daylight; };
+    group.add(volcanoSmoke);
+
+    // ---- eruptions: per volcano one flash over the crater and lava bombs on ballistic arcs ----
+    // seed.x < 0 marks the flash; a bomb has seed (launch delay, direction, speed, kind). A bomb
+    // flies until it meets the cone (the slope approximated in the shader), cooling from yellow to red.
+    const nBurst = burstAttr.seed.length / 4;
+    const bgeo = quad(burstAttr, nBurst);
+    const bun = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { time: { value: 0 }, R: { value: R } }]);
+    const bmat = new THREE.ShaderMaterial({
+      uniforms: bun, fog: true, transparent: true, depthWrite: false,
+      vertexShader: `
+        attribute vec4 seed, clock; attribute vec3 origin, up, fwd;
+        uniform float time, R;
+        varying vec2 vPoint; varying float vHeat, vFlash;
+        #include <fog_pars_vertex>
+        void main() {
+          float since = mod(time + clock.y, clock.x);                 // clock: period, phase, foot radius, height
+          vec3 side = normalize(cross(fwd, up));
+          vec3 at = origin, vel = vec3(0.0); float size = 0.0; vHeat = 0.0; vFlash = 0.0;
+          if (seed.x < 0.0) {                                        // the flash over the crater
+            vFlash = exp(-since * 0.9) * smoothstep(0.0, 0.2, since);
+            size = clock.w * (0.9 + 0.4 * since) * step(0.01, vFlash);
+            at += up * (9.0 + 5.0 * since);                          // over the rim, rising with the blast
+          } else {
+            float a = since - seed.x * 1.6;                          // the bombs leave over 1.6 s
+            float big = step(0.55, seed.w);                          // 45 % fly far, the rest is the fountain
+            float vh = mix(mix(0.6, 2.5, seed.z), mix(4.0, 9.0, seed.z), big) * clock.w / 50.0;
+            float vu = mix(mix(13.0, 20.0, seed.z), mix(18.0, 28.0, fract(seed.z * 7.3)), big) * sqrt(clock.w / 50.0);
+            float th = seed.y * 6.2832;
+            vec3 dir = fwd * cos(th) + side * sin(th);
+            float rho = vh * a, z = vu * a - 4.9 * a * a;
+            float u = clamp((rho - 3.0) / (clock.z - 3.0), 0.0, 1.0);
+            float ground = -clock.w * (1.0 - pow(1.0 - u, 1.5)) - rho * rho / (2.0 * R) - 1.0;
+            float alive = step(0.0, a) * step(ground, z) * step(a, 7.0);
+            at += dir * rho + up * z;
+            vel = dir * vh + up * (vu - 9.8 * a);
+            vHeat = clamp(1.0 - a / 4.5, 0.0, 1.0);
+            size = alive * mix(3.0, 5.5, big) * (0.7 + 0.5 * fract(seed.y * 13.1)) * mix(0.7, 1.0, vHeat);
+          }
+          vec4 mvPosition = modelViewMatrix * vec4(at, 1.0);
+          vec2 sv = (modelViewMatrix * vec4(vel, 0.0)).xy;          // a bomb is drawn stretched along its flight
+          float sl = length(sv);
+          vec2 ax = sl > 0.01 ? sv / sl : vec2(0.0, 1.0);
+          mvPosition.xy += (ax * position.y * (1.0 + min(sl * 0.08, 2.0)) + vec2(ax.y, -ax.x) * position.x) * size;
+          gl_Position = projectionMatrix * mvPosition;
+          vPoint = position.xy * 2.0;
+          #include <fog_vertex>
+        }`,
+      fragmentShader: `
+        varying vec2 vPoint; varying float vHeat, vFlash;
+        #include <fog_pars_fragment>
+        void main() {
+          float r = length(vPoint);
+          vec4 c;
+          if (vFlash > 0.0) {
+            float g = pow(1.0 - smoothstep(0.0, 1.0, r), 2.0);
+            c = vec4(mix(vec3(1.0, 0.35, 0.08), vec3(1.0, 0.85, 0.45), g), g * vFlash * 0.95);
+          } else {
+            float core = 1.0 - smoothstep(0.35, 0.55, r), halo = (1.0 - smoothstep(0.45, 1.0, r)) * 0.55;
+            vec3 hot = mix(vec3(0.55, 0.08, 0.03), mix(vec3(1.0, 0.45, 0.08), vec3(1.0, 0.92, 0.55), vHeat), smoothstep(0.0, 0.5, vHeat + 0.2));
+            c = vec4(mix(vec3(1.0, 0.35, 0.06), hot, core), max(core, halo * (0.3 + 0.7 * vHeat)));
+          }
+          if (c.a < 0.01) discard;
+          gl_FragColor = c;
+          #include <fog_fragment>
+        }`
+    });
+    bgeo.boundingSphere = bounds(80);
+    volcanoBurst = new THREE.Mesh(bgeo, bmat);
+    volcanoBurst.name = "Furnace Moon volcano eruptions"; volcanoBurst.userData.noCast = true;
+    group.add(volcanoBurst);
+  }
+  function buildVolcano(V, lp, luv, li, smokeAttr, burstAttr) {
+    const c0 = dirAt(V.s, V.l), fr = frameAt(c0);
     const dirOf = (rho, th, out) => {                 // the surface direction rho units from the centre, at angle th
       const a = rho / R;
       return out.copy(c0).multiplyScalar(Math.cos(a))
@@ -399,7 +555,7 @@ const FurnaceMoon = (() => {
       for (let k = 0; k < NS; k++) {
         const th = k / NS * Math.PI * 2;
         dirOf(rho, th, d);
-        const h = volcanoH(rho, th);
+        const h = volcanoH(V, rho, th);
         d.multiplyScalar(R + groundAt(d) + h).toArray(pos, pos.length);
         const u = Math.min(1, Math.max(0, (rho - V.mouth) / (V.r - V.mouth)));
         const streak = 0.5 + 0.5 * Math.sin(th * 11 + 2 * Math.sin(th * 3) + 1.4);
@@ -424,11 +580,10 @@ const FurnaceMoon = (() => {
       geo.setIndex(idx); geo.computeVertexNormals();
     }
     const rock = new THREE.Mesh(geo, Grain.surface(H.mat(0xffffff, { vertexColors: true, roughness: 1, flatShading: false }), "islandRock"));
-    rock.name = "Furnace Moon volcano"; rock.userData.noCast = true;
+    rock.name = V.name; rock.userData.noCast = true;
     group.add(rock);
 
-    // ---- lava: the crater lake and three streams down the slope, one mesh ----
-    const lp = [], luv = [], li = [];
+    // ---- lava: the crater lake and three streams down the slope ----
     const level = V.top - V.depth + 2.5, lakeR = V.mouth * 0.78;
     const base = lp.length / 3;
     dirOf(0, 0, d); d.multiplyScalar(R + groundAt(d) + level).toArray(lp, lp.length); luv.push(0, 0);
@@ -450,80 +605,33 @@ const FurnaceMoon = (() => {
         right.crossVectors(p1.sub(p0), p0).normalize();
         for (const side of [-1, 1]) {
           const q = new V3().copy(p0).addScaledVector(right, side * w / R).normalize();
-          const k = coordsOf(q), thq = th, rhoq = rho;
-          q.multiplyScalar(R + terrainH(k.s, k.l) + volcanoH(rhoq, thq) + 0.35).toArray(lp, lp.length);
+          const k = coordsOf(q);
+          q.multiplyScalar(R + terrainH(k.s, k.l) + volcanoH(V, rho, th) + 0.35).toArray(lp, lp.length);
           luv.push(side * w * 2, along * 2);
         }
         if (i > 0) { const a = start + (i - 1) * 2; li.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
         along += (rho1 - rho0) / n;
       }
     });
-    const lgeo = new THREE.BufferGeometry();
-    lgeo.setAttribute("position", new THREE.Float32BufferAttribute(lp, 3));
-    lgeo.setAttribute("uv", new THREE.Float32BufferAttribute(luv, 2));
-    lgeo.setIndex(li);
-    const lmat = makeLavaMat();
-    lmat.uniforms.time = lavaMat.uniforms.time;           // the same clock as the lake of the crater
-    lmat.side = THREE.DoubleSide; lmat.polygonOffset = true; lmat.polygonOffsetFactor = -2; lmat.polygonOffsetUnits = -2;
-    const lava = new THREE.Mesh(lgeo, lmat);
-    lava.name = "Furnace Moon volcano lava"; lava.userData.noCast = true;
-    group.add(lava);
 
-    // ---- smoke: billboards that rise from the crater, swell, lean with the wind and fade ----
-    const COUNT = 18, seeds = [];
-    for (let i = 0; i < COUNT; i++) seeds.push(i / COUNT, Math.sin(i * 12.9898) * 0.5 + 0.5, Math.sin(i * 78.233) * 0.5 + 0.5);
-    const sgeo = new THREE.InstancedBufferGeometry();
-    sgeo.setAttribute("position", new THREE.Float32BufferAttribute([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0], 3));
-    sgeo.setIndex([0, 1, 2, 0, 2, 3]);
-    sgeo.setAttribute("puff", new THREE.InstancedBufferAttribute(new Float32Array(seeds), 3));
-    sgeo.instanceCount = COUNT;
+    // ---- smoke and eruption billboards of this volcano (drawn in the shared batches) ----
     dirOf(0, 0, d);
-    const origin = d.clone().multiplyScalar(R + groundAt(d) + V.top - 1), up = d.clone();
-    const lean = frameAt(d).r.clone().multiplyScalar(-0.35).addScaledVector(frameAt(d).f, 0.55).normalize();   // away from the route, a little ahead
-    const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
-      time: { value: 0 }, origin: { value: origin }, up: { value: up }, lean: { value: lean }, daylight: { value: 1 } }]);
-    const smat = new THREE.ShaderMaterial({
-      uniforms, fog: true, transparent: true, depthWrite: false,
-      vertexShader: `
-        attribute vec3 puff;
-        uniform float time; uniform vec3 origin, up, lean;
-        varying vec2 vPoint; varying float vAge, vSeed;
-        #include <fog_pars_vertex>
-        void main() {
-          float age = fract(time * 0.055 + puff.x);
-          vec3 side = normalize(cross(up, lean));
-          vec3 at = origin + up * (age * 40.0) + lean * (age * age * 24.0) + side * ((puff.y - 0.5) * 6.0 * age);
-          vec4 mvPosition = modelViewMatrix * vec4(at, 1.0);
-          float size = 5.0 + 20.0 * sqrt(age) + 4.0 * puff.z;
-          mvPosition.xy += position.xy * size;
-          gl_Position = projectionMatrix * mvPosition;
-          vPoint = position.xy * 2.0; vAge = age; vSeed = puff.z;
-          #include <fog_vertex>
-        }`,
-      fragmentShader: `
-        uniform float daylight;
-        varying vec2 vPoint; varying float vAge, vSeed;
-        #include <fog_pars_fragment>
-        void main() {
-          vec2 p = vPoint;
-          float r = length(p) + 0.12 * sin(atan(p.y, p.x) * 5.0 + vSeed * 6.0);
-          float body = 1.0 - smoothstep(0.45, 1.0, r);
-          float alpha = body * smoothstep(0.0, 0.08, vAge) * (1.0 - smoothstep(0.45, 1.0, vAge)) * 0.62;
-          if (alpha < 0.01) discard;
-          float lit = smoothstep(-0.9, 0.8, p.y);
-          vec3 smoke = mix(vec3(0.16, 0.13, 0.13), vec3(0.42, 0.38, 0.37), lit * 0.7 + vAge * 0.3);
-          smoke = mix(smoke, vec3(0.95, 0.42, 0.12), (1.0 - smoothstep(0.0, 0.22, vAge)) * (1.0 - lit) * 0.8);   // glow of the lava from below
-          smoke *= mix(0.45, 1.0, daylight);
-          gl_FragColor = vec4(smoke, alpha);
-          #include <fog_fragment>
-        }`
-    });
-    // the shader moves the quads, so the plume gets its own bounds: culled like any mesh when out of view
-    sgeo.boundingSphere = new THREE.Sphere(origin.clone().addScaledVector(up, 20).addScaledVector(lean, 12), 42);
-    volcanoSmoke = new THREE.Mesh(sgeo, smat);
-    volcanoSmoke.name = "Furnace Moon volcano smoke"; volcanoSmoke.userData.noCast = true;
-    volcanoSmoke.onBeforeRender = () => { uniforms.daylight.value = DayCycle.state.daylight; };
-    group.add(volcanoSmoke);
+    const top = d.clone().multiplyScalar(R + groundAt(d) + V.top - 1), up = d.clone(), fd = frameAt(d);
+    const lean = fd.r.clone().multiplyScalar(V.lean).addScaledVector(fd.f, 0.55).normalize();   // away from the route, a little ahead
+    const SMOKE = 18;
+    for (let i = 0; i < SMOKE; i++) {
+      smokeAttr.puff.push(i / SMOKE, Math.sin(i * 12.9898 + V.s) * 0.5 + 0.5, Math.sin(i * 78.233 + V.l) * 0.5 + 0.5);
+      smokeAttr.origin.push(top.x, top.y, top.z); smokeAttr.up.push(up.x, up.y, up.z); smokeAttr.lean.push(lean.x, lean.y, lean.z);
+      smokeAttr.clock.push(V.period, V.phase);
+    }
+    const crater = d.clone().multiplyScalar(R + groundAt(d) + V.top - V.depth + 2.5);
+    const fr2 = (i) => Math.sin(i * 91.7 + V.l * 3.3) * 43758.5453 % 1;
+    for (let i = 0; i <= ERUPT.bombs; i++) {
+      const rnd = (k) => { const x = fr2(i * 4 + k); return x < 0 ? x + 1 : x; };
+      burstAttr.seed.push(i === 0 ? -1 : rnd(0), rnd(1), rnd(2), rnd(3));
+      burstAttr.origin.push(crater.x, crater.y, crater.z); burstAttr.up.push(up.x, up.y, up.z); burstAttr.fwd.push(fd.f.x, fd.f.y, fd.f.z);
+      burstAttr.clock.push(V.period, V.phase, V.r, V.top);
+    }
   }
 
   // ---- props ----
@@ -777,7 +885,7 @@ const FurnaceMoon = (() => {
     buildLava();
     if (FX.jungle) buildRocks(H.rng(4242));
     if (FX.islands) buildScenery();
-    if (FX.volcano) buildVolcano();
+    if (FX.volcano) buildVolcanoes();
     buildProps();
     for (const c of LAYOUT.shoreCoins) makeCoin(c[0], c[1], terrainH(c[0], c[1]));
     buildCharacters();
@@ -2357,6 +2465,7 @@ const FurnaceMoon = (() => {
     S.t += dt;
     if (lavaMat) lavaMat.uniforms.time.value = S.t;
     if (volcanoSmoke) volcanoSmoke.material.uniforms.time.value = S.t;
+    if (volcanoBurst) volcanoBurst.material.uniforms.time.value = S.t;
     const c = coordsAt(P.pos), hh = heightAt(P.pos);
     updateShrine(ctx, c.s, c.l);
     updateBridges(dt, ctx, c.s, c.l, hh);
@@ -2454,7 +2563,7 @@ const FurnaceMoon = (() => {
   function hudText() { const n = (env && env.P && env.P.coins) || 0; return "🌋 " + objective() + (n ? "   🪙 " + n : ""); }
 
   const debug = {
-    get state() { return S; }, layout: LAYOUT,
+    get state() { return S; }, layout: LAYOUT, volcanoes: VOLCANOES, eruptAge: (i, t) => eruptAge(VOLCANOES[i], t === undefined ? S.t : t),
     rockColliders() { const out = []; for (const b of rockGrid.values()) out.push(...b); return out; },
     coordsOf: (p) => coordsAt(p), worldPos, dirAt, query, terrainH, floorAt,
     get coins() { return S.coins; }, get hasDeflect() { return S.hasDeflect; }, get hasDash() { return S.hasDash; },

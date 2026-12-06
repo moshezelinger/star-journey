@@ -261,7 +261,13 @@ function landingCounts() {
       }
       return { inFrame: Math.abs(ndc.x) < 1 && Math.abs(ndc.y) < 1 && ndc.z < 1, clear, ndc: [+ndc.x.toFixed(2), +ndc.y.toFixed(2)], overHole };
     };
-    const out = { built: true, lava: !!lava, smoke: !!smoke, summit };
+    // the second, taller volcano (6.12.2026) and the eruptions of both
+    let east = null, burst = null;
+    p.group.traverse(o => { if (o.name === "Furnace Moon east volcano") east = o; if (o.name === "Furnace Moon volcano eruptions") burst = o; });
+    let eastTop = -1;
+    if (east) { const ep = east.geometry.attributes.position; for (let i = 0; i < ep.count; i++) eastTop = Math.max(eastTop, v.fromBufferAttribute(ep, i).length()); }
+    const ages = [0, 1].map(i => F.eruptAge(i, 0));
+    const out = { built: true, lava: !!lava, smoke: !!smoke, summit, eastSummit: +(eastTop - R).toFixed(1), eruptions: burst ? burst.geometry.instanceCount : 0, ages };
     out.landing = view(0, 0, 1, 0);
     out.slope = view(10, -12, 1, 0);
     out.fight1Side = view(70, 0, 0, -1);
@@ -271,6 +277,8 @@ function landingCounts() {
     return out;
   });
   c.ok("Furnace Moon: the volcano is built (rock, lava, smoke) and stands over 40 units", r.built && r.lava && r.smoke && r.summit > 40, r);
+  c.ok("Furnace Moon: a second volcano, taller than the first, and both erupt (flash and bombs, on their own clocks)",
+    r.built && r.eastSummit > r.summit + 5 && r.eruptions === 114 && r.ages[0] !== r.ages[1], r.built && { east: r.eastSummit, first: r.summit, eruptions: r.eruptions, ages: r.ages });
   c.ok("Furnace Moon: the volcano is in view, over the horizon, from the landing and from the slope",
     r.built && r.landing.inFrame && r.landing.clear && r.slope.inFrame && r.slope.clear, r.built && { landing: r.landing, slope: r.slope });
   c.ok("Furnace Moon: the volcano is in view beside the hero in the first and the second fight",

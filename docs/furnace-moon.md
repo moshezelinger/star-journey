@@ -104,7 +104,7 @@ The scattered basalt rocks near the walkable belt are solid (in buckets along `s
 
 ## Performance
 
-Headless Chromium, software rendering, `node tools/furnace-perf.js`: landing 134 draw calls and 250 thousand triangles (the whole crater in view), bridges 105 / 192 thousand, fight 1 26 / 115 thousand, fight 2 22 / 113 thousand, edge 16 / 113 thousand. The old garden planet at the same spots: 13 to 39 calls, 141 to 181 thousand. Star 1 is unchanged (321 calls and 314 thousand before, 319 and 310 thousand after). The lava is one unlit shader for all lava surfaces, with no per-frame CPU work. `?fx=-jungle` turns the rocks off, `?fx=-islands` the volcanoes and the citadel.
+Headless Chromium, software rendering, `node tools/furnace-perf.js`: landing 134 draw calls and 250 thousand triangles (the whole crater in view), bridges 105 / 192 thousand, fight 1 26 / 115 thousand, fight 2 22 / 113 thousand, edge 16 / 113 thousand. The old garden planet at the same spots: 13 to 39 calls, 141 to 181 thousand. Star 1 is unchanged (321 calls and 314 thousand before, 319 and 310 thousand after). The lava is one unlit shader for all lava surfaces, with no per-frame CPU work. `?fx=-jungle` turns the rocks off, `?fx=-islands` the low cones and the citadel. The two tall volcanoes and their eruptions are in `docs/biomes.md` (`?fx=-volcano`).
 
 ## Tests
 
