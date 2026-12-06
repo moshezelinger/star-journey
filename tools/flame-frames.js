@@ -9,7 +9,8 @@ const path = require("path");
 const sharp = require("sharp");
 const H = require("./harness");
 const label = process.argv[2] || "after", query = process.argv[3] || "";
-const MOMENTS = [["leave", 0.12], ["full", 0.6], ["dying", 1.3]];
+// a negative moment is that many seconds before the fire comes out (he breathes in for 1 s)
+const MOMENTS = [["inhale", -0.15], ["leave", 0.12], ["full", 0.6], ["dying", 1.3]];
 const VIEWS = ["play", "side"];
 (async () => {
   const h = await H.open({ query: (query || "?") + (query.includes("fx=") ? ",-drama" : (query ? "&" : "") + "fx=-drama") });
@@ -32,11 +33,12 @@ const VIEWS = ["play", "side"];
       if (view === "play") { const a = f.worldPos(hs, hl, 0), t = f.worldPos(A.s, A.l, 0); d.camDir.copy(t.sub(a)).normalize(); d.P.face.copy(d.camDir); d.setCam(0.22, 7); }
       // the last fire dies out and the game camera settles; he stays idle (no new attack)
       for (let i = 0; i < 120; i++) { d.setInvuln(9); Bw.t = 0; d.place(hs, hl, f.terrainH(hs, hl) + 0.05); d.step(1); }
-      f.setBowser("inhale"); Bw.t = 0.999;
+      f.setBowser("inhale"); Bw.t = at < 0 ? 0.5 : 0.999;
       // the stream points past the hero's left shoulder, across the camera's view
       const aim = Math.atan2(hl - A.l, hs - A.s) - 0.42;
       for (let i = 0; i < 400; i++) {
         d.setInvuln(9); d.place(hs, hl, f.terrainH(hs, hl) + 0.05);
+        if (at < 0 && Bw.state === "inhale" && Bw.t >= 1 + at - 1 / 60 - 1e-6) break;
         if (Bw.state === "breath") { Bw.fireFrom = Bw.fireTo = aim; if (Bw.t >= at - 1 / 60 - 1e-6) break; }
         d.step(1);
       }
@@ -59,8 +61,8 @@ const VIEWS = ["play", "side"];
     stats[view + "-" + moment] = r;
     sheet.push(await sharp(file).resize(640, 360).toBuffer());
   }
-  await sharp({ create: { width: 640 * 3, height: 360 * 2, channels: 3, background: "#000" } })
-    .composite(sheet.map((b, i) => ({ input: b, left: (i % 3) * 640, top: Math.floor(i / 3) * 360 })))
+  await sharp({ create: { width: 640 * MOMENTS.length, height: 360 * 2, channels: 3, background: "#000" } })
+    .composite(sheet.map((b, i) => ({ input: b, left: (i % MOMENTS.length) * 640, top: Math.floor(i / MOMENTS.length) * 360 })))
     .png().toFile(path.join(H.OUT, "flame-" + label + ".png"));
   console.log(JSON.stringify(stats, null, 1));
   console.log("-> tools/out/flame-" + label + ".png", "errors", h.errors); await h.close();

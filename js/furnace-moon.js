@@ -1341,17 +1341,21 @@ const FurnaceMoon = (() => {
   // The stream of fire (js/effects.js draws it, issue #94): 9 points from his mouth (3 up, 1.2 ahead) down to
   // the ground about 5.5 ahead and on along it to the tip of the reach, in the direction he blows now.
   // Returns false when the effect is switched off (?fx=-flame): the old balls show instead.
+  const _mouth = new V3();
+  const flameGround = Array.from({ length: 9 }, () => new V3());
   const flameSpine = Array.from({ length: 9 }, () => new V3()), _fSide = new V3(), _fUp = new V3();
   function blowFlame(Bw, a, power, dt) {
     const gnd = terrainH(Bw.s, Bw.l), tip = 1.4 + FLAME_REACH;
     for (let i = 0; i < 9; i++) {
       const r = 1.2 + (tip - 1.2) * i / 8, s = Bw.s + Math.cos(a) * r, l = Bw.l + Math.sin(a) * r;
       const down = smooth(1.2, 5.5, r);
-      flameSpine[i].copy(worldPos(s, l, (gnd + 3) * (1 - down) + (terrainH(s, l) + 0.6) * down));
+      const h = terrainH(s, l);
+      flameSpine[i].copy(worldPos(s, l, (gnd + 3) * (1 - down) + (h + 0.6) * down));
+      flameGround[i].copy(worldPos(s, l, h + 0.06));
     }
     dirAt(Bw.s, Bw.l, _fUp);
     _fSide.subVectors(flameSpine[8], flameSpine[0]).cross(_fUp).normalize();
-    return GameFx.flame(flameSpine, _fSide, _fUp, power, dt, FLAME_SPEED);
+    return GameFx.flame(flameSpine, _fSide, _fUp, power, dt, FLAME_SPEED, flameGround);
   }
   const CHARGE_ACCEL = 0.45, CHARGE_BRAKE = 2.2;      // seconds to top speed, units of braking at the end of a charge
   const ATTACKS = ["snort", "inhale", "snort", "rain", "snort", "fissure", "snort", "crouch"];
@@ -1570,7 +1574,12 @@ const FurnaceMoon = (() => {
     // --- fire breath: his mouth glows, then a sweep of fire along the ground ---
     if (Bw.state === "inhale") {
       face(hs, hl);
-      S.mouthGlow.material.opacity = 0.9 * smooth(0, 1, Bw.t);
+      // fire gathers in his mouth: small tongues of flame and smoke curl up from it, more as the breath fills
+      // (issue #94; with ?fx=-flame the mouth only glows, as before)
+      bowser.updateMatrixWorld(true);
+      const wisps = GameFx.fireball(bowser.inner.localToWorld(_mouth.set(0, 3.1, 1.25)), dirAt(Bw.s, Bw.l, _fUp), dt,
+        { rate: 18 + 60 * smooth(0, 1, Bw.t), size: 0.3 + 0.35 * smooth(0, 1, Bw.t), spread: 0.18, life: [0.35, 0.65] });
+      S.mouthGlow.material.opacity = (wisps ? 0.3 : 0.9) * smooth(0, 1, Bw.t);
       // a deep breath: the chest swells and he rears back, then snaps forward as the fire comes out
       const fill = smooth(0, 0.85, Bw.t);
       bowser.inner.scale.set(1 + 0.07 * fill, 1 + 0.04 * fill, 1 + 0.08 * fill);
