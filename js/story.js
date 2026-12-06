@@ -64,6 +64,8 @@ const Story = (() => {
   const FLUNG = [                     // [who, star index, launch time in the opening, colour]
     ["toad", 2, 15.0, 0x60e0ff], ["dino", 2, 15.5, 0x70ff90], ["ape", 1, 16.0, 0xffb040], ["brother", 0, 16.5, 0x60ff80], ["hero", 0, 17.1, 0xff5050]
   ];
+  // the brothers' meeting in the air (script seconds): how close the brother's path is drawn to the hero's
+  const MEET = t => smooth(17.3, 17.7, t) * (1 - smooth(18.3, 18.8, t)), MEET_END = 18.85;
   const INTRO_END = 22.4, ENDING_END = 16;
   // The pace (issue #31, Moshe 1.12: "too fast, and the captions too; slower, so there is time to
   // read; there was no narration"). Every time in the scene code below is in script seconds, as
@@ -679,6 +681,8 @@ const Story = (() => {
       if (who === "hero") put("hero", "fly", smooth(at, at + 0.5, t));
       else put(who, "flail", 1);
     }
+    // the brothers reach for each other as they meet in the air
+    if (run.kind === "intro" && run.meet > 0) { put("brother", "reach", run.meet); put("hero", "reach", run.meet); }
     return out;
   }
   const _fp = new V3();
@@ -793,11 +797,24 @@ const Story = (() => {
       const k = clamp((t - at) / f.dur, 0, 1);
       const e = who === "hero" ? (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2) : k * k * (1.6 - 0.6 * k);
       const pos = bezier(f.from, f.mid, f.end, e, new V3());
+      // the brothers meet in the air for a moment: right after the hero is flung, the brother's
+      // path bends to fly beside him, on his right, both reaching out (the brother flies facing
+      // back, so his free right hand is the one toward the hero); then they drift apart
+      if (who === "brother") {
+        const w = run.meet = MEET(t), H = run.fly.hero;
+        if (w > 0 && H) {
+          const q = hero().getWorldQuaternion(new THREE.Quaternion());
+          const beside = hero().position.clone().addScaledVector(new V3(-1, 0, 0).applyQuaternion(q), 1.9)
+            .addScaledVector(new V3(0, 0, 1).applyQuaternion(q), -0.3).addScaledVector(H.up || UP, 0.2);
+          pos.lerp(beside, w);
+        }
+      }
       const up = who === "hero" ? UP.clone().lerp(f.endUp, smooth(0.3, 1, k)).normalize() : UP;
       flyCharacter(obj, pos, f.prev, up);
       placeComet(comets[who], pos.clone().addScaledVector(up, 0.8), cam, dt);
       comets[who].g.visible = k < 0.97;
       if (who !== "hero" && k > 0.6) obj.visible = false;        // far away: only the shooting star is left
+      if (who === "brother" && t > MEET_END && obj.visible) obj.visible = false;     // the brothers have parted
       if (who !== "hero" && obj.visible) Characters.drive(obj, { air: true });
       f.prev.copy(pos);
       f.up = up;
@@ -810,7 +827,7 @@ const Story = (() => {
     const hf = run.fly.hero;
     if (hf && t >= 17.6) {
       once("follow", () => {
-        for (const k of ["brother", "ape", "dino", "toad"]) cast[k].visible = false;    // far away now: only their shooting stars
+        for (const k of ["ape", "dino", "toad"]) cast[k].visible = false;    // far away now: only their shooting stars (the brother a moment later)
       });
       const dir = hero().position.clone().sub(run.heroLast || hf.from);
       run.heroLast = hero().position.clone();

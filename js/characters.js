@@ -345,7 +345,8 @@ const Characters = (() => {
         c.head.parent.updateWorldMatrix(true, false);
         _hl.copy(target); c.head.parent.worldToLocal(_hl).sub(c.head.position);
         const yaw = Math.atan2(_hl.x, _hl.z), pitch = -Math.atan2(_hl.y, Math.hypot(_hl.x, _hl.z));
-        if (Math.abs(yaw) < 2.4) { wy = clamp(yaw, -0.9, 0.9) * w; wx = clamp(pitch, -0.35, 0.35) * w; }   // not over its shoulder
+        // not over its shoulder; in a scene up farther (the young villain hovering over the house)
+        if (Math.abs(yaw) < 2.4) { wy = clamp(yaw, -0.9, 0.9) * w; wx = clamp(pitch, storyRange > 1 ? -0.65 : -0.35, 0.35) * w; }
       }
     }
     const e = Math.min(1, dt * (wy || wx ? 5 : 2));
@@ -400,6 +401,8 @@ const Characters = (() => {
     wide:  (main, t, s) => ({ x: -0.9, z: s * 1.05, e: -0.15 }),
     shy:   (main, t, s) => ({ x: -0.42, z: -s * 0.32, e: -0.75 }),
     flail: (main, t, s) => ({ x: -1.3 + 1.2 * Math.sin(t * 9 + (s > 0 ? Math.PI : 0)), z: s * (1.0 + 0.45 * Math.sin(t * 7 + s * 2)), e: -0.5 }),
+    // the free arm reaches out to the side, the hand open (the brother to the hero, in the air)
+    reach: (main, t, s) => main ? { x: -1.25 + 0.08 * Math.sin(t * 5), z: s * 1.05, e: -0.1 } : null,
     // both fists beat the chest in turn (the big ape: "Banana party!")
     drum:  (main, t, s) => { const hit = Math.max(0, Math.sin(t * 13 + (s > 0 ? Math.PI : 0))); return { x: -1.5 - 0.3 * hit, z: -s * (0.3 + 0.5 * hit), e: -1.4 }; }
   };

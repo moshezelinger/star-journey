@@ -169,6 +169,16 @@ const H = require("./harness");
   const fl = await sway("dino", 10), flApe = await (async () => { await atScript(16.4, 6); return sway("ape", 10); })();
   c.ok("a friend flung into space moves his arms all the way (not one fixed pose)", fl > 0.5 && flApe > 0.5, { dino: +fl.toFixed(2), ape: +flApe.toFixed(2) });
   await shot("6-flung");
+  // the brothers meet in the air for a moment, reaching for each other, then drift apart
+  const meetAt = async (t) => { await atScript(t, 6); return ev(() => { const S = window.__dbg.Story.debug, a = new THREE.Vector3(), b = new THREE.Vector3();
+    S.cast.brother.getWorldPosition(a); player.getWorldPosition(b);
+    return { d: +a.distanceTo(b).toFixed(2), visible: S.cast.brother.visible, brother: (S.plan.brother || []).map(([n, k]) => n + ":" + k.toFixed(2)), hero: (S.plan.hero || []).map(([n, k]) => n + ":" + k.toFixed(2)) }; }); };
+  const met = await meetAt(18.0), hm = await heroPose(), bm = (await pose()).brother;
+  c.ok("the brothers meet in the air: the brother flies beside the hero, both reaching out (his right hand, the brother's free one)",
+    met.visible && met.d < 3 && hm.hR[0] < -0.35 && bm.arms.some(([, z]) => Math.abs(z) > 0.7), Object.assign(met, { hR: hm.hR, brotherArms: bm.arms.map(a => a.map(v => +v.toFixed(2))) }));
+  await shot("6b-brothers");
+  const apart = await meetAt(19.3);
+  c.ok("then they drift apart (the brother gone, or far away)", !apart.visible || apart.d > 6, apart);
   // the hero's flight down to Wind Gardens: a fist ahead, lying forward
   await atScript(19.5, 4);
   const hf = await heroPose();

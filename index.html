@@ -2635,6 +2635,8 @@ const HERO_GESTURES = {
   fly:   () => ({ R: [-0.12, 0.3, 1], eR: 0.05, fistR: 1, L: [0.3, -0.85, -0.45], eL: 0.15, fistL: 0.6, lay: 1.05 }),
   brace: t => ({ R: [-0.78, -0.15, 0.6], L: [0.78, -0.15, 0.6], eR: 0.35, eL: 0.35, knees: 0.75 }),
   cower: () => ({ R: [-0.32, -0.08, 0.95], L: [0.32, -0.08, 0.95], eR: 1.75, eL: 1.75, fistR: 0.8, fistL: 0.8, back: 0.22 }),
+  // the right arm reaches out to his right, the hand open (to his brother, flung beside him)
+  reach: t => ({ R: [-0.95, 0.18 + 0.05 * Math.sin(t * 5), 0.3], eR: 0.08, fistR: 0 }),
   // the back of the hand wipes across the face, side to side (the paint, after the ambush)
   wipe:  t => ({ R: [-0.22 + 0.55 * Math.sin(t * 8), -0.05, 0.95], eR: 1.7, L: [0.3, -0.85, 0.3], eL: 0.3, back: 0.08 })
 };
@@ -2675,7 +2677,11 @@ function heroGesture(b, rest, G) {
     const eRest = s === "R" ? rest.ElbowR_027.z : rest.ElbowL_019.z;
     E.rotation.z += (eRest + sign * (g["e" + s] || 0) - E.rotation.z) * k;
     aimHeroArm(A, E, g[s], k);
-    if (g["fist" + s]) curlHand(b, rest, s, g["fist" + s] * k);
+    const fist = g["fist" + s], f1 = HAND_BONES[s][0];
+    if (fist !== undefined && b[f1]) {                 // from the curl of the layers below to this one's (0: open)
+      const cur = (b[f1].rotation.z - rest[f1].z) / (FIST.f1 * (s === "R" ? 1 : -1));
+      curlHand(b, rest, s, cur + (fist - cur) * k);
+    }
   }
 }
 
