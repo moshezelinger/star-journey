@@ -2300,7 +2300,7 @@ const FurnaceMoon = (() => {
         ],
         frame(i, t) {
           const pos = i === 0 ? worldPos(E.s - 5 + 0.2 * t, E.l + 4, edgeH + 2.8) : worldPos(E.s + 2.4, E.l + 3.6, edgeH + 5);
-          return { pos, look: worldPos(E.s, E.l, edgeH + .65) };
+          return { pos, look: jrHead() };
         },
         finish() { ctx.hint("המכחול נפל לתהום… התקרבו לקצה ולחצו על אגרוף כדי להושיט לו יד.", 9000); }
       });
@@ -2323,14 +2323,17 @@ const FurnaceMoon = (() => {
   function updateEnding(dt, ctx, hs, hl, hh) {
     const J = S.jr, E = LAYOUT.edge;
     if (!S.saved) {
-      J.s = E.s; J.l = E.l; J.h = terrainH(E.s - 0.5, 0) - 0.85 + 0.08 * Math.sin(S.t * 9);
+      // Keep the body over the drop and the interaction point on solid ground.
+      J.s = LAYOUT.chasm.s0 + 0.55; J.l = E.l; J.h = terrainH(E.s - 0.5, 0) - 0.85 + 0.08 * Math.sin(S.t * 9);
       placeAt(jr.g, J.s, J.l, J.h, E.s - 3, 0);
       jr.brush.visible = false;
       return;
     }
     S.savedT += dt;
-    const k = smooth(0, 1, S.savedT);
-    J.s = E.s - 1.5 * k; J.h = terrainH(E.s - 0.5, 0) - 0.85 + 0.85 * k;
+    // Lift clear of the lip before pulling him onto the plateau.
+    const k = smooth(0.38, 1, S.savedT), land = E.s - 1.5;
+    J.s = lerp(S.rescueS, land, k);
+    J.h = lerp(S.rescueH, terrainH(land, E.l), smooth(0, 0.38, S.savedT)) + 0.32 * Math.sin(Math.PI * k);
     placeAt(jr.g, J.s, 0, J.h, S.savedT < 2 ? hs : E.s + 10, S.savedT < 2 ? hl : 6);
     jr.brush.visible = S.savedT > 1.6;
     if (S.savedT > 1.7 && !S.thanked) {                  // up on the ledge, brush in hand: they talk (issue #117)
@@ -2376,6 +2379,7 @@ const FurnaceMoon = (() => {
     }
   }
   function reachOut(ctx) {
+    S.rescueS = S.jr.s; S.rescueH = S.jr.h;
     S.saved = true; S.savedT = 0;
     if (!ctx.scene("reach-out", {
       score: "home", heading: "על שפת המצוק", text: "חזרתם לעזור לו",
@@ -2420,7 +2424,7 @@ const FurnaceMoon = (() => {
     if (S.hasDeflect) for (const b of S.balls) if (!b.back && reach(localPos(b.ps, b.pl, b.ph + 0.7), 3.4)) { deflect(b, ctx, up, fwd); return 1; }
     const J = S.jr;
     if (J.phase === "pillar" && J.state === "blind" && reach(localPos(J.s, J.l, J.h + 0.8), 2.8)) { hitJr(ctx, up, fwd); return 1; }
-    if (J.phase === "hang" && !S.saved && dist(c.s, c.l, J.s, J.l) < 2.8) { reachOut(ctx); return 1; }
+    if (J.phase === "hang" && !S.saved && dist(c.s, c.l, LAYOUT.edge.s, LAYOUT.edge.l) < 2.8) { reachOut(ctx); return 1; }
     for (let i = 0; i < LAYOUT.cages.length; i++) {
       const cg = LAYOUT.cages[i];
       if (S.cages[i] === "none" || S.cages[i] === "open" || dist(c.s, c.l, cg.s, cg.l) > 3.2) continue;
