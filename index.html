@@ -1014,6 +1014,7 @@ const P = {
   walkPhase: 0,
   health: 3,
   invuln: 0,
+  armLiftR: 0, armLiftL: 0, armBalance: 0,
   airJumps: 1, coyote: 0, punchT: 0, punchHit: false, climbing: false, punchDir: new THREE.Vector3(),
   hasPower: false, charge: 0, punchPower: false,  // power punch, found in star 2
   flutterT: 0,       // star 3: the dinosaur's flutter time left
@@ -1907,7 +1908,9 @@ function teleportPlayer(pos, forward) {
   HeroReaction.clear();
   wallContact = false;
   const up = surfaceUp(pos, active);
-  P.pos.copy(pos); P.vel.set(0, 0, 0); P.up.copy(up); P.grounded = true; P.airJumps = 1; P.punchT = 0;
+  P.pos.copy(pos); P.vel.set(0, 0, 0); P.up.copy(up); P.grounded = true;
+  P.armLiftR = P.armLiftL = P.armBalance = 0;
+  P.airJumps = 1; P.punchT = 0;
   camDir.copy(projectTangent(forward, up)); P.face.copy(camDir); camUp.copy(up);
   player.position.copy(pos); orientPlayer(up, camDir, 1);
   // A checkpoint can be far from the last shot. Cut to the new position under
@@ -2247,6 +2250,7 @@ function landOnPlanet(index, dirOverride) {
   P.vel.set(0, 0, 0);
   P.up.copy(dir);
   P.grounded = true;
+  P.armLiftR = P.armLiftL = P.armBalance = 0;
   P.airJumps = 1; P.punchT = 0; P.climbing = false; P.cine = null;
   resetPunchInput();
   camDir.copy(projectTangent(new THREE.Vector3(0, 0, 1), P.up));
@@ -2695,24 +2699,37 @@ function poseHero(dt, up, climb) {
     playerRig.position.y = bob;
     playerRig.position.x = shift;
 
+    // Follow radial speed on every planet. Filter each shoulder separately so a
+    // second impulse can change the leading hand anywhere along the first arc.
+    const airborne = !P.grounded && !climb;
+    const rise = airborne ? easeAttack((P.vel.dot(up) / P.jump + .18) / .76) : 0;
+    const follow = 1 - Math.exp(-18 * dt);
+    P.armLiftR += ((P.airJumps ? rise : 0) - P.armLiftR) * follow;
+    P.armLiftL += ((P.airJumps ? 0 : rise) - P.armLiftL) * follow;
+    P.armBalance += ((airborne ? 1 : 0) - P.armBalance) * follow;
+    if (P.armBalance > .001 && !climb) {
+      // Swing from the upper arm, keeping the clavicle close to the chest.
+      // As the impulse fades, open both arms for balance and soften the elbows.
+      const w = P.armBalance, r = P.armLiftR, l = P.armLiftL;
+      const spread = .38 * (w - r - l);
+      if (b.ShoulderR_025) b.ShoulderR_025.rotation.y += .25 * r;
+      if (b.ShoulderL_017) b.ShoulderL_017.rotation.y -= .25 * l;
+      if (b.ArmR_026) {
+        b.ArmR_026.rotation.x = rest.ArmR_026.x - armSwing * (1 - w) - 2.65 * r + .65 * l;
+        b.ArmR_026.rotation.y += spread + .18 * r;
+      }
+      if (b.ArmL_018) {
+        b.ArmL_018.rotation.x = rest.ArmL_018.x + armSwing * (1 - w) - 2.65 * l + .65 * r;
+        b.ArmL_018.rotation.y -= spread + .18 * l;
+      }
+      if (b.ElbowR_027) b.ElbowR_027.rotation.z += (.48 - elbowR) * w + .24 * r + .32 * l;
+      if (b.ElbowL_019) b.ElbowL_019.rotation.z -= (.48 - elbowL) * w + .24 * l + .32 * r;
+      curlHand(b, rest, "R", .32 * w + .68 * r);
+      curlHand(b, rest, "L", .32 * w + .68 * l);
+    }
     if (!P.grounded) {
-      const air = 0.9;
-      const raise = 0.6; // partially undo the idle hang so arms come up when airborne
-      // arms keep moving the whole time in the air instead of snapping into a
-      // fixed pose - an alternating "windmill" flap driven by wall-clock time
-      // (not walkPhase, which stalls once P.speed stops advancing it) so it
-      // keeps animating even on a straight-up jump with no horizontal speed.
-      const flapT = clock.elapsedTime * 9;
-      const flapL = Math.sin(flapT) * 0.4;
-      const flapR = Math.sin(flapT + Math.PI) * 0.4;
-      if (b.KneeL_04) b.KneeL_04.rotation.z = rest.KneeL_04.z + air;
-      if (b.KneeR_07) b.KneeR_07.rotation.z = rest.KneeR_07.z - air;
-      if (b.ShoulderL_017) b.ShoulderL_017.rotation.set(rest.ShoulderL_017.x, rest.ShoulderL_017.y - raise, rest.ShoulderL_017.z + flapL);
-      if (b.ShoulderR_025) b.ShoulderR_025.rotation.set(rest.ShoulderR_025.x, rest.ShoulderR_025.y + raise, rest.ShoulderR_025.z + flapR);
-      if (b.ArmL_018) b.ArmL_018.rotation.copy(rest.ArmL_018);
-      if (b.ArmR_026) b.ArmR_026.rotation.copy(rest.ArmR_026);
-      if (b.ElbowL_019) b.ElbowL_019.rotation.z = rest.ElbowL_019.z - 0.6;
-      if (b.ElbowR_027) b.ElbowR_027.rotation.z = rest.ElbowR_027.z + 0.6;
+      if (b.KneeL_04) b.KneeL_04.rotation.z = rest.KneeL_04.z + .9;
+      if (b.KneeR_07) b.KneeR_07.rotation.z = rest.KneeR_07.z - .9;
       playerRig.position.y = 0.04;
     }
 
