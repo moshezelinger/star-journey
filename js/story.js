@@ -337,7 +337,7 @@ const Story = (() => {
       p.setXYZ(i, d.x * (R + bump), d.y * (R + bump), d.z * (R + bump));
     }
     geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
-    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 }));
+    const m = new THREE.Mesh(geo, Grain.apply(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 })));
     m.position.copy(C);
     G.add(m);
   }
