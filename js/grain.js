@@ -124,7 +124,7 @@ const Grain = (() => {
     material.extensions = Object.assign({}, material.extensions, { derivatives: true });
   }
 
-  function surface(material, name) {
+  function surface(material, name, worldSpace = false) {
     if (!name) return material;
     material.userData.sceneryGrain = name;
     if (!FX.sceneryGrain) return material;
@@ -138,7 +138,7 @@ const Grain = (() => {
     const previousCompile = material.onBeforeCompile;
     const previousKey = material.customProgramCacheKey();
     // Profiles differ only by uniforms so Three.js can share compiled programs.
-    material.customProgramCacheKey = () => previousKey + "|scenery-grain";
+    material.customProgramCacheKey = () => previousKey + "|scenery-grain" + (worldSpace ? "|world" : "");
     material.onBeforeCompile = function (shader, renderer) {
       previousCompile.call(this, shader, renderer);
       shader.uniforms.sceneryGrainScale = scaleUniform;
@@ -152,7 +152,15 @@ const Grain = (() => {
         uniform float sceneryGrainHeight;
         uniform float sceneryGrainReach;
       `);
-      inject(shader, `
+      inject(shader, worldSpace ? `
+        // Imported scenery has arbitrary source units. Sample in metres after
+        // fitting and instancing, so the castle and all houses get the same grit.
+        vec4 grainWorld = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          grainWorld = instanceMatrix * grainWorld;
+        #endif
+        vGrainPosition = (modelMatrix * grainWorld).xyz;
+      ` : `
         // Rest coordinates let the grain move with a rolling stone or a
         // wind-blown blade. Scatter instances get a different sample offset.
         vGrainPosition = position;

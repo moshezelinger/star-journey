@@ -13,6 +13,24 @@ async function main() {
         return top >= 0 && left >= 0 && bottom <= innerHeight && right <= innerWidth;
       }));
       c.ok("title, Play and map fit on " + name, fits);
+      c.ok("menu landmarks clear the Hebrew title and controls on " + name, await h.page.evaluate(() => {
+        const positions = scene.getObjectByName("cosmos-nearby-landmarks").geometry.attributes.position;
+        const points = [planets[0].center, scene.getObjectByName("cosmos-asteroid-belt").position];
+        for (const index of [0, 6, 12, 18]) points.push(new THREE.Vector3().fromBufferAttribute(positions, index));
+        const text = ["#menu h1", "#menu h1 span", "#menu .tagline"].map(selector => {
+          const range = document.createRange();
+          range.selectNodeContents(document.querySelector(selector).firstChild);
+          return range.getBoundingClientRect();
+        });
+        text.push(document.querySelector("#playBtn").getBoundingClientRect());
+        const route = document.querySelector(".journey-route").getBoundingClientRect();
+        return points.every(point => {
+          const ndc = point.clone().project(camera);
+          const x = (1 + ndc.x) * innerWidth / 2, y = (1 - ndc.y) * innerHeight / 2;
+          return x > 0 && x < innerWidth && y > 0 && y < route.top &&
+            text.every(r => x < r.left || x > r.right || y < r.top || y > r.bottom);
+        });
+      }));
       c.ok("menu draws within budget on " + name, draws.calls <= 350, draws.calls);
       if (name === "desktop") {
         await h.page.locator("#playBtn").focus();
@@ -27,6 +45,8 @@ async function main() {
           const belt = scene.getObjectByName("cosmos-asteroid-belt");
           return new THREE.Vector3().fromBufferAttribute(positions, 0).equals(Cosmos.sectors[0].landmark) &&
             new THREE.Vector3().fromBufferAttribute(positions, 6).equals(Cosmos.sectors[2].landmark) &&
+            new THREE.Vector3().fromBufferAttribute(positions, 18).equals(Cosmos.sun) &&
+            planets.every(p => p.group.visible) &&
             belt.position.equals(Cosmos.sectors[1].landmark) && belt.scale.equals(new THREE.Vector3(1,1,1));
         }));
         const flights = await h.page.evaluate(() => {
