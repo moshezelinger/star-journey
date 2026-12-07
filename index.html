@@ -836,6 +836,8 @@ function updatePlanetDetail() {
     const story = state === S.STORY || (state === S.VICTORY && Story.kind);
     let near = p === active || P.pos.distanceTo(p.center) - p.radius < p.radius * 1.5 ||
       (state === S.TRANSITION && transition && planets[transition.next] === p);
+    // Reserve the right side for Hebrew text, including during camera drift.
+    if (cosmos) p.group.visible = state !== S.MENU || p === planets[0];
     if (cosmos && state === S.MENU) near = p === planets[0];
     if (state === S.TRANSITION && transition && transition.route) {
       const otherEnd = p === active || p === planets[transition.next];
@@ -1604,6 +1606,7 @@ let startTime = 0, finishTime = 0;
 let transition = null;
 const seenFall = new Set();
 let menuAngle = 0;
+const portraitMenu = matchMedia("(max-width:600px) and (orientation:portrait)");
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 // camera shake (hits, slams, explosions); decays in updateCameraFollow
@@ -3558,13 +3561,13 @@ function updateAmbush(tr, k, pos, dt) {
 function updateMenuCamera(dt) {
   if (cosmos) {
     if (!reduceMotion.matches) menuAngle += dt * 0.19;
-    const portrait = camera.aspect < 0.9;
+    const portrait = portraitMenu.matches;
     const drift = Math.sin(menuAngle) * 0.035;
     camera.position.set(510 + 660 * drift, portrait ? 485 : 360, 495 - 620 * drift);
-    if (portrait) camera.position.multiplyScalar(1.35);
+    camera.position.multiplyScalar(portrait ? 1.68 : 1.24);
     const right = new THREE.Vector3(0.70, 0, -0.71);
-    const aim = right.multiplyScalar(portrait ? -4 : -160 * Math.min(camera.aspect, 2.15));
-    if (portrait) aim.y = 16;
+    const aim = right.multiplyScalar(portrait ? -16 : 205 * Math.min(camera.aspect, 2.15));
+    aim.y = portrait ? 46 : -175;
     camera.up.set(0, 1, 0);
     camera.lookAt(aim);
     return;
@@ -3664,7 +3667,7 @@ function animate() {
   const bossSky = FX.bossSky && state === S.PLAYING && levelOf(active) === FurnaceMoon && FurnaceMoon.bossSky();
   const swampFog = FX.swampMist && state === S.PLAYING && levelOf(active) === InkSwamp ? InkSwamp.fogDensity() : 0;
   DayCycle.apply(camera, P.pos, skyPlanet.center, space, spaceSun, bossSky, swampFog);
-  if (cosmos) cosmos.update(camera, t, renderer.getPixelRatio(), space, sunDisc.visible, bossSky, state === S.MENU);
+  if (cosmos) cosmos.update(camera, t, renderer.getPixelRatio(), space, sunDisc.visible, bossSky, state === S.MENU, portraitMenu.matches);
   updateHeroShadow();
   heroNightGlow();
   TunePanel.update();
