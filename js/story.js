@@ -337,7 +337,7 @@ const Story = (() => {
       p.setXYZ(i, d.x * (R + bump), d.y * (R + bump), d.z * (R + bump));
     }
     geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
-    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 }));
+    const m = new THREE.Mesh(geo, Grain.apply(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 })));
     m.position.copy(C);
     G.add(m);
   }
@@ -349,7 +349,7 @@ const Story = (() => {
     // x may be a direction (THREE.Vector3): placed anywhere on the globe, not just where dirAt(x,z)
     // can reach (about a third of the sphere), with a stable but arbitrary facing — used only for
     // the far scatter, never for the village's own fixed spots (Moshe 6.12)
-    const piece = (geo, color, x, z, h, ox, oy, oz, ry, s) => {
+    const piece = (geo, color, x, z, h, ox, oy, oz, ry, s, surface = "masonry") => {
       if (x instanceof V3) {
         const lx = x.dot(SIDE) * R, lz = x.dot(FRONT) * R;
         tmp.position.copy(C).addScaledVector(x, R + terrainH(lx, lz));
@@ -361,6 +361,7 @@ const Story = (() => {
       const local = new THREE.Matrix4().compose(new V3(ox || 0, (oy || 0) + (h || 0), oz || 0), new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), ry || 0), new V3(1, 1, 1).multiplyScalar(s || 1));
       tmp.updateMatrix();
       g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(tmp.matrix, local));
+      g.userData.homeSurface = surface;
       out.push(vcolor(g, color));
     };
     const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
@@ -421,9 +422,9 @@ const Story = (() => {
       const dir = anchor instanceof V3, ax = dir ? anchor : anchor[0], az = dir ? null : anchor[1];
       const lx = dir ? anchor.dot(SIDE) * R : anchor[0], lz = dir ? anchor.dot(FRONT) * R : anchor[1];
       trees.push([lx, lz]);
-      piece(new THREE.CylinderGeometry(0.22, 0.32, 1.6, 7), 0x7a5232, ax, az, 0, 0, 0.8 * s, 0, 0, s);
-      piece(new THREE.IcosahedronGeometry(1.35, 0), tint || 0x3f9a45, ax, az, 0, 0, 2.3 * s, 0, lx, s);
-      piece(new THREE.IcosahedronGeometry(0.95, 0), tint || 0x4fae52, ax, az, 0, 0.15, 3.25 * s, 0.1, lz, s);
+      piece(new THREE.CylinderGeometry(0.22, 0.32, 1.6, 7), 0x7a5232, ax, az, 0, 0, 0.8 * s, 0, 0, s, "bark");
+      piece(new THREE.IcosahedronGeometry(1.35, 0), tint || 0x3f9a45, ax, az, 0, 0, 2.3 * s, 0, lx, s, "foliage");
+      piece(new THREE.IcosahedronGeometry(0.95, 0), tint || 0x4fae52, ax, az, 0, 0.15, 3.25 * s, 0.1, lz, s, "foliage");
     };
     tree([-5.4, -4.4], 1.1); tree([5.8, -6.2], 1.25); tree([-7.6, 1.8], 0.9, 0x5aa83e); tree([7.4, 1.2], 1.0); tree([-3.2, -9.5], 1.3); tree([9.5, -3.5], 0.85, 0x5aa83e);
     let seed = 11; const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -433,7 +434,7 @@ const Story = (() => {
       if (dirAt(x, z).dot(UP) > 0.93) continue;
       if (Math.hypot(x - CX, z - CZ) < 6.5) continue;
       if (rand() < 0.75) tree([x, z], 0.9 + rand() * 0.7, rand() < 0.5 ? 0x3f9a45 : 0x5aa83e);
-      else piece(new THREE.DodecahedronGeometry(0.9 + rand() * 0.8, 0), 0x8a8f9a, x, z, 0, 0, 0.3, 0, rand() * 3);
+      else piece(new THREE.DodecahedronGeometry(0.9 + rand() * 0.8, 0), 0x8a8f9a, x, z, 0, 0, 0.3, 0, rand() * 3, 1, "stone");
     }
     // flowers along the path and around the house
     const flower = [0xff7ab0, 0xffe060, 0xffffff, 0x8ab4ff, 0xff9a50];
@@ -443,7 +444,7 @@ const Story = (() => {
       if (Math.abs(x) < 1.6 && z > -4.5) continue;                  // keep the path clear
       if (Math.abs(x) < 2.6 && z < -3.4 && z > -7.8) continue;      // and the house
       if (z > 4) continue;                                           // and the camera's side
-      piece(new THREE.IcosahedronGeometry(0.16, 0), flower[i % flower.length], x, z, 0, 0, 0.18, 0);
+      piece(new THREE.IcosahedronGeometry(0.16, 0), flower[i % flower.length], x, z, 0, 0, 0.18, 0, 0, 1, "petals");
     }
     // mushrooms in three heights: half the hero's height, his height, and twice it (Moshe 3.12)
     const BODY = 1.6, CAPS = [0xe23a30, 0xe23a30, 0xe23a30, 0xf2c230, 0x3a7ae0, 0x40b050];
@@ -453,12 +454,12 @@ const Story = (() => {
       const dir = anchor instanceof V3, ax = dir ? anchor : anchor[0], az = dir ? null : anchor[1];
       const lx = dir ? anchor.dot(SIDE) * R : anchor[0], lz = dir ? anchor.dot(FRONT) * R : anchor[1];
       const rc = 0.42 * H, base = 0.58 * H;
-      piece(new THREE.CylinderGeometry(0.1 * H, 0.15 * H, base + 0.05 * H, 7, 1, true), 0xf6ecd6, ax, az, 0, 0, base / 2, 0);
-      piece(new THREE.SphereGeometry(rc, 9, 3, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.8, 1), cap, ax, az, 0, 0, base, 0, turn);
-      piece(new THREE.CircleGeometry(rc, 9).rotateX(Math.PI / 2), 0xe6d2aa, ax, az, 0, 0, base, 0);
+      piece(new THREE.CylinderGeometry(0.1 * H, 0.15 * H, base + 0.05 * H, 7, 1, true), 0xf6ecd6, ax, az, 0, 0, base / 2, 0, 0, 1, "timber");
+      piece(new THREE.SphereGeometry(rc, 9, 3, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.8, 1), cap, ax, az, 0, 0, base, 0, turn, 1, "foliage");
+      piece(new THREE.CircleGeometry(rc, 9).rotateX(Math.PI / 2), 0xe6d2aa, ax, az, 0, 0, base, 0, 0, 1, "foliage");
       for (let k = 0; k < 5; k++) {                                  // white spots on the cap
         const e = k === 4 ? Math.PI / 2 : 0.6, a = turn + k * 1.57;
-        piece(new THREE.OctahedronGeometry(0.085 * H, 0), 0xfffbf2, ax, az, 0, rc * Math.cos(e) * Math.cos(a) * 0.97, base + 0.8 * rc * Math.sin(e), rc * Math.cos(e) * Math.sin(a) * 0.97);
+        piece(new THREE.OctahedronGeometry(0.085 * H, 0), 0xfffbf2, ax, az, 0, rc * Math.cos(e) * Math.cos(a) * 0.97, base + 0.8 * rc * Math.sin(e), rc * Math.cos(e) * Math.sin(a) * 0.97, 0, 1, "foliage");
       }
       placed.push([lx, lz, H]);
     };
@@ -577,20 +578,49 @@ const Story = (() => {
         return C.clone().addScaledVector(dir, R + terrainH(lx, lz) - 0.3);
       });
       const geo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 60, RIVER_R, 8, false);
-      out.push(vcolor(geo.index ? geo.toNonIndexed() : geo, RIVER));
+      const riverGeo = geo.index ? geo.toNonIndexed() : geo;
+      riverGeo.userData.homeSurface = "water";
+      out.push(vcolor(riverGeo, RIVER));
     })();
-    const m =new THREE.Mesh(mergeGeos(parts), new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85 }));
-    G.add(m);
-    const mat = m.material;
+    // Keep repeats merged, but give bark, leaves, rocks and buildings their own
+    // shared surface. Geometry already uses world metres, unlike imported models.
+    const groups = new Map();
+    for (const geo of parts) {
+      const surface = geo.userData.homeSurface || "masonry";
+      if (!groups.has(surface)) groups.set(surface, []);
+      groups.get(surface).push(geo);
+    }
+    const sceneryMat = surface => {
+      const mat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85 });
+      return surface === "water" ? mat : Grain.surface(mat, surface);
+    };
+    for (const [surface, geos] of groups) {
+      const mesh = new THREE.Mesh(mergeGeos(geos), sceneryMat(surface));
+      mesh.name = "home-scenery:" + surface;
+      G.add(mesh);
+    }
+    const mat = sceneryMat("masonry");
+    // Clone loaded materials so their texture maps stay intact and no other model
+    // is changed. World sampling also works on the six instanced houses below.
+    const modelMaterials = new Map();
+    const modelGrain = h => h.model.traverse(o => {
+      if (!o.isMesh) return;
+      const finish = source => {
+        if (!modelMaterials.has(source)) modelMaterials.set(source, Grain.surface(source.clone(), "masonry", true));
+        return modelMaterials.get(source);
+      };
+      o.material = Array.isArray(o.material) ? o.material.map(finish) : finish(o.material);
+    });
     const castleStandIn = new THREE.Mesh(mergeGeos(castleParts), mat), castle = new THREE.Group();
     stand(castle, CX, CZ, -0.3, 0, 0);
     G.add(castleStandIn); G.add(castle);
-    Models.load("castle", castle, castleStandIn);
+    Models.load("castle", castle, castleStandIn, { onReady: modelGrain });
     // the six houses share one file, drawn as instances: one draw call per part of the model, not six
     const houseStandIn = new THREE.Mesh(mergeGeos(houseParts), mat), hold = new THREE.Group();
     hold.visible = false;
     G.add(houseStandIn); G.add(hold);
     Models.load("toadhouse", hold, houseStandIn, { onReady: (h) => {
+      modelGrain(h);
       const places = HOUSES.map(([x, z]) => { stand(tmp, x, z, -0.1, 0, 0); tmp.updateMatrix(); return tmp.matrix.clone(); });
       hold.updateMatrixWorld(true);
       const inv = hold.matrixWorld.clone().invert();

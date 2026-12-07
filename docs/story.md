@@ -153,6 +153,33 @@ In both scenes the characters act, not only stand: the speaker talks with his ha
 
 ## Checks and cost
 
+All Home Star scenery uses the shared grain and relief system (issue #130):
+`Grain.apply` on the ground, and `Grain.surface` on bark, foliage, rocks, flowers,
+mushrooms, pipes and buildings. Static pieces stay merged by surface profile.
+The loaded castle and instanced Toad houses receive cloned grain materials that
+keep their original texture maps; the code stand-ins receive grain too. Imported
+materials sample world coordinates, including each instance's transform, so their
+source-model scales do not change the size of the grain. Water and the lantern's
+unlit glow keep their existing surfaces.
+
+The effect respects `?fx=-grain,-sceneryGrain,-relief`, the grain tuning sliders and
+quality tiers. There is no new geometry or texture. Headless Chromium at 1280×720,
+compared with main `f0e980e` using the same cameras and loaded models:
+
+| View | Draw calls, before → after | Rendered triangles, before → after |
+|---|---:|---:|
+| Village | 56 → 61 | 314,727 → 313,767 |
+| Trees / castle | 40 → 45 | 293,461 → 292,501 |
+| Houses | 38 → 43 | 253,505 → 252,545 |
+| Space | 52 → 58 | 238,175 → 238,175 |
+
+The smaller surface groups can be culled independently, hence fewer rendered
+triangles in some close views; the scene geometry itself is unchanged. Loaded
+models and `?models=code` were photographed with no page or shader errors.
+Real-device performance has not been measured.
+
+![Home Star scenery, main before and all surfaces after](frames/home-star-scenery-before-after.jpg)
+
 `node tools/story-check.js` (51 checks; `--shots` writes `tools/out/story-*.png`): the opening starts on Play with the skip label and no HUD, the song, the friends at their places, the young villain over the village, the friends flung one by one, the camera on the hero's way, the landing on the usual spot, the Home Star hidden again, Play Again, Escape to skip, a star from the menu without the opening, the homecoming after the win, everyone landed by the house (the young villain too), the victory screen, Main Menu, the budget, and no page errors; and the speech: the brother's line typed letter by letter with sounds, the bubble just over his head, the young villain's over his, the hero's last line in full in flight, the bubble gone when play starts and when the scene is skipped, the lines starting again on Play Again, the mushroom friend speaking at home, and every voice heard without clipping; and Next and the voices, for each scene run frame by frame with a fake `speechSynthesis`: every text in order, the scene waiting at each one for Next with the button showing (8 s without pressing, nothing new comes), each text said in its speaker's pitch and speed, each narrator sentence in the story card, no typing beeps under a voice, the scene ending after the last Next; each speaker's voice different, Next during the typing showing the whole line, the Next button inside the screen and big enough to tap, a tap being Next and not a skip, the Skip button, a voice that never reports its end not freezing the scene, no voice with Sound off, and a skip stopping the voice. The typing beeps are checked in a first run without speech.
 
 Measured (headless Chromium, 1280x720), draw calls / triangles: space 30/144k, village 33/220k, the young villain 52/226k, the whirl 53/226k, the scatter 58/227k, the flight 15/188k, the landing 13/185k, the rainbow 31/150k, home 48/249k, the pull back 40/66k. The worst frame is 58 draw calls and 249k triangles, within the budget (350, 350k).
