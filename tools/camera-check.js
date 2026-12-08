@@ -12,7 +12,7 @@ const SPOTS = [
   ["trench-wall", 57.8, 0, 0.5],
   ["bridge", 90, 0, 0.8],
   ["canyon-rim", 71, 3.5, 0.5],
-  ["far-planks", 123, 4, 0.8],
+  ["far-planks", 103.5, 4, 0.8],
   ["meadow", 10, 0, 0.5]
 ];
 const CAMS = [["pitch-min-zoom-min", 0.1, 4.5], ["pitch-min-zoom-max", 0.1, 16], ["pitch-max-zoom-max", 1.15, 16],
@@ -80,10 +80,11 @@ const CAMS = [["pitch-min-zoom-min", 0.1, 4.5], ["pitch-min-zoom-max", 0.1, 16],
       inFrame &&= Math.abs(chest.x) < 0.95 && Math.abs(chest.y) < 0.95 && Math.abs(chest.z) < 1;
       d.step(1);
     }
-    const s = d.WindGardens.debug.coordsOf(d.P.pos).s;
-    return { started, restored: d.health === 3 && Math.abs(s - 74) < 1, maxDist, lowestClearance, inFrame };
+    // s 90 is on island 1 of the bridge (issue #134): its checkpoint is the one a fall returns to
+    const W = d.WindGardens.debug, s = W.coordsOf(d.P.pos).s, cp = W.layout.checkpoints.find(x => x.name === W.checkpoint);
+    return { started, cp: cp.name, restored: d.health === 3 && cp.name === "island1" && Math.abs(s - cp.s) < 1, maxDist, lowestClearance, inFrame };
   });
-  c.ok("the fall scene returns the hero to the bridge checkpoint", respawn.started && respawn.restored, respawn);
+  c.ok("the fall scene returns the hero to the last checkpoint (island 1 of the bridge)", respawn.started && respawn.restored, respawn);
   c.ok("camera cuts to the checkpoint as soon as the hero respawns", respawn.inFrame && respawn.lowestClearance > 0.2 && respawn.maxDist <= 5.701, respawn);
   if (h.errors.length) c.ok("no page errors", false, h.errors.join(" | "));
   const failed = c.report();
