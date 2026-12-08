@@ -95,7 +95,7 @@ const Story = (() => {
   // (js/dialogue.js), a new line replaces the last
   const LINES = {
     intro: [
-      [5.5,  "brother", "תראה, אחי! הפנס עובד!"],
+      [5.5,  "brother", "תראה, אחי! העששית עובדת!"],
       [10.5, "hero",    "הכוכב הקטן שלנו הכי טוב בעולם!"],
       [17.8, "dino",    "יושי?!"],
       [20.3, "jr",      "יותר מדי שמחים! הרבה יותר מדי!"],
@@ -199,41 +199,16 @@ const Story = (() => {
     jr:       { pitch: 1.45, rate: 1.1 },
     bowser:   { pitch: 0.1,  rate: 0.78 }      // star 4's talking scenes (issue #117), through index.html's talkScene
   };
-  const Voices = (() => {
-    const synth = () => (typeof window !== "undefined" && window.speechSynthesis) || null;   // looked up each time (the checks put in a fake)
-    let voice = null, utter = null, listening = false, endsBy = 0;
-    function pick(sy) {
-      if (!listening && sy.addEventListener) { listening = true; sy.addEventListener("voiceschanged", () => { voice = null; }); }
-      if (voice) return voice;
-      const hebrew = (sy.getVoices ? sy.getVoices() : []).filter(v => /^(he|iw)([-_]|$)/i.test(v.lang));
-      voice = hebrew.find(v => v.localService) || hebrew[0] || null;
-      return voice;
-    }
-    return {
-      get available() { return !!synth() && typeof SpeechSynthesisUtterance !== "undefined"; },
-      // say text in who's voice; now (seconds since the scene began) bounds how long we wait for its end
-      say(who, text, now) {
-        const sy = synth();
-        if (!sy || typeof SpeechSynthesisUtterance === "undefined") return false;
-        const o = VOICE[who] || VOICE.narrator;
-        sy.cancel();
-        const u = new SpeechSynthesisUtterance(text);
-        u.lang = "he-IL"; u.rate = o.rate; u.pitch = o.pitch;
-        const v = pick(sy); if (v) u.voice = v;
-        u.onend = u.onerror = () => { if (utter === u) utter = null; };
-        utter = u;
-        endsBy = now + speakTime(text, o.rate) * 1.6 + 1;
-        sy.speak(u);
-        return true;
-      },
-      // still speaking (a voice that never reports its end counts as done after a generous estimate)
-      speaking(now) { if (utter && now > endsBy) utter = null; return !!utter; },
-      stop() { const sy = synth(); if (sy && (utter || sy.speaking || sy.pending)) sy.cancel(); utter = null; },
-      // phones speak only after a tap: Play calls this from its click, with a silent word
-      unlock() { const sy = synth(); if (!sy || typeof SpeechSynthesisUtterance === "undefined") return; const u = new SpeechSynthesisUtterance(" "); u.volume = 0; sy.speak(u); },
-      get busy() { return !!utter; }
-    };
-  })();
+  // Dialogue is text-only (Moshe, 6.12.2026). Keep the shared interface so story
+  // scenes and level conversations advance after typing, without waiting for speech.
+  const Voices = {
+    get available() { return false; },
+    say() { return false; },
+    speaking() { return false; },
+    stop() {},
+    unlock() {},
+    get busy() { return false; }
+  };
   // The texts of a scene in order (Moshe 2.12: "a button to go on to the next text, so we do not
   // miss parts while reading"): each line or narrator sentence is a beat. When a beat is typed and
   // said, the Next button shows; until it is pressed the scene clock stops at the next beat's time
