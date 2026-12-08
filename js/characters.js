@@ -315,6 +315,7 @@ const Characters = (() => {
       if (c.head) lookAtHero(c, dt);
       if (c.head) gestureHead(c);
       if (c.walk && c.walk.strike && c.drive && c.drive.cross) strike(c, c.drive.cross);
+      if (c.post) c.post(time, dt, c);
     }
     for (const M of mounts) ride(M);
   }
@@ -739,8 +740,25 @@ const Characters = (() => {
   // boots, a satchel and his lantern
   // ============================================================
   const SKIN = 0xf7c9a0;
+  // where the lantern hangs on the belt: by the left hip, clear of the thigh (the body's own units)
+  const BELT = new V3(-0.32, 0.9, 0.02);
+  // the lantern's halo: one soft round texture, made once and shared
+  let haloTex = null;
+  function haloTexture() {
+    if (haloTex) return haloTex;
+    const cv = document.createElement("canvas"); cv.width = cv.height = 64;
+    const x = cv.getContext("2d"), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(0.25, "rgba(255,255,255,0.45)"); gr.addColorStop(1, "rgba(255,255,255,0)");
+    x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+    return (haloTex = new THREE.CanvasTexture(cv));
+  }
+  const FX_ON = (name) => typeof FX === "undefined" || FX[name] !== false;
   function brother(o) {
-    o = Object.assign({ height: 1.85, lantern: true, lit: false, sit: false }, o || {});
+    o = Object.assign({ height: 1.85, lantern: true, lit: false, sit: false, glow: false }, o || {});
+    // how he carries the lantern: "hand" (the left arm holds it still, the NPC brothers), "swing"
+    // (the left arm walks, jumps and gestures with it, the player on star 3) or "belt" (hung at the
+    // left hip, riding). With "swing" it goes to the belt while both hands are busy (a punch)
+    const hold = !o.lantern ? null : o.sit ? "belt" : o.hold || "hand";
     const g = new THREE.Group();
     const inner = group(g);
     const jacket = 0x3d8b4f, trousers = 0x2f5864, boot = 0x6b4423, hair = 0x6a4122;
@@ -762,7 +780,7 @@ const Characters = (() => {
     // torso, belt, scarf, satchel. The player's brother (no lantern, star 3) has his chest on its
     // own pivot at the waist (`chest`), so a punch turns the hips first and the chest after them;
     // the others keep one torso part (one draw call less)
-    const split = !o.lantern && !o.sit;
+    const split = (!o.lantern || hold === "swing") && !o.sit;
     const chest = split ? group(inner, 0, 0.92, 0) : null, upper = split ? group(chest, 0, -0.92, 0) : inner;
     const hips = (p) => p
       .ball(trousers, { at: [0, 0.86, 0], size: [0.19, 0.12, 0.14] })
@@ -826,9 +844,9 @@ const Characters = (() => {
     // the lantern hangs from the left hand; it is a child of g so a level can keep it with a model
     let lantern = null, bulb = null, glass = null;
     if (o.lantern) {
-      arms[0].sw.rotation.set(-0.45, 0, -0.05); arms[0].sw.userData.restZ = -0.05;
+      if (hold === "hand") { arms[0].sw.rotation.set(-0.45, 0, -0.05); arms[0].sw.userData.restZ = -0.05; }
       g.updateMatrixWorld(true);
-      const hand = arms[0].sw.localToWorld(new V3(-0.04, -0.56, 0.03));
+      const hand = hold === "belt" ? inner.localToWorld(BELT.clone()) : arms[0].sw.localToWorld(new V3(-0.04, -0.56, 0.03));
       g.worldToLocal(hand);
       lantern = group(g, hand.x, hand.y, hand.z);
       const ls = k * 1.35;
@@ -846,12 +864,20 @@ const Characters = (() => {
       glass.position.y = -0.15 * ls; glass.scale.setScalar(ls); lantern.add(glass);
       bulb = new THREE.Mesh(new THREE.SphereGeometry(0.06 * ls, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffe9a0, transparent: true, opacity: 0.2 }));
       bulb.position.y = -0.15 * ls; lantern.add(bulb);
+      // a soft halo around the flame, so a lit lantern reads in the dark (stars 2 and 3): one
+      // additive sprite, no light and no shadow (docs/performance-rules.md, 3.5)
+      if (o.glow && FX_ON("lanternGlow")) {
+        const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTexture(), color: 0xffc860, transparent: true, opacity: 0.8,
+          blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+        halo.scale.setScalar(1.9 * ls); halo.position.y = -0.15 * ls; halo.renderOrder = 2; lantern.add(halo);
+      }
     }
     const c = rig(g, inner);
     c.friend = true;                   // cheers with the hero (cheer())
     c.head = head;                     // it turns to look at the hero (look())
     addBlink(c, eyeG);
-    c.walk = { legs, arms: [o.lantern ? null : arms[0].sw, arms[1].sw], elbows: [o.lantern ? null : arms[0].el, arms[1].el],
+    const fixedArm = hold === "hand";
+    c.walk = { legs, arms: [fixedArm ? null : arms[0].sw, arms[1].sw], elbows: [fixedArm ? null : arms[0].el, arms[1].el],
       stride: 1.3, full: 4, amp: 0.65, bob: inner, bobBase: inner.position.y, bobAmt: 0.03 * k, lean: 0.13, dip: 0.09 * k,
       // the hero's cross (strike): his units to this body's, thigh and shin+boot, upper arm and
       // forearm to the wrist, the ankle's height, how far the rear heel lifts the shoe
@@ -865,10 +891,10 @@ const Characters = (() => {
     // waiting: now and then he lifts the lantern and looks into it; the lantern follows his hand
     const grip = new V3(-0.02, -0.34, 0.02), _g = new V3();       // the handle, in the left elbow's space
     c.tick = (t, dt) => {
-      const e = lantern && !o.sit ? idle(c, dt, 3) : 0;
+      const e = fixedArm && !o.sit ? idle(c, dt, 3) : 0;
       head.rotation.y = Math.sin(t * 0.5 + c.seed) * 0.12 * (1 - e) - 0.3 * e;
       head.rotation.x = Math.sin(t * 0.37 + c.seed) * 0.04 * (1 - e) + 0.22 * e;
-      if (!lantern) return;
+      if (!fixedArm) return;
       // gestures (issue #92): he holds the lantern out to show it, lifts it with both hands up,
       // and raises it before his face when he cowers
       const show = gestureK(c, "show"), guard = c.startleE || 0;
@@ -876,9 +902,31 @@ const Characters = (() => {
       arms[0].sw.rotation.x = (-0.45 - 0.75 * e - 2.2 * ch) * (1 - show) - 1.65 * show - 0.75 * guard * (1 - show);
       arms[0].el.rotation.x = -1.1 * e * (1 - ch) * (1 - show) - 0.35 * show - 0.9 * guard;
       arms[0].sw.rotation.z = (-0.05 + 0.2 * e) * (1 - show) + 0.12 * show;
-      arms[0].el.updateWorldMatrix(true, false); g.updateWorldMatrix(true, false);
-      lantern.position.copy(g.worldToLocal(arms[0].el.localToWorld(_g.copy(grip))));
     };
+    // the lantern goes where the hand (or the belt) is once every part has its pose for the
+    // frame (after the walk, the gestures and the punch). Both hands busy (a punch, the combo, a
+    // charged cross): it slides to the belt in an eighth of a second (by the blow's contact), and back to the hand a
+    // moment after the last blow, never jumping from one to the other
+    const _b = new V3();
+    let beltK = hold === "belt" ? 1 : 0, busyT = 0;
+    if (lantern) c.post = (t, dt) => {
+      if (hold === "swing") {
+        const d = c.drive, busy = !!(d && (d.punch > 0 || d.cross));
+        busyT = busy ? 0.45 : Math.max(0, busyT - dt);
+        beltK = clamp(beltK + (busy || busyT > 0 ? 8 : -4) * dt, 0, 1);
+      }
+      g.updateWorldMatrix(true, true);
+      const handP = g.worldToLocal(arms[0].el.localToWorld(_g.copy(grip)));
+      if (beltK <= 0) { lantern.position.copy(handP); return; }
+      const beltP = g.worldToLocal(inner.localToWorld(_b.copy(BELT)));
+      const w = beltK * beltK * (3 - 2 * beltK);
+      lantern.position.copy(handP).lerp(beltP, w);
+      lantern.position.y += Math.sin(w * Math.PI) * 0.12 * k;     // a little arc on the way, as if carried
+    };
+    // QA (tools/lantern-frames.js): 0 in the hand, 1 on the belt; the grip and the belt hook in the world
+    c.lanternAt = () => beltK;
+    c.handAt = (v) => arms[0].el.localToWorld(v.copy(grip));
+    c.beltAt = (v) => inner.localToWorld(v.copy(BELT));
     return { g, inner, head, armL, armR, legs, lantern, bulb, glass, scale: k };
   }
 

@@ -621,7 +621,7 @@ const BasaltMines = (() => {
     return Models.load(id, parent, stand, opts);
   }
   // the characters themselves are built in js/characters.js (original designs)
-  function makeLuigi() { return Characters.brother({ height: 1.9, lantern: true, lit: true }); }
+  function makeLuigi() { return Characters.brother({ height: 1.9, lantern: true, lit: true, glow: true }); }
   function makeDK() { return Characters.bigApe(); }
   function makeBeetle() { return Characters.basaltBeetle({ crackMat }); }
   function makeMonkey() { return Characters.mineMonkey(); }
