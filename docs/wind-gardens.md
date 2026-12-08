@@ -32,17 +32,17 @@ The canyon is a full ring around the planet, so the bridge is the only way acros
 
 ## The bridge: three wind passages (issue #134)
 
-The bridge has four planks and three gaps over the canyon (s 72 to 122.5; every gap drops into it, both ways). Each gap has its own gust, on the level's own clock (`S.gustT`, advanced by the frame's `dt`), so the checks step it exactly. A gust pushes only in the air, as a speed added to where the hero steers (he runs at 8.5); on a plank he is safe. Over the bridge the meadow wind fades out, so a calm is really calm. The rule of #87 stays: during the first jump nothing pushes along the bridge, so only a double jump crosses.
+The bridge has four planks and three gaps over the canyon (s 72 to 123). Inside the canyon ring the walls are cliffs: ground more than 1 below the rim is the void (`query`), so every gap drops into it both ways and a jump that falls short never lands on a wall and climbs out past the gap; the fall always ends at the flag before the passage. Each gap has its own gust, on the level's own clock (`S.gustT`, advanced by the frame's `dt`), so the checks step it exactly. A gust pushes only in the air, as a speed added to where the hero steers (he runs at 8.5); on a plank he is safe. Over the bridge the meadow wind fades out, so a calm is really calm. The rule of #87 stays: during the first jump nothing pushes along the bridge, so only a double jump crosses.
 
 | Passage | s | Gust | What it teaches |
 |---|---|---|---|
-| 1 | 76.25..85.5 (`gap1` 9.25) | across, always to the right, 8 units/s, 3.9 s on, 2.1 s calm | Wait for the calm: in the gust the hero is blown off the side |
-| 2 | 91..101 (`gap2` 10), island 4 to the right | across, right then left, 4.5 units/s, 3.2 s each with 1 s calm between | The wind changes sides: jump when it blows toward the island (going back, the other way) |
-| 3 | 106..121 (`gap3` 15) | along, forward then back, 5 units/s, 3.2 s each with 1.6 s calm between | Ride it: the gap is wider than any double jump in the calm (13.4, 14.3 with the coyote window); the gust going your way carries you over |
+| 1 | 76.25..85.5 (`gap1` 9.25) | across, always to the right, 9 units/s, 5.4 s on, 1.6 s calm | Wait for the short calm: in the gust the hero is blown off the side |
+| 2 | 91..101 (`gap2` 10), island 4 to the right | across, right then left, 4.5 units/s, 2 s each with 2.6 s calm between | The wind changes sides: jump as it starts to blow toward the island (going back, the other way) |
+| 3 | 106.5..121.5 (`gap3` 15) | along, forward then back, 4.2 units/s, 2 s each with 2.6 s calm between | Ride it: the gap is wider than any double jump in the calm (13.4, 14.3 with the coyote window); only the gust going your way, caught as it starts, carries you over |
 
-Reading the wind before the jump: a flag at each end of each passage points where its gust blows and hangs limp in the calm; on the bridge the wind streaks around the hero (`GameFx.wind`, `?fx=-streaks`) show the gust of the passage ahead even while he stands; a rushing sound (`gust` loop in `js/sfx.js`) swells with the gust from the middle of the gap; and one hint at the first edge says to look at the flag before each jump. Islands are 5.5 and 5 long, more than the most a double jump lands past their near edge, so holding forward after a landing still leaves room to stop. All values are in `TUNE.bridge` (gap lengths, reload) and `TUNE.wind.pass1..3Push/Cycle/Calm`, and in the tuning panel.
+Reading the wind before the jump: a flag at each end of each passage points where its gust blows and hangs limp in the calm; on the bridge the wind streaks around the hero (`GameFx.wind`, `?fx=-streaks`) show the gust of the passage ahead even while he stands; a rushing sound (`gust` loop in `js/sfx.js`) swells with the gust from the middle of the gap; and one hint at the first edge says to look at the flag before each jump. Both islands are 5.5 long, more than the most a double jump lands past their near edge, so holding forward after a landing still leaves room to stop. All values are in `TUNE.bridge` (gap lengths, reload) and `TUNE.wind.pass1..3Push/Cycle/Calm`, and in the tuning panel.
 
-Measured with `tools/route-check.js` (game logic in headless Chromium, not feel): a jump at a random moment lands 33%, 43% and 40% of the time at passages 1 to 3 (a fine sweep over two cycles), and 2 of 20 seeded random crossings of the whole bridge succeed.
+Measured with `tools/route-check.js` (game logic in headless Chromium, not feel): a jump at a random moment lands 21%, 26% and 15% of the time at passages 1 to 3 going forward and 20%, 26% and 15% going back (a fine sweep over two cycles), and 0 of 20 seeded random crossings of the whole bridge succeed, either way. A jump timed to the wind lands at every passage both ways.
 
 ## Mechanics (#4)
 
@@ -127,7 +127,7 @@ The scripts are in `tools/` (run `npm install` there once; they use the preinsta
 
 All runs: headless Chromium with software rendering, driven through `__dbg.step`. Frame rate and load time were **not** measured (software rendering says nothing about a real GPU). Touch was only emulated (button positions and taps), never on a real device, and no child has played it.
 
-- Bridge: see the table above and its measured odds. A single jump never crosses a gap (242 moments, both ways). A fall returns to the bridge flag or to the island before the passage, with full health.
+- Bridge: see the table above and its measured odds. A single jump never crosses a gap (260 moments, both ways). A fall returns to the bridge flag or to the island before the passage, with full health.
 - Wrong blade releases the brake after 3.2 s and allows a retry; correct blade starts the climb, rescue happens once, cart and gate appear, gate launches to the next planet.
 - Mushroom walker hurts when ignored and is defeated by a punch at 4.7 units; crate breaks; grounded winged turtle is defeated by a punch; standing still under the winged turtle's shadow costs a heart, sidestepping does not.
 - Pedestal cannot be climbed with a single jump and can with two.
