@@ -44,7 +44,7 @@ Checks: `node tools/combat-check.js` measures the pose geometrically (fist closu
 
 ## Furnace Moon's glowing coin
 
-The larger, pulsing coin on the far shore unlocks **Ember (X)** and **Cyclone (C)**. On touch screens, each has a button beside the combat controls. One press plays the chain. Start from the ground and use Jump or Punch to resume direct control. The reward lasts through checkpoint respawns and resets with a new journey. The eight coins for the shrine and the nine for the dash are counted separately.
+The larger, pulsing coin on the far shore unlocks **Ember (X, גחלת on screen)** and **Cyclone (C, ציקלון on screen)**. On touch screens, the two buttons stand in a column left of Punch (above the controls they covered the hint card on a landscape phone). One press plays the chain. Start from the ground and use Jump or Punch to resume direct control. The reward lasts through checkpoint respawns and resets with a new journey. The eight coins for the shrine and the nine for the dash are counted separately.
 
 | Combo | Movement order |
 | --- | --- |

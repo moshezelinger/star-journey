@@ -971,7 +971,7 @@ const FurnaceMoon = (() => {
       split("martial");
       ctx.Audio.collect();
       ctx.Particles.spawn(worldPos(c.s, c.l, c.h + 1.25), 0xffc568, 18, 3.6);
-      ctx.toast(ctx.isTouch ? "נפתחו שני קומבואים! הקישו גחלת או ציקלון" : "נפתחו שני קומבואים! X: גחלת · C: ציקלון", 3800);
+      ctx.toast(ctx.isTouch ? "נפתחו שני קומבואים! הקישו גחלת או ציקלון" : "נפתחו שני קומבואים! גחלת במקש X, ציקלון במקש C", 3800);
       ctx.refreshHud();
       return;
     }

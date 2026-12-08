@@ -160,9 +160,10 @@
   }
   #punchBtn.pressed { transform:scale(.93); background:rgba(255,150,130,.5); }
   body.desktop #punchBtn { display:none; }
+  /* beside Punch, not above Jump: above it they covered the hint card on a landscape phone */
   #martialButtons {
-    position:absolute; right:26px; bottom:calc(144px + env(safe-area-inset-bottom));
-    display:flex; gap:8px;
+    position:absolute; right:232px; bottom:calc(46px + env(safe-area-inset-bottom));
+    display:flex; flex-direction:column; gap:8px;
   }
   #martialButtons[hidden], body.desktop #martialButtons,
   body.story-playing #martialButtons { display:none; }
