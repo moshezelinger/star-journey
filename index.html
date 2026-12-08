@@ -1017,6 +1017,7 @@ const P = {
   health: 3,
   invuln: 0,
   armLiftR: 0, armLiftL: 0, armBalance: 0,
+  airLegs: 0, legLead: 1,   // the legs' jump pose (issue #133): its weight, and which knee leads (+1 left)
   airJumps: 1, coyote: 0, punchT: 0, punchHit: false, climbing: false, punchDir: new THREE.Vector3(),
   hasPower: false, charge: 0, punchPower: false,  // power punch, found in star 2
   flutterT: 0,       // star 3: the dinosaur's flutter time left
@@ -1912,7 +1913,7 @@ function teleportPlayer(pos, forward) {
   wallContact = false;
   const up = surfaceUp(pos, active);
   P.pos.copy(pos); P.vel.set(0, 0, 0); P.up.copy(up); P.grounded = true;
-  P.armLiftR = P.armLiftL = P.armBalance = 0;
+  P.armLiftR = P.armLiftL = P.armBalance = P.airLegs = 0;
   P.airJumps = 1; P.punchT = 0;
   camDir.copy(projectTangent(forward, up)); P.face.copy(camDir); camUp.copy(up);
   player.position.copy(pos); orientPlayer(up, camDir, 1);
@@ -2253,7 +2254,7 @@ function landOnPlanet(index, dirOverride) {
   P.vel.set(0, 0, 0);
   P.up.copy(dir);
   P.grounded = true;
-  P.armLiftR = P.armLiftL = P.armBalance = 0;
+  P.armLiftR = P.armLiftL = P.armBalance = P.airLegs = 0;
   P.airJumps = 1; P.punchT = 0; P.climbing = false; P.cine = null;
   resetPunchInput();
   camDir.copy(projectTangent(new THREE.Vector3(0, 0, 1), P.up));
@@ -2630,7 +2631,14 @@ function poseHero(dt, up, climb) {
   const moveFactor = clamp(speedNow / P.speed, 0, 1);
   // cadence is derived from a fixed stride length, so steps/sec stays realistic at any speed
   const STRIDE_LENGTH = 2.6;
-  P.walkPhase += dt * (Math.PI * 2 * speedNow / STRIDE_LENGTH);
+  // In the air the legs leave the run cycle for a jump pose (issue #133). airLegs blends them over
+  // with the same filter as the arms (about a tenth of a second each way), and the cycle moves on
+  // only with the share of the legs still on the ground, so a landing picks it up where it stopped.
+  const inAir = !P.grounded && !climb && !P.climbing;
+  P.airLegs += ((inAir ? 1 : 0) - P.airLegs) * (1 - Math.exp(-18 * dt));
+  if (!inAir && P.airLegs < 1e-3) P.airLegs = 0;
+  const groundK = 1 - P.airLegs;
+  P.walkPhase += dt * (Math.PI * 2 * speedNow / STRIDE_LENGTH) * groundK;
   if (player.userData.ready) {
     const b = player.userData.bones;
     const rest = player.userData.restRot;
@@ -2669,20 +2677,35 @@ function poseHero(dt, up, climb) {
     // the body joins the step: the pelvis turns with the leg going forward (Skl_Root_01 Z), the
     // chest turns the other way (Spine2_010 X), the head keeps looking ahead (Head_011 X); all
     // three turn left when positive. The left leg is forward while sin(t) > 0.
-    const twist = Math.sin(t) * 0.12 * moveFactor;
+    const twist = Math.sin(t) * 0.12 * moveFactor * groundK;
     // and shifts onto the leg that carries it (mid-stance of the left leg at cos(t) = -1), leaning
     // a little forward with speed
-    const shift = -Math.cos(t) * 0.02 * moveFactor;
+    const shift = -Math.cos(t) * 0.02 * moveFactor * groundK;
     const lean = 0.09 * moveFactor;
-    const bob = -Math.abs(Math.sin(t)) * 0.025 * moveFactor; // kept small - no IK, so feet don't track a bigger bounce
+    const bob = -Math.abs(Math.sin(t)) * 0.025 * moveFactor * groundK; // kept small - no IK, so feet don't track a bigger bounce
     const idleBreathe = moveFactor < 0.05 ? Math.sin(clock.elapsedTime * 1.8) * 0.02 : 0;
 
-    if (b.LegL_03) b.LegL_03.rotation.z = rest.LegL_03.z - legSwing;
-    if (b.LegR_06) b.LegR_06.rotation.z = rest.LegR_06.z - legSwing;
-    if (b.KneeL_04) b.KneeL_04.rotation.z = rest.KneeL_04.z + kneeL;
-    if (b.KneeR_07) b.KneeR_07.rotation.z = rest.KneeR_07.z - kneeR;
-    if (b.FootL_05) b.FootL_05.rotation.z = rest.FootL_05.z - kneeL * 0.4;
-    if (b.FootR_08) b.FootR_08.rotation.z = rest.FootR_08.z - kneeR * 0.4;
+    // The jump pose (issue #133), by the vertical speed: rising, the lead knee tucks up in front
+    // and the other leg trails behind; falling, both legs come down under the body with soft knees
+    // to take the landing. The lead knee is the one opposite the raised arm, so it changes on the
+    // double jump. Thigh forward is +fwd: the hips are mirrored, so the left one turns by -fwd.
+    const air = P.airLegs;
+    if (inAir) P.legLead += ((P.airJumps ? 1 : -1) - P.legLead) * (1 - Math.exp(-14 * dt));
+    let fwdL = legSwing * groundK, fwdR = -legSwing * groundK, kL = kneeL * groundK, kR = kneeR * groundK;
+    if (air > 0) {
+      const v = clamp((P.vel.dot(up) / P.jump + .25) / .75, 0, 1), rising = v * v * (3 - 2 * v);
+      const leadFwd = .3 + .62 * rising, leadKnee = .45 + 1.05 * rising;
+      const trailFwd = .14 - .44 * rising, trailKnee = .32 + .22 * rising;
+      const wL = (1 + P.legLead) / 2, wR = 1 - wL;
+      fwdL += (leadFwd * wL + trailFwd * wR) * air; kL += (leadKnee * wL + trailKnee * wR) * air;
+      fwdR += (leadFwd * wR + trailFwd * wL) * air; kR += (leadKnee * wR + trailKnee * wL) * air;
+    }
+    if (b.LegL_03) b.LegL_03.rotation.z = rest.LegL_03.z - fwdL;
+    if (b.LegR_06) b.LegR_06.rotation.z = rest.LegR_06.z + fwdR;
+    if (b.KneeL_04) b.KneeL_04.rotation.z = rest.KneeL_04.z + kL;
+    if (b.KneeR_07) b.KneeR_07.rotation.z = rest.KneeR_07.z - kR;
+    if (b.FootL_05) b.FootL_05.rotation.z = rest.FootL_05.z - kL * 0.4;
+    if (b.FootR_08) b.FootR_08.rotation.z = rest.FootR_08.z - kR * 0.4;
     if (b.ShoulderL_017) b.ShoulderL_017.rotation.set(rest.ShoulderL_017.x, rest.ShoulderL_017.y - CLAV_LIFT, rest.ShoulderL_017.z);
     if (b.ShoulderR_025) b.ShoulderR_025.rotation.set(rest.ShoulderR_025.x, rest.ShoulderR_025.y + CLAV_LIFT, rest.ShoulderR_025.z);
     // the swing is about X, the outermost rotation: it turns the arm that Y has already lowered
@@ -2730,7 +2753,8 @@ function poseHero(dt, up, climb) {
       curlHand(b, rest, "R", .32 * w + .68 * r);
       curlHand(b, rest, "L", .32 * w + .68 * l);
     }
-    if (!P.grounded) {
+    playerRig.position.y += 0.04 * air;
+    if (!P.grounded && !inAir) {      // off the ground but holding on (the climb poses the legs next)
       if (b.KneeL_04) b.KneeL_04.rotation.z = rest.KneeL_04.z + .9;
       if (b.KneeR_07) b.KneeR_07.rotation.z = rest.KneeR_07.z - .9;
       playerRig.position.y = 0.04;
@@ -3792,6 +3816,15 @@ window.__dbg = { P, camera, get camDir() { return camDir; }, WindGardens, Basalt
       leadBend: bend(lh, kl, fl), rearBend: bend(rh, kr, fr),
       weightFront: (((lh.z + rh.z) / 2) - fr.z) / Math.max(.05, fl.z - fr.z),
       rearToeDown: toe("FootR_08").y * -1, rearToeIn: toe("FootR_08").x, leadToeDown: toe("FootL_05").y * -1 };
+  },
+  // the shoes in the hero's own frame (x left, y up, z forward) and each knee's bend (issue #133)
+  get legs() {
+    const b = player.userData.bones;
+    player.updateMatrixWorld(true);
+    const W = n => { const v = new THREE.Vector3(); if (b[n]) player.worldToLocal(b[n].getWorldPosition(v)); return v; };
+    const bend = (a, m, c) => Math.PI - a.clone().sub(m).angleTo(c.clone().sub(m));
+    const lh = W("LegL_03"), rh = W("LegR_06"), kl = W("KneeL_04"), kr = W("KneeR_07"), fl = W("FootL_05"), fr = W("FootR_08");
+    return { fl: fl.toArray(), fr: fr.toArray(), bendL: bend(lh, kl, fl), bendR: bend(rh, kr, fr), grounded: P.grounded, vUp: P.vel.dot(P.up) };
   },
   powerPunch() { P.charge = TUNE.power.charge + 0.01; punchReleased = true; },
   setJumpHeld(v) { jumpHeld = !!v; },
