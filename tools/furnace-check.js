@@ -350,13 +350,21 @@ const H = require("./harness");
   r = await ev(() => {
     const d = window.__dbg, f = d.FurnaceMoon.debug, E = f.layout.edge;
     for (let i = 0; i < 60 * 8 && !f.hanging; i++) d.step(1);   // the 720 kick runs 6.3 s
-    const hanging = f.hanging;
+    const j = f.jr;
+    const hanging = f.hanging && f.models().jr.visible && j.s > f.layout.chasm.s0 &&
+      j.h > f.terrainH(j.s, j.l) && j.h < f.terrainH(E.s, E.l);
     for (let i = 0; i < 120 && Drama.locked; i++) d.step(1);
     d.place(E.s - 2, 0, f.terrainH(E.s - 2, 0) + 0.05); d.step(3);
     d.P.face.copy(f.worldPos(E.s, 0, 0).sub(f.worldPos(E.s - 2, 0, 0))).normalize(); d.camDir.copy(d.P.face);
     let waited = 0; while (Drama.locked && waited < 600) { d.step(1); waited++; }   // the "at the edge" scene locks the controls for 1.5 s: wait like a player
-    d.punch(); d.step(25);
-    const saved = f.saved;
+    d.punch();
+    let clear = true;
+    for (let i = 0; i < 80; i++) {
+      d.step(1);
+      const jr = f.jr;
+      if (jr.h < f.terrainH(jr.s, jr.l) - 0.01) clear = false;
+    }
+    const saved = f.saved && clear && f.jr.s < E.s && Math.abs(f.jr.h - f.terrainH(f.jr.s, f.jr.l)) < 0.01;
     for (let i = 0; i < 60 * 8 && d.state === "PLAYING"; i++) d.step(1);
     return { hanging, saved, won: f.won, state: d.state, splits: f.splits.map(x => x.name) };
   });
