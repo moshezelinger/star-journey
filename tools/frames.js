@@ -9,8 +9,8 @@ const H = require("./harness");
 
 const VIEWS = [
   { name: "landing", s: 0, l: 0, h: 0.3, settle: 40, lantern: true },
-  { name: "bridge-top", s: 92, l: 0, h: 0.8, settle: 60 },
-  { name: "brake-lever", s: 120.8, l: -9, h: 0.3, settle: 150 }
+  { name: "bridge-top", s: 88, l: 0, h: 0.8, settle: 60 },
+  { name: "brake-lever", s: 122.9, l: -9, h: 0.3, settle: 150 }
 ];
 const MOMENTS = ["morning", "dusk", "night"];
 const SIZES = [{ name: "desktop", width: 1280, height: 720 }, { name: "phone-landscape", width: 740, height: 360 }];

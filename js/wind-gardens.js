@@ -11,7 +11,9 @@
      s  50       winged koopa (alone, open meadow)
      s  57..66   training trench with a rescue net (3 units deep, walkable out)
      s  66..78   wind path with cloth flags
-     s  76..123  bridge over a canyon ring; 9-unit gap (needs the double jump)
+     s  69..125  bridge over a canyon ring: three wind passages (issue #134), each a double jump
+                 timed to its own gust: wait for the calm, jump when the gust blows toward the
+                 island, ride the gust that blows the way you go
      s 124       brake lever        s 129.5 windmill blades   s 139.5 tower
    Everything is built from primitives. Mario/Luigi GLBs are owned by #6.
    Load order: Three.js, GameShared, this file, then the inline game script.
@@ -25,9 +27,23 @@ const WindGardens = (() => {
   // ---- layout (all arc lengths in world units) ----
   const LAYOUT = {
     trench: { a: 57, b: 66, depth: 3, ramp: 3.2 },
-    canyon: { a: 80, b: 118, depth: 26, ramp: 4 },
-    // the gap is centred on s 100; its width comes from TUNE.bridge.gap (default 9)
-    bridgeA: [76, 100 - TUNE.bridge.gap / 2], bridgeB: [100 + TUNE.bridge.gap / 2, 123], bridgeHalf: 2.8, plankTop: 0.35,
+    // the canyon is a ring; it is void (deeper than voidBelow) from about s 73.1 to 121.4, so
+    // every gap of the bridge drops into it, whichever way the hero jumps over it
+    canyon: { a: 72, b: 122.5, depth: 26, ramp: 4 },
+    bridgeHalf: 2.8, plankTop: 0.35,
+    // Four planks and three gaps (issue #134). The gap lengths come from TUNE.bridge (reload);
+    // the planks around them keep their lengths, so the islands stay where the player can stand,
+    // read the flag and run up again. Island 2 and the last plank sit 4 to the right: passage 2 is a diagonal jump.
+    planks: (() => {
+      // an island is longer than the most a double jump lands past its near edge (13.4 - gap 1),
+      // so holding forward after the landing still leaves room to stop
+      const g = TUNE.bridge, ISLAND1 = 5.5, ISLAND2 = 5;
+      const p0 = { s0: 69, s1: 76.25, l: 0 };
+      const p1 = { s0: p0.s1 + g.gap1, l: 0 }; p1.s1 = p1.s0 + ISLAND1;
+      const p2 = { s0: p1.s1 + g.gap2, l: 4 }; p2.s1 = p2.s0 + ISLAND2;
+      const p3 = { s0: p2.s1 + g.gap3, s1: 125, l: 4 };   // in line with island 2: passage 3 is straight
+      return [p0, p1, p2, p3];
+    })(),
     pedestal: { s0: 40, s1: 46, half: 3.5, top: 3.4 },
     crate: { s: 22, l: 0 },
     dummy: { s: 26, l: -5 },       // the straw post that takes the whole combo (issue #90)
@@ -41,10 +57,20 @@ const WindGardens = (() => {
     checkpoints: [
       { name: "landing", s: 0, l: 0 },
       { name: "training", s: 54, l: 0 },
-      { name: "bridge", s: 74, l: 0 },
+      { name: "bridge", s: 70, l: 0, h: 0.4 },
+      // the two islands between the passages: a fall comes back to the island before it
+      { name: "island1", s: 0, l: 0, h: 0.4, split: false },
+      { name: "island2", s: 0, l: 0, h: 0.4, split: false },
       { name: "windmill", s: 125, l: -3 }
     ]
   };
+  // one entry per gap, between consecutive planks: where it starts and ends, and the lateral
+  // centre of the plank on each side (different l0 and l1 make a diagonal jump)
+  LAYOUT.gaps = LAYOUT.planks.slice(0, -1).map((p, i) => ({ s0: p.s1, s1: LAYOUT.planks[i + 1].s0, l0: p.l, l1: LAYOUT.planks[i + 1].l }));
+  for (const k of [1, 2]) {
+    const cp = LAYOUT.checkpoints.find(c => c.name === "island" + k), p = LAYOUT.planks[k];
+    cp.s = p.s0 + 1; cp.l = p.l;
+  }
 
   // ---- sphere frame, set once from the planet definition ----
   let R = 220, center = new V3(), N = new V3(0, 1, 0), T = new V3(0, 0, 1), B = new V3(1, 0, 0);
@@ -94,9 +120,9 @@ const WindGardens = (() => {
   // solid boxes: Mario stands on a top within step height, is blocked by a body that overlaps him
   const solids = [];
   function addSolid(o) { solids.push(o); return o; }
-  const bridgeHalf = LAYOUT.bridgeHalf, plankTop = LAYOUT.plankTop;
-  addSolid({ s0: LAYOUT.bridgeA[0], s1: LAYOUT.bridgeA[1], l0: -bridgeHalf, l1: bridgeHalf, bottom: 0, top: plankTop });
-  addSolid({ s0: LAYOUT.bridgeB[0], s1: LAYOUT.bridgeB[1], l0: -bridgeHalf, l1: bridgeHalf, bottom: 0, top: plankTop });
+  const bridgeHalf = LAYOUT.bridgeHalf, plankTop = LAYOUT.plankTop, planks = LAYOUT.planks, gaps = LAYOUT.gaps;
+  for (const p of planks) addSolid({ s0: p.s0, s1: p.s1, l0: p.l - bridgeHalf, l1: p.l + bridgeHalf, bottom: 0, top: plankTop });
+  const onPlank = (s, l, margin) => planks.some(p => s >= p.s0 - (margin || 0) && s <= p.s1 + (margin || 0) && Math.abs(l - p.l) <= bridgeHalf);
   const ped = LAYOUT.pedestal;
   addSolid({ s0: ped.s0, s1: ped.s1, l0: -ped.half, l1: ped.half, bottom: 0, top: ped.top });
   const mill = LAYOUT.mill, bal = LAYOUT.balcony;
@@ -137,31 +163,85 @@ const WindGardens = (() => {
 
   // ---- shared wind and brake (GameShared is the one source of truth) ----
   const wind = GameShared.wind, brake = GameShared.brake;
-  let gustPulse = 0;   // 0 (calm) to 1 (full gust), timed; see gustAt
   function windAt(dir, t) {
     const psi = 1.5 * Math.sin(0.28 * t);
     const d = new V3().addScaledVector(B, Math.sin(psi)).addScaledVector(T, 0.5 * Math.cos(psi));
     wind.direction.copy(GameShared.projectTangent(d, dir));
     wind.strength = Math.max(0.15, 0.95 + 0.6 * Math.sin(0.6 * t) + 0.25 * Math.sin(1.9 * t));
-    const ph = t % TUNE.wind.gustPeriod, ramp = 0.6;
-    gustPulse = smooth(0, ramp, ph) * (1 - smooth(TUNE.wind.gustOn - ramp, TUNE.wind.gustOn, ph));
   }
-  // extra wind strength right over the bridge gap, fading out by the flags that bracket it (s 92.5 / 106);
-  // gustPulse times this so the gap swings between a strong gust and a calm window to jump in (issue: forced wait)
-  function gustAt(s) { return band(s, LAYOUT.bridgeA[1] - 3, LAYOUT.bridgeB[0] + 3, 3) * gustPulse * TUNE.wind.gustBoost; }
-  // single: still on the first jump (an air jump left). Over the gap only a double jump crosses
+
+  // ---- the three wind passages of the bridge (issue #134) ----
+  // Each gap has its own gust, timed on the level's own clock (S.gustT, advanced by dt), so the
+  // checks can step it exactly. A gust is a push in units/s added to where the hero steers in the
+  // air; it blows across the bridge (cross, along B) or along it (along, along T).
+  //   passage 1: across, always the same way, then calm: wait for the calm
+  //   passage 2: across, right then left, a short calm between: jump when it blows toward the island
+  //   passage 3: along, forward then back: the gap is too wide without it, ride the one going your way
+  // Over the bridge only these gusts blow (the meadow wind fades out), and only in the air: standing
+  // on a plank is safe. The rule of #87 stays: during the first jump nothing pushes along the bridge.
+  const PASS = [
+    { axis: "cross", flip: false, key: "pass1", offset: 0 },
+    { axis: "cross", flip: true, key: "pass2", offset: 1.3 },
+    { axis: "along", flip: true, key: "pass3", offset: 0.6 }
+  ];
+  const GUST_RAMP = 0.45;
+  // phase of passage i at the gust clock: k 0 (calm) to 1 (full), sign (+1 right or forward),
+  // mid (true in the steady middle of a gust), next (seconds until the gust changes)
+  function gustPhase(i, t) {
+    const P = PASS[i], W = TUNE.wind, cyc = W[P.key + "Cycle"], calm = Math.min(W[P.key + "Calm"], cyc - 2 * GUST_RAMP);
+    const tt = (t === undefined ? S.gustT : t) + P.offset, n = Math.floor(tt / cyc), ph = tt - n * cyc, on = cyc - calm;
+    const k = smooth(0, GUST_RAMP, ph) * (1 - smooth(on - GUST_RAMP, on, ph));
+    const sign = P.flip && n % 2 ? -1 : 1;
+    return { k, sign, mid: ph > GUST_RAMP && ph < on - GUST_RAMP, calm: ph >= on, ph, on, cyc, next: ph < on ? on - ph : cyc - ph };
+  }
+  // how much passage i reaches s: full over the gap and 1.5 into the planks, fading over 1.5 more
+  function passReach(i, s) { const g = gaps[i]; return band(s, g.s0 - 3, g.s1 + 3, 1.5); }
+  const _ax = new V3();
+  // the push of passage i at a surface direction `up`, in units/s, at full reach
+  function gustVec(i, up, out) {
+    const ph = gustPhase(i), P = PASS[i];
+    _ax.copy(P.axis === "cross" ? B : T);
+    _ax.addScaledVector(up, -_ax.dot(up)).normalize();
+    return (out || new V3()).copy(_ax).multiplyScalar(ph.k * ph.sign * TUNE.wind[P.key + "Push"]);
+  }
+  // the passage whose wind the hero meets at s (the nearest one ahead or under him), or -1
+  function passAt(s, l, back) {
+    if (Math.abs(l) > 9) return -1;
+    for (let k = 0; k < gaps.length; k++) {
+      const i = back ? gaps.length - 1 - k : k, g = gaps[i];
+      if (back ? s > g.s0 - 1.5 && s < g.s1 + 7 : s > g.s0 - 7 && s < g.s1 + 1.5) return i;
+    }
+    return -1;
+  }
+  const bridgeS0 = planks[0].s0 + 2, bridgeS1 = planks[planks.length - 1].s1 - 1;
+  // the meadow wind fades out over the bridge, so a calm there is really calm
+  const meadowWind = s => 1 - band(s, bridgeS0 - 2, bridgeS1 + 2, 2);
+  // single: still on the first jump (an air jump left). Over a gap only a double jump crosses
   // (Moshe, 4.12.2026): during the first jump the wind there does not push along the bridge, only
   // sideways; after the second jump it pushes in full, so a tailwind helps the crossing.
+  const _gv = new V3();
   function drift(pos, grounded, up, single) {
     const c = coordsOf(_u.copy(pos).sub(center).normalize());
     if (c.s < LAYOUT.windS0 || c.s > LAYOUT.windS1) return new V3();
     const d = GameShared.projectTangent(wind.direction, up);
-    d.multiplyScalar((wind.strength + gustAt(c.s)) * TUNE.wind.drift * (grounded ? 0.5 : 1));
-    if (single && !grounded && c.s > LAYOUT.bridgeA[1] - 0.5 && c.s < LAYOUT.bridgeB[0] + 0.5) {
+    d.multiplyScalar(wind.strength * TUNE.wind.drift * (grounded ? 0.5 : 1) * meadowWind(c.s));
+    if (!grounded) for (let i = 0; i < gaps.length; i++) {
+      const r = passReach(i, c.s);
+      if (r > 0) d.addScaledVector(gustVec(i, up, _gv), r);
+    }
+    if (single && !grounded && gaps.some(g => c.s > g.s0 - 0.5 && c.s < g.s1 + 0.5)) {
       const along = GameShared.projectTangent(T, up);
       d.addScaledVector(along, -d.dot(along));
     }
     return d;
+  }
+  // what the wind streaks show around the hero: on the bridge, the gust of the passage ahead even
+  // while he stands (to read it before the jump); elsewhere the push he feels
+  function windShown(pos, up, felt) {
+    const c = coordsOf(_u.copy(pos).sub(center).normalize());
+    const i = passAt(c.s, c.l, false);
+    if (i < 0) return felt;
+    return gustVec(i, up, new V3());
   }
 
   // The canyon gets its own fine mesh (the planet sphere is ~4 units per triangle, which turned
@@ -671,12 +751,15 @@ const WindGardens = (() => {
     markerMat = new THREE.MeshStandardMaterial({ color: 0xffe6a8, emissive: 0xffb848, emissiveIntensity: 0.4, roughness: 0.4 });
     markerHalo = new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
     const bh = bridgeHalf + 0.05;
-    // the two edges of the gap, and both ends of the bridge
+    // the two edges of each gap, at the plank's own lateral centre on that side, and both ends of the bridge
+    for (const g of gaps) for (const sx of [-1, 1]) {
+      addMarker(g.s0 - 0.15, g.l0 + sx * bh, plankTop + 1.5, 0);
+      addMarker(g.s1 + 0.15, g.l1 + sx * bh, plankTop + 1.5, 0);
+    }
+    const p0 = planks[0], pN = planks[planks.length - 1];
     for (const sx of [-1, 1]) {
-      addMarker(LAYOUT.bridgeA[1] - 0.15, sx * bh, plankTop + 1.5, 0);
-      addMarker(LAYOUT.bridgeB[0] + 0.15, sx * bh, plankTop + 1.5, 0);
-      addMarker(LAYOUT.bridgeA[0], sx * (bh + 0.5), 0, 1.2);
-      addMarker(LAYOUT.bridgeB[1], sx * (bh + 0.5), 0, 1.2);
+      addMarker(p0.s0, p0.l + sx * (bh + 0.5), 0, 1.2);
+      addMarker(pN.s1, pN.l + sx * (bh + 0.5), 0, 1.2);
     }
     // the training trench rim and the pedestal top
     for (const sx of [-1, 1]) { addMarker(LAYOUT.trench.a - 1, sx * 4.2, 0, 0.9); addMarker(LAYOUT.trench.b + 1, sx * 4.2, 0, 0.9); }
@@ -693,7 +776,7 @@ const WindGardens = (() => {
     const mesh = new THREE.InstancedMesh(geo, Grain.surface(H.mat(0xf2ead8), "stone"), 260);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new V3(0, 1, 0), sc = new V3();
     let n = 0;
-    const ranges = [[-12, 39], [47, 56], [67, 75.5], [123.5, 158]];
+    const ranges = [[-12, 39], [47, 56], [67, 68.5], [123.5, 158]];
     for (const [a, b] of ranges) for (let s = a; s <= b && n < 260; s += 2.1) for (const sx of [-1, 1]) {
       const l = sx * (3.55 + rand() * 0.25), dir = dirAt(s + rand() * 0.6, l);
       q.setFromUnitVectors(up, dir);
@@ -899,9 +982,13 @@ const WindGardens = (() => {
 
     // ---------- flags: before the leap point, on the wind path, at the bridge ----------
     makeFlag(10, 4.5, 0, 3.2); makeFlag(10, -4.5, 0, 3.2);
-    makeFlag(68, 5.5, 0, 4.2); makeFlag(72, -5.5, 0, 4.2);
-    makeFlag(92.5, bridgeHalf + 0.6, plankTop, 4.4); makeFlag(92.5, -bridgeHalf - 0.6, plankTop, 4.4);
-    makeFlag(106, bridgeHalf + 0.6, plankTop, 4.4); makeFlag(106, -bridgeHalf - 0.6, plankTop, 4.4);
+    makeFlag(66, 5.5, 0, 4.2); makeFlag(69.5, -5.5, 0, 4.2);
+    // one flag at each end of each passage, on the railing a step before the edge: it shows that
+    // passage's gust (it hangs in the calm), seen from either direction of travel
+    gaps.forEach((g, i) => {
+      makeFlag(g.s0 - 1.4, g.l0 - bridgeHalf - 0.05, plankTop, 4.4).userData.pass = i;
+      makeFlag(g.s1 + 1.4, g.l1 + bridgeHalf + 0.05, plankTop, 4.4).userData.pass = i;
+    });
 
     // ---------- bridge ----------
     // Paint matching landing lanes on both sides of the gap. Bake the stripes
@@ -918,12 +1005,14 @@ const WindGardens = (() => {
       stripeIndices.push(start, start + 1, start + 2, start, start + 2, start + 3);
     }
     const woodC = [0xc8935a, 0xb8854d, 0xd4a068];
-    for (const [a, b, edge] of [[...LAYOUT.bridgeA, LAYOUT.bridgeA[1]], [...LAYOUT.bridgeB, LAYOUT.bridgeB[0]]]) {
+    for (let i = 0; i < planks.length; i++) {
+      const p = planks[i], a = p.s0, b = p.s1;
+      // stripes near each edge that faces a gap (the first and last planks face one)
+      const edges = [i > 0 ? a : null, i < planks.length - 1 ? b : null].filter(e => e !== null);
       for (let s = a; s < b - 0.05; s += 1.1) {
         const plank = box(bridgeHalf * 2, 0.22, 1.0, woodC[Math.floor(rand() * 3)]);
-        group.add(put(plank, s + 0.5, 0, plankTop - 0.11));
-        const edgeDistance = Math.abs(s + 0.5 - edge);
-        if (FX.markers && edgeDistance >= 0.45 && edgeDistance < 3.7) {
+        group.add(put(plank, s + 0.5, p.l, plankTop - 0.11));
+        if (FX.markers && edges.some(edge => { const d = Math.abs(s + 0.5 - edge); return d >= 0.45 && d < 3.7; })) {
           plank.updateMatrix();
           for (const x of [-1.15, 1.15]) {
             stripe(plank, x, 0.28, 0.46, 0.116, stripeOutline);
@@ -934,10 +1023,11 @@ const WindGardens = (() => {
       for (const side of [-1, 1]) {
         for (let s = a; s <= b + 0.01; s += 4) {
           const post = cyl(0.12, 0.14, 1.5, 6, 0x7a5233);
-          group.add(put(post, Math.min(s, b), side * (bridgeHalf + 0.05), plankTop + 0.75));
+          group.add(put(post, Math.min(s, b), p.l + side * (bridgeHalf + 0.05), plankTop + 0.75));
         }
+        if ((b - a) % 4 > 0.5) group.add(put(cyl(0.12, 0.14, 1.5, 6, 0x7a5233), b, p.l + side * (bridgeHalf + 0.05), plankTop + 0.75));
         const rail = box(0.08, 0.08, b - a, 0xf1e3b8);
-        group.add(put(rail, (a + b) / 2, side * (bridgeHalf + 0.05), plankTop + 1.35));
+        group.add(put(rail, (a + b) / 2, p.l + side * (bridgeHalf + 0.05), plankTop + 1.35));
       }
     }
     if (stripeIndices.length) {
@@ -1205,6 +1295,7 @@ const WindGardens = (() => {
 
   function reset() {
     S.t = 0; S.rescueCount = 0; S.splits = [];
+    S.gustT = 0;
     S.cp = 0;
     S.blades = { angle: 0.5, w: TUNE.mill.bladeSpeed, state: "spin", heldT: 0 };
     S.rescued = false; S.rescueT = 0; S.locked = false; S.climb = null;
@@ -1687,15 +1778,25 @@ const WindGardens = (() => {
     luigi.bulb.material.opacity = 0.35 + lit * 0.65;
   }
 
+  // A flag on the bridge shows its passage's gust: it points where the gust blows and hangs limp in
+  // the calm. The other flags show the meadow wind.
+  const _fw = new V3();
   function updateFlags(t) {
     for (const f of flags) {
-      const dirW = wind.direction;
       const fr = frameAt(f.g.position.clone().normalize());
-      // wind direction in the flag's local XZ plane (+X right, +Z back)
-      const lx = dirW.dot(fr.r), lz = dirW.dot(fr.f.clone().negate());
-      const ang = Math.atan2(-lz, lx);
-      f.hub.rotation.y = ang;
-      const str = wind.strength + gustAt(f.s);   // flags bracketing the gap show its gust
+      const pass = f.g.userData.pass;
+      let dirW = wind.direction, str = wind.strength;
+      if (pass !== undefined) {
+        gustVec(pass, fr.u, _fw);
+        const push = _fw.length();
+        str = 2.2 * push / Math.max(0.1, TUNE.wind[PASS[pass].key + "Push"]);   // a full gust: taut
+        if (push > 0.05) dirW = _fw.multiplyScalar(1 / push); else dirW = null;     // calm: keep its heading
+      }
+      if (dirW) {
+        // wind direction in the flag's local XZ plane (+X right, +Z back)
+        const lx = dirW.dot(fr.r), lz = dirW.dot(fr.f.clone().negate());
+        f.hub.rotation.y = Math.atan2(-lz, lx);
+      }
       const droop = (1 - clamp(str / 1.4, 0, 1)) * 1.05;
       f.cloth.rotation.z = -droop;
       const a = f.cloth.geometry.attributes.position, base = f.base;
@@ -1718,10 +1819,8 @@ const WindGardens = (() => {
     once("koopa", s > 44 && s < 56 && !S.koopa.dead, "קופה אורב לכם. הצל שלו מראה איפה הוא יצלול.");
     once("trench", s > 52 && s < 64, "אפשר לקפוץ מעל הפער. אם תיפלו, הרשת תתפוס אתכם.");
     once("wind", s > 62 && s < 76, "הדגלים מראים לאן נושבת הרוח. בקפיצה היא תדחוף אתכם הצידה.");
-    const nearGap = s > LAYOUT.bridgeA[1] - 7 && s < LAYOUT.bridgeB[0] + 7 && Math.abs(l) < bridgeHalf + 1;
-    once("bridge", nearGap, FX.markers
-      ? "מעל הפער יש משבי רוח חזקים. חכו שהדגלים יירגעו ואז קפצו."
-      : "מעל הפער יש משבי רוח חזקים. חכו שהדגלים יירגעו ואז קפצו.");
+    once("bridge", s > gaps[0].s0 - 4.5 && s < gaps[0].s0 && Math.abs(l) < 9,
+      "על הגשר נושבים משבים. לפני כל קפיצה הסתכלו על הדגל: הוא מראה לאן הרוח תדחוף אתכם.", 7000);
     once("lever", s > 120 && s < 130, "תנו אגרוף לידית האדומה כדי לעצור את תחנת הרוח. כוונו ללהב עם הסולם הזוהר.", 8000);
   }
 
@@ -1737,12 +1836,12 @@ const WindGardens = (() => {
     if (!ctx.grounded || s < -50) return;
     const cps = LAYOUT.checkpoints;
     for (let i = cps.length - 1; i > S.cp; i--) {
-      if (s >= cps[i].s && Math.abs(l) < 8 && ctx.heightOf(P) > -0.5 && s < cps[i].s + 30) { S.cp = i; split(cps[i].name); break; }
+      if (s >= cps[i].s && Math.abs(l) < 8 && ctx.heightOf(P) > -0.5 && s < cps[i].s + 30) { S.cp = i; if (cps[i].split !== false) split(cps[i].name); break; }
     }
   }
   function respawn(P, hooks, hurtRestore) {
     const cp = LAYOUT.checkpoints[S.cp];
-    const pos = worldPos(cp.s, cp.l, 0.05);
+    const pos = worldPos(cp.s, cp.l, cp.h || 0.05);
     const up = pos.clone().sub(center).normalize();
     hooks.teleport(pos, GameShared.projectTangent(T, up));
     if (hurtRestore) hooks.restoreHealth();
@@ -1762,6 +1861,7 @@ const WindGardens = (() => {
     const P = ctx.P;
     S.t += dt;
     windAt(P.up, ctx.t);
+    S.gustT += dt;
     updateFlags(ctx.t);
     updateSails(ctx.t);
     updateNight();
@@ -1774,6 +1874,7 @@ const WindGardens = (() => {
     const u = tmpV.copy(P.pos).sub(center).normalize();
     const c = coordsOf(u);
     updateHints(P, ctx, c.s, c.l);
+    gustSound(P, ctx, c);
     checkpointUpdate(P, ctx, c.s, c.l);
     checkBalcony(P, ctx);
     // fell into the canyon: back to the last checkpoint, no penalty
@@ -1783,20 +1884,32 @@ const WindGardens = (() => {
     }
   }
 
+  // the gust of the passage nearest the hero, heard from its gap: louder as it blows harder
+  function gustSound(P, ctx, c) {
+    if (!ctx.Audio) return;
+    const i = passAt(c.s, c.l, false);
+    if (i < 0 || S.locked) return ctx.Audio.moveLoop("gust", 0, null);
+    const g = gaps[i];
+    ctx.Audio.moveLoop("gust", gustPhase(i).k, worldPos((g.s0 + g.s1) / 2, (g.l0 + g.l1) / 2, 2));
+  }
+
   // rope railings: stay on the planks while walking, not while jumping
   function constrain(P, curH) {
     if (S.locked) return;
     const u = tmpV.copy(P.pos).sub(center).normalize();
     const c = coordsOf(u);
-    const onA = c.s >= LAYOUT.bridgeA[0] + 0.5 && c.s <= LAYOUT.bridgeA[1];
-    const onB = c.s >= LAYOUT.bridgeB[0] && c.s <= LAYOUT.bridgeB[1] - 0.5;
-    if ((onA || onB) && P.grounded && curH > plankTop - 0.3 && curH < plankTop + 0.4) {
-      const lim = bridgeHalf - 0.3;
-      if (Math.abs(c.l) > lim) {
-        const l = clamp(c.l, -lim, lim);
-        P.pos.copy(worldPos(c.s, l, curH));
-        const up = P.up; const out = P.vel.dot(B) * Math.sign(c.l);
-        if (out > 0) P.vel.addScaledVector(B, -P.vel.dot(B));
+    // a margin only at the two outer ends of the bridge; an edge that faces a gap holds to the end
+    if (P.grounded && curH > plankTop - 0.3 && curH < plankTop + 0.4) {
+      for (let i = 0; i < planks.length; i++) {
+        const p = planks[i], m0 = i === 0 ? 0.5 : 0, m1 = i === planks.length - 1 ? 0.5 : 0;
+        if (c.s < p.s0 + m0 || c.s > p.s1 - m1) continue;
+        const lim = bridgeHalf - 0.3, rel = c.l - p.l;
+        if (Math.abs(rel) > lim) {
+          P.pos.copy(worldPos(c.s, p.l + clamp(rel, -lim, lim), curH));
+          const out = P.vel.dot(B) * Math.sign(rel);
+          if (out > 0) P.vel.addScaledVector(B, -P.vel.dot(B));
+        }
+        break;
       }
     }
     // world edge: a gentle wall far off the route
@@ -1905,14 +2018,20 @@ const WindGardens = (() => {
     leverPos() { return lever.g.position.clone().add(center); },
     bladeBase() { const th = S.blades.angle; return worldPos(mill.hubS - 0.6, mill.bladeLen * Math.sin(th), 0); },
     cameraShot: (P) => cameraShot(P),
-    gustAtGap: () => gustAt(100)   // the bridge gust at the centre of the gap, 0 when calm
+    // the bridge passages (issue #134): phase of passage i (k, sign, mid, calm, next), its push at s,
+    // and the push the hero would feel in the air at (s, l)
+    gustPhase: (i, t) => gustPhase(i, t),
+    gustPush(i) { const g = gaps[i], v = gustVec(i, dirAt((g.s0 + g.s1) / 2, 0)); return { across: v.dot(B), along: v.dot(T), size: v.length() }; },
+    driftAt(s, l, grounded, single) { const p = worldPos(s, l, 1); return drift(p, !!grounded, dirAt(s, l), !!single); },
+    get gustT() { return S.gustT; }, set gustT(v) { S.gustT = v; },
+    passAt: (s, l) => passAt(s, l, false),
+    windShown
   };
 
   function surfaceAt(pos) {
     const h = pos.distanceTo(center) - R;
     const { s, l } = coordsOf(_u.copy(pos).sub(center).normalize());
-    if (h > 0.2 && Math.abs(l) <= bridgeHalf &&
-        [LAYOUT.bridgeA, LAYOUT.bridgeB].some(([a, b]) => s >= a && s <= b)) return "wood";
+    if (h > 0.2 && onPlank(s, l)) return "wood";
     if (h > 2 && s > bal.s0 && s < bal.s1) return "wood";
     const ground = bio && bio.surface(s, l);   // sand of the dunes, rock and snow of the mountains
     if (ground) return ground;
@@ -1923,7 +2042,7 @@ const WindGardens = (() => {
   function attach(e) { env = e; reset(); }
 
   return {
-    configure, shapeGround, smoothGround, wantsSmooth, dayAxis, hudText, exitDir, build, attach, reset, update, query, surfaceAt, drift, constrain,
+    configure, windShown, shapeGround, smoothGround, wantsSmooth, dayAxis, hudText, exitDir, build, attach, reset, update, query, surfaceAt, drift, constrain,
     worldPos, windmillView: () => worldPos(mill.hubS, 0, mill.hubH + 6), arrivalDetail, advanceMill,
     punchHit, aim, scripted, climbContact, objective, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, biome: () => bio,
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),

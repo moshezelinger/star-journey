@@ -3046,7 +3046,8 @@ function updatePlaying(dt) {
   if (wg) {
     const drift = wg.drift(P.pos, P.grounded, up, P.airJumps > 0);
     desired.add(drift);
-    GameFx.wind(P.pos, up, drift, dt);                 // star 1: lines of wind fly past while it blows
+    // star 1: lines of wind fly past while it blows; on the bridge they show the gust ahead (issue #134)
+    GameFx.wind(P.pos, up, wg.windShown ? wg.windShown(P.pos, up, drift) : drift, dt);
   }
   if (P.dashT > 0) { P.dashT -= dt; if (Math.random() < 0.5) Particles.spawn(P.pos.clone().addScaledVector(up, 0.8), 0xffa040, 2, 1); }
   else vTan.lerp(desired, P.grounded ? 0.28 : 0.06);

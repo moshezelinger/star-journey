@@ -11,8 +11,8 @@ const SPOTS = [
   ["trench-exit", 64.5, 0, 0.5],
   ["trench-wall", 57.8, 0, 0.5],
   ["bridge", 90, 0, 0.8],
-  ["canyon-rim", 77.5, 3.5, 0.5],
-  ["far-planks", 106, 0, 0.8],
+  ["canyon-rim", 71, 3.5, 0.5],
+  ["far-planks", 123, 4, 0.8],
   ["meadow", 10, 0, 0.5]
 ];
 const CAMS = [["pitch-min-zoom-min", 0.1, 4.5], ["pitch-min-zoom-max", 0.1, 16], ["pitch-max-zoom-max", 1.15, 16],
