@@ -30,7 +30,8 @@ const H = require("./harness");
   // a hero who ends up inside a solid can walk out of it
   r = await ev(() => {
     const d = window.__dbg, sw = d.InkSwamp.debug, L = sw.layout;
-    d.goTo(2); d.step(110); // The landing scene takes input until the opening shot is done.
+    d.goTo(2); d.step(1);
+    for (let i = 0; i < 660 && Drama.id === "swamp-curse"; i++) d.step(1);
     d.place(L.hutS + 1.2, 0.6, 0.2); d.step(5);
     d.keys.KeyS = true; d.step(90); d.keys.KeyS = false;
     const c = sw.coordsOf(d.P.pos);
@@ -51,8 +52,8 @@ const H = require("./harness");
 
   r = await ev(() => {
     const d = window.__dbg, sw = d.InkSwamp.debug;
-    sw.skipIntro();
-    for (let i = 0; i < 120 && Drama.locked; i++) d.step(1);
+    d.step(5);
+    Drama.dismiss();
     d.place(5.5, -3, 0.2); d.keys.KeyW = true; d.step(40); d.keys.KeyW = false;
     for (let i = 0; i < 110 && Drama.locked; i++) d.step(1);
     return sw.mounted;
@@ -236,9 +237,17 @@ const H = require("./harness");
       });
       c.ok("the first mushroom knocks Mario flat for 10 seconds without ending the fight", r.horizontal && r.stillDown && r.rising && r.unchangedHealth && !r.gate, r);
       await shot("fallen");
-      r = await ev(() => {
+      // the cost of a frame while he lies down, halfway up and as a giant (renderer.info, one render each)
+      const cost = () => ev(() => { renderer.render(scene, camera); const { calls, triangles } = renderer.info.render; return { calls, triangles }; });
+      const costs = { fallen: await cost() };
+      if (shots) {
+        await ev(() => window.__dbg.step(60));
+        costs.growing = await cost();
+        await shot("growing");
+      }
+      r = await ev((stepped) => {
         const d = window.__dbg, sw = d.InkSwamp.debug, mario = sw.models().mario;
-        d.step(120);
+        d.step(120 - stepped);
         updatePlanetDetail();
         camera.updateMatrixWorld();
         const height = Models.REGISTRY.mario.height * mario.scale.y;
@@ -247,9 +256,11 @@ const H = require("./harness");
           return Math.abs(p.x) < 0.95 && Math.abs(p.y) < 0.95 && p.z < 1;
         });
         return { height, inFrame, state: sw.fight.state, hintCleared: !ui.hint.classList.contains("show") };
-      });
+      }, shots ? 60 : 0);
       c.ok("Mario fills the frame at 10 metres before he can attack", Math.abs(r.height - 10) < 0.001 && r.inFrame && r.hintCleared && r.state === "rising", r);
       await shot("giant");
+      costs.giant = await cost();
+      c.ok("the giant adds no draw calls", costs.giant.calls <= costs.fallen.calls + 2, costs);
     }
     await ev(() => {
       const d = window.__dbg, sw = d.InkSwamp.debug;

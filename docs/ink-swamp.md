@@ -6,7 +6,7 @@ Ink Swamp replaces the old "Tiny Moon" as the third star. Story: `game-design/fo
 
 | s | What | Teaches |
 |---|---|---|
-| 0 | Landing. The painted hero stands there for a moment, then runs off; purple footprints lead on | Who you are now, what to follow |
+| 0 | Landing. Mario stumbles, tries to wipe off the paint, stops recognizing Luigi and runs into the swamp. Purple footprints appear as he leaves | Who you are now, what to follow |
 | 8 | The dinosaur sniffs the trail; walking up to him mounts him | |
 | 14..24 | Hollow roots with a coin behind each | The tongue |
 | 27..39 | First paint pool, 12 wide (a single jump falls in) | Jump, then flutter |
@@ -19,6 +19,8 @@ Ink Swamp replaces the old "Tiny Moon" as the third star. Story: `game-design/fo
 | 181 | The gate to the last planet | |
 
 Checkpoints: `landing` 0, `roots` 12, `lake` 41, `grove` 65, `pond` 87, `coins` 103, `bed` 150 (after the ferry). Falling into paint returns to the last one.
+
+The flight camera moves in while Bowser Jr. raises his brush and throws the paint. The 10-second landing scene then shows the cause through Luigi's first line, including when the player picks star 3 from the menu. The world pauses for the conversation and resumes as Luigi, facing the trail. Escape or the on-screen skip button hands back control. Reduced motion keeps the dialogue and poses while holding the close-up distance and keeping the standard flight camera.
 
 ## Controls on this star
 
@@ -45,7 +47,7 @@ Headless Chromium, software rendering: landing 160 draw calls and 305 thousand t
 
 ## Tests
 
-`node tools/swamp-check.js` covers the route from landing to the gate. The fight checks all three mushrooms, a ten-second knockdown, the giant's height and camera framing, the faster charge, and the return to normal size. `--shots` writes `tools/out/swamp-*.png`. `__dbg.goTo(2)` lands on star 3.
+`node tools/swamp-check.js` covers the route from landing to the gate. The fight checks all three mushrooms, a ten-second knockdown, the giant's height and camera framing, the faster charge, and the return to normal size. `--shots` writes `tools/out/swamp-*.png`, adds a frame halfway through the growth, and reads the draw calls and triangles while he is down, growing and giant (`docs/frames/swamp-giant-rise.jpg`: 113, 114 and 114 calls, about 218k triangles each, headless SwiftShader, 1280x720). `__dbg.goTo(2)` lands on star 3.
 
 Not tested: real devices, touch, frame rate, a child.
 

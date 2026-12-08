@@ -59,20 +59,32 @@ What is seen: from space, a stream and a lake on every green star. From the rout
 
 The ground views of Wind Gardens before the water: `frames/biomes/water-before-ground-star1.jpg`.
 
-## The volcano
+## The volcanoes
 
-`buildVolcano()` in `js/furnace-moon.js`, on the left of the crater between the two fights (s 82, l -66). It replaces the left one of the three small cones (s 100, l -38). Its foot, 36 units in radius, sits on the crater wall, clear of the lava lake and the chasm, which both run round the moon; the summit stands 49 units over the base sphere, about 37 over the wall under it.
+`buildVolcanoes()` in `js/furnace-moon.js` builds two from the table `VOLCANOES`, both on the crater walls, clear of the lava lake and the chasm, which both run round the moon:
 
-- **Rock**: one mesh, a polar grid (31 rings, 64 around), a concave cone with gullies, a rim lip with a breach where the lava pours out, and a crater 7 deep. Vertex colours from scorched black at the mouth to ash on the flanks, the inside lit orange by the lava. The `islandRock` grain.
-- **Lava**: one mesh with the lava shader of the crater lake (the same clock): the lake in the mouth and three streams down the flanks.
-- **Smoke**: one batch of 18 billboards that rise from the mouth, swell, lean away from the route and fade; the lowest ones glow from the lava below. Fog and night tint as the clouds of star 1. The shader moves the quads, so the batch carries its own bounds round the plume and is culled like any mesh when it is out of view.
+- **The first** on the left between the two fights (s 82, l -66). It replaces the left one of the three small cones (s 100, l -38). Foot 36 units in radius; the summit stands 49 units over the base sphere, about 37 over the wall under it.
+- **The second, taller** (Moshe, 6.12.2026: the half-built cone on the right should become a volcano too, a taller one) on the right of the slope and the bridges (s 68, l 77). It replaces the right cone near the route (s 60, l 37). Foot 46 units, crater 78 over the wall, about twice the height of the first (Moshe asked twice for a taller one), its lava breach facing the route and the landing. The wall of the landing rim hides it from the landing itself; from the slope, the bridges and the shore it fills the right of the view. The small far cone (s 150, l 34) stays.
+
+Each one has:
+
+- **Rock**: its own mesh (a name each, so the checks find the first one), a polar grid (31 rings, 64 around), a concave cone with gullies, a rim lip with a breach where the lava pours out, and a crater. Vertex colours from scorched black at the mouth to ash on the flanks, the inside lit orange by the lava. The `islandRock` grain.
+- **Lava** (both in one mesh, the lava shader of the crater lake on the same clock): the lake in the mouth and three streams down the flanks.
+- **Smoke** (both in one batch, 18 billboards each): rises from the mouth, swells, leans away from the route and fades; the lowest puffs glow from the lava below. Fog and night tint as the clouds of star 1.
+- **Eruptions** (both in one batch, 57 billboards each): every volcano erupts on its own clock (the first every 14 s, the second every 19 s, out of step). A flash rises over the rim and fades in about 2 s; 56 lava bombs leave the crater over 1.6 s, about half as a fountain over the mouth and the rest flung far up the sky, and fall on ballistic arcs until they meet the slope, drawn stretched along their flight and cooling from yellow to dark red. The smoke let out during the eruption is bigger, darker, rises faster and glows longer. All of it moves in the shader on the level's clock (`eruptAge` gives the same clock to JavaScript and the checks): no work on the CPU per frame.
+
+The batches that the shader moves carry their own bounds round both volcanoes and are culled like any mesh.
+
+![The second volcano made taller (78 over the wall): from the bridges at 0.5 and 1.8 s into an eruption, from the shore and from fight 1](frames/biomes/east-volcano-taller.jpg)
+
+![An eruption of the second volcano, from the bridges, at 0.5, 1.6 and 3 s, and of the first from the shore](frames/biomes/eruption.jpg)
 
 Seen from the landing and the slope (ahead and to the left), and beside the hero in both fights. It never covers the black hole of the battle sky (checked ahead, aside and behind).
 
 ## Switches
 
 - `?fx=-biomes`: no biome world, every green star as it was.
-- `?fx=-volcano`: no volcano, the small left cone returns.
+- `?fx=-volcano`: no volcanoes, the two small cones they replace return.
 - `?fx=-water`: no streams or lakes; the land exactly as it was before them (checked).
 
 ## Checks and frames
@@ -142,7 +154,10 @@ The same ground views before the change: `frames/biomes/before-ground-star1.jpg`
 
 - Cacti and stones in the deserts, pines on the mountain slopes.
 - A waterfall where a stream of Wind Gardens meets the canyon, seen from the bridge.
-- The volcano erupts every few seconds: a rumble, a flash and lava bombs, stronger in the last round of the fight.
+- ~~The volcano erupts every few seconds: a flash and lava bombs~~ (done, 6.12.2026, both volcanoes).
+- A rumble with each eruption (`js/sfx.js`), louder near the volcano.
+- Eruptions stronger in the last round of the fight.
+- Glowing spots where the bombs land, cooling on the slope.
 - A lava river from the volcano into the channel of the second fight.
 - Wading on star 1: wet footsteps and rings on the water where the hero walks in it.
 - Reeds on the shores, lily pads on the swamp's lakes.

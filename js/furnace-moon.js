@@ -3,7 +3,7 @@
 /* ============================================================
    Furnace Moon - star 4, the last one (issue #21). Story: game-design/four-planets.md.
    The smallest star. From the rim of the landing crater the whole of it shows:
-   a lava lake, three low volcanoes and the villain's citadel. Both fights happen
+   a lava lake, two tall erupting volcanoes on its walls, a low cone and the villain's citadel. Both fights happen
    on two sides of the same crater.
    Route (arc length `s` from the landing, `l` positive to the right):
      s   0        landing on the crater rim; the friends land with the hero
@@ -346,7 +346,7 @@ const FurnaceMoon = (() => {
     const ventG = new THREE.CircleGeometry(0.5, 7); ventG.rotateX(-Math.PI / 2);
     const vi = placeInstanced(ventG, new THREE.MeshBasicMaterial({ color: 0xff6a20 }), vents); vi.userData.noCast = true;
   }
-  // three low volcanoes behind the crater walls, and the citadel beyond the chasm
+  // low cones behind the crater walls (only the far right one with the volcanoes on), and the citadel beyond the chasm
   function buildScenery() {
     const cone = (s, l, r, hgt) => {
       const g = new THREE.Group();
@@ -354,7 +354,7 @@ const FurnaceMoon = (() => {
       const mouth = add(g, new THREE.Mesh(new THREE.CircleGeometry(r * 0.22, 12), lavaMat), 0, hgt - 0.3, 0); mouth.rotation.x = -Math.PI / 2;
       group.add(put(g, s, l, terrainH(s, l) - 1));
     };
-    cone(60, 37, 9, 9); if (!FX.volcano) cone(100, -38, 11, 11); cone(150, 34, 8, 8);   // the volcano stands where the left cone was
+    if (!FX.volcano) { cone(60, 37, 9, 9); cone(100, -38, 11, 11); } cone(150, 34, 8, 8);   // the two volcanoes stand where these cones were
     const C = LAYOUT.citadel, g = new THREE.Group();
     add(g, box(18, 6, 10, 0x2a2228), 0, 3, 0);
     for (const x of [-9, 9]) { add(g, cyl(2, 2.4, 12, 8, 0x2a2228), x, 6, 0); add(g, new THREE.Mesh(kitGeometry("roof", () => new THREE.ConeGeometry(2.6, 3, 8)), kitMaterial(0x8a1a14)), x, 13.5, 0); }
@@ -364,15 +364,23 @@ const FurnaceMoon = (() => {
     group.add(put(g, C.s, C.l, terrainH(C.s, C.l) - 0.2));
   }
 
-  // ---- the volcano (issue #93): a tall cone on the left of the crater, between the two fights ----
-  // Its foot sits on the crater wall (|l| > 31), clear of the lava lake and of the chasm (both run
-  // round the moon). Seen from the landing and the slope ahead and to the left, beside the hero in
-  // the fights. Three draw calls: the rock (one mesh, vertex colours), the lava (the crater lake and
-  // the streams in one mesh, the lava shader) and the smoke (one batch of billboards).
-  const VOLCANO = { s: 82, l: -66, r: 36, top: 36, mouth: 6.5, depth: 7, lip: 1.3, breach: 0.9 };
-  let volcanoSmoke = null;
-  function volcanoH(rho, th) {               // height of the cone above the local ground at polar (rho, th)
-    const V = VOLCANO, lip = V.lip * (1 + 0.35 * Math.sin(th * 5 + 1.3));
+  // ---- the volcanoes (issue #93): two tall cones on the crater walls, one on each side ----
+  // The first stands left of the crater, between the two fights; the second, taller, right of the
+  // landing, where a small cone stood. Their feet sit on the crater walls (|l| > 31), clear of the
+  // lava lake and of the chasm (both run round the moon). Each erupts on its own clock: a flash in
+  // the crater, lava bombs flung up and falling back on the slopes, and a burst of dark smoke.
+  // Draw calls: a rock mesh each (vertex colours), the lava of both (one mesh, the lava shader),
+  // the smoke of both (one batch of billboards) and the eruptions of both (one batch of billboards).
+  const VOLCANOES = [
+    { name: "Furnace Moon volcano", s: 82, l: -66, r: 36, top: 36, mouth: 6.5, depth: 7, lip: 1.3, breach: 0.9, lean: -0.35, period: 14, phase: 3 },
+    { name: "Furnace Moon east volcano", s: 68, l: 77, r: 46, top: 78, mouth: 8.5, depth: 9, lip: 1.6, breach: 4.1, lean: 0.35, period: 19, phase: 12 }
+  ];
+  const ERUPT = { bombs: 56 };                  // lava bombs per eruption
+  let volcanoSmoke = null, volcanoBurst = null;
+  // seconds since a volcano's last eruption began (the shaders use the same clock)
+  function eruptAge(V, t) { const x = (t + V.phase) % V.period; return x < 0 ? x + V.period : x; }
+  function volcanoH(V, rho, th) {             // height of the cone above the local ground at polar (rho, th)
+    const lip = V.lip * (1 + 0.35 * Math.sin(th * 5 + 1.3));
     const notch = Math.exp(-Math.pow((((th - V.breach) % 6.2832) + 9.4248) % 6.2832 - 3.1416, 2) / 0.09);   // the breach the lava pours from
     if (rho < V.mouth) {
       const k = Math.pow(Math.max(0, 1 - (rho / V.mouth) * (rho / V.mouth)), 0.6);
@@ -382,8 +390,156 @@ const FurnaceMoon = (() => {
     const gully = 1 + 0.06 * Math.sin(th * 11 + 2 * Math.sin(th * 3)) * smooth(0.05, 0.4, u);
     return (V.top + lip - 2.2 * notch * Math.max(0, 1 - u * 4)) * Math.pow(1 - u, 1.5) * gully - 3 * u * u;   // sunk 3 below at the foot
   }
-  function buildVolcano() {
-    const V = VOLCANO, c0 = dirAt(V.s, V.l), fr = frameAt(c0);
+  function buildVolcanoes() {
+    const lp = [], luv = [], li = [], smokeAttr = { puff: [], origin: [], up: [], lean: [], clock: [] }, burstAttr = { seed: [], origin: [], up: [], fwd: [], clock: [] };
+    for (const V of VOLCANOES) buildVolcano(V, lp, luv, li, smokeAttr, burstAttr);
+    // ---- lava of both: the crater lakes and the streams ----
+    const lgeo = new THREE.BufferGeometry();
+    lgeo.setAttribute("position", new THREE.Float32BufferAttribute(lp, 3));
+    lgeo.setAttribute("uv", new THREE.Float32BufferAttribute(luv, 2));
+    lgeo.setIndex(li);
+    const lmat = makeLavaMat();
+    lmat.uniforms.time = lavaMat.uniforms.time;           // the same clock as the lake of the crater
+    lmat.side = THREE.DoubleSide; lmat.polygonOffset = true; lmat.polygonOffsetFactor = -2; lmat.polygonOffsetUnits = -2;
+    const lava = new THREE.Mesh(lgeo, lmat);
+    lava.name = "Furnace Moon volcano lava"; lava.userData.noCast = true;
+    group.add(lava);
+    // both batches move their quads in the shader, so they get bounds that hold both volcanoes
+    let mid = new V3(); for (let i = 0; i < smokeAttr.origin.length; i += 3) mid.add(new V3().fromArray(smokeAttr.origin, i));
+    mid.divideScalar(smokeAttr.origin.length / 3);
+    const bounds = (pad) => { let r = 0; for (let i = 0; i < smokeAttr.origin.length; i += 3) r = Math.max(r, new V3().fromArray(smokeAttr.origin, i).distanceTo(mid)); return new THREE.Sphere(mid.clone(), r + pad); };
+    const quad = (attrs, count) => {
+      const g = new THREE.InstancedBufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0], 3));
+      g.setIndex([0, 1, 2, 0, 2, 3]);
+      for (const [k, a] of Object.entries(attrs)) g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(a), a.length / count));
+      g.instanceCount = count;
+      return g;
+    };
+
+    // ---- smoke: billboards that rise from the craters, swell, lean with the wind and fade; the puffs
+    // let out during an eruption are bigger, darker and lit by the lava ----
+    const nSmoke = smokeAttr.puff.length / 3;
+    const sgeo = quad(smokeAttr, nSmoke);
+    const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { time: { value: 0 }, daylight: { value: 1 } }]);
+    const smat = new THREE.ShaderMaterial({
+      uniforms, fog: true, transparent: true, depthWrite: false,
+      vertexShader: `
+        attribute vec3 puff, origin, up, lean; attribute vec2 clock;
+        uniform float time;
+        varying vec2 vPoint; varying float vAge, vSeed, vBurst;
+        #include <fog_pars_vertex>
+        void main() {
+          float age = fract(time * 0.055 + puff.x);
+          float born = time - age / 0.055;                          // when this puff left the crater
+          float since = mod(born + clock.y, clock.x);
+          float burst = exp(-since * 0.7) * step(0.0, born);
+          vec3 side = normalize(cross(up, lean));
+          vec3 at = origin + up * (age * (40.0 + 18.0 * burst)) + lean * (age * age * 24.0) + side * ((puff.y - 0.5) * (6.0 + 10.0 * burst) * age);
+          vec4 mvPosition = modelViewMatrix * vec4(at, 1.0);
+          float size = (5.0 + 20.0 * sqrt(age) + 4.0 * puff.z) * (1.0 + 0.7 * burst);
+          mvPosition.xy += position.xy * size;
+          gl_Position = projectionMatrix * mvPosition;
+          vPoint = position.xy * 2.0; vAge = age; vSeed = puff.z; vBurst = burst;
+          #include <fog_vertex>
+        }`,
+      fragmentShader: `
+        uniform float daylight;
+        varying vec2 vPoint; varying float vAge, vSeed, vBurst;
+        #include <fog_pars_fragment>
+        void main() {
+          vec2 p = vPoint;
+          float r = length(p) + 0.12 * sin(atan(p.y, p.x) * 5.0 + vSeed * 6.0);
+          float body = 1.0 - smoothstep(0.45, 1.0, r);
+          float alpha = body * smoothstep(0.0, 0.08, vAge) * (1.0 - smoothstep(0.45, 1.0, vAge)) * mix(0.62, 0.85, vBurst);
+          if (alpha < 0.01) discard;
+          float lit = smoothstep(-0.9, 0.8, p.y);
+          vec3 smoke = mix(vec3(0.16, 0.13, 0.13), vec3(0.42, 0.38, 0.37), (lit * 0.7 + vAge * 0.3) * (1.0 - 0.6 * vBurst));
+          float glow = (1.0 - smoothstep(0.0, 0.22 + 0.25 * vBurst, vAge)) * (1.0 - lit) * (0.8 + 0.2 * vBurst);
+          smoke = mix(smoke, vec3(0.95, 0.42, 0.12), glow);           // glow of the lava from below
+          smoke *= mix(0.45, 1.0, daylight);
+          gl_FragColor = vec4(smoke, alpha);
+          #include <fog_fragment>
+        }`
+    });
+    sgeo.boundingSphere = bounds(70);
+    volcanoSmoke = new THREE.Mesh(sgeo, smat);
+    volcanoSmoke.name = "Furnace Moon volcano smoke"; volcanoSmoke.userData.noCast = true;
+    volcanoSmoke.onBeforeRender = () => { uniforms.daylight.value = DayCycle.state.daylight; };
+    group.add(volcanoSmoke);
+
+    // ---- eruptions: per volcano one flash over the crater and lava bombs on ballistic arcs ----
+    // seed.x < 0 marks the flash; a bomb has seed (launch delay, direction, speed, kind). A bomb
+    // flies until it meets the cone (the slope approximated in the shader), cooling from yellow to red.
+    const nBurst = burstAttr.seed.length / 4;
+    const bgeo = quad(burstAttr, nBurst);
+    const bun = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { time: { value: 0 }, R: { value: R } }]);
+    const bmat = new THREE.ShaderMaterial({
+      uniforms: bun, fog: true, transparent: true, depthWrite: false,
+      vertexShader: `
+        attribute vec4 seed, clock; attribute vec3 origin, up, fwd;
+        uniform float time, R;
+        varying vec2 vPoint; varying float vHeat, vFlash;
+        #include <fog_pars_vertex>
+        void main() {
+          float since = mod(time + clock.y, clock.x);                 // clock: period, phase, foot radius, height
+          vec3 side = normalize(cross(fwd, up));
+          vec3 at = origin, vel = vec3(0.0); float size = 0.0; vHeat = 0.0; vFlash = 0.0;
+          if (seed.x < 0.0) {                                        // the flash over the crater
+            vFlash = exp(-since * 0.9) * smoothstep(0.0, 0.2, since);
+            size = clock.w * (0.9 + 0.4 * since) * step(0.01, vFlash);
+            at += up * (9.0 + 5.0 * since);                          // over the rim, rising with the blast
+          } else {
+            float a = since - seed.x * 1.6;                          // the bombs leave over 1.6 s
+            float big = step(0.55, seed.w);                          // 45 % fly far, the rest is the fountain
+            float vh = mix(mix(0.6, 2.5, seed.z), mix(4.0, 9.0, seed.z), big) * clock.w / 50.0;
+            float vu = mix(mix(13.0, 20.0, seed.z), mix(18.0, 28.0, fract(seed.z * 7.3)), big) * sqrt(clock.w / 50.0);
+            float th = seed.y * 6.2832;
+            vec3 dir = fwd * cos(th) + side * sin(th);
+            float rho = vh * a, z = vu * a - 4.9 * a * a;
+            float u = clamp((rho - 3.0) / (clock.z - 3.0), 0.0, 1.0);
+            float ground = -clock.w * (1.0 - pow(1.0 - u, 1.5)) - rho * rho / (2.0 * R) - 1.0;
+            float alive = step(0.0, a) * step(ground, z) * step(a, 7.0);
+            at += dir * rho + up * z;
+            vel = dir * vh + up * (vu - 9.8 * a);
+            vHeat = clamp(1.0 - a / 4.5, 0.0, 1.0);
+            size = alive * mix(3.0, 5.5, big) * (0.7 + 0.5 * fract(seed.y * 13.1)) * mix(0.7, 1.0, vHeat);
+          }
+          vec4 mvPosition = modelViewMatrix * vec4(at, 1.0);
+          vec2 sv = (modelViewMatrix * vec4(vel, 0.0)).xy;          // a bomb is drawn stretched along its flight
+          float sl = length(sv);
+          vec2 ax = sl > 0.01 ? sv / sl : vec2(0.0, 1.0);
+          mvPosition.xy += (ax * position.y * (1.0 + min(sl * 0.08, 2.0)) + vec2(ax.y, -ax.x) * position.x) * size;
+          gl_Position = projectionMatrix * mvPosition;
+          vPoint = position.xy * 2.0;
+          #include <fog_vertex>
+        }`,
+      fragmentShader: `
+        varying vec2 vPoint; varying float vHeat, vFlash;
+        #include <fog_pars_fragment>
+        void main() {
+          float r = length(vPoint);
+          vec4 c;
+          if (vFlash > 0.0) {
+            float g = pow(1.0 - smoothstep(0.0, 1.0, r), 2.0);
+            c = vec4(mix(vec3(1.0, 0.35, 0.08), vec3(1.0, 0.85, 0.45), g), g * vFlash * 0.95);
+          } else {
+            float core = 1.0 - smoothstep(0.35, 0.55, r), halo = (1.0 - smoothstep(0.45, 1.0, r)) * 0.55;
+            vec3 hot = mix(vec3(0.55, 0.08, 0.03), mix(vec3(1.0, 0.45, 0.08), vec3(1.0, 0.92, 0.55), vHeat), smoothstep(0.0, 0.5, vHeat + 0.2));
+            c = vec4(mix(vec3(1.0, 0.35, 0.06), hot, core), max(core, halo * (0.3 + 0.7 * vHeat)));
+          }
+          if (c.a < 0.01) discard;
+          gl_FragColor = c;
+          #include <fog_fragment>
+        }`
+    });
+    bgeo.boundingSphere = bounds(80);
+    volcanoBurst = new THREE.Mesh(bgeo, bmat);
+    volcanoBurst.name = "Furnace Moon volcano eruptions"; volcanoBurst.userData.noCast = true;
+    group.add(volcanoBurst);
+  }
+  function buildVolcano(V, lp, luv, li, smokeAttr, burstAttr) {
+    const c0 = dirAt(V.s, V.l), fr = frameAt(c0);
     const dirOf = (rho, th, out) => {                 // the surface direction rho units from the centre, at angle th
       const a = rho / R;
       return out.copy(c0).multiplyScalar(Math.cos(a))
@@ -399,7 +555,7 @@ const FurnaceMoon = (() => {
       for (let k = 0; k < NS; k++) {
         const th = k / NS * Math.PI * 2;
         dirOf(rho, th, d);
-        const h = volcanoH(rho, th);
+        const h = volcanoH(V, rho, th);
         d.multiplyScalar(R + groundAt(d) + h).toArray(pos, pos.length);
         const u = Math.min(1, Math.max(0, (rho - V.mouth) / (V.r - V.mouth)));
         const streak = 0.5 + 0.5 * Math.sin(th * 11 + 2 * Math.sin(th * 3) + 1.4);
@@ -424,11 +580,10 @@ const FurnaceMoon = (() => {
       geo.setIndex(idx); geo.computeVertexNormals();
     }
     const rock = new THREE.Mesh(geo, Grain.surface(H.mat(0xffffff, { vertexColors: true, roughness: 1, flatShading: false }), "islandRock"));
-    rock.name = "Furnace Moon volcano"; rock.userData.noCast = true;
+    rock.name = V.name; rock.userData.noCast = true;
     group.add(rock);
 
-    // ---- lava: the crater lake and three streams down the slope, one mesh ----
-    const lp = [], luv = [], li = [];
+    // ---- lava: the crater lake and three streams down the slope ----
     const level = V.top - V.depth + 2.5, lakeR = V.mouth * 0.78;
     const base = lp.length / 3;
     dirOf(0, 0, d); d.multiplyScalar(R + groundAt(d) + level).toArray(lp, lp.length); luv.push(0, 0);
@@ -450,80 +605,33 @@ const FurnaceMoon = (() => {
         right.crossVectors(p1.sub(p0), p0).normalize();
         for (const side of [-1, 1]) {
           const q = new V3().copy(p0).addScaledVector(right, side * w / R).normalize();
-          const k = coordsOf(q), thq = th, rhoq = rho;
-          q.multiplyScalar(R + terrainH(k.s, k.l) + volcanoH(rhoq, thq) + 0.35).toArray(lp, lp.length);
+          const k = coordsOf(q);
+          q.multiplyScalar(R + terrainH(k.s, k.l) + volcanoH(V, rho, th) + 0.35).toArray(lp, lp.length);
           luv.push(side * w * 2, along * 2);
         }
         if (i > 0) { const a = start + (i - 1) * 2; li.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
         along += (rho1 - rho0) / n;
       }
     });
-    const lgeo = new THREE.BufferGeometry();
-    lgeo.setAttribute("position", new THREE.Float32BufferAttribute(lp, 3));
-    lgeo.setAttribute("uv", new THREE.Float32BufferAttribute(luv, 2));
-    lgeo.setIndex(li);
-    const lmat = makeLavaMat();
-    lmat.uniforms.time = lavaMat.uniforms.time;           // the same clock as the lake of the crater
-    lmat.side = THREE.DoubleSide; lmat.polygonOffset = true; lmat.polygonOffsetFactor = -2; lmat.polygonOffsetUnits = -2;
-    const lava = new THREE.Mesh(lgeo, lmat);
-    lava.name = "Furnace Moon volcano lava"; lava.userData.noCast = true;
-    group.add(lava);
 
-    // ---- smoke: billboards that rise from the crater, swell, lean with the wind and fade ----
-    const COUNT = 18, seeds = [];
-    for (let i = 0; i < COUNT; i++) seeds.push(i / COUNT, Math.sin(i * 12.9898) * 0.5 + 0.5, Math.sin(i * 78.233) * 0.5 + 0.5);
-    const sgeo = new THREE.InstancedBufferGeometry();
-    sgeo.setAttribute("position", new THREE.Float32BufferAttribute([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0], 3));
-    sgeo.setIndex([0, 1, 2, 0, 2, 3]);
-    sgeo.setAttribute("puff", new THREE.InstancedBufferAttribute(new Float32Array(seeds), 3));
-    sgeo.instanceCount = COUNT;
+    // ---- smoke and eruption billboards of this volcano (drawn in the shared batches) ----
     dirOf(0, 0, d);
-    const origin = d.clone().multiplyScalar(R + groundAt(d) + V.top - 1), up = d.clone();
-    const lean = frameAt(d).r.clone().multiplyScalar(-0.35).addScaledVector(frameAt(d).f, 0.55).normalize();   // away from the route, a little ahead
-    const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
-      time: { value: 0 }, origin: { value: origin }, up: { value: up }, lean: { value: lean }, daylight: { value: 1 } }]);
-    const smat = new THREE.ShaderMaterial({
-      uniforms, fog: true, transparent: true, depthWrite: false,
-      vertexShader: `
-        attribute vec3 puff;
-        uniform float time; uniform vec3 origin, up, lean;
-        varying vec2 vPoint; varying float vAge, vSeed;
-        #include <fog_pars_vertex>
-        void main() {
-          float age = fract(time * 0.055 + puff.x);
-          vec3 side = normalize(cross(up, lean));
-          vec3 at = origin + up * (age * 40.0) + lean * (age * age * 24.0) + side * ((puff.y - 0.5) * 6.0 * age);
-          vec4 mvPosition = modelViewMatrix * vec4(at, 1.0);
-          float size = 5.0 + 20.0 * sqrt(age) + 4.0 * puff.z;
-          mvPosition.xy += position.xy * size;
-          gl_Position = projectionMatrix * mvPosition;
-          vPoint = position.xy * 2.0; vAge = age; vSeed = puff.z;
-          #include <fog_vertex>
-        }`,
-      fragmentShader: `
-        uniform float daylight;
-        varying vec2 vPoint; varying float vAge, vSeed;
-        #include <fog_pars_fragment>
-        void main() {
-          vec2 p = vPoint;
-          float r = length(p) + 0.12 * sin(atan(p.y, p.x) * 5.0 + vSeed * 6.0);
-          float body = 1.0 - smoothstep(0.45, 1.0, r);
-          float alpha = body * smoothstep(0.0, 0.08, vAge) * (1.0 - smoothstep(0.45, 1.0, vAge)) * 0.62;
-          if (alpha < 0.01) discard;
-          float lit = smoothstep(-0.9, 0.8, p.y);
-          vec3 smoke = mix(vec3(0.16, 0.13, 0.13), vec3(0.42, 0.38, 0.37), lit * 0.7 + vAge * 0.3);
-          smoke = mix(smoke, vec3(0.95, 0.42, 0.12), (1.0 - smoothstep(0.0, 0.22, vAge)) * (1.0 - lit) * 0.8);   // glow of the lava from below
-          smoke *= mix(0.45, 1.0, daylight);
-          gl_FragColor = vec4(smoke, alpha);
-          #include <fog_fragment>
-        }`
-    });
-    // the shader moves the quads, so the plume gets its own bounds: culled like any mesh when out of view
-    sgeo.boundingSphere = new THREE.Sphere(origin.clone().addScaledVector(up, 20).addScaledVector(lean, 12), 42);
-    volcanoSmoke = new THREE.Mesh(sgeo, smat);
-    volcanoSmoke.name = "Furnace Moon volcano smoke"; volcanoSmoke.userData.noCast = true;
-    volcanoSmoke.onBeforeRender = () => { uniforms.daylight.value = DayCycle.state.daylight; };
-    group.add(volcanoSmoke);
+    const top = d.clone().multiplyScalar(R + groundAt(d) + V.top - 1), up = d.clone(), fd = frameAt(d);
+    const lean = fd.r.clone().multiplyScalar(V.lean).addScaledVector(fd.f, 0.55).normalize();   // away from the route, a little ahead
+    const SMOKE = 18;
+    for (let i = 0; i < SMOKE; i++) {
+      smokeAttr.puff.push(i / SMOKE, Math.sin(i * 12.9898 + V.s) * 0.5 + 0.5, Math.sin(i * 78.233 + V.l) * 0.5 + 0.5);
+      smokeAttr.origin.push(top.x, top.y, top.z); smokeAttr.up.push(up.x, up.y, up.z); smokeAttr.lean.push(lean.x, lean.y, lean.z);
+      smokeAttr.clock.push(V.period, V.phase);
+    }
+    const crater = d.clone().multiplyScalar(R + groundAt(d) + V.top - V.depth + 2.5);
+    const fr2 = (i) => Math.sin(i * 91.7 + V.l * 3.3) * 43758.5453 % 1;
+    for (let i = 0; i <= ERUPT.bombs; i++) {
+      const rnd = (k) => { const x = fr2(i * 4 + k); return x < 0 ? x + 1 : x; };
+      burstAttr.seed.push(i === 0 ? -1 : rnd(0), rnd(1), rnd(2), rnd(3));
+      burstAttr.origin.push(crater.x, crater.y, crater.z); burstAttr.up.push(up.x, up.y, up.z); burstAttr.fwd.push(fd.f.x, fd.f.y, fd.f.z);
+      burstAttr.clock.push(V.period, V.phase, V.r, V.top);
+    }
   }
 
   // ---- props ----
@@ -777,7 +885,7 @@ const FurnaceMoon = (() => {
     buildLava();
     if (FX.jungle) buildRocks(H.rng(4242));
     if (FX.islands) buildScenery();
-    if (FX.volcano) buildVolcano();
+    if (FX.volcano) buildVolcanoes();
     buildProps();
     for (const c of LAYOUT.shoreCoins) makeCoin(c[0], c[1], terrainH(c[0], c[1]));
     buildCharacters();
@@ -852,13 +960,13 @@ const FurnaceMoon = (() => {
     env.P.coins = (env.P.coins || 0) + 1;
     ctx.Audio.collect();
     ctx.Particles.spawn(worldPos(c.s, c.l, c.h + 1), 0xffd84a, 8, 2.5);
-    if (env.P.coins % 10 === 0 && env.P.health < 3) { env.P.health++; ctx.cue("heart"); ctx.toast("10 coins: a heart back!", 1600); }
+    if (env.P.coins % 10 === 0 && env.P.health < 3) { env.P.health++; ctx.cue("heart"); ctx.toast("10 מטבעות החזירו לכם לב!", 1600); }
     if (c.tag === "slab" && S.slabCoins >= LAYOUT.dashCost && !S.hasDash) {
       S.hasDash = true; env.P.coins = Math.max(0, env.P.coins - LAYOUT.dashCost);
-      if (!ctx.celebrateAbility("Dash", "violet", 0xc99bff)) ctx.Audio.gate();
+      if (!ctx.celebrateAbility("זינוק", "violet", 0xc99bff)) ctx.Audio.gate();
       split("dash");
-      ctx.toast("9 coins: the dash is yours!", 2400);
-      ctx.hint(ctx.isTouch ? "Jump, tap Jump again in the air, then a third time: Mario dashes forward!" : "Space, Space again in the air, then a third time: Mario dashes forward!", 8000);
+      ctx.toast("9 מטבעות פתחו את יכולת הזינוק!", 2400);
+      ctx.hint(ctx.isTouch ? "לחצו על קפיצה, שוב באוויר, ואז בפעם השלישית כדי שמריו יזנק קדימה!" : "לחצו על מקש הרווח, שוב באוויר, ואז בפעם השלישית כדי שמריו יזנק קדימה!", 8000);
     }
     env.refreshHud && env.refreshHud();
   }
@@ -871,17 +979,17 @@ const FurnaceMoon = (() => {
     if (S.coins >= LAYOUT.shrine.cost) {
       S.hasDeflect = true; env.P.coins = Math.max(0, env.P.coins - LAYOUT.shrine.cost);
       S.glove.visible = false; S.gloveHalo.visible = false;
-      if (!ctx.celebrateAbility("Deflect Punch", "blue", 0x80c0ff)) {
+      if (!ctx.celebrateAbility("אגרוף הדיפה", "blue", 0x80c0ff)) {
         ctx.Audio.gate();
         ctx.Particles.spawn(worldPos(LAYOUT.shrine.s, LAYOUT.shrine.l, 2.2), 0x80c0ff, 30, 4);
       }
       split("deflect");
-      ctx.toast("The deflect punch!", 2200);
-      ctx.hint("Punch a paint ball just before it reaches you,\nand it flies back the way it came.", 8000);
+      ctx.toast("אגרוף הדיפה!", 2200);
+      ctx.hint("תנו אגרוף לכדור צבע רגע לפני שהוא פוגע בכם.\nהכדור יעוף בחזרה.", 8000);
       env.refreshHud && env.refreshHud();
     } else if (!S.shrineWarned || S.shrineWarned < S.t - 4) {
       S.shrineWarned = S.t;
-      ctx.hint("The deflect punch costs " + LAYOUT.shrine.cost + " coins from this shore. You have " + S.coins + ".", 4000);
+      ctx.hint("כדי ללמוד אגרוף הדיפה צריך " + LAYOUT.shrine.cost + " מטבעות מהחוף הזה. אספתם " + S.coins + ".", 4000);
     }
   }
 
@@ -902,8 +1010,8 @@ const FurnaceMoon = (() => {
         f.gone = true; f.t = 0; bridgeSolids[i].gone = true; S.wrongBridges++;
         ctx.Audio.tone(300, 0.3, "sawtooth", 0.1, 120);
         ctx.Particles.spawn(worldPos(hs, b.l, 0.4), 0xb050ff, 30, 4);
-        ctx.toast("It was only paint!", 1600);
-        ctx.hint("Look at the lava: only the real bridge is reflected in it.", 6500);
+        ctx.toast("זה היה רק צבע!", 1600);
+        ctx.hint("הסתכלו על הלבה: רק הגשר האמיתי משתקף בה.", 6500);
       }
     });
   }
@@ -952,7 +1060,7 @@ const FurnaceMoon = (() => {
     J.state = "blind"; J.t = 0; jr.paint.visible = true;
     ctx.Audio.tone(260, 0.5, "sawtooth", 0.12, 100);
     ctx.Particles.spawn(worldPos(J.s, J.l, J.h + 1.4), 0xb040ff, 24, 3);
-    once("blind", ctx, "The paint covers his eyes! He stumbles down.\nNow punch him!", 5000);
+    once("blind", ctx, "הצבע מכסה לו את העיניים! הוא מועד ונופל.\nזה הזמן לתת לו אגרוף!", 5000);
   }
   // ---- the scenes where the villains talk (issue #117) ----
   // Each line: who says it, the text, and the gestures of everyone in it while it is said:
@@ -1045,7 +1153,7 @@ const FurnaceMoon = (() => {
     ledgeSeen = true;
     let brushRest;
     ctx.scene("jr-ledge", {
-      score: "villain", heading: "Furnace Moon", text: "The young villain!",
+      score: "villain", heading: "ירח הכבשן", text: "באוזר ג׳וניור!",
       color: "violet", duration: 2, pauseWorld: true,
       start() {
         brushRest = jr.brush.rotation.clone();
@@ -1086,9 +1194,9 @@ const FurnaceMoon = (() => {
       } else jr.brush.rotation.x = 0;
       if (hs > L.slope.s1 + 0.5) {
         J.phase = "fly"; J.state = "fly"; J.t = 0; J.fs = J.s; J.fl = J.l; J.fh = J.h;
-        ctx.toast("The young villain: \"Catch me if you can!\"", 2400);
+        ctx.toast("באוזר ג׳וניור: ״נראה אם תצליחו לתפוס אותי!״", 2400);
         ctx.cue("danger");
-        once("bridges", ctx, "He painted three bridges over the lava...\nbut which one is real? Look at the lava.", 8000);
+        once("bridges", ctx, "הוא צייר שלושה גשרים מעל הלבה…\nאיזה מהם אמיתי? הסתכלו על הלבה.", 8000);
       }
       return;
     }
@@ -1109,22 +1217,22 @@ const FurnaceMoon = (() => {
           // the young villain taunts the hero, and his father answers from the citadel (issue #117)
           const C = LAYOUT.citadel, onJr = t => { const k = smooth(0, 6, t); return { pos: worldPos(P0.s - 8.5 + k * 2, P0.l - 4 + 2 * k, P0.top + 2.7), look: worldPos(P0.s, P0.l, P0.top + 1.65) }; };
           talk(ctx, "pillar", {
-            score: "danger", heading: "Furnace Moon", text: "The young villain", color: "violet",
+            score: "danger", heading: "ירח הכבשן", text: "באוזר ג׳וניור", color: "violet",
             start() { faceHero(ctx, jrHead()); },
             lines: [
-              { who: "jr", text: "You got past my bridges?!", jr: "fist" },
-              { who: "hero", text: "Give my friends back!", hero: "point" },
-              { who: "bowser", voice: true, text: "Junior! Paint that pest!", jr: "up" },
-              { who: "jr", text: "Watch me, Papa!", jr: "wave" }
+              { who: "jr", text: "הצלחת לעבור את הגשרים שלי?!", jr: "fist" },
+              { who: "hero", text: "תחזיר לי את החברים שלי!", hero: "point" },
+              { who: "bowser", voice: true, text: "ג׳וניור! תכסה אותו בצבע!", jr: "up" },
+              { who: "jr", text: "תראה איך אני עושה את זה, אבא!", jr: "wave" }
             ],
             frame(i, t) {
               if (i === 1) return faceShot(heroHead(ctx), jrHead(), 4.2, 0.9, 1.4);
               if (i === 2) return { pos: worldPos(C.s - 22 + t * 0.6, -11, 13), look: worldPos(C.s, 0, 8) };
               return onJr(i === 3 ? 6 + t : t);
             },
-            finish() { ctx.hint("Wait until he swings his brush.\nPunch the paint ball back just before it reaches you!", 9000); }
+            finish() { ctx.hint("חכו שהוא יניף את המכחול.\nתנו אגרוף לכדור הצבע רגע לפני שהוא פוגע בכם, כדי להדוף אותו בחזרה!", 9000); }
           }); }
-        else if (hs > 58 && !S.hasDeflect) once("needDeflect", ctx, "The young villain: \"Ha! You can't touch me up here!\"\nThe shrine by the shore sells something useful.", 6000);
+        else if (hs > 58 && !S.hasDeflect) once("needDeflect", ctx, "באוזר ג׳וניור: ״הא! מכאן לא תצליחו להגיע אליי!״\nבמזבח שליד החוף אפשר לקנות משהו שיעזור לכם.", 6000);
         return;
       }
       if (J.state === "idle") {
@@ -1177,18 +1285,18 @@ const FurnaceMoon = (() => {
       S.balls.length = 0;
       wallSolid.gone = true; S.wall.visible = false;
       split("jr");
-      ctx.toast("The young villain: \"Papa! Papaaa!\"", 2600);
-      ctx.hint("The paint wall is gone. Something big is coming...", 5000);
+      ctx.toast("באוזר ג׳וניור: ״אבא! אבאאא!״", 2600);
+      ctx.hint("קיר הצבע נעלם. משהו גדול מתקרב...", 5000);
       S.introT = 0;   // his father arrives at the other side of the crater
       const C = LAYOUT.citadel;
       ctx.scene("citadel", {
-        score: "win", heading: "The paint wall is gone", text: "He calls toward the citadel",
+        score: "win", heading: "קיר הצבע נעלם", text: "הוא קורא לעבר המצודה",
         color: "warm", duration: 2.25, slow: [0.4, 0.3],
         frame: k => k < .43
           ? ctx.subjectFrame(jr.g.getWorldPosition(new V3()).addScaledVector(dirAt(J.s, J.l), 1.4), 8, 3, 4)
           : { pos: worldPos(C.s - 22, -11, 13), look: worldPos(C.s, 0, 8) }
       });
-    } else ctx.toast(J.hp === 2 ? "Got him! Two more." : "One more!", 1400);
+    } else ctx.toast(J.hp === 2 ? "פגעתם! נשארו עוד שתי פגיעות." : "עוד פגיעה אחת!", 1400);
     env.refreshHud && env.refreshHud();
   }
 
@@ -1212,7 +1320,7 @@ const FurnaceMoon = (() => {
       Bw.state = "land"; Bw.t = 0; bowser.visible = true;
       ctx.Audio.roar();
       ctx.scene("boss-landing", {
-        score: "boss", heading: "He answered the call", text: "The crater rim breaks",
+        score: "boss", heading: "באוזר שמע את הקריאה", text: "שפת המכתש נשברת",
         color: "warm", duration: 2.25,
         frame: k => k < .65
           ? ctx.subjectFrame(bowser.getWorldPosition(new V3()).addScaledVector(dirAt(Bw.s, Bw.l), 2.7), 11, 3.6, -4)
@@ -1229,14 +1337,14 @@ const FurnaceMoon = (() => {
         if (FX.drama) Characters.startle();
         ctx.Audio.boom(); ctx.shake(0.8);
         ctx.Particles.spawn(worldPos(A.s, A.l, 1), 0xff7a30, 50, 8);
-        ctx.toast("Bowser breaks the crater rim!", 2600);
+        ctx.toast("באוזר שובר את שפת המכתש!", 2600);
         // the capture scene: it ends when the last cage closes
         const capture = () => {
           if (Bw.state !== "speech") return;
           Bw.state = "capture"; Bw.t = 0;
           S.capture = { i: -1, from: null };
           ctx.scene("boss-capture", {
-            score: "danger", heading: "Bowser", text: "He traps your friends!",
+            score: "danger", heading: "באוזר", text: "הוא לוכד את החברים שלכם!",
             color: "warm", duration: 30, complete: () => S.caged,
             finish: () => { if (!S.caged) lockCages(ctx); },
             frame: () => ({ pos: worldPos(A.s - 21, -13, 13), look: worldPos(A.s - 4, 0, 1.5) })
@@ -1244,12 +1352,12 @@ const FurnaceMoon = (() => {
         };
         // before it, queued after the landing shot: a father who came for his son (issue #117)
         talk(ctx, "boss-speech", {
-          score: "boss", heading: "Bowser", text: "The young villain's father", color: "warm",
+          score: "boss", heading: "באוזר", text: "אבא של באוזר ג׳וניור", color: "warm",
           start() { faceHero(ctx, bowserHead()); },
           lines: [
-            { who: "bowser", text: "Who made my little boy cry?!", bowser: "point", friends: "cower" },
-            { who: "hero", text: "He scattered all my friends!", hero: "fist", bowser: "talk" },
-            { who: "bowser", text: "Then I'll lock them up myself! Gwahaha!", bowser: "laugh", friends: "cower" }
+            { who: "bowser", text: "מי גרם לילד שלי לבכות?!", bowser: "point", friends: "cower" },
+            { who: "hero", text: "הוא פיזר את כל החברים שלי!", hero: "fist", bowser: "talk" },
+            { who: "bowser", text: "אז אני בעצמי אכניס אותם לכלובים! מו־הא־הא!", bowser: "laugh", friends: "cower" }
           ],
           frame(i, t) {
             const chest = bowserHead().addScaledVector(dirAt(Bw.s, Bw.l), -0.8);
@@ -1324,7 +1432,7 @@ const FurnaceMoon = (() => {
     LAYOUT.cages.forEach((c, i) => { S.cages[i] = "locked"; cageSolids[i].gone = false; S.cageMeshes[i].g.visible = true; S.cageMeshes[i].g.scale.set(1, 1, 1); S.friendAt[c.who] = { s: c.s, l: c.l }; });
     Bw.state = "roar"; Bw.t = 0; bowser.inner.position.y = 0; bowser.inner.rotation.x = 0; bowser.inner.rotation.z = 0; bowser.inner.scale.set(1, 1, 1);
     ctx.Audio.roar();
-    ctx.hint("He locked your friends in basalt cages!\nStand in front of a cage, and jump aside when he charges.\nThen a power punch breaks it open.", 11000);
+    ctx.hint("הוא כלא את החברים שלכם בכלובי בזלת!\nעמדו מול כלוב וקפצו הצידה כשהוא מסתער.\nאחר כך שברו את הכלוב באגרוף עוצמה.", 11000);
     env.refreshHud && env.refreshHud();
   }
 
@@ -1341,17 +1449,21 @@ const FurnaceMoon = (() => {
   // The stream of fire (js/effects.js draws it, issue #94): 9 points from his mouth (3 up, 1.2 ahead) down to
   // the ground about 5.5 ahead and on along it to the tip of the reach, in the direction he blows now.
   // Returns false when the effect is switched off (?fx=-flame): the old balls show instead.
+  const _mouth = new V3();
+  const flameGround = Array.from({ length: 9 }, () => new V3());
   const flameSpine = Array.from({ length: 9 }, () => new V3()), _fSide = new V3(), _fUp = new V3();
   function blowFlame(Bw, a, power, dt) {
     const gnd = terrainH(Bw.s, Bw.l), tip = 1.4 + FLAME_REACH;
     for (let i = 0; i < 9; i++) {
       const r = 1.2 + (tip - 1.2) * i / 8, s = Bw.s + Math.cos(a) * r, l = Bw.l + Math.sin(a) * r;
       const down = smooth(1.2, 5.5, r);
-      flameSpine[i].copy(worldPos(s, l, (gnd + 3) * (1 - down) + (terrainH(s, l) + 0.6) * down));
+      const h = terrainH(s, l);
+      flameSpine[i].copy(worldPos(s, l, (gnd + 3) * (1 - down) + (h + 0.6) * down));
+      flameGround[i].copy(worldPos(s, l, h + 0.06));
     }
     dirAt(Bw.s, Bw.l, _fUp);
     _fSide.subVectors(flameSpine[8], flameSpine[0]).cross(_fUp).normalize();
-    return GameFx.flame(flameSpine, _fSide, _fUp, power, dt, FLAME_SPEED);
+    return GameFx.flame(flameSpine, _fSide, _fUp, power, dt, FLAME_SPEED, flameGround);
   }
   const CHARGE_ACCEL = 0.45, CHARGE_BRAKE = 2.2;      // seconds to top speed, units of braking at the end of a charge
   const ATTACKS = ["snort", "inhale", "snort", "rain", "snort", "fissure", "snort", "crouch"];
@@ -1369,7 +1481,7 @@ const FurnaceMoon = (() => {
         .map(([ds, dl], i) => ({ s: s + ds, l: l + dl, at: 1.36 + i * 0.18 }));
       S.hazard = { kind, spots, end: 2.2 };
       ctx.Audio.effect("fireWindup", { pos: p });
-      once("rain", ctx, "Fire rain! Run out of the glowing circles.", 4200);
+      once("rain", ctx, "גשם של אש! רוצו החוצה מהעיגולים הזוהרים.", 4200);
     } else {
       const a = Math.atan2(hl - Bw.l, hs - Bw.s);
       const reach = clamp(dist(hs, hl, Bw.s, Bw.l) + 2, 8, 34);
@@ -1378,7 +1490,7 @@ const FurnaceMoon = (() => {
         return { s: Bw.s + Math.cos(a) * r, l: Bw.l + Math.sin(a) * r, at: 1.15 + i * 0.102, angle: a };
       });
       S.hazard = { kind, spots, end: 2.1, a, reach };
-      once("fissure", ctx, "The ground is splitting! Move sideways off the glowing crack.", 4700);
+      once("fissure", ctx, "האדמה נסדקת! זוזו הצידה, הרחק מהסדק הזוהר.", 4700);
     }
   }
   const _orbAt = new V3();
@@ -1545,11 +1657,11 @@ const FurnaceMoon = (() => {
         GameFx.debris(worldPos(LAYOUT.cages[ci].s, LAYOUT.cages[ci].l, 1.6), 0x3a3436, 6, 5, 0.9);          // bits knocked off the cage
         if (S.cages[ci] === "locked") {
           S.cages[ci] = "cracked"; S.cageMeshes[ci].cracks.material.opacity = 0.7;
-          once("cracked", ctx, "He cracked the cage himself!\nHold Punch to charge a power punch, and let go next to the cage.", 7000);
+          once("cracked", ctx, "באוזר סדק את הכלוב בעצמו!\nהחזיקו את כפתור האגרוף לטעינה ושחררו ליד הכלוב.", 7000);
         }
       } else if (Bw.left <= 0 || Math.abs(Bw.l) > 21) {
         Bw.state = "dazed"; Bw.t = 0.9;
-        once("missCage", ctx, "He missed! Stand right in front of a cage,\nso that he runs into it when you jump aside.", 6000);
+        once("missCage", ctx, "הוא פספס! עמדו ממש מול כלוב וקפצו הצידה כשהוא מסתער, כדי שיתנגש בו.", 6000);
       }
       return;
     }
@@ -1570,7 +1682,12 @@ const FurnaceMoon = (() => {
     // --- fire breath: his mouth glows, then a sweep of fire along the ground ---
     if (Bw.state === "inhale") {
       face(hs, hl);
-      S.mouthGlow.material.opacity = 0.9 * smooth(0, 1, Bw.t);
+      // fire gathers in his mouth: small tongues of flame and smoke curl up from it, more as the breath fills
+      // (issue #94; with ?fx=-flame the mouth only glows, as before)
+      bowser.updateMatrixWorld(true);
+      const wisps = GameFx.fireball(bowser.inner.localToWorld(_mouth.set(0, 3.1, 1.25)), dirAt(Bw.s, Bw.l, _fUp), dt,
+        { rate: 18 + 60 * smooth(0, 1, Bw.t), size: 0.3 + 0.35 * smooth(0, 1, Bw.t), spread: 0.18, life: [0.35, 0.65] });
+      S.mouthGlow.material.opacity = (wisps ? 0.3 : 0.9) * smooth(0, 1, Bw.t);
       // a deep breath: the chest swells and he rears back, then snaps forward as the fire comes out
       const fill = smooth(0, 0.85, Bw.t);
       bowser.inner.scale.set(1 + 0.07 * fill, 1 + 0.04 * fill, 1 + 0.08 * fill);
@@ -1640,7 +1757,7 @@ const FurnaceMoon = (() => {
         bowserDust("land", Bw, hs, hl);
         bowser.inner.position.y = 0; bowser.inner.scale.set(1.16, 0.74, 1.16);          // flattened the instant he hits
         GameFx.debris(worldPos(Bw.s, Bw.l, terrainH(Bw.s, Bw.l) + 0.4), 0x4a3a38, 10, 6, 1.1);   // chips of rock thrown up
-        once("wave", ctx, "A shockwave! Jump over it.", 4000);
+        once("wave", ctx, "גל הדף! קפצו מעליו.", 4000);
       }
       return;
     }
@@ -1843,7 +1960,7 @@ const FurnaceMoon = (() => {
     S.freed[c.who] = true; S.friendT[c.who] = 0;
     S.bowser.rage++;
     if (!ctx.scene("cage-" + c.who, {
-      score: "solve", heading: "Basalt cage broken", text: "A friend is free",
+      score: "solve", heading: "כלוב הבזלת נשבר", text: "חבר יצא לחופשי",
       color: "gold", duration: 1.05, pauseWorld: true,
       frame: () => ctx.subjectFrame(worldPos(c.s, c.l, 1.6), 5.5, 1.85, -1.5)
     })) ctx.Audio.victory();
@@ -1852,12 +1969,12 @@ const FurnaceMoon = (() => {
     Dust.impact(worldPos(c.s, c.l, 1.5), up, fwd, 1.5, 0xc8b8b2);
     split("free-" + c.who);
     const lines = {
-      luigi: "Luigi: \"Thanks, bro! It's so dark over there... let me light it up.\"",
-      toad: "Toad: \"Free! I know my mushrooms. Let me find the one that guards from fire.\"",
-      yoshi: "Yoshi: \"Yoshi!\" (his tongue reaches far, even over the lava)",
-      dk: "DK: \"Ooh ooh!\" He looks at the heavy stone slabs..."
+      luigi: "לואיג׳י: ״תודה, אחי! חשוך שם… אני אדליק אור.״",
+      toad: "טואד: ״אני חופשי! אני מכיר פטריות. אמצא את זו שמגינה מאש.״",
+      yoshi: "יושי: ״יושי!״ (הלשון שלו מגיעה רחוק, אפילו מעבר ללבה)",
+      dk: "דונקי קונג: ״אוּ־אוּ!״ הוא מסתכל על לוחות האבן הכבדים..."
     };
-    ctx.hint(lines[c.who] + (Object.keys(S.freed).length < 4 ? "\nBowser is angrier now. Free the next friend!" : ""), 7000);
+    ctx.hint(lines[c.who] + (Object.keys(S.freed).length < 4 ? "\nבאוזר כועס עוד יותר. שחררו את החבר הבא!" : ""), 7000);
     if (Object.keys(S.freed).length === 4) startFinal(ctx);
     env.refreshHud && env.refreshHud();
   }
@@ -1866,14 +1983,14 @@ const FurnaceMoon = (() => {
     S.fireRing.visible = true;
     split("final");
     ctx.Audio.roar(); ctx.shake(0.5);
-    ctx.toast("Bowser surrounds himself with fire!", 2600);
+    ctx.toast("באוזר מקיף את עצמו באש!", 2600);
     const A = LAYOUT.arena;
     talk(ctx, "fire-ring", {
-      score: "boss", heading: "The last round", text: "A ring of fire closes in", color: "warm",
+      score: "boss", heading: "הסיבוב האחרון", text: "טבעת האש סוגרת עליכם", color: "warm",
       start() { Characters.startle(); faceHero(ctx, bowserHead()); },
       lines: [
-        { who: "bowser", text: "Enough! Nobody hurts my family!", bowser: "up" },
-        { who: "hero", text: "Then let's finish this, Bowser!", hero: "fist", bowser: "fist" }
+        { who: "bowser", text: "מספיק! אף אחד לא פוגע במשפחה שלי!", bowser: "up" },
+        { who: "hero", text: "בוא נסיים את זה, באוזר!", hero: "fist", bowser: "fist" }
       ],
       frame(i, t) {
         if (i === 1) return clearShot([[4.5, 0.8, -1.4], [4.5, 0.8, 1.4], [5, 2.2, -2.5], [4, 4, 0]].map(([b, hh, sd]) => faceShot(heroHead(ctx), bowserHead(), b, hh, sd)));
@@ -1897,22 +2014,22 @@ const FurnaceMoon = (() => {
       if (k === "luigi") {
         if (walkFriend(k, b.s, b.l + 0.5, dt, 5, L.shade.s, L.shade.l) && !S.lit) {
           S.lit = true; ctx.Audio.gate(); split("lit");
-          ctx.toast("Luigi lights up the shaded crater!", 2400);
-          if (!S.freed.toad) ctx.hint("Three mushrooms over the lava... which one guards from fire? Toad would know.", 6000);
+          ctx.toast("לואיג׳י מאיר את המכתש החשוך!", 2400);
+          if (!S.freed.toad) ctx.hint("שלוש פטריות מעל הלבה... איזו מגינה מאש? טואד בטח יודע.", 6000);
         }
       } else if (k === "toad") {
         if (walkFriend(k, b.s - 2.2, b.l + 0.5, dt, 5, L.shade.s, L.shade.l) && !S.marked) {
           if (S.lit) {
             S.marked = true; ctx.Audio.collect(); split("marked");
-            ctx.toast("Toad: \"That one! The orange one guards from fire.\"", 2800);
-            if (!S.freed.yoshi) ctx.hint("But it grows over the lava. Who can reach that far?", 6000);
-          } else once("toadDark", ctx, "Toad: \"It's too dark over there, I can't see the mushrooms.\"", 5000);
+            ctx.toast("טואד: ״זאת! הכתומה מגינה מאש.״", 2800);
+            if (!S.freed.yoshi) ctx.hint("הפטרייה צומחת מעל הלבה. מי יכול להגיע כל כך רחוק?", 6000);
+          } else once("toadDark", ctx, "טואד: ״חשוך מדי שם. אני לא רואה את הפטריות.״", 5000);
         }
       } else if (k === "yoshi") {
         if (walkFriend(k, b.s + 2.2, b.l + 0.5, dt, 5, L.shade.s, L.shade.l) && !S.delivered) {
           if (S.marked) {
             if (!S.pullT) { S.pullT = 0.001; ctx.Audio.tone(700, 0.12, "sine", 0.12, 1200); }
-          } else once("yoshiWait", ctx, S.lit ? "Yoshi waits: which mushroom should he grab? Toad would know." : "Yoshi can't see a thing over there.", 5000);
+          } else once("yoshiWait", ctx, S.lit ? "יושי מחכה. איזו פטרייה כדאי לו לתפוס? טואד בטח יודע." : "יושי לא רואה שם כלום.", 5000);
         }
         if (S.pullT) {                                  // the tongue reaches over the lava and pulls it back
           S.pullT += dt;
@@ -1922,7 +2039,7 @@ const FurnaceMoon = (() => {
           placeAt(friends.yoshi, a.s, a.l, terrainH(a.s, a.l), m.s, m.l);
           if (S.pullT > 0.4) { const kk = (S.pullT - 0.4) / 0.5; S.shroomMeshes[L.fireShroom].visible = false; S.fireShroom.visible = true; put(S.fireShroom, m.s + (b.s - m.s) * kk, m.l + (b.l - m.l) * kk, terrainH(b.s, b.l) + Math.sin(kk * Math.PI) * 1.5); }
           if (S.pullT > 0.9) { S.pullT = 0; S.tongue.set(0); S.delivered = true; put(S.fireShroom, b.s, b.l, terrainH(b.s, b.l)); ctx.Audio.collect(); split("delivered");
-            ctx.toast("Yoshi pulled the fire mushroom over the lava!", 2600); ctx.hint("Eat the fire mushroom when you need it: fire can't hurt you for a while.", 6000); }
+            ctx.toast("יושי משך את פטריית האש מעל הלבה!", 2600); ctx.hint("אכלו את פטריית האש כשתצטרכו הגנה. האש לא תזיק לכם לזמן קצר.", 6000); }
         }
       } else if (k === "dk") {
         const sl = L.slabs[Math.min(S.slabsUp, L.slabs.length - 1)];
@@ -1935,7 +2052,7 @@ const FurnaceMoon = (() => {
               m.visible = false; slabSolids[S.slabsUp].gone = true;
               for (const co of coins) if (co.tag === "slab" && Math.abs(co.s - sl.s) < 1.6 && Math.abs(co.l - sl.l) < 1.6) { co.hidden = false; co.holder.visible = true; }
               ctx.Audio.boom(); S.slabsUp++; S.dkT = 0;
-              if (S.slabsUp === 1) { split("slabs"); ctx.hint("Coins under the slabs! 9 of them unlock a dash.", 6000); }
+              if (S.slabsUp === 1) { split("slabs"); ctx.hint("יש מטבעות מתחת ללוחות! אספו 9 מהם כדי לפתוח את יכולת הזינוק.", 6000); }
             }
           }
         } else walkFriend(k, 92, 12, dt, 5, L.arena.s, L.arena.l);
@@ -1957,8 +2074,8 @@ const FurnaceMoon = (() => {
         S.shroomTaken = true; S.shroomBack = 4; S.fireShroom.visible = false; S.shieldT = 20;
         if (!ctx.cue("power")) ctx.Audio.victory();
         split("shield");
-        ctx.toast("Fire guard: double-tap Punch for a 720° Fire Uppercut!", 2700);
-        if (S.final) ctx.hint("Quickly tap Punch twice for a Fire Uppercut.\nFor Bowser: jump his shockwave, then dash while he pants.", 7500);
+        ctx.toast("אתם מוגנים מאש! לחצו פעמיים מהר על אגרוף למכת אש עולה בסיבוב של 720°.", 2700);
+        if (S.final) ctx.hint("לחצו פעמיים מהר על אגרוף למכת אש עולה.\nמול באוזר: קפצו מעל גל ההדף וזנקו אליו כשהוא מתנשף.", 7500);
       }
     }
     if (S.shieldT > 0) S.shieldT -= dt;
@@ -1973,7 +2090,7 @@ const FurnaceMoon = (() => {
       const d = dist(hs, hl, L.arena.s, L.arena.l);
       if (Math.abs(d - L.fireRing) < 0.9 && S.shieldT <= 0) {
         ctx.hurt(away(hs, hl, L.arena.s, L.arena.l), "fire");
-        once("ring", ctx, "The ring of fire is too hot! Eat the fire mushroom first.", 6000);
+        once("ring", ctx, "טבעת האש חמה מדי! אכלו קודם את פטריית האש.", 6000);
       }
     }
   }
@@ -1986,7 +2103,7 @@ const FurnaceMoon = (() => {
     const d = dist(hs, hl, Bw.s, Bw.l), dashing = P.dashT > 0 || (P.dashed && !P.grounded);
     if (d < 3.2 && hh - terrainH(Bw.s, Bw.l) < 4.5) {
       if (dashing && Bw.state === "recover") { beatBowser(ctx); return; }
-      if (Bw.state === "recover") once("tooSlow", ctx, "You need more speed: jump, jump again, and a third time to dash into him!", 6000);
+      if (Bw.state === "recover") once("tooSlow", ctx, "צברו מהירות: קפצו, קפצו שוב באוויר ולחצו בפעם השלישית כדי לזנק לתוכו!", 6000);
       else ctx.hurt(away(hs, hl, Bw.s, Bw.l));
     }
   }
@@ -2001,10 +2118,10 @@ const FurnaceMoon = (() => {
     S.kick = makeKick(ctx.P);
     S.shieldT = 0;                                                // the fight is over: the fire shield would hide the kick
     ctx.Audio.effect("swish", { force: 0.7, duration: 0.5 });
-    ctx.toast("Bowser is beaten!", 2600);
+    ctx.toast("באוזר הובס!", 2600);
     let cheered = false;
     const played = ctx.scene("boss-falls", {
-      score: "win", heading: "The final blow", text: "A 720 kick",
+      score: "win", heading: "המכה האחרונה", text: "בעיטה בסיבוב של 720°",
       color: "gold", duration: bossFallDuration, slow: [KICK.slow, KICK.slowScale],
       // updateBeaten keeps the clock (real seconds) and ends the scene once he has sunk
       complete: () => S.hanging,
@@ -2141,7 +2258,7 @@ const FurnaceMoon = (() => {
       Drama.pulse("white", 0.45);
       ctx.Particles.spawn(head, 0xfff0a0, 70, 9);
       GameFx.debris(head, 0xffd060, 14, 7, 0.6);
-      if (ctx.say) ctx.say("bowser", "Juniooor!", bowser);       // over the kick, without stopping it (issue #117)
+      if (ctx.say) ctx.say("bowser", "ג׳וניוררר!", bowser);       // over the kick, without stopping it (issue #117)
     }
     placeAt(bowser, b.s, b.l, b.h, K.ks - 10, K.kl);              // he keeps facing the hero's side as he flies
     // turning over backwards about his middle, not his feet
@@ -2171,21 +2288,21 @@ const FurnaceMoon = (() => {
       S.hanging = true; S.jr.phase = "hang"; S.jr.t = 0;
       jr.g.visible = true; jr.paint.visible = false;
       ctx.Audio.boom(); ctx.shake(0.4);
-      ctx.toast("The young villain is slipping off the edge!", 2600);
+      ctx.toast("באוזר ג׳וניור מחליק מעבר לקצה!", 2600);
       updateEnding(0, ctx, E.s - 3, 0, 0);                         // he hangs there from the first frame of the scene
       const edgeH = terrainH(E.s - .5, E.l);
       talk(ctx, "at-the-edge", {
-        score: "tension", heading: "The ledge is crumbling", text: "Reach out to him", color: "warm",
+        score: "tension", heading: "שפת המצוק מתפוררת", text: "הושיטו לו יד", color: "warm",
         start() { faceHero(ctx, worldPos(E.s, E.l, edgeH)); },
         lines: [
-          { who: "jr", text: "Papa?! PAPAAA!", jr: "flail" },
-          { who: "jr", text: "Help! I'm slipping!", jr: "flail" }
+          { who: "jr", text: "אבא?! אבאאא!", jr: "flail" },
+          { who: "jr", text: "הצילו! אני מחליק!", jr: "flail" }
         ],
         frame(i, t) {
           const pos = i === 0 ? worldPos(E.s - 5 + 0.2 * t, E.l + 4, edgeH + 2.8) : worldPos(E.s + 2.4, E.l + 3.6, edgeH + 5);
-          return { pos, look: worldPos(E.s, E.l, edgeH + .65) };
+          return { pos, look: jrHead() };
         },
-        finish() { ctx.hint("His brush fell into the chasm... Reach out to him:\nwalk to the edge and press Punch.", 9000); }
+        finish() { ctx.hint("המכחול נפל לתהום… התקרבו לקצה ולחצו על אגרוף כדי להושיט לו יד.", 9000); }
       });
     }
   }
@@ -2206,21 +2323,24 @@ const FurnaceMoon = (() => {
   function updateEnding(dt, ctx, hs, hl, hh) {
     const J = S.jr, E = LAYOUT.edge;
     if (!S.saved) {
-      J.s = E.s; J.l = E.l; J.h = terrainH(E.s - 0.5, 0) - 0.85 + 0.08 * Math.sin(S.t * 9);
+      // Keep the body over the drop and the interaction point on solid ground.
+      J.s = LAYOUT.chasm.s0 + 0.55; J.l = E.l; J.h = terrainH(E.s - 0.5, 0) - 0.85 + 0.08 * Math.sin(S.t * 9);
       placeAt(jr.g, J.s, J.l, J.h, E.s - 3, 0);
       jr.brush.visible = false;
       return;
     }
     S.savedT += dt;
-    const k = smooth(0, 1, S.savedT);
-    J.s = E.s - 1.5 * k; J.h = terrainH(E.s - 0.5, 0) - 0.85 + 0.85 * k;
+    // Lift clear of the lip before pulling him onto the plateau.
+    const k = smooth(0.38, 1, S.savedT), land = E.s - 1.5;
+    J.s = lerp(S.rescueS, land, k);
+    J.h = lerp(S.rescueH, terrainH(land, E.l), smooth(0, 0.38, S.savedT)) + 0.32 * Math.sin(Math.PI * k);
     placeAt(jr.g, J.s, 0, J.h, S.savedT < 2 ? hs : E.s + 10, S.savedT < 2 ? hl : 6);
     jr.brush.visible = S.savedT > 1.6;
     if (S.savedT > 1.7 && !S.thanked) {                  // up on the ledge, brush in hand: they talk (issue #117)
       S.thanked = true;
       const pit = worldPos((LAYOUT.chasm.s0 + LAYOUT.chasm.s1) / 2, 0, CHASM_LAVA);
       talk(ctx, "thanks", {
-        score: "home", heading: "At the edge", text: "You came back for him", color: "gold",
+        score: "home", heading: "על שפת המצוק", text: "חזרתם לעזור לו", color: "gold",
         start() {
           // he pulled the young villain up onto his own spot: a step back, so they stand face to face
           const P = ctx.P, at = coordsAt(P.pos), js = S.jr.s;
@@ -2231,11 +2351,11 @@ const FurnaceMoon = (() => {
           faceHero(ctx, jrHead());
         },
         lines: [
-          { who: "jr", text: "You... saved me? After everything?", jr: "shy" },
-          { who: "hero", text: "Nobody gets left behind.", hero: "wide", jr: "shy" },
-          { who: "bowser", voice: true, text: "Junior... I'll be back for you!", jr: "point" },
-          { who: "jr", text: "I'll paint you a road home too, Papa!", jr: "wave" },
-          { who: "hero", text: "Let's go home, everybody!", hero: "up", jr: "up", friends: "up", start: () => Characters.cheer() }
+          { who: "jr", text: "אתה… הצלת אותי? אחרי כל מה שעשיתי?", jr: "shy" },
+          { who: "hero", text: "אנחנו לא משאירים אף אחד מאחור.", hero: "wide", jr: "shy" },
+          { who: "bowser", voice: true, text: "ג׳וניור… אני אחזור בשבילך!", jr: "point" },
+          { who: "jr", text: "אני אצייר גם לך דרך הביתה, אבא!", jr: "wave" },
+          { who: "hero", text: "קדימה, כולם הביתה!", hero: "up", jr: "up", friends: "up", start: () => Characters.cheer() }
         ],
         frame(i, t) {
           if (i === 0 || i === 3) return sideShot(jrHead(), heroHead(ctx), i ? -3.4 : 3.4, 0.5, 1.6, 0.2);
@@ -2259,13 +2379,14 @@ const FurnaceMoon = (() => {
     }
   }
   function reachOut(ctx) {
+    S.rescueS = S.jr.s; S.rescueH = S.jr.h;
     S.saved = true; S.savedT = 0;
     if (!ctx.scene("reach-out", {
-      score: "home", heading: "At the edge", text: "You came back for him",
+      score: "home", heading: "על שפת המצוק", text: "חזרתם לעזור לו",
       color: "gold", duration: 1.9, frame: () => cameraShot(ctx.P)
     })) ctx.Audio.victory();
     else Characters.cheer();
-    ctx.toast("Mario takes the young villain's hand.", 2600);
+    ctx.toast("מריו אוחז ביד של באוזר ג׳וניור.", 2600);
   }
 
   // ---- punch: deflect, the young villain, cages, reaching out at the end ----
@@ -2303,7 +2424,7 @@ const FurnaceMoon = (() => {
     if (S.hasDeflect) for (const b of S.balls) if (!b.back && reach(localPos(b.ps, b.pl, b.ph + 0.7), 3.4)) { deflect(b, ctx, up, fwd); return 1; }
     const J = S.jr;
     if (J.phase === "pillar" && J.state === "blind" && reach(localPos(J.s, J.l, J.h + 0.8), 2.8)) { hitJr(ctx, up, fwd); return 1; }
-    if (J.phase === "hang" && !S.saved && dist(c.s, c.l, J.s, J.l) < 2.8) { reachOut(ctx); return 1; }
+    if (J.phase === "hang" && !S.saved && dist(c.s, c.l, LAYOUT.edge.s, LAYOUT.edge.l) < 2.8) { reachOut(ctx); return 1; }
     for (let i = 0; i < LAYOUT.cages.length; i++) {
       const cg = LAYOUT.cages[i];
       if (S.cages[i] === "none" || S.cages[i] === "open" || dist(c.s, c.l, cg.s, cg.l) > 3.2) continue;
@@ -2311,12 +2432,12 @@ const FurnaceMoon = (() => {
       Dust.impact(worldPos(cg.s, cg.l, 1.2), up, fwd, 0.8);
       ctx.Audio.tone(200, 0.1, "square", 0.1);
       once(S.cages[i] === "cracked" ? "needPower" : "cageHard", ctx, S.cages[i] === "cracked"
-        ? "Almost! Hold Punch until your fist glows, then let go."
-        : "Too hard to break... Make Bowser crash into it: stand in front of it and jump aside when he charges.", 6000);
+        ? "כמעט! החזיקו את כפתור האגרוף עד שהאגרוף יזהר ואז שחררו."
+        : "הכלוב קשיח מדי. עמדו מולו וקפצו הצידה כשבאוזר מסתער, כדי שיתנגש בו.", 6000);
       return 1;
     }
     const Bw = S.bowser;
-    if (S.caged && !S.beaten && dist(c.s, c.l, Bw.s, Bw.l) < 3) { Dust.impact(worldPos(Bw.s, Bw.l, 1.2), up, fwd, 0.8); ctx.Audio.tone(160, 0.12, "square", 0.1); once("bowserHard", ctx, S.final ? "Dash into him while he pants after the slam!" : "Bowser is too strong for that. Free your friends first!", 5000); return 1; }
+    if (S.caged && !S.beaten && dist(c.s, c.l, Bw.s, Bw.l) < 3) { Dust.impact(worldPos(Bw.s, Bw.l, 1.2), up, fwd, 0.8); ctx.Audio.tone(160, 0.12, "square", 0.1); once("bowserHard", ctx, S.final ? "זנקו לתוך באוזר כשהוא מתנשף אחרי הרקיעה!" : "באוזר חזק מדי. שחררו קודם את החברים שלכם!", 5000); return 1; }
     return 0;
   }
 
@@ -2324,9 +2445,9 @@ const FurnaceMoon = (() => {
   function once(key, ctx, text, ms) { if (!S.hints[key]) { S.hints[key] = true; ctx.hint(text, ms || 6000); } }
   function updateHints(ctx, s, l) {
     const h = (k, cond, text, ms) => { if (cond) once(k, ctx, text, ms); };
-    h("land", S.t > 0.5 && s < 4, "The Furnace Moon! The lava lake, the volcanoes, Bowser's citadel...\nand the young villain with his brush, right below.", 8000);
-    h("slope", s > 4 && s < 12, "He rolls paint balls down the slope. Dodge them!");
-    h("shore", s > 44 && s < 50 && !S.hasDeflect, "Coins! Collect 8 of them for the shrine by the shore.");
+    h("land", S.t > 0.5 && s < 4, "ירח הכבשן! אגם לבה, הרי געש והמצודה של באוזר…\nוממש למטה מחכה באוזר ג׳וניור עם המכחול.", 8000);
+    h("slope", s > 4 && s < 12, "הוא מגלגל כדורי צבע במורד המדרון. התחמקו מהם!");
+    h("shore", s > 44 && s < 50 && !S.hasDeflect, "מטבעות! אספו 8 כדי לקנות אגרוף הדיפה במזבח שליד החוף.");
   }
   function split(name) { if (S.splits.some(x => x.name === name)) return; const prev = S.splits.length ? S.splits[S.splits.length - 1].t : 0; S.splits.push({ name, t: S.t, seg: S.t - prev }); }
   function checkpointUpdate(ctx, s, l, hh) {
@@ -2348,6 +2469,7 @@ const FurnaceMoon = (() => {
     S.t += dt;
     if (lavaMat) lavaMat.uniforms.time.value = S.t;
     if (volcanoSmoke) volcanoSmoke.material.uniforms.time.value = S.t;
+    if (volcanoBurst) volcanoBurst.material.uniforms.time.value = S.t;
     const c = coordsAt(P.pos), hh = heightAt(P.pos);
     updateShrine(ctx, c.s, c.l);
     updateBridges(dt, ctx, c.s, c.l, hh);
@@ -2418,17 +2540,17 @@ const FurnaceMoon = (() => {
   function abilities() { return { dash: !!S.hasDash }; }
 
   function objective() {
-    if (S.won || S.saved) return "Home together!";
-    if (S.hanging) return "Reach out to the young villain";
-    if (S.beaten) return "The final blow";
-    if (S.final) return S.shieldT > 0 ? "Dash into Bowser after his slam" : (S.delivered ? "Eat the fire mushroom" : "Get past the ring of fire");
-    if (S.caged) return "Free your friends (" + Object.keys(S.freed).length + "/4)";
-    if (S.capture) return "Bowser is trapping your friends!";
-    if (S.introT >= 0) return "Something is coming...";
-    if (S.jr.phase === "pillar" && S.hasDeflect) return "Send the paint back (" + (3 - S.jr.hp) + "/3)";
-    if (S.jr.phase === "pillar" || S.coins >= LAYOUT.shrine.cost) return S.hasDeflect ? "Go up to the young villain" : "Buy the deflect punch at the shrine";
-    if (S.jr.phase !== "slope") return S.coins > 0 ? "Coins for the shrine (" + S.coins + "/" + LAYOUT.shrine.cost + ")" : "Find the real bridge";
-    return "Down into the crater";
+    if (S.won || S.saved) return "חוזרים הביתה יחד!";
+    if (S.hanging) return "הושיטו יד לבאוזר ג׳וניור";
+    if (S.beaten) return "המכה האחרונה";
+    if (S.final) return S.shieldT > 0 ? "זנקו אל באוזר אחרי הרקיעה" : (S.delivered ? "אכלו את פטריית האש" : "עברו את טבעת האש");
+    if (S.caged) return "שחררו את החברים (" + Object.keys(S.freed).length + "/4)";
+    if (S.capture) return "באוזר לוכד את החברים שלכם!";
+    if (S.introT >= 0) return "משהו מתקרב...";
+    if (S.jr.phase === "pillar" && S.hasDeflect) return "הדפו את הצבע בחזרה (" + (3 - S.jr.hp) + "/3)";
+    if (S.jr.phase === "pillar" || S.coins >= LAYOUT.shrine.cost) return S.hasDeflect ? "גשו לבאוזר ג׳וניור" : "קנו אגרוף הדיפה במזבח";
+    if (S.jr.phase !== "slope") return S.coins > 0 ? "מטבעות למזבח (" + S.coins + "/" + LAYOUT.shrine.cost + ")" : "מצאו את הגשר האמיתי";
+    return "רדו אל המכתש";
   }
   // recorded music (js/music.js): "The Volcanic Path" from the landing over the slope, the bridges and
   // the first fight; "The Volcano's Call" from the moment Bowser leaps down until he falls (its first
@@ -2445,7 +2567,7 @@ const FurnaceMoon = (() => {
   function hudText() { const n = (env && env.P && env.P.coins) || 0; return "🌋 " + objective() + (n ? "   🪙 " + n : ""); }
 
   const debug = {
-    get state() { return S; }, layout: LAYOUT,
+    get state() { return S; }, layout: LAYOUT, volcanoes: VOLCANOES, eruptAge: (i, t) => eruptAge(VOLCANOES[i], t === undefined ? S.t : t),
     rockColliders() { const out = []; for (const b of rockGrid.values()) out.push(...b); return out; },
     coordsOf: (p) => coordsAt(p), worldPos, dirAt, query, terrainH, floorAt,
     get coins() { return S.coins; }, get hasDeflect() { return S.hasDeflect; }, get hasDash() { return S.hasDash; },

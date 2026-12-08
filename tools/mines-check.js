@@ -110,13 +110,13 @@ const H = require("./harness");
     return { original, blocked, hint, quick, jumpsBefore, hits, reset: bm.spurWall, resetBlocked };
   });
   c.ok("the wall starts with three visible slabs, triple thickness, and a three-punch hint",
-    r.original.visibleLayers.join() === "true,true,true" && Math.abs(r.original.back - r.original.front - 3.6) < 0.001 && r.hint.includes("Three layers"), r);
+    r.original.visibleLayers.join() === "true,true,true" && Math.abs(r.original.back - r.original.front - 3.6) < 0.001 && r.hint.includes("שלוש שכבות"), r);
   c.ok("walking and a quick punch leave every layer intact", r.blocked <= r.original.front && r.quick.broken === 0, r);
   c.ok("a double jump cannot bypass the intact or partly broken wall",
     r.jumpsBefore.every(s => s <= r.original.front) && r.hits.slice(0, 2).every(h => h.jumps.every(s => s <= h.wall.front)), r);
   c.ok("each charged punch on release peels one visible slab and reports the progress", r.hits.every((h, i) =>
     h.held === i && h.wall.broken === i + 1 && h.wall.visibleLayers.every((visible, j) => visible === (j > i)) &&
-    (i === 2 ? h.feedback === "Wall open!" : h.feedback.includes(`${i + 1}/3`))), r);
+    (i === 2 ? h.feedback === "נפתח מעבר בקיר!" : h.feedback.includes(`${i + 1} מתוך 3`))), r);
   c.ok("the first two hits leave a solid barrier and only the third opens the passage",
     r.hits.slice(0, 2).every((h, i) => !h.wall.gone && h.reached <= h.wall.front &&
       Math.abs(h.wall.front - r.original.front - (i + 1) * 1.2) < 0.001) &&
@@ -242,11 +242,68 @@ const H = require("./harness");
   await shot("rescue");
   r = Object.assign(r, await ev(() => {
     const d = window.__dbg, bm = d.BasaltMines.debug;
-    for (let i = 0; i < 60 * 7; i++) d.step(1);
-    return { rubbleGone: bm.state.rubbleMesh.visible === false, dk: bm.state.dk.state };
+    return { strikes: [bm.rubble] };
+  }));
+  // Measure actual posed GLB triangles, not only the stand-in driver angles.
+  const skinSamples = [];
+  const skinProbe = async () => ev(() => {
+    const dk = window.__dbg.BasaltMines.debug.models().dk;
+    dk.updateMatrixWorld(true);
+    let meshes=0, maxRatio=1, stretched=0, edges=0, invalid=0;
+    dk.traverse(m => {
+      if (!m.isSkinnedMesh) return;
+      meshes++;
+      const g=m.geometry, p=g.attributes.position, idx=g.index;
+      const rest=[], posed=[];
+      for(let i=0;i<p.count;i++){
+        const v=new THREE.Vector3().fromBufferAttribute(p,i);
+        rest.push(v.clone()); posed.push(m.boneTransform(i,v));
+      }
+      const n=idx?idx.count:p.count;
+      for(let i=0;i<n;i+=3) for(let j=0;j<3;j++){
+        const a=idx?idx.getX(i+j):i+j,b=idx?idx.getX(i+(j+1)%3):i+(j+1)%3;
+        const len=rest[a].distanceTo(rest[b]);
+        if(len<0.025)continue;
+        const ratio=posed[a].distanceTo(posed[b])/len;
+        if(!Number.isFinite(ratio)){invalid++;continue;}
+        edges++; maxRatio=Math.max(maxRatio,ratio); if(ratio>2.5)stretched++;
+      }
+    });
+    return {meshes,edges,maxRatio,stretched,invalid};
+  });
+  for (let hit = 1; hit <= 3; hit++) {
+    await ev(target => {
+      const d=window.__dbg, bm=d.BasaltMines.debug;
+      const wind=5.7+(target-1+0.34)*1.15;
+      for(let i=0;i<720 && bm.state.rescueT<wind;i++) d.step(1);
+    },hit);
+    skinSamples.push(await skinProbe());
+    await shot("dk-windup-" + hit);
+    r.strikes.push(await ev(target => {
+      const d = window.__dbg, bm = d.BasaltMines.debug;
+      for (let i = 0; i < 60 * 12 && bm.rubble.hits < target; i++) d.step(1);
+      return bm.rubble;
+    }, hit));
+    skinSamples.push(await skinProbe());
+    await shot("dk-hit-" + hit);
+  }
+  r = Object.assign(r, await ev(() => {
+    const d = window.__dbg, bm = d.BasaltMines.debug;
+    for (let i = 0; i < 60 * 5 && (bm.state.dk.state === "holding" || Drama.locked); i++) d.step(1);
+    return { rubbleGone: !bm.rubble.blocked && bm.rubble.rocks === 0, dk: bm.state.dk.state };
   }));
   c.ok("right switch: the cart reaches DK and the rescue starts", r.arrived && r.count === 1, r);
   c.ok("rescue uses the chamber framing", r.shot === "rescue", r);
+  c.ok("DK clears exactly three rock columns on separate hits",
+    r.strikes.map(x => x.hits).join() === "0,1,2,3" &&
+    r.strikes.map(x => x.rocks).join() === "9,6,3,0" &&
+    r.strikes.map(x => x.blocked).join() === "true,true,true,false", r.strikes);
+  c.ok("DK alternates arms, then strikes with both",
+    r.strikes.length === 4 && r.strikes[1].arms[0] < -1.2 && r.strikes[1].arms[1] > -0.5 &&
+    r.strikes[2].arms[1] < -1.2 && r.strikes[2].arms[0] > -0.5 &&
+    r.strikes[3].arms.every(a => a < -1.2), r.strikes);
+  c.ok("Detached rocks remain moving at impact and elbows extend", r.strikes.slice(1).every(x => x.moving >= 3 && x.elbows.some(a => a < 0.25)), r.strikes);
+  if (!process.argv.includes("--code-models")) c.ok("DK GLB has finite posed geometry and no extreme triangle stretching", skinSamples.every(x => x.meshes > 0 && x.edges > 0 && x.invalid === 0 && x.maxRatio < 5), skinSamples);
   c.ok("DK clears the rubble and walks out", r.rubbleGone && (r.dk === "walk" || r.dk === "waiting"), r);
 
   r = await ev(() => {

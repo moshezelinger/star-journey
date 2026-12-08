@@ -125,20 +125,20 @@ async function openPaused(query) {
       };
       d.goTo(1);
       d.place(9, 0, .08); d.step(1);
-      inspect("Power Punch", P.hasPower);
+      inspect("אגרוף עוצמה", P.hasPower);
 
       d.goTo(2);
       const sw = d.InkSwamp.debug;
       sw.skipIntro();
       d.place(sw.layout.yoshi.s, sw.layout.yoshi.l, .2); d.step(1);
-      inspect("Yoshi Ride", sw.mounted);
+      inspect("רכיבה על יושי", sw.mounted);
       d.InkSwamp.reset();
 
       d.goTo(3);
       d.place(L.slope.s1 + 2, 0, .5); d.step(1);
       f.state.coins = L.shrine.cost;
       d.place(L.shrine.s, L.shrine.l - 1.6, .3); d.step(1);
-      inspect("Deflect Punch", f.hasDeflect);
+      inspect("אגרוף הדיפה", f.hasDeflect);
 
       f.state.slabCoins = L.dashCost - 1;
       const slab = L.slabs[0];
@@ -149,7 +149,7 @@ async function openPaused(query) {
       f.state.dkT = .9;
       d.step(1);
       d.place(slab.s, slab.l + .6, .3); d.step(1);
-      inspect("Dash", f.hasDash);
+      inspect("זינוק", f.hasDash);
 
       f.state.delivered = true;
       d.place(L.bank.s, L.bank.l, .3); d.step(1);
@@ -231,19 +231,38 @@ async function openPaused(query) {
       startTransition(2);
       const launch = Drama.lastCue;
       const seen = new Set();
+      let brush = false, blob = false;
       while (d.state === "PLANET_TRANSITION") {
         updateTransition(1 / 60);
         seen.add(Drama.lastCue);
+        brush ||= villain.g.visible && villain.tip.material.emissiveIntensity > 1.5;
+        blob ||= villainPaint.visible;
       }
       const arrival = Drama.id;
-      d.step(91);
-      const curse = Drama.id;
+      const spawn = P.pos.clone();
+      const captions = [];
+      const held = Drama.pauseWorld;
+      const title = document.getElementById("storyCueTitle");
+      for (const frames of [25, 170, 160, 150]) { d.step(frames); captions.push(title.textContent); }
+      const stayed = P.pos.distanceTo(spawn) < 0.01;
+      d.step(130);
+      const returned = !Drama.locked && InkSwamp.debug.state.marioScene === "away" && !InkSwamp.debug.mounted;
+      goToStar(2);
+      d.step(34);
+      Drama.dismiss();
+      const skipped = !Drama.locked && InkSwamp.debug.state.marioScene === "away";
+      goToStar(2);
+      d.step(2);
       goToStar(3);
       const reset = !Drama.locked && !document.body.classList.contains("story-playing");
-      return { launch, seen: [...seen], arrival, curse, reset, planet: d.active.name };
+      return { launch, seen: [...seen], brush, blob, arrival, held, stayed, captions, returned, skipped, reset, planet: d.active.name };
     });
-    c.ok("flight plays launch, ambush and a destination melody", trip.launch === "launch" && trip.seen.includes("danger") && trip.seen.includes("curse") && trip.seen.includes("swamp") && trip.arrival === "arrival", trip);
-    c.ok("landing leads into the curse scene, star selection clears it", trip.curse === "swamp-curse" && trip.reset && trip.planet === "Furnace Moon", trip);
+    c.ok("the raised brush and paint throw lead straight into the transformation",
+      trip.launch === "launch" && trip.seen.includes("danger") && trip.seen.includes("curse") && trip.brush && trip.blob && trip.arrival === "swamp-curse", trip);
+    c.ok("four story beats play with Luigi held still, then hand control back",
+      trip.held && trip.stayed && trip.returned && ["הצבע של באוזר ג׳וניור פגע בך", "הצבע לא יורד", "מי אתה", "אעקוב אחרי העקבות שלו"].every((line, i) => trip.captions[i].includes(line)), trip);
+    c.ok("the transformation can be skipped or cleared by selecting another star",
+      trip.skipped && trip.reset && trip.planet === "Furnace Moon", trip);
 
     const boss = await h.page.evaluate(() => {
       const d = window.__dbg, f = d.FurnaceMoon.debug;

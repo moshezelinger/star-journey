@@ -566,6 +566,7 @@ const BasaltMines = (() => {
     for (let k = 0; k < 9; k++) {
       const r = add(rub, new THREE.Mesh(kitGeometry("boulder", () => new THREE.DodecahedronGeometry(1.25, 0)), kitMaterial(0x4f4a5a)), (k % 3 - 1) * 3, 1.0 + Math.floor(k / 3) * 1.9, (k % 2) * 0.3);
       r.scale.setScalar(1.1 + 0.3 * Math.sin(k * 3.1));
+      r.userData.home = r.position.clone();
     }
     group.add(put(rub, (LAYOUT.rubble.s0 + LAYOUT.rubble.s1) / 2, 0, floorH(LAYOUT.rubble.s0)));
     colliders.push(rub);
@@ -760,19 +761,23 @@ const BasaltMines = (() => {
     S.rescued = false; S.rescueT = 0; S.rescueCount = 0; S.beamWarnT = 0; S.beamWarns = 0;
     S.jr = { state: "off", t: 0 }; S.gateOpen = false;
     S.luigi = { state: "landing", t: 0 };
-    S.dk = { state: "holding", s: LAYOUT.dk.s, l: LAYOUT.dk.l };
+    S.dk = { state: "holding", s: LAYOUT.dk.s, l: LAYOUT.dk.l, hits: 0 };
     S.stones = []; S.monkeys = LAYOUT.monkeys.map(() => ({ t: 1.0, fled: false, fleeT: 0 }));
     for (const b of breakables) { b.solid.gone = false; if (b.mesh) b.mesh.visible = true; }
     spurWall.broken = 0; refreshSpurWall();
-    rubbleSolid.gone = false; if (S.rubbleMesh) S.rubbleMesh.visible = true;
+    rubbleSolid.gone = false;
+    if (S.rubbleMesh) {
+      S.rubbleMesh.visible = true;
+      S.rubbleMesh.children.forEach(rock => { rock.visible = true; rock.position.copy(rock.userData.home); rock.rotation.set(0,0,0); rock.userData.flight = null; });
+    }
     cartSolid.cs = LAYOUT.cart.s; cartSolid.cl = 0;
-    dkSolid.cs = LAYOUT.dk.s; dkSolid.cl = 0;
+    dkSolid.cs = LAYOUT.dk.s; dkSolid.cl = 0; dkSolid.gone = false;
     for (const c of coins) { c.taken = false; c.holder.visible = !c.hidden; if (c.hidden) c.revealed = false; }
     if (S.glove) { S.shrine.visible = true; }
     if (group) {
       placeAt(luigi.g, 1.5, 2.6, 0, 6, 2.6); luigi.g.visible = true;
       placeAt(dk.g, LAYOUT.dk.s, LAYOUT.dk.l, floorH(LAYOUT.dk.s), LAYOUT.dk.s - 5, 0);
-      dk.arms.forEach((a, i) => { a.rotation.z = (i ? -1 : 1) * 0.35; });
+      dk.arms.forEach((a, i) => { a.rotation.x = 0; a.rotation.z = (i ? -1 : 1) * 0.35; a.userData.rescuePose = false; dk.elbows[i].rotation.x = 0; });
       dkBeam.visible = true; spareBeam.visible = false;
       jr.g.visible = false;
       for (const m of S.stoneMeshes) m.visible = false;
@@ -817,7 +822,7 @@ const BasaltMines = (() => {
         e.state = "stuck"; e.t = 0; speed = 0;
         ctx.Audio.boom(); ctx.shake(0.12);
         ctx.Particles.spawn(worldPos(e.s + e.fs * 1.2, e.l + e.fl * 1.2, 0.4), 0x8a8070, 14, 3);
-        once("beetleStuck", ctx, P.hasPower ? "It's stuck! Hit its glowing back with a Power Punch." : "It's stuck! Its back is cracked.");
+        once("beetleStuck", ctx, P.hasPower ? "החיפושית נתקעה! תנו אגרוף עוצמה לגב הזוהר שלה." : "החיפושית נתקעה! השריון שלה סדוק בגב.");
       }
     } else if (e.state === "stuck") {
       if (e.t > TUNE.beetle.stuckTime) { e.state = "recover"; e.t = 0; }
@@ -882,7 +887,7 @@ const BasaltMines = (() => {
       if (Math.hypot(hs - st.s, hl - st.l) < st.r + 0.55 && hh - f < 2 * st.r + 0.1 && P.invuln <= 0) {
         ctx.Audio.effect("wall", { pos: P.pos, mass: 1.6, force: 1.1 });
         ctx.hurt(GameShared.projectTangent(localPos(hs - 3, hl, 0).sub(localPos(hs, hl, 0)), dirAt(hs, hl)));
-        once("stoneHit", ctx, "Duck into the alcoves with the lanterns when the stones come!");
+        once("stoneHit", ctx, "כשהאבנים מתגלגלות, תפסו מחסה בגומחות עם העששיות!");
       }
       keep.push(st);
     }
@@ -917,8 +922,8 @@ const BasaltMines = (() => {
           ctx.Audio.effect("metalCrash", { pos: worldPos(p.s, p.l, floorH(p.s) + 1) }); ctx.shake(0.25);
           ctx.Particles.spawn(worldPos(p.s, p.l, floorH(p.s) + 1.5), 0xc8955a, 26, 5);
           ctx.cue("wrong");
-          ctx.toast("Crash! Wrong tunnel.", 1800);
-          ctx.hint("The thuds come from the straight tunnel.\nWalk up to Luigi to switch the track, then free the cart again.", 7000);
+          ctx.toast("בום! זו המנהרה הלא נכונה.", 1800);
+          ctx.hint("החבטות מגיעות מהמנהרה הישרה.\nגשו ללואיג׳י כדי להחליף מסילה, ואז שחררו שוב את העגלה.", 7000);
         }
       } else {
         c.s += c.v * dt;
@@ -952,7 +957,7 @@ const BasaltMines = (() => {
       S.luigiLatch = true; S.switchStraight = !S.switchStraight; S.switchCount++; S.pullT = 0;
       const lever = LAYOUT.lever;
       ctx.Audio.effect("lever", { pos: worldPos(lever.s, lever.l, LAYOUT.floorTop + 0.7) });
-      ctx.toast(S.switchStraight ? "Luigi: Straight ahead, to the thuds!" : "Luigi: Track to the right.", 1800);
+      ctx.toast(S.switchStraight ? "לואיג׳י: ישר קדימה, לכיוון החבטות!" : "לואיג׳י: המסילה פונה ימינה.", 1800);
     }
     if (d > 3.6) S.luigiLatch = false;
     S.pullT = (S.pullT || 0) + dt;
@@ -963,7 +968,12 @@ const BasaltMines = (() => {
   }
   function updateLuigi(dt, P, ctx, hs, hl) {
     const st = S.luigi; st.t += dt;
-    if (st.state === "landing") {
+    if (S.rescued && S.dk.state === "holding") {
+      const k = smooth(0, 3.4, S.rescueT);
+      const retreat = S.rescueT >= DK_STRIKE_START && S.rescueT < DK_STRIKE_END ? 0.65 * Math.sin(Math.PI * clamp(((S.rescueT - DK_STRIKE_START) % DK_STRIKE_PERIOD) / DK_STRIKE_PERIOD, 0, 1)) : 0;
+      const s = LAYOUT.luigi.s + (128.3 - LAYOUT.luigi.s) * k - retreat, l = LAYOUT.luigi.l + 2.6 * k;
+      placeAt(luigi.g, s, l, floorH(s), S.dk.s, S.dk.l);
+    } else if (st.state === "landing") {
       placeAt(luigi.g, 1.5, 2.6, 0, hs, hl);
       if (st.t > 4.5) { st.state = "run"; st.t = 0; st.s = 1.5; }
     } else if (st.state === "run") {                  // he runs ahead along the route and on into the mine
@@ -1009,41 +1019,127 @@ const BasaltMines = (() => {
     if (S.rescued) return;
     S.rescued = true; S.rescueT = 0; S.rescueCount++;
     split("rescue");
-    ctx.toast("The beams reached DK!", 2400);
-    if (!ctx.scene("mine-cart", {
-      score: "solve", heading: "Basalt Mines", text: "The cart brought a spare beam",
-      duration: 2.05, frame: () => cameraShot(ctx.P)
-    })) ctx.Audio.gate();
+    ctx.Audio.gate(); // no dialogue overlay over the physical performance
+  }
+  // The existing arm drivers feed both the code ape and the installed model.
+  // Each swing winds back, makes contact, then recoils; only contact removes rocks.
+  const DK_STRIKE_START = 5.7, DK_STRIKE_PERIOD = 1.15, DK_CONTACT = 0.60;
+  const DK_STRIKE_END = DK_STRIKE_START + 3 * DK_STRIKE_PERIOD;
+  const DK_CALL_END = DK_STRIKE_END + 1.15;
+  const DK_COLUMNS = [2, 0, 1]; // side, opposite side, centre (the passage stays blocked)
+  function dkRestArms() {
+    dk.arms.forEach((a, i) => { a.rotation.x = 0; a.rotation.z = (i ? -1 : 1) * 2.8; a.userData.rescuePose = false; dk.elbows[i].rotation.x = 0; });
+  }
+  function dkRubbleHit(ctx, n) {
+    const rocks = S.rubbleMesh.children;
+    for (let row = 0; row < 3; row++) {
+      const rock = rocks[row * 3 + DK_COLUMNS[n]];
+      const at = rock.getWorldPosition(new V3());
+      const side = DK_COLUMNS[n] === 0 ? -1 : DK_COLUMNS[n] === 2 ? 1 : (row % 2 ? -1 : 1);
+      rock.userData.flight = { v: new V3(side * (4.8 + row * 0.6), 2.2 + row * 0.65, -3.4 - row * 0.5),
+        spin: new V3(2.4 + row, side * 1.8, side * 3.1), age: 0 };
+      GameFx.debris(at, 0x4f4a5a, n === 2 ? 8 : 5, n === 2 ? 6 : 4, 0.85);
+    }
+    const at = rocks[DK_COLUMNS[n]].getWorldPosition(new V3());
+    const up = at.clone().sub(center).normalize();
+    const forward = GameShared.projectTangent(T, up);
+    Dust.impact(at, up, forward, 1.45, 0xa89a88);
+    ctx.Audio.effect("shatter", { pos: at, force: n === 2 ? 1.5 : 0.9, mass: 2 });
+    ctx.shake(n === 2 ? 0.40 : 0.19);
+    Characters.startle();
+    ctx.Particles.spawn(at, 0x8a8070, n === 2 ? 26 : 12, 4);
+    if (n === 2) rubbleSolid.gone = true;
+  }
+  // Simulate the actual nine meshes, in the wall's local frame. +Z faces the chamber.
+  function updateRubble(dt) {
+    for (const rock of S.rubbleMesh.children) {
+      const f = rock.userData.flight;
+      if (!f || f.settled) continue;
+      f.age += dt;
+      f.v.y -= 13 * dt;
+      rock.position.addScaledVector(f.v, dt);
+      rock.rotation.x += f.spin.x * dt; rock.rotation.y += f.spin.y * dt; rock.rotation.z += f.spin.z * dt;
+      const radius = 0.92 * rock.scale.x;
+      if (rock.position.y < radius) {
+        rock.position.y = radius;
+        if (f.v.y < 0) f.v.y *= -0.28;
+        f.v.x *= Math.exp(-3.6 * dt); f.v.z *= Math.exp(-3.6 * dt);
+        f.spin.multiplyScalar(Math.exp(-4 * dt));
+      }
+      if (Math.abs(rock.position.x) > 5.8) { rock.position.x = Math.sign(rock.position.x) * 5.8; f.v.x *= -0.22; }
+      if (f.age > 2.8 || (f.age > 0.6 && f.v.length() < 0.2)) {
+        f.settled = true; f.v.set(0,0,0); f.spin.set(0,0,0);
+      }
+    }
+  }
+  function dkCall(t, hs, hl, after) {
+    const k = smooth(0, 0.28, t) * (1 - smooth(0.85, 1.15, t));
+    placeAt(dk.g, S.dk.s, 0, floorH(S.dk.s), Math.min(hs, S.dk.s - 3), hl);
+    const a = dk.arms[1]; a.userData.rescuePose = true;
+    a.rotation.z = -2.8 + 1.05 * k;
+    a.rotation.x = -0.85 * k;
+    dk.elbows[1].rotation.x = (0.8 + 0.5 * Math.sin(t * 13)) * k;
+    if (after) dk.elbows[1].rotation.x += 0.35 * k;
+  }
+  function dkStrikePose(t) {
+    const u = clamp((t - DK_STRIKE_START) / DK_STRIKE_PERIOD, 0, 3);
+    const n = Math.min(2, Math.floor(u)), phase = u - n;
+    const wind = smooth(0, 0.34, phase);
+    const thrust = smooth(0.34, DK_CONTACT, phase);
+    const recover = smooth(DK_CONTACT + 0.06, 1, phase);
+    const angle = (0.62 * wind - 2.05 * thrust) * (1 - recover);
+    dk.arms.forEach((a, i) => {
+      // Wall-local +X is character-local -X when he faces the exit.
+      const striking = n === 2 || i === n;
+      a.userData.rescuePose = true;
+      a.rotation.x = striking ? angle : -0.24 * wind * (1 - recover);
+      dk.elbows[i].rotation.x = striking ? (1.45 * wind - 1.32 * thrust) * (1 - recover) : 0.45 * wind * (1 - recover);
+      a.rotation.z = (i ? -1 : 1) * (2.8 + (striking ? 0.23 * thrust * (1 - recover) : 0));
+    });
+    const lateral = (n === 0 ? 0.85 : n === 1 ? -0.85 : 0) * Math.sin(Math.PI * phase);
+    const lean = 0.24 * thrust * (1 - recover);
+    S.dk.s = LAYOUT.rubble.s0 - 1.65 + lean;
+    S.dk.l = lateral;
+    placeAt(dk.g, S.dk.s, lateral, floorH(S.dk.s) - 0.16 * wind * (1 - thrust), S.dk.s + 5, lateral + (n === 0 ? -0.5 : n === 1 ? 0.5 : 0) * wind * (1 - thrust));
+    dkSolid.cs = S.dk.s; dkSolid.cl = lateral;
   }
   function updateRescue(dt, P, ctx, hs, hl) {
     if (!S.rescued) return;
     S.rescueT += dt;
+    updateRubble(dt);
     const t = S.rescueT, f = floorH(LAYOUT.dk.s);
-    if (t < 2.4) {                                   // DK takes a spare beam from the cart and props the roof
-      const k = smooth(0.4, 2.4, t);
-      spareBeam.visible = t > 0.4;
-      const a = localPos(LAYOUT.cartStop, 0, f + 2.2), b = localPos(LAYOUT.dk.s - 0.2, 1.7, LAYOUT.slab.bottom - 1.5);
-      spareBeam.position.copy(a).lerp(b, k);
-      spareBeam.quaternion.copy(dkBeam.quaternion);
+    if (t < 2.4) {
+      // A cart-mounted screw prop takes the roof load. Its foot stays bolted
+      // to the cart deck throughout extension, so no timber floats through air.
+      const height = (LAYOUT.slab.bottom - floorH(LAYOUT.cartStop) - 1.6);
+      const length = 0.45 + (height - 0.45) * smooth(0.4, 2.2, t);
+      spareBeam.visible = true;
+      spareBeam.scale.y = length / 3;
+      put(spareBeam, LAYOUT.cartStop, 0, floorH(LAYOUT.cartStop) + 1.6 + length / 2);
     } else if (t < 3.4) {
       dk.arms.forEach((a, i) => { a.rotation.z = (i ? -1 : 1) * (0.35 + 2.45 * smooth(2.4, 3.4, t)); });
-    } else if (t < 5.0) {                            // he steps to the rubble and smashes it
-      S.dk.s = LAYOUT.dk.s + 3.2 * smooth(3.4, 4.6, t);
+    } else if (t < 4.55) {
+      dkCall(t - 3.4, hs, hl, false);
+    } else if (t < DK_STRIKE_START) {
+      S.dk.s = LAYOUT.dk.s + (LAYOUT.rubble.s0 - 1.65 - LAYOUT.dk.s) * smooth(4.55, DK_STRIKE_START, t);
       placeAt(dk.g, S.dk.s, 0, floorH(S.dk.s), S.dk.s + 5, 0);
       dkSolid.cs = S.dk.s;
-      if (t > 4.6 && !rubbleSolid.gone) {
-        rubbleSolid.gone = true; S.rubbleMesh.visible = false;
-        ctx.Audio.boom(); ctx.shake(0.4);
-        ctx.Particles.spawn(worldPos(137.4, 0, floorH(137.4) + 2), 0x8a8070, 40, 6);
+      dkRestArms();
+    } else if (t < DK_STRIKE_END || S.dk.state === "holding") {
+      // Count crossed contact thresholds even if a frame runs late.
+      if (t < DK_STRIKE_END) dkStrikePose(t);
+      while (S.dk.hits < 3 && t >= DK_STRIKE_START + (S.dk.hits + DK_CONTACT) * DK_STRIKE_PERIOD) {
+        dkRubbleHit(ctx, S.dk.hits++);
       }
-    } else if (S.dk.state === "holding") {
+      if (t < DK_STRIKE_END) return;
+      dkRestArms();
+      if (t < DK_CALL_END) { dkCall(t - DK_STRIKE_END, hs, hl, true); return; }
+      S.dk.l = 0;
       S.dk.state = "walk";
-      ctx.scene("mine-rescue", {
-        score: "reunion", heading: "The roof holds", text: "The way out is clear",
-        duration: 1.5, frame: () => ctx.subjectFrame(dk.g.getWorldPosition(new V3()).addScaledVector(dirAt(S.dk.s, 0), 1.45), 8, 1.7, -1.6)
-      });
-      ctx.toast("DK joins the journey!", 2600);
-      ctx.hint("Follow DK out of the mine, back to the daylight.", 6000);
+      ctx.Audio.gate();
+      Characters.cheer();
+      ctx.toast("דונקי קונג מצטרף למסע!", 2600);
+      ctx.hint("צאו בעקבות דונקי קונג אל אור היום.", 6000);
     }
     if (S.dk.state === "walk") {                     // DK walks out ahead and waits by the launch pad
       S.dk.s = Math.min(LAYOUT.pad.s - 2.5, S.dk.s + 5 * dt);
@@ -1059,9 +1155,9 @@ const BasaltMines = (() => {
     if (j.state === "off") {
       if (S.rescued && S.dk.state !== "holding" && hs > 152) {
         j.state = "aim"; j.t = 0; jr.g.visible = true;
-        ctx.toast("The young villain!", 2400);
+        ctx.toast("באוזר ג׳וניור!", 2400);
         if (!ctx.scene("mine-villain", {
-          score: "danger", heading: "At the launch pad", text: "Watch the brush",
+          score: "danger", heading: "במשטח השיגור", text: "שימו לב למכחול",
           color: "violet", duration: 1.7, start: Characters.startle, frame: () => cameraShot(P)
         })) ctx.Audio.roar();
         split("villain");
@@ -1074,7 +1170,7 @@ const BasaltMines = (() => {
       jr.g.position.addScaledVector(jr.g.position.clone().normalize(), Math.max(0, 1.6 - j.t * 3));
       jr.brush.rotation.x = -1.2 * smooth(0, 1, j.t);
       jr.tip.material.emissiveIntensity = 0.6 + 1.4 * smooth(0.5, 1.8, j.t);
-      if (j.t > 0.8 && !j.taunt) { j.taunt = true; ctx.hint("He is aiming his brush at you!\nThen he laughs and flies off along the launch path...", 5000); ctx.Audio.fire(); }
+      if (j.t > 0.8 && !j.taunt) { j.taunt = true; ctx.hint("הוא מכוון אליכם את המכחול!\nואז הוא צוחק וממריא לאורך מסלול השיגור...", 5000); ctx.Audio.fire(); }
       if (j.t > 2.4) { j.state = "leave"; j.t = 0; ctx.Particles.spawn(jr.tip.getWorldPosition(new V3()), 0xb050ff, 20, 3); }
     } else if (j.state === "leave") {
       placeAt(jr.g, J.s, J.l, 1.5 * j.t * j.t * 4, hs, hl);
@@ -1083,8 +1179,8 @@ const BasaltMines = (() => {
       if (j.t > 0.8 && !S.gateOpen) {
         S.gateOpen = true;
         ctx.revealGate();
-        ctx.toast("He flew off! The gate is open.", 2600);
-        ctx.hint("Step into the gate with Luigi and DK.\nWatch out for him on the way!", 6000);
+        ctx.toast("הוא עף מכאן! השער פתוח.", 2600);
+        ctx.hint("היכנסו לשער עם לואיג׳י ודונקי קונג.\nהיזהרו מבאוזר ג׳וניור בדרך!", 6000);
       }
     }
   }
@@ -1121,7 +1217,7 @@ const BasaltMines = (() => {
         if (b.kind === "wall") {
           b.broken++; refreshSpurWall();             // only one slab per completed swing
           const left = sp.wallLayers - b.broken;
-          ctx.toast(left === 0 ? "Wall open!" : `${b.broken}/${sp.wallLayers} layers broken · ${left} left`, 2200);
+          ctx.toast(left === 0 ? "נפתח מעבר בקיר!" : `שברתם ${b.broken} מתוך ${sp.wallLayers} שכבות · נותרו ${left}`, 2200);
         } else {
           b.solid.gone = true; b.mesh.visible = false;
         }
@@ -1129,14 +1225,14 @@ const BasaltMines = (() => {
         Dust.impact(wp, up, fwd, 1.45, 0xc9bcb4);
         GameFx.debris(wp, 0x55505e, b.kind === "wall" || b.kind === "grotto" ? 18 : 12, 6, 1.3);          // chunks that fall and bounce
         if (b.gold) GameFx.debris(wp, 0xffc23a, 5, 5, 0.8);
-        if (b.gold) { for (const c of S.veinCoins) { c.holder.visible = true; c.revealed = true; } ctx.toast("A gold vein! Coins!", 1600); ctx.Audio.collect(); }
-        if (b.kind === "grotto") ctx.toast("A hidden grotto!", 1600);
-        if (b.kind === "block") { S.cart.state = "rolling"; S.cart.v = 0.5; S.cart.t = 0; ctx.toast("The cart is rolling!", 1400); }
+        if (b.gold) { for (const c of S.veinCoins) { c.holder.visible = true; c.revealed = true; } ctx.toast("עורק זהב! מטבעות!", 1600); ctx.Audio.collect(); }
+        if (b.kind === "grotto") ctx.toast("מערה נסתרת!", 1600);
+        if (b.kind === "block") { S.cart.state = "rolling"; S.cart.v = 0.5; S.cart.t = 0; ctx.toast("העגלה מתגלגלת!", 1400); }
       } else {
         ctx.Audio.effect("wall", { pos: wp, force: 0.95 });
         Dust.impact(wp, up, fwd, 0.78);
         P.vel.addScaledVector(fwd, -6);
-        once("tooHard", ctx, P.hasPower ? "Too hard for a quick punch.\nHold Punch until your fist glows, then let go!" : "Clang! This rock is too hard. Maybe the glowing glove can help.", 6500);
+        once("tooHard", ctx, P.hasPower ? "הסלע קשה מדי לאגרוף מהיר.\nהחזיקו את כפתור האגרוף עד שהאגרוף יזהר, ואז שחררו." : "קלאנג! הסלע קשה מדי. אולי הכפפה הזוהרת תעזור.", 6500);
       }
     }
     // the beetle: armour in front, a cracked back when it is stuck
@@ -1157,7 +1253,7 @@ const BasaltMines = (() => {
           Dust.impact(bp.clone().add(center), up, fwd, 0.8);
           ctx.strike(bp.clone().add(center), false);
           if (e.state !== "stuck") { e.knock = power ? 3 : 1.5; }
-          once("beetleArmour", ctx, e.state === "stuck" ? "Hold Punch to charge, then hit its cracked back!" : "Its front is armoured. Step aside so it misses and gets stuck.", 6500);
+          once("beetleArmour", ctx, e.state === "stuck" ? "החזיקו את כפתור האגרוף לטעינה, ואז הכו בגב הסדוק!" : "השריון מגן עליה מלפנים. זוזו הצידה כשהיא מסתערת כדי שתפספס ותיתקע.", 6500);
         }
       }
     }
@@ -1172,8 +1268,8 @@ const BasaltMines = (() => {
         hit++; S.beamWarns++; S.beamWarnT = 1.2;
         ctx.Audio.boom(); ctx.shake(0.45);
         Dust.impact(dp.clone().add(center), up, fwd, 0.94, 0xc9bcb4);
-        ctx.toast("Careful! The roof is shaking.", 1800);
-        ctx.hint("Don't break DK's beam, it holds up the roof!\nFind another beam for him.", 7000);
+        ctx.toast("זהירות! התקרה רועדת.", 1800);
+        ctx.hint("הקורה של דונקי קונג מחזיקה את התקרה.\nמצאו לו קורה אחרת בלי לשבור אותה.", 7000);
       }
     }
     return hit;
@@ -1193,12 +1289,12 @@ const BasaltMines = (() => {
       if (Math.hypot(hs - LAYOUT.shrine.s, hl - LAYOUT.shrine.l) < 1.7 && hh < 2.5) {
         P.hasPower = true; S.shrine.visible = false;
         shrineSolid.gone = true;
-        if (!ctx.celebrateAbility("Power Punch", "gold", 0xffa040)) {
+        if (!ctx.celebrateAbility("אגרוף עוצמה", "gold", 0xffa040)) {
           ctx.Audio.victory();
           ctx.Particles.spawn(worldPos(LAYOUT.shrine.s, 0, 1.5), 0xffa040, 40, 5);
         }
-        ctx.toast("Power Punch!", 2400);
-        ctx.hint(ctx.isTouch ? "Hold the Punch button until your fist glows, then let go.\nA Power Punch breaks cracked rock." : "Hold J (or F) until your fist glows, then let go.\nA Power Punch breaks cracked rock.", 9000);
+        ctx.toast("אגרוף עוצמה!", 2400);
+        ctx.hint(ctx.isTouch ? "החזיקו את כפתור האגרוף עד שהאגרוף יזהר, ואז שחררו.\nאגרוף עוצמה שובר סלע סדוק." : "החזיקו את J או F עד שהאגרוף יזהר, ואז שחררו.\nאגרוף עוצמה שובר סלע סדוק.", 9000);
         split("glove");
       }
     }
@@ -1209,8 +1305,8 @@ const BasaltMines = (() => {
         c.taken = true; c.holder.visible = false; S.coins++;
         P.coins = (P.coins || 0) + 1;                  // coins carry over to stars 3 and 4 (abilities)
         ctx.Audio.collect();
-        if (P.coins % 10 === 0 && P.health < 3) { P.health++; ctx.cue("heart"); ctx.toast("10 coins: a heart back!", 1600); }
-        else if (P.coins % 10 === 0) ctx.toast(P.coins + " coins!", 1200);
+        if (P.coins % 10 === 0 && P.health < 3) { P.health++; ctx.cue("heart"); ctx.toast("10 מטבעות החזירו לכם לב!", 1600); }
+        else if (P.coins % 10 === 0) ctx.toast(P.coins + " מטבעות!", 1200);
         ctx.Particles.spawn(worldPos(c.s, c.l, terrainH(c.s, c.l) + 1), 0xffd84a, 8, 2.5);
         env.refreshHud && env.refreshHud();
       }
@@ -1220,16 +1316,16 @@ const BasaltMines = (() => {
   // ---- hints, checkpoints, splits ----
   function updateHints(P, ctx, s, l) {
     const h = (k, cond, text, ms) => { if (cond) once(k, ctx, text, ms); };
-    h("land", s < 6 && S.t > 1, "Boom, boom, boom... three thuds from inside the mountain!\nLuigi: \"Someone is knocking. I'll find a way in!\"", 7000);
-    h("glove", s > 5 && s < 12 && !P.hasPower, "A glowing glove on the shrine. Grab it!");
+    h("land", s < 6 && S.t > 1, "בום, בום, בום... שלוש חבטות מתוך ההר!\nלואיג׳י: ״מישהו דופק. אני אמצא דרך להיכנס!״", 7000);
+    h("glove", s > 5 && s < 12 && !P.hasPower, "כפפה זוהרת על המזבח. אספו אותה!");
     h("spurWall", s > 27 && s < wallFront + 0.4 && P.hasPower && !spurWall.solid.gone,
-      "Three layers of cracked rock.\nOne Power Punch per layer: hold Punch, then let go.");
-    h("valley", s > 35 && s < 40, "A basalt beetle. Its front is armoured.\nStep aside when it charges, so it misses.", 7000);
-    h("grotto", s > 47 && s < 56 && l < -4, "Gold glints in the cracked wall on the left...");
-    h("mine", s > 57 && s < 62, "Monkeys up on the beams roll stones down the track.\nWait in the alcoves with lanterns, then run to the next one.", 8000);
-    h("junction", s > 101 && s < 106, "The cart is full of beams, held by a basalt block.\nListen: which tunnel do the thuds come from?", 8000);
-    h("luigi", s > 106 && s < 116 && !S.switchCount, "Walk up to Luigi to switch the track.", 6000);
-    h("dk", s > 124 && !S.rescued, "DK holds the last beam under the cracked roof.\nDon't break it. Bring him the beams from the cart!", 8000);
+      "שלוש שכבות של סלע סדוק.\nלכל שכבה צריך אגרוף עוצמה אחד: החזיקו את כפתור האגרוף ואז שחררו.");
+    h("valley", s > 35 && s < 40, "חיפושית בזלת! השריון מגן עליה מלפנים.\nכשהיא מסתערת, זוזו הצידה כדי שתפספס.", 7000);
+    h("grotto", s > 47 && s < 56 && l < -4, "משהו זהוב מנצנץ בקיר הסדוק משמאל...");
+    h("mine", s > 57 && s < 62, "הקופים שעל הקורות מגלגלים אבנים במורד המסילה.\nחכו בגומחה עם עששית ואז רוצו לבאה.", 8000);
+    h("junction", s > 101 && s < 106, "העגלה מלאה קורות וגוש בזלת חוסם אותה.\nהקשיבו: מאיזו מנהרה מגיעות החבטות?", 8000);
+    h("luigi", s > 106 && s < 116 && !S.switchCount, "גשו ללואיג׳י כדי להחליף מסילה.", 6000);
+    h("dk", s > 124 && !S.rescued, "דונקי קונג מחזיק את הקורה האחרונה מתחת לתקרה הסדוקה.\nהביאו לו את הקורות מהעגלה ושמרו על הקורה שלו.", 8000);
   }
   function split(name) {
     if (S.splits.some(x => x.name === name)) return;
@@ -1333,9 +1429,14 @@ const BasaltMines = (() => {
     return { point: worldPos(117, 3, LAYOUT.floorTop + 2), weight: w * 0.7 };
   }
   function cameraShot(P) {
-    if (S.rescued && S.rescueT < 5.2) {
+    if (S.rescued && S.rescueT < DK_CALL_END) {
       const f = floorH(LAYOUT.dk.s);
-      return { pos: worldPos(LAYOUT.cartStop - 4.5, -5.2, f + 3.6), look: worldPos(LAYOUT.dk.s + 1, 0, f + 2.2), kind: "rescue" };
+      const k = smooth(4.55, DK_STRIKE_START, S.rescueT);
+      const pos = worldPos(LAYOUT.cartStop - 3.5, -6.3, f + 3.6)
+        .lerp(worldPos(132.0, -6.4, f + 3.5), k);
+      const look = worldPos(LAYOUT.dk.s - 1.5, -0.8, f + 1.8)
+        .lerp(worldPos(LAYOUT.rubble.s0 - 0.7, 0, f + 2.0), k);
+      return { pos, look, kind: "rescue" };
     }
     if (S.jr.state === "aim") {
       const c = coordsAt(P.pos);
@@ -1346,11 +1447,11 @@ const BasaltMines = (() => {
   function dayAxis() { const a = dirAt(90, 0), b = dirAt(91, 0); return { up: a, forward: b.sub(a) }; }
 
   function objective() {
-    if (S.gateOpen) return "Enter the gate";
-    if (S.rescued) return S.dk.state === "holding" ? "DK is safe!" : "Out to the daylight";
-    if (!env || !env.P || !env.P.hasPower) return "Follow the thuds";
-    if (S.cart && S.cart.state !== "parked") return "Free DK";
-    return "Find who is knocking";
+    if (S.gateOpen) return "היכנסו לשער";
+    if (S.rescued) return S.dk.state === "holding" ? "דונקי קונג ניצל!" : "החוצה אל אור היום";
+    if (!env || !env.P || !env.P.hasPower) return "עקבו אחרי החבטות";
+    if (S.cart && S.cart.state !== "parked") return "שחררו את דונקי קונג";
+    return "גלו מי דופק";
   }
   function hudText() { const n = (env && env.P && env.P.coins) || 0; return "🍌 " + objective() + (n ? "   🪙 " + n : ""); }
 
@@ -1368,6 +1469,10 @@ const BasaltMines = (() => {
     get coins() { return S.coins; },
     get rescueCount() { return S.rescueCount; },
     get rescued() { return S.rescued; },
+    get rubble() { return { hits: S.dk.hits, blocked: !rubbleSolid.gone,
+      rocks: S.rubbleMesh.children.filter(rock => !rock.userData.flight).length,
+      moving: S.rubbleMesh.children.filter(rock => rock.userData.flight && !rock.userData.flight.settled).length,
+      elbows: dk.elbows.map(a => a.rotation.x), arms: dk.arms.map(a => a.rotation.x) }; },
     get gateOpen() { return !!(planet && planet.gate && planet.gate.holder.visible); },
     get checkpoint() { return LAYOUT.checkpoints[S.cp].name; },
     get splits() { return S.splits || []; },
