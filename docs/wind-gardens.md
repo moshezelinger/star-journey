@@ -21,14 +21,28 @@ Desktop controls: `WASD` or arrows move, `Space` jumps (press again in the air),
 | 40..46 | Stone pedestal, 3.4 high | Double jump (single jump tops out at 2.76) |
 | 50 | Winged winged turtle, alone in an open meadow | Shadow telegraphs the dive; punch it while dazed |
 | 57..66 | Training trench, 3 deep, net floor | Safe place to miss; walk or jump out |
-| 66..78 | Wind path with cloth flags | Read the wind |
-| 76..123 | Bridge over a canyon ring with a 9 unit gap | Double jump mid-air to land on the far planks |
+| 66..69 | Wind path with cloth flags | Read the wind |
+| 69..125 | Bridge over a canyon ring: three wind passages (below) | Read each gust from its flag, then double jump |
 | 124 | Red brake lever | Punch to stop the mill |
 | 129.5 | Four blades; only blade 0 has a ladder | Stop it pointing down (within 22°) |
 | 131..135, l 2..10 | Balcony with the brother | Landing here triggers the rescue once |
 | 150, 152 | הסימן הצבוע cart rolls in, gate opens | Leads on to the next star |
 
-The canyon is a full ring around the planet, so the bridge is the only way across. Falling in sends the hero back to the last checkpoint with no health loss. Checkpoints: `landing` s 0, `training` s 54, `bridge` s 74, `windmill` s 125. They are defined in `LAYOUT.checkpoints` and restore position, heading and velocity. the hero's health returns to full only when enemies knock it to zero.
+The canyon is a full ring around the planet, so the bridge is the only way across. Falling in sends the hero back to the last checkpoint with no health loss. Checkpoints: `landing` s 0, `training` s 54, `bridge` s 70, `island1` s 86.5, `island2` s 102, `windmill` s 125 (the two islands do not add a split time). They are defined in `LAYOUT.checkpoints` and restore position, heading and velocity. the hero's health returns to full only when enemies knock it to zero.
+
+## The bridge: three wind passages (issue #134)
+
+The bridge has four planks and three gaps over the canyon (s 72 to 122.5; every gap drops into it, both ways). Each gap has its own gust, on the level's own clock (`S.gustT`, advanced by the frame's `dt`), so the checks step it exactly. A gust pushes only in the air, as a speed added to where the hero steers (he runs at 8.5); on a plank he is safe. Over the bridge the meadow wind fades out, so a calm is really calm. The rule of #87 stays: during the first jump nothing pushes along the bridge, so only a double jump crosses.
+
+| Passage | s | Gust | What it teaches |
+|---|---|---|---|
+| 1 | 76.25..85.5 (`gap1` 9.25) | across, always to the right, 8 units/s, 3.9 s on, 2.1 s calm | Wait for the calm: in the gust the hero is blown off the side |
+| 2 | 91..101 (`gap2` 10), island 4 to the right | across, right then left, 4.5 units/s, 3.2 s each with 1 s calm between | The wind changes sides: jump when it blows toward the island (going back, the other way) |
+| 3 | 106..121 (`gap3` 15) | along, forward then back, 5 units/s, 3.2 s each with 1.6 s calm between | Ride it: the gap is wider than any double jump in the calm (13.4, 14.3 with the coyote window); the gust going your way carries you over |
+
+Reading the wind before the jump: a flag at each end of each passage points where its gust blows and hangs limp in the calm; on the bridge the wind streaks around the hero (`GameFx.wind`, `?fx=-streaks`) show the gust of the passage ahead even while he stands; a rushing sound (`gust` loop in `js/sfx.js`) swells with the gust from the middle of the gap; and one hint at the first edge says to look at the flag before each jump. Islands are 5.5 and 5 long, more than the most a double jump lands past their near edge, so holding forward after a landing still leaves room to stop. All values are in `TUNE.bridge` (gap lengths, reload) and `TUNE.wind.pass1..3Push/Cycle/Calm`, and in the tuning panel.
+
+Measured with `tools/route-check.js` (game logic in headless Chromium, not feel): a jump at a random moment lands 33%, 43% and 40% of the time at passages 1 to 3 (a fine sweep over two cycles), and 2 of 20 seeded random crossings of the whole bridge succeed.
 
 ## Mechanics (#4)
 
@@ -86,7 +100,7 @@ How the rotation works: the planet stays still and the sun direction turns aroun
 
 ## Tuning (#3, #4, #8)
 
-All values that need a play session are in `js/tuning.js`: gap width, blade stop window and speed, how long the brake slips, goomba sight, warning, charge and dizzy times, koopa follow, shadow flash, dive and dazed times, wind drift, camera defaults and limits, day length, speed curve and darkness, and the grain on ground and natural objects on all four stars (colour grain and relief, 1 = as designed, 0 = smooth). Press `` ` `` in the game (or open it with `?tune`, which also shows a ⚙ button for touch) to change them with sliders while playing. **Save** keeps them in this browser, **Defaults** clears them, **Copy values** copies them as JSON for the issue. The gap width needs a reload. The panel also shows the time of day with buttons to jump to it, and the split times of the run (landing, training, bridge, windmill, rescue) in game time. The child test sheet is `docs/child-test-sheet.md`.
+All values that need a play session are in `js/tuning.js`: the three gap lengths and the gusts of the bridge passages, blade stop window and speed, how long the brake slips, goomba sight, warning, charge and dizzy times, koopa follow, shadow flash, dive and dazed times, wind drift, camera defaults and limits, day length, speed curve and darkness, and the grain on ground and natural objects on all four stars (colour grain and relief, 1 = as designed, 0 = smooth). Press `` ` `` in the game (or open it with `?tune`, which also shows a ⚙ button for touch) to change them with sliders while playing. **Save** keeps them in this browser, **Defaults** clears them, **Copy values** copies them as JSON for the issue. The gap lengths need a reload. The panel also shows the time of day with buttons to jump to it, and the split times of the run (landing, training, bridge, windmill, rescue) in game time. The child test sheet is `docs/child-test-sheet.md`.
 
 ## Shared state (#2 contract)
 
@@ -104,7 +118,7 @@ The punch pose moves the right shoulder bone (`PUNCH_ARM` in `index.html`); the 
 
 The scripts are in `tools/` (run `npm install` there once; they use the preinstalled Playwright Chromium and serve Three.js r128 from `tools/node_modules` because headless browsers often cannot reach the CDN):
 
-- `node tools/route-check.js` - gap single and double jump in both directions, fall and respawn, punch on crate, goomba and dazed koopa, ignored goomba hurts, koopa dive hurts unless sidestepped, wrong and right blade, brake slip, climb, rescue once, gate, launch. `--shots` adds climb and rescue screenshots.
+- `node tools/route-check.js` - the bridge passages: a jump timed to the wind lands at each passage both ways, a jump in the middle of the gust that hurts falls (passage 3 also in the calm), one run across the whole bridge each way, the odds of a jump at a random moment and 20 random whole crossings, a single jump never crosses at any moment, and a fall comes back to the last flag; then punch on crate, goomba and dazed koopa, ignored goomba hurts, koopa dive hurts unless sidestepped, wrong and right blade, brake slip, climb, rescue once, gate, launch. `--shots` adds climb and rescue screenshots.
 - `node tools/camera-check.js` - camera above the real ground, the hero in frame and the distance limit at seven spots (net, trench exit and wall, bridge, canyon rim, far planks, meadow) at the pitch and zoom extremes, plus walking out of the trench at low pitch. `--shots` adds screenshots.
 - `node tools/frames.js` - the three #5 frames at morning, dusk and night, desktop and narrow landscape, into `tools/out` and `docs/frames/sheet-*.jpg`.
 - `node tools/perf-check.js` - frame cost of each effect by switching it off. Software rendering, so only the differences between rows mean anything.
@@ -113,7 +127,7 @@ The scripts are in `tools/` (run `npm install` there once; they use the preinsta
 
 All runs: headless Chromium with software rendering, driven through `__dbg.step`. Frame rate and load time were **not** measured (software rendering says nothing about a real GPU). Touch was only emulated (button positions and taps), never on a real device, and no child has played it.
 
-- Single jump falls into the canyon and respawns at the bridge checkpoint; double jump lands on the far planks.
+- Bridge: see the table above and its measured odds. A single jump never crosses a gap (242 moments, both ways). A fall returns to the bridge flag or to the island before the passage, with full health.
 - Wrong blade releases the brake after 3.2 s and allows a retry; correct blade starts the climb, rescue happens once, cart and gate appear, gate launches to the next planet.
 - Mushroom walker hurts when ignored and is defeated by a punch at 4.7 units; crate breaks; grounded winged turtle is defeated by a punch; standing still under the winged turtle's shadow costs a heart, sidestepping does not.
 - Pedestal cannot be climbed with a single jump and can with two.
@@ -121,5 +135,5 @@ All runs: headless Chromium with software rendering, driven through `__dbg.step`
 ## Open questions for Moshe
 
 - Blade stop window is ±22° around straight down at 0.65 rad/s. Is it easy enough for ages 7 to 8, or should the window widen?
-- Gap width of 9 units is tuned by calculation and automated runs, not by a child. It needs a play session.
+- The three bridge passages (issue #134) are tuned by measurement and automated runs, not by a child. Open: is passage 3 (ride the gust) understood without words, and are the windows (about 1 to 2 s per cycle) wide enough for ages 7 to 8 on touch?
 - Real art (#5 touches) and a the brother GLB are still open.

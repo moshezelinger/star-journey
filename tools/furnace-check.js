@@ -18,7 +18,8 @@ const H = require("./harness");
     for (const [name, L] of [["wind", d.WindGardens], ["mines", d.BasaltMines], ["swamp", d.InkSwamp], ["furnace", d.FurnaceMoon]]) {
       const dbg = L.debug;
       for (const cp of dbg.layout.checkpoints) {
-        const hh = (dbg.terrainH ? dbg.terrainH(cp.s, cp.l) : 0) + 0.05;
+        // a checkpoint on a plank over the void (Wind Gardens' bridge islands) names its height
+        const hh = cp.h !== undefined ? cp.h : (dbg.terrainH ? dbg.terrainH(cp.s, cp.l) : 0) + 0.05;
         const q = dbg.query(dbg.worldPos(cp.s, cp.l, hh), hh);
         if (q.blocked || q.void) out.push(name + ":" + cp.name);
       }

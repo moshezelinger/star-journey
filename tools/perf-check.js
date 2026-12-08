@@ -6,7 +6,7 @@
 const H = require("./harness");
 
 const CONFIGS = ["", "-day", "-canyon", "-windmill", "-markers", "-islands", "-stones", "-day,-canyon,-windmill,-markers,-islands,-stones"];
-const VIEWS = [["landing", 0, 0, 0.3], ["bridge-top", 92, 0, 0.8], ["brake-lever", 120.8, -9, 0.3]];
+const VIEWS = [["landing", 0, 0, 0.3], ["bridge-top", 88, 0, 0.8], ["brake-lever", 122.9, -9, 0.3]];
 const FRAMES = 40;
 
 (async () => {

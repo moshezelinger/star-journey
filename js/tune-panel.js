@@ -7,18 +7,20 @@
 
    Sliders write straight into TUNE (js/tuning.js), so most changes take effect
    at once. "Save" keeps the values in this browser; "Defaults" clears them.
-   The gap width needs a reload, because the bridge is built once at load.
+   The gap lengths need a reload, because the bridge is built once at load.
    The panel also shows the time of day with buttons to jump to it, and the
    split times of the current run per route segment (for the child test, #8).
    ============================================================ */
 const TunePanel = (() => {
   const META = {
-    bridge: { _title: "Bridge", gap: [7, 11, 0.25, "gap width (reload)"] },
+    bridge: { _title: "Bridge", gap1: [8.5, 12, 0.25, "gap 1 (reload)"], gap2: [8.5, 12, 0.25, "gap 2 (reload)"], gap3: [12, 18, 0.25, "gap 3 (reload)"] },
     mill: { _title: "Windmill", stopWindowDeg: [8, 45, 1, "stop window ±deg"], bladeSpeed: [0.2, 1.5, 0.05, "blade speed rad/s"], brakeSlip: [1, 6, 0.1, "wrong-blade slip s"] },
     goomba: { _title: "Goomba", sightRange: [6, 24, 1, "sight range"], warnTime: [0.3, 2.5, 0.05, "warning s"], chargeTime: [0.5, 3, 0.1, "charge s"], chargeSpeed: [3, 14, 0.5, "charge speed"], recoverTime: [0.3, 3, 0.1, "dizzy s"] },
     koopa: { _title: "Winged koopa", trackTime: [0.5, 3, 0.1, "follows s"], telegraphTime: [0.2, 1.6, 0.05, "shadow flash s"], diveTime: [0.15, 0.8, 0.01, "dive s"], dazedTime: [0.5, 4, 0.1, "dazed s"] },
-    wind: { _title: "Wind", drift: [0, 1.5, 0.05, "drift"], gustBoost: [0, 5, 0.1, "bridge gust strength"],
-      gustPeriod: [3, 15, 0.5, "bridge gust cycle s"], gustOn: [1, 12, 0.5, "bridge gust-on s"] },
+    wind: { _title: "Wind", drift: [0, 1.5, 0.05, "drift"],
+      pass1Push: [0, 14, 0.25, "pass 1 gust push"], pass1Cycle: [2, 12, 0.1, "pass 1 cycle s"], pass1Calm: [0, 6, 0.1, "pass 1 calm s"],
+      pass2Push: [0, 14, 0.25, "pass 2 gust push"], pass2Cycle: [2, 12, 0.1, "pass 2 cycle s"], pass2Calm: [0, 6, 0.1, "pass 2 calm s"],
+      pass3Push: [0, 14, 0.25, "pass 3 gust push"], pass3Cycle: [2, 12, 0.1, "pass 3 cycle s"], pass3Calm: [0, 6, 0.1, "pass 3 calm s"] },
     flutter: { _title: "Flutter (star 3)", time: [0.3, 2, 0.05, "hover s"], lift: [0.3, 1.2, 0.05, "lift share"] },
     dash: { _title: "Dash (star 4)", speed: [10, 30, 0.5, "units/s"], time: [0.2, 0.8, 0.05, "s"], lift: [0, 8, 0.5, "up units/s"] },
     power: { _title: "Power punch (star 2)", charge: [0.2, 1.5, 0.05, "hold to charge s"] },
@@ -30,8 +32,9 @@ const TunePanel = (() => {
     day: { _title: "Day and night", length: [30, 900, 10, "full cycle s"], startPhase: [0, 1, 0.01, "start offset (restart)"], morningHold: [0, 0.9, 0.05, "linger in daylight"],
       nightDarkness: [0, 1, 0.05, "night darkness"], minAmbient: [0.1, 0.8, 0.02, "min ambient"] }
   };
-  let el = null, gear = null, info = null, perfEl = null, splitsEl = null, open = false, gapAtLoad = TUNE.bridge.gap;
+  let el = null, gear = null, info = null, perfEl = null, splitsEl = null, open = false, gapAtLoad = gapKey();
   const inputs = [];
+  function gapKey() { return [TUNE.bridge.gap1, TUNE.bridge.gap2, TUNE.bridge.gap3].join(","); }
 
   function fmt(v, step) { const d = step >= 1 ? 0 : step >= 0.1 ? 1 : 2; return Number(v).toFixed(d); }
 
@@ -94,7 +97,7 @@ const TunePanel = (() => {
       const b = e.target.closest("button"); if (!b) return;
       if (b.dataset.m && window.DayCycle) DayCycle.setMoment(b.dataset.m);
       if (b.dataset.star !== undefined && window.goToStar) window.goToStar(+b.dataset.star);
-      if (b.dataset.a === "save") { TUNE.save(); if (TUNE.bridge.gap !== gapAtLoad && confirm("The gap width needs a reload. Reload now?")) location.reload(); }
+      if (b.dataset.a === "save") { TUNE.save(); if (gapKey() !== gapAtLoad && confirm("The gap lengths need a reload. Reload now?")) location.reload(); }
       if (b.dataset.a === "defaults") { TUNE.clear(); for (const g in TUNE_DEFAULTS) Object.assign(TUNE[g], TUNE_DEFAULTS[g]); inputs.forEach(f => f()); }
       if (b.dataset.a === "copy") { const txt = JSON.stringify(TUNE, null, 2); try { navigator.clipboard.writeText(txt); b.textContent = "Copied"; } catch (err) { prompt("Values", txt); } }
       if (b.dataset.a === "close") toggle(false);
