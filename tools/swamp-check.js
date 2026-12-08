@@ -257,7 +257,7 @@ const H = require("./harness");
         });
         return { height, inFrame, state: sw.fight.state, hintCleared: !ui.hint.classList.contains("show") };
       }, shots ? 60 : 0);
-      c.ok("Mario fills the frame at 10 metres before he can attack", Math.abs(r.height - 10) < 0.001 && r.inFrame && r.hintCleared && r.state === "rising", r);
+      c.ok("Mario fills the frame at 5 metres before he can attack", Math.abs(r.height - 5) < 0.001 && r.inFrame && r.hintCleared && r.state === "rising", r);
       await shot("giant");
       costs.giant = await cost();
       c.ok("the giant adds no draw calls", costs.giant.calls <= costs.fallen.calls + 2, costs);

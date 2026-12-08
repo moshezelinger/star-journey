@@ -57,7 +57,7 @@ const InkSwamp = (() => {
   };
 
   const MARIO_HEIGHT = Models.REGISTRY.mario.height;
-  const GIANT_HEIGHT = 10;
+  const GIANT_HEIGHT = 5;
   const GIANT_SCALE = GIANT_HEIGHT / MARIO_HEIGHT;
   const FALL_TIME = 0.65, DOWN_TIME = 10, RISE_TIME = 2.2, SHRINK_TIME = 0.9;
   const CHARGE = { prowl: 2.2, windup: 1.1, speed: 15, hit: 1.5, hitHeight: 1.8, stuck: 4.5 };
