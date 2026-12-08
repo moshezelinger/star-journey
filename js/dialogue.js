@@ -10,6 +10,8 @@
      f, h and the like, and a pitch line that falls across a statement and rises at a question.
      Each character has his own height, tone, speed and way of moving the pitch.
    - One bubble at a time: a new line replaces the one before. clear() removes it.
+   - speaking: the speaker and how open his mouth is now (wide on a typed vowel, shut at a stop),
+     for the characters that have a mouth (Characters.mouth, js/story.js).
    index.html calls attach({ Audio, camera }); js/story.js calls say, update and clear.
    ============================================================ */
 const Dialogue = (() => {
@@ -164,11 +166,13 @@ const Dialogue = (() => {
       const ch = c.text[c.i];
       c.i++; changed = true;
       if (/\p{L}/u.test(ch) && !c.quiet) blip(c.v, ch, c.n++, c.i / c.text.length, c.mood);
+      // the mouth: wide on a vowel (the Hebrew lines' vowel letters too), half open on another letter, shut between words
+      c.open = /[aeiouyאהויע]/i.test(ch) ? 1 : /\p{L}/u.test(ch) ? 0.3 : 0;
       const stop = STOP[ch];
-      if (stop && c.i < c.text.length) { c.wait = stop; c.shown = c.i; break; }
+      if (stop && c.i < c.text.length) { c.wait = stop; c.shown = c.i; c.open = 0; break; }
     }
     if (changed) { c.typed.textContent = c.text.slice(0, c.i); c.rest.textContent = c.text.slice(c.i); }
-    if (c.i >= c.text.length) { c.done = true; c.hold = c.keep ? Infinity : holdFor(c.text); }
+    if (c.i >= c.text.length) { c.done = true; c.open = 0; c.hold = c.keep ? Infinity : holdFor(c.text); }
   }
 
   const _p = new V3();
@@ -222,6 +226,8 @@ const Dialogue = (() => {
     get done() { return !!cur && cur.done; },
     // the speaker while his line is being typed (null once it is typed in full): Bowser's jaw moves with it
     get talking() { return cur && !cur.done ? cur.who : null; },
+    // who is saying a line now and how open his mouth is (the letter being typed), or null
+    get speaking() { return cur && !cur.done ? { obj: cur.obj, open: cur.open || 0 } : null; },
     debug: {
       get blips() { return blips; },
       get line() { return cur ? { who: cur.who, name: cur.v.name, text: cur.text, shown: cur.text.slice(0, cur.i), done: cur.done } : null; },

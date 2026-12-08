@@ -71,6 +71,8 @@ const Story = (() => {
     ["toad", 2, 15.0, 0x60e0ff], ["dino", 2, 15.5, 0x70ff90], ["ape", 1, 16.0, 0xffb040], ["brother", 0, 16.5, 0x60ff80], ["hero", 0, 17.1, 0xff5050]
   ];
   const APPROACH = 21.1, TOUCHDOWN = 22.4, INTRO_END = 29.5, ENDING_END = 16;
+  // the brothers' meeting in the air (script seconds): how close the brother's path is drawn to the hero's
+  const MEET = t => smooth(17.3, 17.7, t) * (1 - smooth(18.3, 18.8, t)), MEET_END = 18.85;
   // The pace (issue #31, Moshe 1.12: "too fast, and the captions too; slower, so there is time to
   // read; there was no narration"). Every time in the scene code below is in script seconds, as
   // it was; the scene clock runs through PACE, a map from real seconds to script seconds that
@@ -140,9 +142,11 @@ const Story = (() => {
     intro: [
       [5.5,  "brother", "show",  3.6],            // "Look, bro! The lantern works!": he holds it out
       [6.6,  "toad",    "hop",   1.5],
+      [6.6,  "toad",    "up",    1.5],            // the mushroom friend jumps with both arms up
       [10.5, "hero",    "wide",  3.2],            // "Our little star is the best!"
       [11.0, "dino",    "up",    2.2],
       [11.3, "toad",    "hop",   2.0],
+      [11.3, "toad",    "up",    2.0],
       [11.7, "ape",     "up",    2.0],
       [15.2, "hero",    "cower", 1.8, "jr"],      // the young villain comes down
       [17.8, "dino",    "cower", 2.4, "jr"],      // "Yoshi?!"
@@ -157,19 +161,24 @@ const Story = (() => {
       [9.3,  "brother", "up",    3.6],            // "Wheee! A rainbow slide!"
       [13.5, "dino",    "up",    2.6],            // "Yoshi! Yoshi!"
       [16.8, "toad",    "hop",   3.4],            // "We're home! We're really home!"
-      [16.9, "hero",    "up",    3.2],
-      [21.5, "ape",     "up",    3.2],            // "Banana party!"
+      [16.8, "toad",    "up",    3.4],
+      [16.9, "hero",    "up",    2.1],            // (then the high five, FIVE)
+      [21.5, "ape",     "drum",  3.2],            // "Banana party!": he beats his chest
       [24.6, "jr",      "shy",   3.4, "hero"],    // "Can I stay too?"
       [27.7, "hero",    "wide",  3.6, "jr"],      // "Of course! Welcome home."
       [29.6, "jr",      "up",    2.3]
     ]
   };
   const WAVE_AT = 31.9;                            // the homecoming: everyone waves as the camera pulls away
+  // the homecoming: a high five between the brothers once they are home (real seconds): they turn
+  // to each other, step closer, slap right hands at `slap` (the hero, the shorter, jumps up to it:
+  // a hop of `jump` over `air` seconds), and step back before "Banana party!"
+  const FIVE = { at: 19.0, dur: 2.2, slap: 19.95, who: ["hero", "brother"], step: 0.42, jump: { hero: 0.32, brother: 0.05 }, air: 0.26 };
   // the whole body under each gesture (the body pivot of each character, the hero's rig): y lifts,
-  // rx leans forward, rz sways; t in seconds. The mushroom friend's model has no skeleton, so this
-  // is all of his gestures; his talking and waving sway a little more (BODY_TOAD).
+  // rx leans forward, rz sways; t in seconds.
   const BODY = {
     hop:   t => ({ y: Math.abs(Math.sin(t * 8.5)) * 0.32 }),
+    five:  () => ({ rx: -0.05 }),
     up:    t => ({ y: Math.abs(Math.sin(t * 9)) * 0.16, rz: 0.05 * Math.sin(t * 4.5) }),
     talk:  t => ({ y: Math.abs(Math.sin(t * 7)) * 0.025, rz: 0.04 * Math.sin(t * 3) }),
     show:  t => ({ y: Math.abs(Math.sin(t * 7)) * 0.02, rx: 0.06 }),
@@ -179,9 +188,9 @@ const Story = (() => {
     point: () => ({ rx: 0.12 }),
     cower: t => ({ rx: -0.2, y: -0.04, rz: 0.03 * Math.sin(t * 31) }),
     flail: t => ({ rz: 0.35 * Math.sin(t * 9), rx: 0.25 * Math.sin(t * 7) }),
-    wide:  () => ({ rx: -0.06 })
+    wide:  () => ({ rx: -0.06 }),
+    drum:  t => ({ y: Math.abs(Math.sin(t * 6.5)) * 0.06, rx: -0.12 })
   };
-  const BODY_TOAD = { talk: 3, show: 3, wave: 2.5, wide: 2 };
   // how long a voice takes to say a sentence (at rate 0.85, about 2.2 words a second); also the
   // fallback when the browser never says it has finished
   const speakTime = (text, rate) => 0.4 + text.split(/\s+/).length / (2.2 * (rate || 0.85) / 0.85);
@@ -261,6 +270,9 @@ const Story = (() => {
     if (g && !g.acked && !g.ready && beatReady(g)) { g.ready = true; env.showNext(true); }
     while (run.beat < run.beats.length && run.real >= run.beats[run.beat].at && (!run.gate || run.gate.acked)) startBeat(run.beats[run.beat++]);
     Dialogue.update(run.dt);
+    // the speaker's mouth moves with the letters as they are typed; the others' stay shut
+    const sp = Dialogue.speaking;
+    for (const w of WHO) if (w !== "hero") Characters.mouth(cast[w], sp && sp.obj === cast[w] ? sp.open : 0, run.dt);
   }
   // Next: finishes the typing of a line still being typed; otherwise lets the scene go on
   function next() {
@@ -800,7 +812,7 @@ const Story = (() => {
     env.poseHero(dt, up);
     const r = env.playerRig, b = run && run.heroBody;
     r.position.y += lift || 0;
-    if (b) { r.position.y += b.y; r.rotation.x += b.rx; r.rotation.z += b.rz; r.rotation.y += b.ry; }
+    if (b) { r.position.x += b.x; r.position.y += b.y; r.position.z += b.z; r.rotation.x += b.rx; r.rotation.z += b.rz; r.rotation.y += b.ry; }
   }
 
   // ---------------- gestures and behaviour (issue #92) ----------------
@@ -846,24 +858,37 @@ const Story = (() => {
       if (who === "hero") put("hero", "fly", smooth(at, at + 0.5, t));
       else put(who, "flail", 1);
     }
+    // the brothers reach for each other as they meet in the air
+    if (run.kind === "intro" && run.meet > 0) { put("brother", "reach", run.meet); put("hero", "reach", run.meet); }
+    // 5. the high five at home, over everything (they look at each other, not at the speaker)
+    if (run.kind === "ending") {
+      const [a, b] = FIVE.who, five = actW(real, FIVE.at, FIVE.dur);
+      if (five > 0 && run.fly[a] && run.fly[a].home && run.fly[b] && run.fly[b].home) { put(a, "five", five, b); put(b, "five", five, a); }
+    }
     return out;
   }
   const _fp = new V3();
-  // the turn toward another character (face), about his own up, at most 1.2 rad
-  function faceYaw(obj, face) {
+  // the turn toward another character (face), about his own up, at most 1.2 rad (free: the whole angle)
+  function faceYaw(obj, face, free) {
     const o = objOf(face);
     if (!o) return 0;
     o.getWorldPosition(_fp); obj.worldToLocal(_fp);
-    return clamp(Math.atan2(_fp.x, _fp.z), -1.2, 1.2);
+    const yaw = Math.atan2(_fp.x, _fp.z);
+    return free ? yaw : clamp(yaw, -1.2, 1.2);
   }
   function bodyOf(who, layers) {
-    const b = { y: 0, rx: 0, rz: 0, ry: 0 }, tt = run.clock, amp = who === "toad" ? BODY_TOAD : null;
+    const b = { y: 0, rx: 0, rz: 0, ry: 0, x: 0, z: 0 }, tt = run.clock;
     for (const [name, k, face] of layers) {
       if (BODY[name]) {
-        const m = BODY[name](tt), a = amp && amp[name] || 1;
-        b.y += ((m.y || 0) * a - b.y) * k; b.rx += ((m.rx || 0) * a - b.rx) * k; b.rz += ((m.rz || 0) * a - b.rz) * k;
+        const m = BODY[name](tt);
+        b.y += ((m.y || 0) - b.y) * k; b.rx += ((m.rx || 0) - b.rx) * k; b.rz += ((m.rz || 0) - b.rz) * k;
       }
-      if (face) b.ry += (faceYaw(objOf(who), face) - b.ry) * k;     // a layer without a face keeps the turn of those under it
+      if (face) b.ry += (faceYaw(objOf(who), face, name === "five") - b.ry) * k;     // a layer without a face keeps the turn of those under it (the high five: all the way round)
+      if (name === "five" && face) {                                 // a step toward the other, a little more at the slap
+        const d = FIVE.step * k + 0.18 * Math.exp(-Math.pow((run.real - FIVE.slap) / 0.13, 2)), yaw = faceYaw(objOf(who), face, true);
+        b.x += Math.sin(yaw) * d; b.z += Math.cos(yaw) * d;
+        b.y += (FIVE.jump[who] || 0) * Math.max(0, 1 - Math.pow((run.real - FIVE.slap) / FIVE.air, 2));
+      }
     }
     return b;
   }
@@ -877,13 +902,13 @@ const Story = (() => {
       if (w === "hero") continue;
       Characters.gesture(cast[w], p[w].map(([n, k]) => [n, k]));
       const b = bodyOf(w, p[w]), body = bodies[w];
-      body.position.y = b.y; body.rotation.set(b.rx, b.ry, b.rz);
+      body.position.set(b.x, b.y, b.z); body.rotation.set(b.rx, b.ry, b.rz);
     }
   }
   function clearGestures() {
     if (env.P) env.P.gesture = null;
     if (run) run.heroBody = null;
-    for (const w in bodies) { bodies[w].position.set(0, 0, 0); bodies[w].rotation.set(0, 0, 0); Characters.gesture(cast[w], null); }
+    for (const w in bodies) { bodies[w].position.set(0, 0, 0); bodies[w].rotation.set(0, 0, 0); Characters.gesture(cast[w], null); Characters.mouth(cast[w], 0, 1); }
   }
   function flyCharacter(obj, pos, prev, up) {
     obj.position.copy(pos);
@@ -1041,11 +1066,24 @@ const Story = (() => {
       if (f.route && t >= TOUCHDOWN) { comets[who].g.visible = false; continue; }
       const k = clamp((t - at) / f.dur, 0, 1);
       const pos = f.route ? f.route(t, k, new V3()) : bezier(f.from, f.mid, f.end, k * k * (1.6 - .6 * k), new V3());
+      // the brothers meet in the air for a moment: right after the hero is flung, the brother's
+      // path bends to fly beside him, on his right, both reaching out (the brother flies facing
+      // back, so his free right hand is the one toward the hero); then they drift apart
+      if (who === "brother") {
+        const w = run.meet = MEET(t), H = run.fly.hero;
+        if (w > 0 && H) {
+          const q = hero().getWorldQuaternion(new THREE.Quaternion());
+          const beside = hero().position.clone().addScaledVector(new V3(-1, 0, 0).applyQuaternion(q), 1.9)
+            .addScaledVector(new V3(0, 0, 1).applyQuaternion(q), -0.3).addScaledVector(H.up || UP, 0.2);
+          pos.lerp(beside, w);
+        }
+      }
       const up = f.route ? UP.clone().lerp(pos.clone().sub(env.planets[0].center).normalize(), smooth(.38, .9, k)).normalize() : UP;
       flyCharacter(obj, pos, f.prev, up);
       placeComet(comets[who], pos.clone().addScaledVector(up, 0.8), cam, dt);
       comets[who].g.visible = k < 0.97;
       if (who !== "hero" && k > 0.6) obj.visible = false;        // far away: only the shooting star is left
+      if (who === "brother" && t > MEET_END && obj.visible) obj.visible = false;     // the brothers have parted
       if (who !== "hero" && obj.visible) Characters.drive(obj, { air: true });
       f.prev.copy(pos);
       f.up = up;
@@ -1070,7 +1108,7 @@ const Story = (() => {
     }
     if (hf && t >= 17.6) {
       once("follow", () => {
-        for (const k of ["brother", "ape", "dino", "toad"]) cast[k].visible = false;    // far away now: only their shooting stars
+        for (const k of ["ape", "dino", "toad"]) cast[k].visible = false;    // far away now: only their shooting stars (the brother a moment later)
       });
       const dir = hero().position.clone().sub(run.heroLast || hf.from);
       run.heroLast = hero().position.clone();
@@ -1154,7 +1192,12 @@ const Story = (() => {
     const jp = run.plan && run.plan.jr, gk = n => jp ? jp.reduce((m, [g, k]) => g === n ? Math.max(m, k) : m, 0) : 0;
     const shy = gk("shy"), joy = gk("up");
     cast.jrBrush.rotation.x = (-1.2 + 0.6 * Math.sin(t * 6)) * (1 - shy) * (1 - joy) - 0.1 * shy + (-2.0 + 0.3 * Math.sin(t * 9)) * joy * (1 - shy);
-    const fh = run.fly.hero, hop = run.real > 16.8 && run.real < 20.6 ? Math.abs(Math.sin((run.real - 16.8) * 5.2)) * 0.7 * (1 - smooth(20.1, 20.6, run.real)) : 0;
+    const fh = run.fly.hero, hop = run.real > 16.8 && run.real < FIVE.at ? Math.abs(Math.sin((run.real - 16.8) * 5.2)) * 0.7 * (1 - smooth(FIVE.at - 0.4, FIVE.at, run.real)) : 0;
+    if (run.real >= FIVE.slap && run.plan && run.plan.brother.some(([n]) => n === "five")) once("five", () => {
+      const hand = env.player.userData.bones && env.player.userData.bones.HandR_028;
+      if (hand) env.Particles.spawn(hand.getWorldPosition(new V3()), 0xfff2a0, 16, 3);
+      A.click();
+    });
     poseHero(dt, fh && fh.up ? fh.up : UP, !(fh && fh.home) || hop > 0.05, hop);
     // pull back to space: the Home Star with the rainbow arching down to it
     if (t >= 12) {
@@ -1175,7 +1218,7 @@ const Story = (() => {
     poseHero(dt, UP, false);
   }
 
-  function finish(skipped = false) {
+  function finish(skipped = false) {      // skipped: Skip pressed (the opening then has no arrival on star 1)
     if (!run || run.done) return;
     run.done = true;
     Dialogue.clear();

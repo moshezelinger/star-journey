@@ -111,7 +111,27 @@ const Models = (() => {
     toad: {
       title: "TOAD", author: "ijosephpinta", authorUrl: "https://sketchfab.com/ijosephpinta",
       url: "https://sketchfab.com/3d-models/toad-be009511be534d3e9da798f120dcd295",
-      license: "CC-BY-4.0", triangles: 14458, height: 1.15, yaw: 0, clip: 0, ready: true
+      license: "CC-BY-4.0", triangles: 14458, height: 1.15, yaw: 0, clip: 0, ready: true,
+      // the file holds its arms straight out to the sides (shoulders at y 0.48), each arm a piece
+      // of its own, as are the face, the cap, the eyes, the vest and the feet (issue #92): the arms
+      // turn down from the shoulders (rest), the head (face and cap) nods, the rest is the body
+      rig: {
+        friend: true,                // cheers with the hero (Characters.cheer)
+        islands: 0.6,                // every piece moves whole with the bone most of it goes to
+        bones: {
+          body: { at: [0, 0.3, 0.05] },
+          head: { parent: "body", at: [0, 0.56, 0.05] },
+          armL: { parent: "body", at: [-0.16, 0.48, 0.08] }, armR: { parent: "body", at: [0.16, 0.48, 0.08] }
+        },
+        segs: [
+          ["body", [0, 0.08, 0.06], [0, 0.42, 0.06], 0.21],
+          ["head", [0, 0.62, 0.06], [0, 0.98, -0.02], 0.26],
+          ["armL", [-0.13, 0.48, 0.08], [-0.44, 0.48, 0.08], 0.07], ["armR", [0.13, 0.48, 0.08], [0.44, 0.48, 0.08], 0.07]
+        ],
+        rest: { armL: [0, 0, 1.1], armR: [0, 0, -1.1] },
+        walk: { legs: [], arms: ["armL", "armR"], stride: 0.6, full: 3, amp: 0.6, bobAmt: 0.03 },
+        head: "head", breathe: "body", breatheAmt: 0.012
+      }
     },
     piranha: {
       title: "Piranha Plant", author: "Marcus Vinicius", authorUrl: "https://sketchfab.com/ramosmarcus17",

@@ -246,6 +246,18 @@ const Characters = (() => {
     return c;
   }
   function addBlink(c, g) { c.blink.push({ g, next: 1 + Math.random() * 3, t: -1 }); }
+  // A mouth that opens while the character speaks (mouth()): a dark opening with a tongue on its
+  // own part, hung from its top edge under the lips (y, z on the head), w wide, h deep when fully
+  // open, d thick. It scales down from that edge; while closed it is hidden (no draw call).
+  function addMouth(c, head, o) {
+    const m = group(head, 0, o.y, o.z);
+    part()
+      .ball(0x3a1216, { at: [0, -o.h / 2, 0], size: [o.w, o.h / 2, o.d], seg: [12, 8] })
+      .ball(0xd8606a, { at: [0, -o.h * 0.78, o.d * 0.35], size: [o.w * 0.6, o.h * 0.2, o.d * 0.55], seg: [10, 6] })
+      .build(m, { noShadow: true });
+    m.visible = false; m.scale.y = 0.05;
+    c.mouth = m; c.mouthO = 0;
+  }
   // fit a built body to a height: scale the inner group and stand its lowest point on y = 0
   function fit(inner, height) {
     inner.updateMatrixWorld(true);
@@ -345,7 +357,8 @@ const Characters = (() => {
         c.head.parent.updateWorldMatrix(true, false);
         _hl.copy(target); c.head.parent.worldToLocal(_hl).sub(c.head.position);
         const yaw = Math.atan2(_hl.x, _hl.z), pitch = -Math.atan2(_hl.y, Math.hypot(_hl.x, _hl.z));
-        if (Math.abs(yaw) < 2.4) { wy = clamp(yaw, -0.9, 0.9) * w; wx = clamp(pitch, -0.35, 0.35) * w; }   // not over its shoulder
+        // not over its shoulder; in a scene up farther (the young villain hovering over the house)
+        if (Math.abs(yaw) < 2.4) { wy = clamp(yaw, -0.9, 0.9) * w; wx = clamp(pitch, storyRange > 1 ? -0.65 : -0.35, 0.35) * w; }
       }
     }
     const e = Math.min(1, dt * (wy || wx ? 5 : 2));
@@ -399,7 +412,13 @@ const Characters = (() => {
     up:    (main, t, s) => ({ x: -2.7 + 0.15 * Math.sin(t * 12 + s), z: s * 0.32, e: -0.2 }),
     wide:  (main, t, s) => ({ x: -0.9, z: s * 1.05, e: -0.15 }),
     shy:   (main, t, s) => ({ x: -0.42, z: -s * 0.32, e: -0.75 }),
-    flail: (main, t, s) => ({ x: -1.3 + 1.2 * Math.sin(t * 9 + (s > 0 ? Math.PI : 0)), z: s * (1.0 + 0.45 * Math.sin(t * 7 + s * 2)), e: -0.5 })
+    flail: (main, t, s) => ({ x: -1.3 + 1.2 * Math.sin(t * 9 + (s > 0 ? Math.PI : 0)), z: s * (1.0 + 0.45 * Math.sin(t * 7 + s * 2)), e: -0.5 }),
+    // the free arm reaches out to the side, the hand open (the brother to the hero, in the air)
+    reach: (main, t, s) => main ? { x: -1.25 + 0.08 * Math.sin(t * 5), z: s * 1.05, e: -0.1 } : null,
+    // the free hand up high, open, a little inward: a high five
+    five:  (main, t, s) => main ? { x: -2.0, z: -s * 0.12, e: -0.15 } : null,
+    // both fists beat the chest in turn (the big ape: "Banana party!")
+    drum:  (main, t, s) => { const hit = Math.max(0, Math.sin(t * 13 + (s > 0 ? Math.PI : 0))); return { x: -1.5 - 0.3 * hit, z: -s * (0.3 + 0.5 * hit), e: -1.4 }; }
   };
   // the head: x nods (down when positive), y turns, z tilts
   const HEADS = {
@@ -409,7 +428,8 @@ const Characters = (() => {
     up:   (t) => ({ x: -0.22, y: 0, z: 0.06 * Math.sin(t * 7) }),
     wave: (t) => ({ x: -0.05, y: 0, z: 0.1 * Math.sin(t * 5.5) }),
     shy:  (t) => ({ x: 0.36, y: 0.22, z: 0.12 }),
-    flail: (t) => ({ x: -0.15, y: 0.2 * Math.sin(t * 6), z: 0 })
+    flail: (t) => ({ x: -0.15, y: 0.2 * Math.sin(t * 6), z: 0 }),
+    drum: (t) => ({ x: -0.28, y: 0, z: 0.08 * Math.sin(t * 6.5) })
   };
   const _g0 = { x: 0, y: 0, z: 0 };
   function gesture(obj, name, k) {
@@ -434,6 +454,17 @@ const Characters = (() => {
       out.x += (h.x - out.x) * G.k; out.y += (h.y - out.y) * G.k; out.z += (h.z - out.z) * G.k;
     }
     c.head.rotation.x += out.x; c.head.rotation.y += out.y; c.head.rotation.z += out.z;
+  }
+
+  // the mouth of the characters under obj that have one (addMouth), toward open (0..1) over dt:
+  // js/story.js gives the speaker the opening of the letter being typed, the others 0
+  function mouth(obj, open, dt) {
+    if (!obj) return;
+    for (const c of live) if (c.mouth && under(c.root, obj)) {
+      c.mouthO += (open - c.mouthO) * Math.min(1, dt * 22);
+      c.mouth.visible = c.mouthO > 0.05;
+      c.mouth.scale.y = Math.max(0.05, c.mouthO);
+    }
   }
 
   // a seat on a mount (the brother on the dinosaur, star 3) follows the body of whichever mount
@@ -851,6 +882,7 @@ const Characters = (() => {
     c.friend = true;                   // cheers with the hero (cheer())
     c.head = head;                     // it turns to look at the hero (look())
     addBlink(c, eyeG);
+    addMouth(c, head, { y: 0.04, z: 0.2, w: 0.06, h: 0.085, d: 0.026 });     // under the mustache
     c.walk = { legs, arms: [o.lantern ? null : arms[0].sw, arms[1].sw], elbows: [o.lantern ? null : arms[0].el, arms[1].el],
       stride: 1.3, full: 4, amp: 0.65, bob: inner, bobBase: inner.position.y, bobAmt: 0.03 * k, lean: 0.13, dip: 0.09 * k,
       // the hero's cross (strike): his units to this body's, thigh and shin+boot, upper arm and
@@ -1268,6 +1300,7 @@ const Characters = (() => {
     const c = rig(g, inner);
     c.head = head;                     // it turns to look at the hero (look())
     addBlink(c, eyeG);
+    addMouth(c, head, { y: -0.125, z: 0.318, w: 0.072, h: 0.09, d: 0.03 });     // under the fangs
     c.breathe = inner; c.breatheAmt = 0.02;
     c.walk = { legs, arms: [armL.sw, null], stride: 0.7, full: 3, amp: 0.6, bob: inner, bobBase: 0, bobAmt: 0.04 };
     const _h = new V3();
@@ -1611,7 +1644,7 @@ const Characters = (() => {
   }
 
   return {
-    update, drive, part, eyes, attach, mount, look, cheer, startle, tongue, tongueReach, gesture,
+    update, drive, part, eyes, attach, mount, look, cheer, startle, tongue, tongueReach, gesture, mouth,
     gestures: Object.keys(GESTURES).concat("cower"),
     brother, mushroomWalker, wingedTurtle, basaltBeetle, mineMonkey, youngVillain, inkSquid, bigApe, dinosaur, mushroomFriend, swampSnapper,
     get count() { return live.length; },
