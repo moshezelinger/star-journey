@@ -2,6 +2,8 @@
 // Hints stay until the player presses OK (Moshe 3.12): a hint does not fade on a timer, a toast
 // that quotes a character joins the hint box, a plain cheer still fades, OK / Enter / a tap close it.
 // Frames: tools/out/hint-desktop.png, tools/out/hint-phone.png (EMULATED phone, not a real device).
+// Runs with __dbg.autoRead on (tools/harness.js), so the world keeps running behind a hint here;
+// the reading pause itself (issue #105) is checked by tools/read-pause-check.js.
 //   node tools/hint-check.js
 const H = require("./harness");
 

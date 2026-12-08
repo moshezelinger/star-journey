@@ -62,6 +62,9 @@ async function open(opts) {
   // the talking scenes in a level (issue #117) wait for Next: by default the checks read every line
   // at once (a reader who taps as soon as a line starts); tools/furnace-talk-check.js reads at the real pace
   if (opts.autoTalk !== false) await page.evaluate(() => { if (window.__dbg) window.__dbg.autoTalk = true; });
+  // the reading pause (issue #105) waits for the player to go on: by default the checks never wait
+  // (a hint stays on screen and the world keeps running); tools/read-pause-check.js turns it off
+  if (opts.autoRead !== false) await page.evaluate(() => { if (window.__dbg) window.__dbg.autoRead = true; });
   if (opts.play !== false) {
     await page.click("#playBtn");
     await skipIntro(page);
