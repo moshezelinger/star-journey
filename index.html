@@ -100,6 +100,17 @@
   }
   #guidance:has(#hint.show) #hintOk { display:block; pointer-events:auto; }
   #hintOk:hover, #hintOk:focus-visible { background:rgba(198,210,255,.15); }
+  /* the reading pause (issue #105): the world waits, this button (or Enter, Space, a tap) goes on */
+  #hintGo {
+    display:none; margin:10px 0 2px auto; min-height:44px; padding:4px 18px;
+    border:0; border-radius:999px; cursor:pointer; pointer-events:auto;
+    font:inherit; font-size:17px; font-weight:700; color:#2b1a45;
+    background:linear-gradient(180deg,#ffe9a8,#ffc04d); box-shadow:0 3px 0 #c4802a;
+  }
+  #hintGo:active { transform:translateY(2px); box-shadow:0 1px 0 #c4802a; }
+  #hintGo small { font-size:12px; font-weight:600; opacity:.7; margin-inline-start:6px; }
+  body:not(.desktop) #hintGo small { display:none; }
+  body.reading #hintGo { display:block; }
   #toast {
     font-size:15px; line-height:1.3; font-weight:700; color:#ffe9a0;
     opacity:0; visibility:hidden; transition:opacity .2s ease, visibility .2s;
@@ -293,7 +304,7 @@ body.story-scene #storyCueCard { padding-left: 160px; padding-right: 160px; }   
       <div id="shards">⭐ 0 / 5</div>
       <button type="button" id="hintOk" aria-label="סגירת רמז" title="סגירת רמז (Enter)">×</button>
     </div>
-    <div id="hint" role="status"><div id="hintSay"></div><div id="hintText"></div></div>
+    <div id="hint" role="status"><div id="hintSay"></div><div id="hintText"></div><button type="button" id="hintGo" title="המשך (Enter)">המשך ◀<small>Enter</small></button></div>
     <div id="toast" role="status"></div>
   </aside>
   <div class="flight-status">
@@ -1628,6 +1639,7 @@ const ui = {
   hintSay: document.getElementById("hintSay"),
   hintText: document.getElementById("hintText"),
   hintOk: document.getElementById("hintOk"),
+  hintGo: document.getElementById("hintGo"),
   toast: document.getElementById("toast"),
   soundBtn: document.getElementById("soundBtn"),
   hudSound: document.getElementById("hudSound"),
@@ -1671,6 +1683,40 @@ function hintOff() {
   ui.hintSay.classList.remove("on");
 }
 ui.hintOk.addEventListener("click", e => { e.stopPropagation(); hintOff(); });
+ui.hintGo.addEventListener("click", e => { e.stopPropagation(); readOn(true); });
+
+// The reading pause (issue #105): while a text to read is open in play (a hint, a line that quotes
+// a character), the world waits: no physics, no enemies, no level timers, no slow motion, no day
+// clock. The music goes on. Enter, Space, Punch, a tap or a click goes on; that press does not
+// jump or punch, and a short grace keeps a jump pressed in a hurry from closing it unread.
+// A plain cheer (toast without quotes) still fades without stopping anything.
+// __dbg.autoRead (set by tools/harness.js): the checks never wait, the hint behaves as before.
+let readPause = false, readFrom = 0;
+const READ_GRACE = 400;                            // ms of real time, whatever the frame rate
+function readingWanted() {
+  return state === S.PLAYING && !Drama.locked && ui.hint.classList.contains("show") && !(window.__dbg && window.__dbg.autoRead);
+}
+function clearPlayInput() {
+  jumpQueued = false; jumpHeld = false; resetPunchInput();
+  ui.jumpBtn.classList.remove("pressed"); ui.punchBtn.classList.remove("pressed");
+}
+function updateReading() {
+  const want = readingWanted();
+  if (want !== readPause) {
+    readPause = want; readFrom = performance.now();
+    clearPlayInput();
+    document.body.classList.toggle("reading", want);
+  }
+  return readPause;
+}
+// go on from the pause; `force` for the button itself (no grace for a deliberate press)
+function readOn(force) {
+  if (!readPause) { hintOff(); return true; }
+  if (!force && performance.now() - readFrom < READ_GRACE) return false;
+  hintOff();
+  updateReading();
+  return true;
+}
 function updateHud() {
   const hearts = !!active.def.hearts;
   ui.hearts.classList.toggle("on", hearts);
@@ -1705,6 +1751,12 @@ window.addEventListener("keydown", e => {
     if (!e.repeat && e.code === "Escape") Drama.dismiss();
     else if (!e.repeat && (["Space", "KeyJ", "KeyF", "KeyK"].includes(e.code) || (Drama.talking && ["Enter", "NumpadEnter", "ArrowRight"].includes(e.code)))) Drama.advance();
     return;
+  }
+  if (readPause && ["Space", "Enter", "NumpadEnter", "KeyJ", "KeyF", "KeyK"].includes(e.code)) {
+    if (e.target.closest?.("button") && e.target !== ui.hintGo && e.target !== ui.hintOk && e.code !== "KeyJ" && e.code !== "KeyF" && e.code !== "KeyK") return;
+    e.preventDefault();
+    if (!e.repeat) readOn(false);
+    return;                                        // this press neither jumps nor punches
   }
   if ((e.code === "Enter" || e.code === "NumpadEnter") && ui.hintOk.getClientRects().length &&
       (!e.target.closest?.("button") || e.target === ui.hintOk)) { e.preventDefault(); hintOff(); return; }
@@ -1783,6 +1835,11 @@ document.addEventListener("touchstart", e => {
     e.preventDefault(); return;
   }
   if (state !== S.PLAYING && state !== S.TRANSITION) return;
+  if (readPause) {                                // the reading pause: a tap anywhere goes on, not a jump
+    if (e.target === ui.hudSound) return;
+    readOn(e.target === ui.hintGo || e.target === ui.hintOk);
+    e.preventDefault(); return;
+  }
   for (const t of e.changedTouches) {
     if (t.target === ui.hudSound || t.target === ui.camReset) return;
     if (t.target === ui.hintOk) { hintOff(); continue; }
@@ -1833,6 +1890,7 @@ let mouseLastY = 0;
 renderer.domElement.addEventListener("mousedown", e => {
   if (state === S.STORY) { Story.next(); return; }
   if (Drama.locked) { if (e.button === 0) Drama.advance(); return; }
+  if (readPause) { if (e.button === 0) readOn(false); return; }
   mouseDown = true; mouseLastX = e.clientX; mouseLastY = e.clientY;
 });
 window.addEventListener("mouseup", () => { mouseDown = false; });
@@ -3608,7 +3666,9 @@ function animate() {
   requestAnimationFrame(animate);
   const rawDt = clock.getDelta();
   const dt = Math.min(rawDt, 0.05);
-  const gameDt = dt * (state === S.PLAYING ? Drama.timeScale() * SlowMo.timeScale() : 1);
+  const reading = updateReading();              // the reading pause: the world's time stands still
+  const gameDt = reading ? 0 : dt * (state === S.PLAYING ? Drama.timeScale() * SlowMo.timeScale() : 1);
+  const spinDt = reading ? 0 : dt;
   AutoRes.update(rawDt);
   const t = clock.elapsedTime;
 
@@ -3617,12 +3677,12 @@ function animate() {
     // the halo shell is only meant to be seen from space; from inside it would tint the whole view
     p.glow.visible = camera.position.distanceTo(p.center) > p.radius * 1.06 + 0.5;
     for (const s of p.shards) if (s.holder.visible) {
-      s.spin.rotation.y += dt * 1.8;
+      s.spin.rotation.y += spinDt * 1.8;
       s.spin.position.y = 1.0 + Math.sin(t * 2 + s.dir.x * 5) * 0.12;
     }
-    if (p.gate && p.gate.holder.visible) p.gate.ring.rotation.z += dt * 1.1;
+    if (p.gate && p.gate.holder.visible) p.gate.ring.rotation.z += spinDt * 1.1;
     if (p.grand && p.grand.holder.visible) {
-      p.grand.star.rotation.y += dt * 0.9;
+      p.grand.star.rotation.y += spinDt * 0.9;
       p.grand.star.position.y = 2.2 + Math.sin(t * 1.5) * 0.18;
     }
     for (const sp of p.spinners) {
@@ -3634,7 +3694,7 @@ function animate() {
   }
 
   if (state === S.MENU) updateMenuCamera(dt);
-  else if (state === S.PLAYING) { if (!dbgPause) updatePlayFrame(dt, gameDt); }
+  else if (state === S.PLAYING) { if (!dbgPause && !reading) updatePlayFrame(dt, gameDt); }
   else if (state === S.TRANSITION) { updateTransition(dt); Drama.tick(dt); }
   else if (state === S.VICTORY) { if (!dbgPause) updateVictory(dt); }
   else if (state === S.STORY) { if (!dbgPause) { Story.update(dt); Drama.tick(dt); } }
@@ -3648,7 +3708,7 @@ function animate() {
   const storyAttention = state === S.PLAYING && Drama.locked ? camShotLook : null;
   Characters.look(storyAttention || (state === S.PLAYING ? lookPoint.copy(P.pos).addScaledVector(P.up, 1.3) : state === S.STORY ? Story.lookPoint(lookPoint) : null),
     !!storyAttention || state === S.STORY, state === S.STORY ? Story.lookSkip : null);   // in a story scene they look across the village (issue #92)
-  const worldIsRunning = state === S.PLAYING && !dbgPause && !Drama.pauseWorld;
+  const worldIsRunning = state === S.PLAYING && !dbgPause && !Drama.pauseWorld && !reading;
   Characters.update(gameDt, worldIsRunning ? playCharacterStep : null);
   if (!worldIsRunning) Audio.effects?.stopLoops();
   Audio.update();
@@ -3801,8 +3861,8 @@ window.__dbg = { P, camera, get camDir() { return camDir; }, WindGardens, Basalt
   setCam(pitch, zoom) { if (pitch !== undefined) camPitch = pitch; if (zoom !== undefined) camZoom = zoom; },
   DayCycle,
   get camFloor() { return camFloorAt(camera.position); },
-  get cam() { return { pitch: camPitch, zoom: camZoom, dist: camera.position.distanceTo(P.pos), h: camera.position.distanceTo(active.center) - active.radius }; }, step(n, dt) { for (let i = 0; i < n; i++) { const g = (dt || 1 / 60) * (state === S.PLAYING ? SlowMo.timeScale() : 1); if (state === S.PLAYING) updatePlayFrame(dt || 1 / 60, g); else if (state === S.VICTORY) updateVictory(dt || 1 / 60); else if (state === S.STORY) { Story.update(dt || 1 / 60); Drama.tick(dt || 1 / 60); } Particles.update(g); Dust.update(g); GameFx.update(g); } },
-  SlowMo,
+  get cam() { return { pitch: camPitch, zoom: camZoom, dist: camera.position.distanceTo(P.pos), h: camera.position.distanceTo(active.center) - active.radius }; }, step(n, dt) { for (let i = 0; i < n; i++) { if (updateReading()) continue; const g = (dt || 1 / 60) * (state === S.PLAYING ? SlowMo.timeScale() : 1); if (state === S.PLAYING) updatePlayFrame(dt || 1 / 60, g); else if (state === S.VICTORY) updateVictory(dt || 1 / 60); else if (state === S.STORY) { Story.update(dt || 1 / 60); Drama.tick(dt || 1 / 60); } Particles.update(g); Dust.update(g); GameFx.update(g); } },
+  SlowMo, get reading() { return readPause; },
   Story, Dialogue, skipStory() { Story.skip(true); }, get story() { return { kind: Story.kind, playing: Story.playing, t: Story.debug.t }; },  get state() { return state; }, get active() { return active; }, planets, jump() { jumpQueued = true; }, punch() { punchQueued = true; }, keys };
 animate();
 </script>
