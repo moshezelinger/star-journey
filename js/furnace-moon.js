@@ -747,6 +747,22 @@ const FurnaceMoon = (() => {
     S.flames = [];
     for (let k = 0; k < 10; k++) { const f = glowMesh(kitGeometry("flame", () => new THREE.SphereGeometry(0.6, 10, 8)), k % 2 ? 0xff5010 : 0xffb030, 0.85); group.add(f); S.flames.push(f); }
     // paint balls
+    // lava rain over the first fight: falling bombs and the glowing rings that warn where they land
+    S.rainRocks = []; S.rainRings = [];
+    const rainRockMat = new THREE.MeshBasicMaterial({ color: 0xffb030 });
+    const rainRingMat = () => new THREE.MeshBasicMaterial({ color: 0xff5a10, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+    for (let k = 0; k < RAIN.max; k++) {
+      const rock = new THREE.Group();
+      add(rock, new THREE.Mesh(kitGeometry("rainRock", () => new THREE.DodecahedronGeometry(1.0, 0)), rainRockMat), 0, 0, 0);
+      add(rock, new THREE.Mesh(kitGeometry("rainCrust", () => new THREE.DodecahedronGeometry(0.6, 0)), kitMaterial(0x3a1408)), 0.55, 0.4, 0.3);
+      rock.visible = false; rock.userData.noCast = true; group.add(rock); S.rainRocks.push(rock);
+      const ring = new THREE.Group();
+      const disc = add(ring, new THREE.Mesh(kitGeometry("rainRing", () => { const g = new THREE.RingGeometry(0.55, 1, 28); g.rotateX(-Math.PI / 2); return g; }), rainRingMat()), 0, 0.3, 0);
+      const dot = add(ring, new THREE.Mesh(kitGeometry("rainDot", () => { const g = new THREE.CircleGeometry(0.3, 16); g.rotateX(-Math.PI / 2); return g; }), disc.material), 0, 0.3, 0);
+      dot.renderOrder = 2;
+      disc.renderOrder = 2;
+      ring.visible = false; group.add(ring); S.rainRings.push(ring);
+    }
     S.ballMeshes = [];
     for (let k = 0; k < 4; k++) {
       const g = new THREE.Group();
@@ -890,7 +906,7 @@ const FurnaceMoon = (() => {
     for (const c of LAYOUT.shoreCoins) makeCoin(c[0], c[1], terrainH(c[0], c[1]));
     buildCharacters();
     const keep = [S.shrine, jr.g, bowser, S.markG, S.fireShroom, S.shield, S.waveMesh, S.fireRing, S.reflection, S.wall, S.lightCone]
-      .concat(S.bridgeMeshes, S.cageMeshes.map(c => c.g), S.slabMeshes, S.shroomMeshes, S.flames, S.ballMeshes, S.road, coins.map(c => c.holder), Object.values(friends));
+      .concat(S.rainRocks, S.rainRings, S.bridgeMeshes, S.cageMeshes.map(c => c.g), S.slabMeshes, S.shroomMeshes, S.flames, S.ballMeshes, S.road, coins.map(c => c.holder), Object.values(friends));
     if (FX.merge) mergeStatic(keep);
   }
 
@@ -905,6 +921,7 @@ const FurnaceMoon = (() => {
     S.wrongBridges = 0;
     S.jr = { phase: "slope", state: "idle", t: 0, hp: 3, s: LAYOUT.slope.jr.s, l: LAYOUT.slope.jr.l, h: 0, blind: 0 };
     S.balls = [];
+    S.rain = []; S.rainAges = null; S.rainVolleys = 0; S.rainHits = 0;
     S.bowser = { state: "off", t: 0, s: LAYOUT.arena.s, l: LAYOUT.arena.l, ts: 0, tl: 0, ds: 0, dl: 0, left: 0, rage: 0, attack: 0, fireA: 0, fireFrom: 0, fireTo: 0 };
     S.wave = null;
     S.hazard = null;
@@ -1052,6 +1069,76 @@ const FurnaceMoon = (() => {
     b.back = true; b.t = 0; b.fs = b.ps; b.fl = b.pl; b.fh = b.ph;
     ctx.Audio.tone(900, 0.15, "square", 0.12, 1500); ctx.shake(0.15);
     Dust.impact(worldPos(b.ps, b.pl, b.ph + 0.7), up, fwd, 1);
+  }
+
+  // ---- lava rain (8.12.2026): while the young villain fights from his pillar, every eruption of
+  // either volcano throws a volley of lava bombs onto the slope of the first fight. A ring glows
+  // where each will land, the first one under the hero; a hit costs a heart, and the burning spot
+  // it leaves hurts for a moment. More bombs as the young villain loses his hearts.
+  const RAIN = { max: 8, flight: 1.7, stagger: 0.3, delay: 0.7, r: 1.7, burn: 1.3, burnR: 1.1, s0: 59, s1: 79, l: 8 };
+  function rainActive(hs) { const J = S.jr; return J.phase === "pillar" && J.state !== "wait" && hs > 55 && hs < 82 && !Drama.locked; }
+  function rainVolley(V, hs, hl) {
+    const J = S.jr, n = Math.min(RAIN.max - S.rain.length, 5 + (3 - J.hp));
+    const spots = [[clamp(hs + 0.8, RAIN.s0, RAIN.s1), clamp(hl, -RAIN.l, RAIN.l)]];   // the first one where the hero stands
+    for (let tries = 0; spots.length < n && tries < 80; tries++) {
+      const s = hs + (Math.random() * 2 - 1) * 9, l = (Math.random() * 2 - 1) * RAIN.l;
+      if (s < RAIN.s0 || s > RAIN.s1 || dist(s, l, LAYOUT.pillar.s, LAYOUT.pillar.l) < 3) continue;
+      if (spots.some(p => dist(p[0], p[1], s, l) < 3)) continue;
+      spots.push([s, l]);
+    }
+    const c0 = dirAt(V.s, V.l), from = c0.clone().multiplyScalar(R + terrainH(V.s, V.l) + V.top + 2);
+    spots.forEach(([s, l], i) => S.rain.push({ s, l, h: terrainH(s, l), t: -RAIN.delay - i * RAIN.stagger, from, landed: false, burn: 0 }));
+    S.rainVolleys++;
+  }
+  function updateLavaRain(dt, ctx, hs, hl, hh) {
+    const on = rainActive(hs);
+    if (FX.volcano) {
+      const ages = VOLCANOES.map(V => eruptAge(V, S.t));
+      if (on && S.rainAges) VOLCANOES.forEach((V, i) => { if (ages[i] < S.rainAges[i]) { rainVolley(V, hs, hl);
+        once("lavaRain", ctx, "הר הגעש מתפרץ!\nעיגול זוהר על הקרקע מסמן איפה תיפול לבה. זוזו ממנו!", 6500); } });
+      S.rainAges = ages;
+    }
+    if (!on && S.jr.phase !== "pillar") S.rain.length = 0;
+    for (let i = S.rain.length - 1; i >= 0; i--) {
+      const r = S.rain[i];
+      r.t += dt;
+      if (!r.landed && r.t >= RAIN.flight) {
+        r.landed = true;
+        const at = worldPos(r.s, r.l, r.h + 0.3);
+        ctx.Particles.spawn(at, 0xff7a20, 22, 4);
+        const near = dist(hs, hl, r.s, r.l);
+        if (near < 12) { ctx.shake(0.12 * (1 - near / 12) + 0.04); ctx.Audio.boom(); }
+        if (near < RAIN.r && hh - floorAt(hs, hl, hh) < 1.1) { ctx.hurt(away(hs, hl, r.s, r.l), "fire"); S.rainHits++; }
+      }
+      if (r.landed) {
+        r.burn += dt;
+        if (r.burn < RAIN.burn && dist(hs, hl, r.s, r.l) < RAIN.burnR && hh - floorAt(hs, hl, hh) < 0.4) { ctx.hurt(away(hs, hl, r.s, r.l), "fire"); S.rainHits++; r.burn = RAIN.burn; }
+        if (r.burn >= RAIN.burn) S.rain.splice(i, 1);
+      }
+    }
+    const tmp = new V3();
+    for (let k = 0; k < RAIN.max; k++) {
+      const r = S.rain[k], rock = S.rainRocks[k], ring = S.rainRings[k];
+      if (!r || r.t < 0) { rock.visible = ring.visible = false; continue; }
+      const k1 = Math.min(1, r.t / RAIN.flight), m = ring.children[0].material;
+      ring.visible = true; put(ring, r.s, r.l, r.h);
+      if (!r.landed) {                                    // the warning: the ring grows and pulses faster as the bomb nears
+        const sc = RAIN.r * (0.55 + 0.45 * k1);
+        ring.scale.set(sc, 1, sc);
+        m.opacity = 0.35 + 0.45 * k1 * (0.6 + 0.4 * Math.sin(r.t * (8 + 14 * k1)));
+        m.color.setHex(0xff5a10);
+        // out of the crater, high over its spot, then straight down onto the ring (a quadratic curve)
+        const to = localPos(r.s, r.l, r.h + 0.6), over = localPos(r.s, r.l, r.h + 34), a = (1 - k1) * (1 - k1), b = 2 * (1 - k1) * k1, c = k1 * k1;
+        tmp.copy(r.from).multiplyScalar(a).addScaledVector(over, b).addScaledVector(to, c);
+        rock.visible = true; rock.position.copy(tmp);
+        rock.rotation.set(r.t * 5, r.t * 3, 0);
+      } else {                                            // the burning spot it leaves
+        rock.visible = false;
+        const f = 1 - r.burn / RAIN.burn;
+        ring.scale.set(RAIN.burnR, 1, RAIN.burnR);
+        m.color.setHex(0xffa020); m.opacity = 0.85 * f;
+      }
+    }
   }
 
   // ---- the young villain ----
@@ -2461,7 +2548,7 @@ const FurnaceMoon = (() => {
     hooks.teleport(pos, GameShared.projectTangent(T, pos.clone().sub(center).normalize()));
     if (hurtRestore) hooks.restoreHealth();
     hooks.fade();
-    S.balls.length = 0;
+    S.balls.length = 0; S.rain.length = 0;
   }
 
   function update(dt, ctx) {
@@ -2474,6 +2561,7 @@ const FurnaceMoon = (() => {
     updateShrine(ctx, c.s, c.l);
     updateBridges(dt, ctx, c.s, c.l, hh);
     updateJr(dt, ctx, c.s, c.l, hh);
+    updateLavaRain(dt, ctx, c.s, c.l, hh);
     revealJrLedge(ctx);
     updateBalls(dt, ctx, c.s, c.l, hh);
     updateIntro(dt, ctx, c.s, c.l);
@@ -2567,7 +2655,7 @@ const FurnaceMoon = (() => {
   function hudText() { const n = (env && env.P && env.P.coins) || 0; return "🌋 " + objective() + (n ? "   🪙 " + n : ""); }
 
   const debug = {
-    get state() { return S; }, layout: LAYOUT, volcanoes: VOLCANOES, eruptAge: (i, t) => eruptAge(VOLCANOES[i], t === undefined ? S.t : t),
+    get state() { return S; }, layout: LAYOUT, volcanoes: VOLCANOES, get rain() { return { list: S.rain.map(r => Object.assign({}, r, { from: undefined })), volleys: S.rainVolleys, hits: S.rainHits }; }, eruptAge: (i, t) => eruptAge(VOLCANOES[i], t === undefined ? S.t : t),
     rockColliders() { const out = []; for (const b of rockGrid.values()) out.push(...b); return out; },
     coordsOf: (p) => coordsAt(p), worldPos, dirAt, query, terrainH, floorAt,
     get coins() { return S.coins; }, get hasDeflect() { return S.hasDeflect; }, get hasDash() { return S.hasDash; },

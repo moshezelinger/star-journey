@@ -17,6 +17,20 @@ Furnace Moon replaces the old "Bowser's Star Garden" as the fourth and last star
 
 Checkpoints: `landing` 0, `shore` 44, `arena` 59, `crater` 86. Falling into lava returns to the last one, without losing a heart. Hearts at zero also return there, and everything already done in the fight stays done.
 
+## Lava rain in fight 1 (Moshe, 8.12.2026: harder and more interesting)
+
+While the young villain fights from his pillar, every eruption of either volcano (`VOLCANOES` in `js/furnace-moon.js`, every 14 s and every 19 s, out of step) throws a volley of lava bombs onto the slope of the fight (`updateLavaRain`, table `RAIN`):
+
+- 5 bombs a volley, 6 after his first heart is lost, 7 after the second; the first one falls where the hero stands, the others at least 3 apart across the slope (s 59 to 79, |l| up to 8), never on the pillar.
+- Each bomb leaves the crater 0.7 s after the eruption starts, one every 0.3 s, flies 1.7 s high over its spot and drops straight down. An orange ring with a dot glows where it will land from the moment it leaves, grows and pulses faster as it nears.
+- A bomb that lands within 1.7 of a hero on the ground (or under 1.1 high) costs a heart; it leaves a burning spot for 1.3 s that hurts anyone who steps into it. A jump over it or a step out of the ring avoids it. Nearby landings shake the camera and boom.
+- The rain stops while a scene talks (the world is paused), while he waits on his pillar before the fight, and once he flees; a respawn clears it. No rain with `?fx=-volcano`.
+- Cost: a pool of 8 bombs and 8 rings, in view only during a volley: 11 more draw calls at most in the fight (38 to 49), within the budget.
+
+`node tools/lava-rain-check.js` checks it: a volley per eruption of 5 to 7 bombs, the first under the hero, at least 1.5 s of warning, a hero who stands still loses a heart, a hero who keeps out of the rings is not hit, no rain outside the fight or with `?fx=-volcano`, the draw calls, no page errors.
+
+![Lava rain in fight 1: the rings, a bomb falling, the landing](frames/lava-rain.jpg)
+
 ## Fight 2
 
 - **The capture** (issue #64): once he lands, a scene (`boss-capture`, about 7.6 s) shows him trap the friends one by one. He roars for 1.2 s, then for each friend in turn (1.6 s each: the brother, the big ape, the mushroom friend, the dinosaur) he rears up and stomps, the ground under the friend bursts, the friend flies in an arc 6 units high to the place of a cage, and the cage grows out of the ground around them. One wide shot sees the friends and the four cage places. A skip locks every cage at once. The fight starts with his usual roar when the last cage closes. Timing: `CAPTURE_*` in `js/furnace-moon.js`. No new meshes: the cages grow by scaling their height.
