@@ -17,6 +17,20 @@ A small planet (radius 40) at (-579, -117, 375), built only for the scenes and h
 - **Six Toad houses**: "Mushroom House" by nickheitzman (CC-BY-4.0), simplified to 6.3k triangles with textures at 256 px (1.3 MB). The file is loaded once and the six houses are instances of it, so they cost 17 draw calls together, not 102.
 - Both are registered in `js/models.js` (`castle`, `toadhouse`) and loaded like the characters. Their stand-ins are built in code (a castle with red roofs and a pink window, and a big mushroom with a door), shown with `?models=code` or if a file fails to load.
 
+### Giant mushrooms and branching pipes (Moshe, 5.12.2026)
+
+"Give the Home Star its own very different topography too: giant mushrooms and giant branching pipes the characters can walk through. It could become a future map, if I choose to, later on." Then, after the first pass (Moshe, 6.12.2026): "One mushroom was too big, shrink it a quarter. The pipes' inner width should be Mario's own body. More pipes, and a design so the star is not only green, as interesting as the other stars but still its own: hills and valleys, and winding pipes mixed with the branching ones, among the mushrooms." All built in code, in the far side's open ground, away from the village, the path, the castle and the Toad houses:
+
+- **Giant mushrooms**: the same three-height loop (above) rarely scales one up (about 3.15x, roughly 4 to 10 units tall), only away from the village. On today's seed that gives two or three towering mushrooms among the ordinary ones.
+- **Giant pipes**: two kinds, scattered among the mushrooms rather than at fixed spots — a trunk splitting into two or three tilted branches, and a winding tunnel that dips back into the ground — every mouth open (no caps), so a character could walk through. The inner radius is 0.46, Mario's own half-width (the clearance index.html already gives him elsewhere, e.g. `camPullIn`'s 0.45), not a giant's girth: the "giant" is in how tall and how many, not how wide. On today's seed, 9 of them.
+- **Hills and valleys**: the ground itself now rises and dips on the far side (none within 16 units of the village, full height past 24), tinted rocky brown on the hills and marshy blue-green in the valleys, so the star reads as its own place rather than a flat green ball — close to the other stars' variety, without borrowing their biomes.
+
+All of it merges into the same two static meshes (ground, scenery): no extra draw calls, and well inside the 350k triangle budget (measured with `tools/story-check.js`). Nothing walks through any of it today — the Home Star has no route or collision, only the opening and the homecoming fly past it. This is topography only, kept as a start if a future star is ever built here.
+
+A third pass (Moshe, 6.12.2026): "Add more features, the star still looks plain and uniformly green. The pipes and mushrooms should be spread more broadly." The earlier scatter placed everything through `dirAt(x,z)`, a flat tangent-plane projection valid only within about 56 degrees of the village's pole, so mushrooms and pipes never reached roughly three quarters of the sphere's surface, however many were placed. A new `dirAtAngle(theta,phi)` gives any true spherical direction, and the scatter loops for the far mushrooms and the pipes now sample it directly (polar angle 21 to 135 degrees, about three quarters of the whole sphere), instead of a flat x,z pair. `piece()`, `pipePiece()`, `tree()`, `mushroom()`, `branchPipe()` and `windingPipe()` all take either an (x,z) pair, for the near ground around the village, or a direction vector for the far scatter, and place and orient themselves accordingly either way. The far-mushroom cap rose from 150 to 260 and the pipe target from 9 to 22, so the wider ground actually gets filled rather than left empty.
+
+A fourth pass (Moshe, 6.12.2026): "Add a winding river." A single blue tube (`buildRiver` in `buildScenery`), its waypoints the same true spherical directions as the far mushrooms and pipes (`dirAtAngle`), winding across the far side's valleys; at each waypoint it sits a little below `terrainH`'s own ground height, so it reads as a bed cut into the land rather than a pipe laid on top. It merges into the same static scenery mesh as everything else: no extra draw call, and the triangle count only rose to 345,719 of the 350k budget.
+
 The scenes have their own copies of the brother, the big ape, the dinosaur, the mushroom friend and the young villain (`js/characters.js`, with the installed models where there are some, like the levels). The hero is the player's own model, moved by the scene and posed by `poseHero` in `index.html`.
 
 ## The opening (about 47 seconds, plus the reader's pauses)
@@ -138,6 +152,33 @@ In both scenes the characters act, not only stand: the speaker talks with his ha
 - `window.__dbg`: `story` (kind, playing, t), `skipStory()`, and `step(n)` drives the scenes too. `tools/harness.js` skips the opening after Play (`skipIntro`), so the other checks start on star 1 as before.
 
 ## Checks and cost
+
+All Home Star scenery uses the shared grain and relief system (issue #130):
+`Grain.apply` on the ground, and `Grain.surface` on bark, foliage, rocks, flowers,
+mushrooms, pipes and buildings. Static pieces stay merged by surface profile.
+The loaded castle and instanced Toad houses receive cloned grain materials that
+keep their original texture maps; the code stand-ins receive grain too. Imported
+materials sample world coordinates, including each instance's transform, so their
+source-model scales do not change the size of the grain. Water and the lantern's
+unlit glow keep their existing surfaces.
+
+The effect respects `?fx=-grain,-sceneryGrain,-relief`, the grain tuning sliders and
+quality tiers. There is no new geometry or texture. Headless Chromium at 1280×720,
+compared with main `f0e980e` using the same cameras and loaded models:
+
+| View | Draw calls, before → after | Rendered triangles, before → after |
+|---|---:|---:|
+| Village | 56 → 61 | 314,727 → 313,767 |
+| Trees / castle | 40 → 45 | 293,461 → 292,501 |
+| Houses | 38 → 43 | 253,505 → 252,545 |
+| Space | 52 → 58 | 238,175 → 238,175 |
+
+The smaller surface groups can be culled independently, hence fewer rendered
+triangles in some close views; the scene geometry itself is unchanged. Loaded
+models and `?models=code` were photographed with no page or shader errors.
+Real-device performance has not been measured.
+
+![Home Star scenery, main before and all surfaces after](frames/home-star-scenery-before-after.jpg)
 
 `node tools/story-check.js` (51 checks; `--shots` writes `tools/out/story-*.png`): the opening starts on Play with the skip label and no HUD, the song, the friends at their places, the young villain over the village, the friends flung one by one, the camera on the hero's way, the landing on the usual spot, the Home Star hidden again, Play Again, Escape to skip, a star from the menu without the opening, the homecoming after the win, everyone landed by the house (the young villain too), the victory screen, Main Menu, the budget, and no page errors; and the speech: the brother's line typed letter by letter with sounds, the bubble just over his head, the young villain's over his, the hero's last line in full in flight, the bubble gone when play starts and when the scene is skipped, the lines starting again on Play Again, the mushroom friend speaking at home, and every voice heard without clipping; and Next and the voices, for each scene run frame by frame with a fake `speechSynthesis`: every text in order, the scene waiting at each one for Next with the button showing (8 s without pressing, nothing new comes), each text said in its speaker's pitch and speed, each narrator sentence in the story card, no typing beeps under a voice, the scene ending after the last Next; each speaker's voice different, Next during the typing showing the whole line, the Next button inside the screen and big enough to tap, a tap being Next and not a skip, the Skip button, a voice that never reports its end not freezing the scene, no voice with Sound off, and a skip stopping the voice. The typing beeps are checked in a first run without speech.
 

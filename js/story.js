@@ -32,6 +32,12 @@ const Story = (() => {
   // village coordinates: x along SIDE, z along FRONT, h above the ground
   function dirAt(x, z) { return UP.clone().multiplyScalar(R).addScaledVector(SIDE, x).addScaledVector(FRONT, z).normalize(); }
   function surf(x, z, h) { return C.clone().addScaledVector(dirAt(x, z), R + (h || 0)); }
+  // a true direction at polar angle theta from the village pole (dirAt(x,z) cannot reach past
+  // about a third of the sphere: it is a tangent-plane projection, not a map of the whole globe).
+  // Used only to scatter far decoration broadly (Moshe 6.12), never for the village's own fixed spots.
+  function dirAtAngle(theta, phi) {
+    return UP.clone().multiplyScalar(Math.cos(theta)).addScaledVector(SIDE, Math.sin(theta) * Math.cos(phi)).addScaledVector(FRONT, Math.sin(theta) * Math.sin(phi));
+  }
   const _m = new THREE.Matrix4(), _r = new V3(), _f = new V3();
   function orient(obj, up, fwd) {
     _f.copy(fwd).addScaledVector(up, -fwd.dot(up));
@@ -64,7 +70,7 @@ const Story = (() => {
   const FLUNG = [                     // [who, star index, launch time in the opening, colour]
     ["toad", 2, 15.0, 0x60e0ff], ["dino", 2, 15.5, 0x70ff90], ["ape", 1, 16.0, 0xffb040], ["brother", 0, 16.5, 0x60ff80], ["hero", 0, 17.1, 0xff5050]
   ];
-  const INTRO_END = 22.4, ENDING_END = 16;
+  const APPROACH = 21.1, TOUCHDOWN = 22.4, INTRO_END = 29.5, ENDING_END = 16;
   // The pace (issue #31, Moshe 1.12: "too fast, and the captions too; slower, so there is time to
   // read; there was no narration"). Every time in the scene code below is in script seconds, as
   // it was; the scene clock runs through PACE, a map from real seconds to script seconds that
@@ -72,9 +78,9 @@ const Story = (() => {
   // so that each line is typed and then stays up for 1.2 s + 0.06 s a letter before the next
   // one, and no line starts while the narrator speaks (tools/story-check.js checks both).
   // [script, real] pairs: the village 0-15 s, the young villain 15-24.7, the whirl 24.7-30,
-  // the friends flung one by one 30-38, the hero's flight 38-47.
+  // the friends flung one by one 30-38, the hero's flight 38-47, the meadow 47-54.1.
   const PACE = {
-    intro: [[0, 0], [6.5, 9], [9, 15], [12, 24.7], [15, 30], [16, 33.6], [16.5, 36], [17.1, 38], [22.4, 47]],
+    intro: [[0, 0], [6.5, 9], [9, 15], [12, 24.7], [15, 30], [16, 33.6], [16.5, 36], [17.1, 38], [TOUCHDOWN, 47], [INTRO_END, 47 + INTRO_END - TOUCHDOWN]],
     ending: [[0, 0], [6.6, 14.5], [8.6, 16.8], [12, 31.9], [16, 38.6]]
   };
   function scriptAt(kind, real) {
@@ -89,37 +95,37 @@ const Story = (() => {
   // (js/dialogue.js), a new line replaces the last
   const LINES = {
     intro: [
-      [5.5,  "brother", "Look, bro! The lantern works!"],
-      [10.5, "hero",    "Our little star is the best!"],
-      [17.8, "dino",    "Yoshi?!"],
-      [20.3, "jr",      "Too happy! Way too happy!"],
-      [24.7, "jr",      "One sweep of my brush..."],
-      [29.0, "toad",    "Whoa! It's pulling me!"],
-      [32.9, "ape",     "Ooh-ooh!"],
-      [35.4, "brother", "Mariooo!"],
-      [37.8, "hero",    "I'll find you all and bring you home!"]
+      [5.5,  "brother", "תראה, אחי! הפנס עובד!"],
+      [10.5, "hero",    "הכוכב הקטן שלנו הכי טוב בעולם!"],
+      [17.8, "dino",    "יושי?!"],
+      [20.3, "jr",      "יותר מדי שמחים! הרבה יותר מדי!"],
+      [24.7, "jr",      "משיכה אחת במכחול שלי..."],
+      [29.0, "toad",    "וואו! משהו מושך אותי!"],
+      [32.9, "ape",     "אוּ־אוּ!"],
+      [35.4, "brother", "מריווו!"],
+      [37.8, "hero",    "אני אמצא את כולכם ואחזיר אתכם הביתה!"]
     ],
     ending: [
-      [4.5,  "hero",    "Follow the rainbow, everybody!"],
-      [9.3,  "brother", "Wheee! A rainbow slide!"],
-      [13.5, "dino",    "Yoshi! Yoshi!"],
-      [16.8, "toad",    "We're home! We're really home!"],
-      [21.5, "ape",     "Banana party!"],
-      [24.6, "jr",      "Can I stay too?"],
-      [27.7, "hero",    "Of course! Welcome home."]
+      [4.5,  "hero",    "כולם, אחריי על הקשת!"],
+      [9.3,  "brother", "ווייי! מגלשת קשת!"],
+      [13.5, "dino",    "יושי! יושי!"],
+      [16.8, "toad",    "הגענו הביתה! באמת חזרנו!"],
+      [21.5, "ape",     "מסיבת בננות!"],
+      [24.6, "jr",      "גם אני יכול להישאר?"],
+      [27.7, "hero",    "בטח! ברוך הבא הביתה."]
     ]
   };
   // the narrator: [real seconds, heading, text, colour]; the text shows in the story card
   // (js/drama.js) and is read aloud by the browser's own voice (Voices below)
   const NARRATION = {
     intro: [
-      [0.4,  "The Home Star", "Once, all the friends lived together on one little star.", "gold"],
-      [15.0, "The young villain", "Then the young villain came!", "violet"],
-      [43.2, "To Wind Gardens", "Each friend landed on a different star.", "blue"]
+      [0.4,  "כוכב הבית", "פעם כל החברים גרו יחד על כוכב אחד קטן.", "gold"],
+      [15.0, "באוזר ג׳וניור", "ואז הגיע באוזר ג׳וניור!", "violet"],
+      [43.2, "בדרך לגני הרוח", "כל אחד מהחברים נחת על כוכב אחר.", "blue"]
     ],
     ending: [
-      [0.3,  "The road home", "The young villain painted a rainbow road home.", "blue"],
-      [31.9, "The end", "And all the friends lived together again, on their little Home Star.", "gold"]
+      [0.3,  "הדרך הביתה", "באוזר ג׳וניור צייר דרך הביתה בצבעי הקשת.", "blue"],
+      [31.9, "סוף", "וכל החברים שוב חיו יחד על כוכב הבית הקטן שלהם.", "gold"]
     ]
   };
   // Gestures and behaviour (issue #92): what each character does with his hands and body, on the
@@ -199,8 +205,8 @@ const Story = (() => {
     function pick(sy) {
       if (!listening && sy.addEventListener) { listening = true; sy.addEventListener("voiceschanged", () => { voice = null; }); }
       if (voice) return voice;
-      const en = (sy.getVoices ? sy.getVoices() : []).filter(v => /^en([-_]|$)/i.test(v.lang));
-      voice = en.find(v => /natural|google|samantha|daniel|serena|karen|aria|jenny/i.test(v.name)) || en.find(v => v.localService) || en[0] || null;
+      const hebrew = (sy.getVoices ? sy.getVoices() : []).filter(v => /^(he|iw)([-_]|$)/i.test(v.lang));
+      voice = hebrew.find(v => v.localService) || hebrew[0] || null;
       return voice;
     }
     return {
@@ -212,7 +218,7 @@ const Story = (() => {
         const o = VOICE[who] || VOICE.narrator;
         sy.cancel();
         const u = new SpeechSynthesisUtterance(text);
-        u.lang = "en-US"; u.rate = o.rate; u.pitch = o.pitch;
+        u.lang = "he-IL"; u.rate = o.rate; u.pitch = o.pitch;
         const v = pick(sy); if (v) u.voice = v;
         u.onend = u.onerror = () => { if (utter === u) utter = null; };
         utter = u;
@@ -270,7 +276,10 @@ const Story = (() => {
   // how far the clock may run: up to the next beat, or the end of the scene, while a beat waits for Next
   function limit() {
     if (!run.gate || run.gate.acked) return Infinity;
-    return run.beat < run.beats.length ? run.beats[run.beat].at : PACE[run.kind][PACE[run.kind].length - 1][1] - 0.01;
+    if (run.beat < run.beats.length) return run.beats[run.beat].at;
+    // Finish the last narration before the landing, leaving the meadow free of captions.
+    const pace = PACE[run.kind];
+    return pace[pace.length - (run.kind === "intro" ? 2 : 1)][1] - .01;
   }
 
 
@@ -299,10 +308,20 @@ const Story = (() => {
     return out;
   }
 
+  // hills and valleys on the far side, away from the village (0 inside r=16, full past r=24):
+  // its own topography, next to the mushrooms and pipes (Moshe 6.12)
+  function terrainH(x, z) {
+    const r = Math.hypot(x, z), k = smooth(16, 24, r);
+    if (k <= 0) return 0;
+    const hill = Math.sin(x * 0.15 + 1.3) * Math.cos(z * 0.13 - 0.6) + 0.5 * Math.sin(x * 0.07 - z * 0.09 + 2.1);
+    return k * hill * 1.6;
+  }
+
   function buildGround() {
     const geo = new THREE.SphereGeometry(R, 72, 48);
     const p = geo.attributes.position, n = p.count, col = new Float32Array(n * 3);
-    const grass = new THREE.Color(0x6cc35a), deep = new THREE.Color(0x4a9a48), sand = new THREE.Color(0xe2c88e), c = new THREE.Color(), d = new V3();
+    const grass = new THREE.Color(0x6cc35a), deep = new THREE.Color(0x4a9a48), sand = new THREE.Color(0xe2c88e);
+    const rock = new THREE.Color(0xa08654), marsh = new THREE.Color(0x2a6e82), c = new THREE.Color(), d = new V3();
     for (let i = 0; i < n; i++) {
       d.fromBufferAttribute(p, i).normalize();
       const patch = 0.5 + 0.5 * Math.sin(d.x * 9.1) * Math.sin(d.y * 7.3 + 1.2) * Math.sin(d.z * 8.2 + 0.4);
@@ -310,10 +329,15 @@ const Story = (() => {
       // a sandy path from the front of the village to the door
       const x = d.dot(SIDE) * R, z = d.dot(FRONT) * R, near = d.dot(UP);
       if (near > 0.8 && Math.abs(x) < 1.1 + 0.08 * Math.max(0, z) && z > -4.2 && z < 9) c.lerp(sand, 0.85);
+      // the far side's hills (rocky) and valleys (marsh), so the star is not only green
+      const bump = terrainH(x, z);
+      if (bump > 0.12) c.lerp(rock, clamp((bump - 0.12) / 1.3, 0, 1) * 0.9);
+      else if (bump < -0.12) c.lerp(marsh, clamp((-bump - 0.12) / 1.3, 0, 1) * 0.85);
       col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+      p.setXYZ(i, d.x * (R + bump), d.y * (R + bump), d.z * (R + bump));
     }
     geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
-    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 }));
+    const m = new THREE.Mesh(geo, Grain.apply(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 })));
     m.position.copy(C);
     G.add(m);
   }
@@ -322,12 +346,22 @@ const Story = (() => {
     const parts = [], castleParts = [], houseParts = [], tmp = new THREE.Object3D();
     let out = parts;
     // piece(geometry, colour, x, z, h, fx, fz, local offset, local rotation y, scale)
-    const piece = (geo, color, x, z, h, ox, oy, oz, ry, s) => {
-      stand(tmp, x, z, 0, x, z + 1);
+    // x may be a direction (THREE.Vector3): placed anywhere on the globe, not just where dirAt(x,z)
+    // can reach (about a third of the sphere), with a stable but arbitrary facing — used only for
+    // the far scatter, never for the village's own fixed spots (Moshe 6.12)
+    const piece = (geo, color, x, z, h, ox, oy, oz, ry, s, surface = "masonry") => {
+      if (x instanceof V3) {
+        const lx = x.dot(SIDE) * R, lz = x.dot(FRONT) * R;
+        tmp.position.copy(C).addScaledVector(x, R + terrainH(lx, lz));
+        let fwd = new V3().crossVectors(x, SIDE);
+        if (fwd.lengthSq() < 1e-6) fwd.crossVectors(x, FRONT);
+        orient(tmp, x, fwd);
+      } else stand(tmp, x, z, terrainH(x, z), x, z + 1);
       const g = geo.index ? geo.toNonIndexed() : geo.clone();
       const local = new THREE.Matrix4().compose(new V3(ox || 0, (oy || 0) + (h || 0), oz || 0), new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), ry || 0), new V3(1, 1, 1).multiplyScalar(s || 1));
       tmp.updateMatrix();
       g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(tmp.matrix, local));
+      g.userData.homeSurface = surface;
       out.push(vcolor(g, color));
     };
     const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
@@ -383,21 +417,24 @@ const Story = (() => {
     out = parts;
     // trees: a few close to the village, more around the little planet
     const trees = [];
-    const tree = (x, z, s, tint) => {
-      trees.push([x, z]);
-      piece(new THREE.CylinderGeometry(0.22, 0.32, 1.6, 7), 0x7a5232, x, z, 0, 0, 0.8 * s, 0, 0, s);
-      piece(new THREE.IcosahedronGeometry(1.35, 0), tint || 0x3f9a45, x, z, 0, 0, 2.3 * s, 0, x, s);
-      piece(new THREE.IcosahedronGeometry(0.95, 0), tint || 0x4fae52, x, z, 0, 0.15, 3.25 * s, 0.1, z, s);
+    // anchor is [x, z] near the village, or a direction (THREE.Vector3) anywhere on the globe
+    const tree = (anchor, s, tint) => {
+      const dir = anchor instanceof V3, ax = dir ? anchor : anchor[0], az = dir ? null : anchor[1];
+      const lx = dir ? anchor.dot(SIDE) * R : anchor[0], lz = dir ? anchor.dot(FRONT) * R : anchor[1];
+      trees.push([lx, lz]);
+      piece(new THREE.CylinderGeometry(0.22, 0.32, 1.6, 7), 0x7a5232, ax, az, 0, 0, 0.8 * s, 0, 0, s, "bark");
+      piece(new THREE.IcosahedronGeometry(1.35, 0), tint || 0x3f9a45, ax, az, 0, 0, 2.3 * s, 0, lx, s, "foliage");
+      piece(new THREE.IcosahedronGeometry(0.95, 0), tint || 0x4fae52, ax, az, 0, 0.15, 3.25 * s, 0.1, lz, s, "foliage");
     };
-    tree(-5.4, -4.4, 1.1); tree(5.8, -6.2, 1.25); tree(-7.6, 1.8, 0.9, 0x5aa83e); tree(7.4, 1.2, 1.0); tree(-3.2, -9.5, 1.3); tree(9.5, -3.5, 0.85, 0x5aa83e);
+    tree([-5.4, -4.4], 1.1); tree([5.8, -6.2], 1.25); tree([-7.6, 1.8], 0.9, 0x5aa83e); tree([7.4, 1.2], 1.0); tree([-3.2, -9.5], 1.3); tree([9.5, -3.5], 0.85, 0x5aa83e);
     let seed = 11; const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
     for (let i = 0; i < 26; i++) {      // around the far side, so the star looks lived on from space
       const a = rand() * Math.PI * 2, r = 14 + rand() * 46;
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
       if (dirAt(x, z).dot(UP) > 0.93) continue;
       if (Math.hypot(x - CX, z - CZ) < 6.5) continue;
-      if (rand() < 0.75) tree(x, z, 0.9 + rand() * 0.7, rand() < 0.5 ? 0x3f9a45 : 0x5aa83e);
-      else piece(new THREE.DodecahedronGeometry(0.9 + rand() * 0.8, 0), 0x8a8f9a, x, z, 0, 0, 0.3, 0, rand() * 3);
+      if (rand() < 0.75) tree([x, z], 0.9 + rand() * 0.7, rand() < 0.5 ? 0x3f9a45 : 0x5aa83e);
+      else piece(new THREE.DodecahedronGeometry(0.9 + rand() * 0.8, 0), 0x8a8f9a, x, z, 0, 0, 0.3, 0, rand() * 3, 1, "stone");
     }
     // flowers along the path and around the house
     const flower = [0xff7ab0, 0xffe060, 0xffffff, 0x8ab4ff, 0xff9a50];
@@ -407,21 +444,24 @@ const Story = (() => {
       if (Math.abs(x) < 1.6 && z > -4.5) continue;                  // keep the path clear
       if (Math.abs(x) < 2.6 && z < -3.4 && z > -7.8) continue;      // and the house
       if (z > 4) continue;                                           // and the camera's side
-      piece(new THREE.IcosahedronGeometry(0.16, 0), flower[i % flower.length], x, z, 0, 0, 0.18, 0);
+      piece(new THREE.IcosahedronGeometry(0.16, 0), flower[i % flower.length], x, z, 0, 0, 0.18, 0, 0, 1, "petals");
     }
     // mushrooms in three heights: half the hero's height, his height, and twice it (Moshe 3.12)
     const BODY = 1.6, CAPS = [0xe23a30, 0xe23a30, 0xe23a30, 0xf2c230, 0x3a7ae0, 0x40b050];
     const placed = [];
-    const mushroom = (x, z, H, cap, turn) => {
+    // anchor is [x, z] near the village, or a direction (THREE.Vector3) anywhere on the globe
+    const mushroom = (anchor, H, cap, turn) => {
+      const dir = anchor instanceof V3, ax = dir ? anchor : anchor[0], az = dir ? null : anchor[1];
+      const lx = dir ? anchor.dot(SIDE) * R : anchor[0], lz = dir ? anchor.dot(FRONT) * R : anchor[1];
       const rc = 0.42 * H, base = 0.58 * H;
-      piece(new THREE.CylinderGeometry(0.1 * H, 0.15 * H, base + 0.05 * H, 7, 1, true), 0xf6ecd6, x, z, 0, 0, base / 2, 0);
-      piece(new THREE.SphereGeometry(rc, 9, 3, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.8, 1), cap, x, z, 0, 0, base, 0, turn);
-      piece(new THREE.CircleGeometry(rc, 9).rotateX(Math.PI / 2), 0xe6d2aa, x, z, 0, 0, base, 0);
+      piece(new THREE.CylinderGeometry(0.1 * H, 0.15 * H, base + 0.05 * H, 7, 1, true), 0xf6ecd6, ax, az, 0, 0, base / 2, 0, 0, 1, "timber");
+      piece(new THREE.SphereGeometry(rc, 9, 3, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.8, 1), cap, ax, az, 0, 0, base, 0, turn, 1, "foliage");
+      piece(new THREE.CircleGeometry(rc, 9).rotateX(Math.PI / 2), 0xe6d2aa, ax, az, 0, 0, base, 0, 0, 1, "foliage");
       for (let k = 0; k < 5; k++) {                                  // white spots on the cap
         const e = k === 4 ? Math.PI / 2 : 0.6, a = turn + k * 1.57;
-        piece(new THREE.OctahedronGeometry(0.085 * H, 0), 0xfffbf2, x, z, 0, rc * Math.cos(e) * Math.cos(a) * 0.97, base + 0.8 * rc * Math.sin(e), rc * Math.cos(e) * Math.sin(a) * 0.97);
+        piece(new THREE.OctahedronGeometry(0.085 * H, 0), 0xfffbf2, ax, az, 0, rc * Math.cos(e) * Math.cos(a) * 0.97, base + 0.8 * rc * Math.sin(e), rc * Math.cos(e) * Math.sin(a) * 0.97, 0, 1, "foliage");
       }
-      placed.push([x, z, H]);
+      placed.push([lx, lz, H]);
     };
     const clear = (x, z, H) => {
       if (Math.abs(x) < 1.9 && z > -4.6 && z < 12) return false;        // the path
@@ -437,25 +477,150 @@ const Story = (() => {
       return true;
     };
     let mseed = 29; const mrand = () => { mseed = (mseed * 16807) % 2147483647; return mseed / 2147483647; };
-    for (let i = 0; i < 700 && placed.length < 150; i++) {
-      const near = i < 350, a = mrand() * Math.PI * 2, r = near ? 3.5 + mrand() * 12 : 15 + mrand() * 45;
-      const x = Math.cos(a) * r, z = Math.sin(a) * r - (near ? 2 : 0);
+    for (let i = 0; i < 350 && placed.length < 90; i++) {
+      const a = mrand() * Math.PI * 2, r = 3.5 + mrand() * 12;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r - 2;
       const H = BODY * [0.5, 1, 2][Math.floor(mrand() * 3)] * (0.9 + mrand() * 0.2);
       if (!clear(x, z, H)) continue;
-      mushroom(x, z, H, CAPS[Math.floor(mrand() * CAPS.length)], mrand() * 6);
+      mushroom([x, z], H, CAPS[Math.floor(mrand() * CAPS.length)], mrand() * 6);
     }
-    const m =new THREE.Mesh(mergeGeos(parts), new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85 }));
-    G.add(m);
-    const mat = m.material;
+    // the far side, over far more of the globe than a flat (x, z) coordinate could ever reach
+    // (about 21° to 135° from the village pole, true directions, not a tangent-plane distance) —
+    // so the star is not just a thin decorated rim around an empty green ball (Moshe 6.12)
+    const THETA_MIN = 0.37, THETA_MAX = 2.35, cosMin = Math.cos(THETA_MIN), cosMax = Math.cos(THETA_MAX);
+    for (let i = 0; i < 1400 && placed.length < 260; i++) {
+      const theta = Math.acos(cosMin + (cosMax - cosMin) * mrand()), phi = mrand() * Math.PI * 2;
+      const dir = dirAtAngle(theta, phi), lx = dir.dot(SIDE) * R, lz = dir.dot(FRONT) * R;
+      let H = BODY * [0.5, 1, 2][Math.floor(mrand() * 3)] * (0.9 + mrand() * 0.2);
+      if (mrand() < 0.1) H *= 3.15;                      // rare giants (Moshe 5.12, shrunk a quarter 6.12)
+      if (!clear(lx, lz, H)) continue;
+      mushroom(dir, H, CAPS[Math.floor(mrand() * CAPS.length)], mrand() * 6);
+    }
+    // giant pipes, the far side's own landmark (Moshe 5.12): branching trunks and winding tunnels,
+    // every mouth open (no caps) so a character could walk through — unused today, kept as
+    // topography a future map on this star could build on. Inner radius is Mario's own half-width
+    // (0.45, the clearance index.html gives him elsewhere, e.g. camPullIn), not a giant's girth.
+    // More of them than mushrooms alone would read as a landmark, scattered in among the mushrooms
+    // on the far side's hills and valleys (6.12).
+    const PIPE_R = 0.46;
+    const pipeQuat = new THREE.Quaternion(), pipeDir = new V3(), pipeMid = new V3(), pipeTip = new V3(), AXIS_Y = new V3(0, 1, 0);
+    // anchor is [x, z] near the village, or a direction (THREE.Vector3) anywhere on the globe
+    const pipePiece = (geo, color, ox, oy, oz, quat, anchor) => {
+      if (anchor instanceof V3) {
+        const lx = anchor.dot(SIDE) * R, lz = anchor.dot(FRONT) * R;
+        tmp.position.copy(C).addScaledVector(anchor, R + terrainH(lx, lz));
+        let fwd = new V3().crossVectors(anchor, SIDE);
+        if (fwd.lengthSq() < 1e-6) fwd.crossVectors(anchor, FRONT);
+        orient(tmp, anchor, fwd);
+      } else {
+        const [x, z] = anchor;
+        stand(tmp, x, z, terrainH(x, z), x, z + 1);
+      }
+      const g = geo.index ? geo.toNonIndexed() : geo.clone();
+      const local = new THREE.Matrix4().compose(new V3(ox, oy, oz), quat, new V3(1, 1, 1));
+      tmp.updateMatrix();
+      g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(tmp.matrix, local));
+      out.push(vcolor(g, color));
+    };
+    const PIPE = 0x3fa33a, PIPE_RIM = 0x2a7a2a;
+    const pipeRim = (anchor, center, dir) => {              // a short flared mouth at an open end
+      pipeQuat.setFromUnitVectors(AXIS_Y, dir);
+      const rimLen = PIPE_R * 0.9;
+      pipeMid.copy(center).addScaledVector(dir, rimLen / 2);
+      pipePiece(new THREE.CylinderGeometry(PIPE_R * 1.3, PIPE_R, rimLen, 10, 1, true), PIPE_RIM, pipeMid.x, pipeMid.y, pipeMid.z, pipeQuat, anchor);
+    };
+    function branchPipe(anchor, trunkH, branches) {
+      pipePiece(new THREE.CylinderGeometry(PIPE_R, PIPE_R * 1.3, trunkH, 10, 1, true), PIPE, 0, trunkH / 2, 0, new THREE.Quaternion(), anchor);
+      for (const [tilt, az, len] of branches) {
+        pipeDir.set(Math.sin(tilt) * Math.cos(az), Math.cos(tilt), Math.sin(tilt) * Math.sin(az));
+        pipeQuat.setFromUnitVectors(AXIS_Y, pipeDir);
+        pipeMid.set(0, trunkH, 0).addScaledVector(pipeDir, len / 2);
+        pipePiece(new THREE.CylinderGeometry(PIPE_R, PIPE_R, len, 10, 1, true), PIPE, pipeMid.x, pipeMid.y, pipeMid.z, pipeQuat, anchor);
+        pipeTip.set(0, trunkH, 0).addScaledVector(pipeDir, len);
+        pipeRim(anchor, pipeTip, pipeDir);
+      }
+    }
+    function windingPipe(anchor, mirror, s) {               // a winding tunnel that dips back into the ground
+      const pts = [
+        new V3(-mirror * 2.3 * s, 0.05, -2.7 * s), new V3(-mirror * 1.2 * s, 1.5 * s, -1.2 * s),
+        new V3(0, 2.1 * s, 0.2 * s),
+        new V3(mirror * 1.2 * s, 1.4 * s, 1.5 * s), new V3(mirror * 2.3 * s, 0.05, 2.9 * s)
+      ];
+      const curve = new THREE.CatmullRomCurve3(pts);
+      pipePiece(new THREE.TubeGeometry(curve, 28, PIPE_R, 10, false), PIPE, 0, 0, 0, new THREE.Quaternion(), anchor);
+      pipeRim(anchor, pts[0], curve.getTangentAt(0).multiplyScalar(-1));
+      pipeRim(anchor, pts[4], curve.getTangentAt(1));
+    }
+    let pseed = 71; const prand = () => { pseed = (pseed * 16807) % 2147483647; return pseed / 2147483647; };
+    const pipePlaced = [];
+    // scattered over the same wide reach as the far mushrooms (21° to 135° from the pole), so the
+    // pipes are not confined to the old, much smaller rim either (Moshe 6.12)
+    for (let i = 0, pipes = 0; i < 1200 && pipes < 22; i++) {
+      const theta = Math.acos(cosMin + (cosMax - cosMin) * prand()), phi = prand() * Math.PI * 2;
+      const dir = dirAtAngle(theta, phi), lx = dir.dot(SIDE) * R, lz = dir.dot(FRONT) * R;
+      if (!clear(lx, lz, 4.5) || pipePlaced.some(([px, pz]) => Math.hypot(lx - px, lz - pz) < 7)) continue;
+      if (prand() < 0.5) {
+        const n = prand() < 0.6 ? 2 : 3, trunkH = 2.3 + prand() * 1.6, branches = [];
+        for (let k = 0; k < n; k++) branches.push([Math.PI * (0.22 + prand() * 0.12), (k / n) * Math.PI * 2 + prand(), 2.4 + prand() * 1.6]);
+        branchPipe(dir, trunkH, branches);
+      } else windingPipe(dir, prand() < 0.5 ? 1 : -1, 0.85 + prand() * 0.3);
+      pipePlaced.push([lx, lz]);
+      pipes++;
+    }
+    // a winding river across the far side's valleys (Moshe 6.12, follow-up: "add a winding river"):
+    // a single blue tube, its waypoints true spherical directions like the far mushrooms and pipes,
+    // each settled a little below the ground it sits over so it reads as a bed, not a pipe on top.
+    (function buildRiver() {
+      const RIVER = 0x2f7fc1, RIVER_R = 0.75;
+      const waypoints = [[0.55, 0.85], [0.78, 1.15], [1.05, 1.35], [1.35, 1.55], [1.6, 1.8], [1.9, 2.0], [2.15, 2.25]];
+      const pts = waypoints.map(([theta, phi]) => {
+        const dir = dirAtAngle(theta, phi), lx = dir.dot(SIDE) * R, lz = dir.dot(FRONT) * R;
+        return C.clone().addScaledVector(dir, R + terrainH(lx, lz) - 0.3);
+      });
+      const geo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 60, RIVER_R, 8, false);
+      const riverGeo = geo.index ? geo.toNonIndexed() : geo;
+      riverGeo.userData.homeSurface = "water";
+      out.push(vcolor(riverGeo, RIVER));
+    })();
+    // Keep repeats merged, but give bark, leaves, rocks and buildings their own
+    // shared surface. Geometry already uses world metres, unlike imported models.
+    const groups = new Map();
+    for (const geo of parts) {
+      const surface = geo.userData.homeSurface || "masonry";
+      if (!groups.has(surface)) groups.set(surface, []);
+      groups.get(surface).push(geo);
+    }
+    const sceneryMat = surface => {
+      const mat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85 });
+      return surface === "water" ? mat : Grain.surface(mat, surface);
+    };
+    for (const [surface, geos] of groups) {
+      const mesh = new THREE.Mesh(mergeGeos(geos), sceneryMat(surface));
+      mesh.name = "home-scenery:" + surface;
+      G.add(mesh);
+    }
+    const mat = sceneryMat("masonry");
+    // Clone loaded materials so their texture maps stay intact and no other model
+    // is changed. World sampling also works on the six instanced houses below.
+    const modelMaterials = new Map();
+    const modelGrain = h => h.model.traverse(o => {
+      if (!o.isMesh) return;
+      const finish = source => {
+        if (!modelMaterials.has(source)) modelMaterials.set(source, Grain.surface(source.clone(), "masonry", true));
+        return modelMaterials.get(source);
+      };
+      o.material = Array.isArray(o.material) ? o.material.map(finish) : finish(o.material);
+    });
     const castleStandIn = new THREE.Mesh(mergeGeos(castleParts), mat), castle = new THREE.Group();
     stand(castle, CX, CZ, -0.3, 0, 0);
     G.add(castleStandIn); G.add(castle);
-    Models.load("castle", castle, castleStandIn);
+    Models.load("castle", castle, castleStandIn, { onReady: modelGrain });
     // the six houses share one file, drawn as instances: one draw call per part of the model, not six
     const houseStandIn = new THREE.Mesh(mergeGeos(houseParts), mat), hold = new THREE.Group();
     hold.visible = false;
     G.add(houseStandIn); G.add(hold);
     Models.load("toadhouse", hold, houseStandIn, { onReady: (h) => {
+      modelGrain(h);
       const places = HOUSES.map(([x, z]) => { stand(tmp, x, z, -0.1, 0, 0); tmp.updateMatrix(); return tmp.matrix.clone(); });
       hold.updateMatrixWorld(true);
       const inv = hold.matrixWorld.clone().invert();
@@ -612,7 +777,9 @@ const Story = (() => {
     run = null;
     Dialogue.clear();
     if (G) G.visible = false;
-    env.playerRig.position.y = 0;
+    WindGardens.arrivalDetail(1);
+    env.playerRig.position.set(0, 0, 0);
+    env.playerRig.rotation.set(0, 0, 0);
   }
   // who everyone looks at: the speaker of the line being said, the young villain while he is over
   // the village (the opening), or nobody in particular (null: the hero)
@@ -735,6 +902,86 @@ const Story = (() => {
     cam.lookAt(camLook);
   }
 
+  const meadow = (s, l, h) => WindGardens.worldPos(s, l, h);
+  const arrivalHeight = 38, arrivalStart = -17, impactSpot = -1.5;
+  function windFlight(f, planet, launch) {
+    // Leave the village on the existing arc. From well outside Wind Gardens,
+    // turn around its centre at altitude before descending along the meadow.
+    const turn = 0.23;
+    const edge = bezier(f.from, f.mid, f.end, turn, new V3()).sub(planet.center);
+    const approach = meadow(arrivalStart, 0, 0).sub(planet.center).normalize();
+    const edgeRadius = edge.length();
+    edge.normalize();
+    const axis = new V3().crossVectors(edge, approach).normalize();
+    const angle = edge.angleTo(approach);
+    const turnTime = Math.sqrt(turn / 2);
+    const approachTime = (APPROACH - launch) / f.dur;
+    return (t, k, out) => {
+      if (t >= APPROACH) {
+        const d = clamp((t - APPROACH) / (TOUCHDOWN - APPROACH), 0, 1);
+        return out.copy(meadow(lerp(arrivalStart, impactSpot, d), 0, arrivalHeight * (1 - d * d)));
+      }
+      if (k < turnTime) return bezier(f.from, f.mid, f.end, 2 * k * k, out);
+      const d = smooth(turnTime, approachTime, k);
+      return out.copy(edge).applyAxisAngle(axis, d * angle)
+        .multiplyScalar(lerp(edgeRadius, planet.radius + arrivalHeight, d)).add(planet.center);
+    };
+  }
+
+  function meadowCamera(t, landing, reduced) {
+    const recover = smooth(1.7, 3.7, t);
+    const reveal = smooth(3.7, 4.75, t);
+    const settle = smooth(6.08, INTRO_END - TOUCHDOWN, t);
+    const mill = WindGardens.windmillView();
+    // Cut along his line of sight past the foreground rise. This lets the
+    // real mill and its sails read clearly while the ravine still shows the distance.
+    if (t >= 4.75 && t < 6.08) return { pos: meadow(56, 1.5, 15), look: mill };
+    // The low side view keeps the body in frame. Swing behind his shoulder
+    // as he stands, so his gaze leads the player to the sails on the horizon.
+    const crane = reduced ? (t >= 3.85 ? 1 : 0) : reveal;
+    const pos = meadow(lerp(-2.5, -11.5, crane), lerp(4.4, 2.4, crane),
+      lerp(lerp(1.35, 2.9, recover), 9.5, crane));
+    const look = landing.clone().addScaledVector(env.P.up, lerp(.42, 1.3, recover))
+      .lerp(mill, .085 * crane);
+    const follow = env.landingFollow();
+    pos.lerp(follow.pos, settle); look.lerp(follow.look, settle);
+    return { pos, look };
+  }
+
+  function recoverAtLanding(t, dt) {
+    const P = env.P, rig = env.playerRig, reduced = env.reducedMotion();
+    const slide = 1 - Math.pow(1 - clamp(t / .48, 0, 1), 3);
+    const landing = meadow(lerp(impactSpot, 0, slide), 0, 0);
+    const up = P.up.copy(landing).sub(env.planets[0].center).normalize();
+    const forward = meadow(2, 0, 0).sub(landing);
+    const lookAround = .58 * smooth(1.25, 1.9, t) - 1.2 * smooth(1.9, 2.55, t) + .62 * smooth(2.55, 3.65, t);
+    const scanBody = smooth(2.25, 3.05, t);
+    hero().position.copy(landing); P.pos.copy(landing);
+    orient(hero(), up, forward.applyAxisAngle(up, lookAround * scanBody));
+    poseHero(dt, up, false);
+
+    const fall = smooth(0, .36, t), prop = smooth(1.3, 1.95, t), kneel = smooth(2.45, 3.2, t);
+    const stand = smooth(3.25, 3.85, t);
+    rig.rotation.x = -1.53 * fall + .38 * prop + 1.58 * kneel - .43 * stand;
+    rig.position.y = .28 * fall - .10 * prop * (1 - kneel) - .47 * kneel + .19 * stand;
+    const crouch = fall * .24 + kneel * .82 - stand * 1.06;
+    const { bones, restRot } = hero().userData;
+    if (bones.Head_011) {
+      bones.Head_011.rotation.x = restRot.Head_011.x + lookAround * (1 - scanBody);
+      bones.Head_011.rotation.z = restRot.Head_011.z + .26 * prop * (1 - kneel);
+    }
+    if (bones.LegL_03) bones.LegL_03.rotation.z -= crouch * .65;
+    if (bones.LegR_06) bones.LegR_06.rotation.z += crouch * .36;
+    if (bones.KneeL_04) bones.KneeL_04.rotation.z += crouch;
+    if (bones.KneeR_07) bones.KneeR_07.rotation.z -= crouch * .8;
+    if (bones.ArmR_026) bones.ArmR_026.rotation.x -= .65 * prop * (1 - stand);
+
+    once("touchdown", () => env.touchdown(landing, up));
+    const frame = meadowCamera(t, landing, reduced);
+    env.camera.up.copy(up);
+    camTo(frame.pos, frame.look, 1);
+  }
+
   // ---------------- the opening ----------------
   function updateIntro(dt) {
     const t = run.t, cam = env.camera, A = env.Audio;
@@ -781,19 +1028,20 @@ const Story = (() => {
       let f = run.fly[who];
       if (t >= at && !f) {
         const s = SPOTS[who], from = surf(s.x, s.z, 0), target = env.planets[star];
-        const end = who === "hero" ? target.center.clone().addScaledVector(target.def.spawnDir.clone().normalize(), target.radius)
+        const end = who === "hero" ? meadow(impactSpot, 0, 0)
           : target.center.clone().addScaledVector(C.clone().sub(target.center).normalize(), target.radius);
-        f = run.fly[who] = { from, mid: from.clone().addScaledVector(UP, 45).addScaledVector(end.clone().sub(from).normalize(), 40), end, dur: who === "hero" ? 5.2 : 7, prev: from.clone(), endUp: end.clone().sub(target.center).normalize() };
+        f = run.fly[who] = { from, mid: from.clone().addScaledVector(UP, 45).addScaledVector(end.clone().sub(from).normalize(), 40), end, dur: who === "hero" ? TOUCHDOWN - at : 7, prev: from.clone() };
+        if (who === "hero") f.route = windFlight(f, target, at);
         env.Particles.spawn(from.clone().addScaledVector(UP, 1), col, 30, 5);
         env.Particles.spawn(from.clone().addScaledVector(UP, 1), 0xb050ff, 24, 4);
         A.boom();
         comets[who].g.visible = true; comets[who].last.copy(from);
       }
       if (!f) continue;
+      if (f.route && t >= TOUCHDOWN) { comets[who].g.visible = false; continue; }
       const k = clamp((t - at) / f.dur, 0, 1);
-      const e = who === "hero" ? (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2) : k * k * (1.6 - 0.6 * k);
-      const pos = bezier(f.from, f.mid, f.end, e, new V3());
-      const up = who === "hero" ? UP.clone().lerp(f.endUp, smooth(0.3, 1, k)).normalize() : UP;
+      const pos = f.route ? f.route(t, k, new V3()) : bezier(f.from, f.mid, f.end, k * k * (1.6 - .6 * k), new V3());
+      const up = f.route ? UP.clone().lerp(pos.clone().sub(env.planets[0].center).normalize(), smooth(.38, .9, k)).normalize() : UP;
       flyCharacter(obj, pos, f.prev, up);
       placeComet(comets[who], pos.clone().addScaledVector(up, 0.8), cam, dt);
       comets[who].g.visible = k < 0.97;
@@ -808,6 +1056,18 @@ const Story = (() => {
       camTo(surf(lerp(4.5, 2, k), lerp(9.6, 18, k), lerp(2.3, 12, k)), surf(0, -3, lerp(3.3, 16, k)), Math.min(1, dt * 3));
     }
     const hf = run.fly.hero;
+    if (t >= APPROACH) {
+      once("arrival-sky", () => {
+        WindGardens.arrivalDetail(.6);
+        env.arrivalSky();
+      });
+      WindGardens.advanceMill(env.reducedMotion() ? 0 : dt);
+    }
+    if (t >= TOUCHDOWN) {
+      recoverAtLanding(Math.min(t, INTRO_END) - TOUCHDOWN, dt);
+      if (t >= INTRO_END) finish();
+      return;
+    }
     if (hf && t >= 17.6) {
       once("follow", () => {
         for (const k of ["brother", "ape", "dino", "toad"]) cast[k].visible = false;    // far away now: only their shooting stars
@@ -817,16 +1077,21 @@ const Story = (() => {
       if (dir.lengthSq() > 1e-6) {
         dir.normalize();
         run.camDir = run.camDir ? run.camDir.lerp(dir, Math.min(1, dt * 4)).normalize() : dir.clone();
-        camTo(hero().position.clone().addScaledVector(run.camDir, -11).addScaledVector(hf.up, 3.5), hero().position, 1);
+        const pos = hero().position.clone().addScaledVector(run.camDir, -11).addScaledVector(hf.up, 3.5);
+        const look = hero().position.clone().addScaledVector(hf.up, .8);
+        const blend = smooth(22, TOUCHDOWN, t);
+        if (blend > 0) {
+          const frame = meadowCamera(0, hero().position, env.reducedMotion());
+          pos.lerp(frame.pos, blend); look.lerp(frame.look, blend);
+        }
         cam.up.copy(hf.up);
+        camTo(pos, look, 1);
       }
     }
     // the hero's pose: standing, then in the air from the moment he is flung
     const heroUp = hf ? hf.up : UP;
     poseHero(dt, heroUp, !!hf);
     env.P.pos.copy(hero().position);
-    if (t >= INTRO_END - 0.3) once("fade", () => env.fade());     // black over the landing; play starts under it
-    if (t >= INTRO_END) finish();
   }
 
   // ---------------- the homecoming ----------------
@@ -910,7 +1175,7 @@ const Story = (() => {
     poseHero(dt, UP, false);
   }
 
-  function finish() {
+  function finish(skipped = false) {
     if (!run || run.done) return;
     run.done = true;
     Dialogue.clear();
@@ -925,7 +1190,7 @@ const Story = (() => {
       env.playerRig.position.y = 0;
       rainbow.tubes.forEach(tb => tb.geometry.setDrawRange(0, Infinity));
     }
-    env.onEnd(run.kind);
+    env.onEnd(run.kind, skipped);
   }
 
   function update(dt) {
@@ -945,7 +1210,7 @@ const Story = (() => {
     if (run && !run.done) { run.dt = dt; beats(); }
   }
   // a tap or a key: straight to the end of the scene (not in its first moment, so the tap on Play does not skip it)
-  function skip(force) { if (run && !run.done && (force || run.real > 0.3)) { Voices.stop(); env.showNext(false); finish(); } }
+  function skip(force) { if (run && !run.done && (force || run.real > 0.3)) { Voices.stop(); env.showNext(false); finish(true); } }
 
   return {
     attach(e) { env = e; },
@@ -953,6 +1218,8 @@ const Story = (() => {
     get playing() { return !!run && !run.done; },
     get speaking() { return Voices.busy; },                 // index.html lowers the music under a voice
     get waiting() { return !!run && !run.done && run.waiting; },
+    get windArrival() { return !!run && run.kind === "intro" && run.t >= APPROACH; },
+    get arrivalSpace() { return 1 - smooth(APPROACH, TOUCHDOWN, run.t); },
     next, unlockSpeech() { Voices.unlock(); },
     voice: Voices,                                          // the same voices for the talking scenes in a level (issue #117)
     // what the friends look at (index.html passes it to Characters.look): whoever is speaking, the

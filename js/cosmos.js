@@ -8,15 +8,15 @@ const Cosmos = (() => {
   const GALACTIC_POLE = new V3(0.44, 0.82, -0.36).normalize();
   const SUN = new V3(-1069, 147, -1684);
   const SECTORS = [
-    { name: "Comet Passage", landmark: new V3(209, 320, 219) },
-    { name: "Basalt Belt", landmark: new V3(575, 515, -150) },
-    { name: "Ink Nebula", landmark: new V3(200, 825, -875) },
-    { name: "Black Sun Reach", landmark: new V3(1070, 465, -1700) }
+    { name: "מעבר השביט", landmark: new V3(209, 320, 219) },
+    { name: "חגורת הבזלת", landmark: new V3(575, 515, -150) },
+    { name: "ערפילית הדיו", landmark: new V3(200, 825, -875) },
+    { name: "מרחב השמש השחורה", landmark: new V3(1070, 465, -1700) }
   ];
   const CORRIDORS = [
-    { name: "Comet Passage · Basalt Belt", through: [[277, 443, 272], [508, 590, 55]], seconds: 5.5 },
-    { name: "Basalt Belt · Ink Nebula", through: [[550, 585, -265], [267, 980, -820]], seconds: 7.1 },
-    { name: "Ink Nebula · Black Sun Reach", through: [[452, 875, -1120], [754, 560, -1470], [941, 510, -1705]], seconds: 6.5 }
+    { name: "מעבר השביט · חגורת הבזלת", through: [[277, 443, 272], [508, 590, 55]], seconds: 5.5 },
+    { name: "חגורת הבזלת · ערפילית הדיו", through: [[550, 585, -265], [267, 980, -820]], seconds: 7.1 },
+    { name: "ערפילית הדיו · מרחב השמש השחורה", through: [[452, 875, -1120], [754, 560, -1470], [941, 510, -1705]], seconds: 6.5 }
   ];
 
   function flight(index, start, startDir, end, endDir) {
@@ -477,7 +477,7 @@ const Cosmos = (() => {
     const menuPoint = new V3(), menuRotation = new THREE.Quaternion();
     const beltTilt = new THREE.Euler();
     let wasMenu = false;
-    function layoutMenu(camera, time, inMenu) {
+    function layoutMenu(camera, time, inMenu, portrait) {
       if (!inMenu) {
         if (wasMenu) {
           positions.array.set(worldPositions); corners.array.set(worldCorners);
@@ -488,13 +488,14 @@ const Cosmos = (() => {
         wasMenu = false;
         return;
       }
-      const portrait = camera.aspect < 0.9, distance = 300;
+      const distance = 300;
       const height = 2 * distance * Math.tan(camera.fov * Math.PI / 360);
       const width = height * camera.aspect, unit = Math.min(width, height);
       // x/y are fractions of the screen; the two nebula tiles share one cloud.
+      const compact = innerHeight < 720;
       const layout = portrait
-        ? [[.66,.30,.66,.21,.30], [.24,.40,.80,.53,.31], [.20,.41,.65,.48,-.46]]
-        : [[.55,.13,.55,.17,.30], [.82,.22,.65,.43,.31], [.78,.24,.55,.41,-.46]];
+        ? [[.63,compact ? .37 : .325,.57,.18,.24], [.21,.34,.57,.38,.31], [.17,.35,.49,.36,-.46], [.10,.64,.23,.23,0]]
+        : [[.49,.12,.46,.14,.28], [.13,.17,.52,.35,.31], [.10,.19,.44,.33,-.46], [.095,.49,.25,.25,0]];
       for (let i = 0; i < layout.length; i++) {
         const [x,y,w,h,roll] = layout[i];
         menuPoint.set((x-.5)*width, (.5-y)*height, -distance).applyQuaternion(camera.quaternion).add(camera.position);
@@ -508,19 +509,19 @@ const Cosmos = (() => {
       // In the title composition the tail has an intentional screen direction.
       modes.array.fill(0, 0, 6);
       positions.needsUpdate = corners.needsUpdate = modes.needsUpdate = true;
-      menuPoint.set(((portrait ? .72 : .48)-.5)*width, (.5-(portrait ? .59 : .57))*height, -distance);
+      menuPoint.set(((portrait ? .78 : .54)-.5)*width, (.5-(portrait ? .63 : .46))*height, -distance);
       belt.position.copy(menuPoint.applyQuaternion(camera.quaternion).add(camera.position));
       beltTilt.set(.9, time*.027, -.48);
       menuRotation.setFromEuler(beltTilt);
       belt.quaternion.copy(camera.quaternion).multiply(menuRotation);
-      belt.scale.setScalar(unit * (portrait ? .53 : .38) / 400);
+      belt.scale.setScalar(unit * (portrait ? .36 : .32) / 400);
       wasMenu = true;
     }
     scene.add(band, far, stars, nearby, hole, belt);
     return {
       stars,
-      update(camera, time, pixels, space, sunDiscVisible, bossSky = false, inMenu = false) {
-        layoutMenu(camera, time, inMenu);
+      update(camera, time, pixels, space, sunDiscVisible, bossSky = false, inMenu = false, portrait = false) {
+        layoutMenu(camera, time, inMenu, portrait);
         const darkness = stars.material.opacity / 0.9;
         stars.position.copy(camera.position);
         band.position.copy(camera.position);

@@ -269,6 +269,117 @@ const InkSwamp = (() => {
     surfaces.push(sheet(rv.s0 + 1, rv.s1 - 1, rv.l0 + 0.6, rv.l1 - 0.6, -0.7, 0xd04090));
   }
 
+  // Low, separate banks of mist. Mario's 1.55 world units represent one metre.
+  const FIGHT_MIST_FADE = 5;
+  let mist = null;
+  function fogDensity() {
+    return S.mistClearingAt === null ? 1 : 1 - smooth(S.mistClearingAt, S.mistClearingAt + FIGHT_MIST_FADE, S.t);
+  }
+  function updateMist() {
+    if (!mist) return;
+    const density = fogDensity();
+    mist.material.uniforms.time.value = S.t;
+    mist.material.uniforms.density.value = density;
+    mist.visible = density > 0;
+  }
+  function buildMist() {
+    const patches = [
+      { s: 16, l: -10, length: 9, spread: 4, density: 0.30 },  // hollow roots
+      { s: 51, l: -9, length: 12, spread: 5, density: 0.46 },  // stepping-stone lake
+      { s: 57, l: 11, length: 9, spread: 5, density: 0.39 },
+      { s: 75, l: 8, length: 12, spread: 3, density: 0.32 },   // mushroom grove
+      { s: 96, l: -13, length: 4, spread: 4, density: 0.23 },  // pond, clear of the hut reflections
+      { s: 134, l: -9, length: 13, spread: 5, density: 0.48 }, // ferry lake
+      { s: 140, l: 10, length: 10, spread: 4, density: 0.45 },
+      { s: 166, l: -12, length: 9, spread: 4, density: 0.27 }  // edge of the clearing
+    ];
+    const rand = H.rng(3197), origins = [], shapes = [];
+    const wisps = QUALITY.name === "low" ? 5 : 8;
+    for (const patch of patches) {
+      for (let i = 0; i < wisps; i++) {
+        const s = patch.s + (rand() - 0.5) * patch.length;
+        const l = patch.l + (rand() - 0.5) * patch.spread * 2;
+        const floor = Math.max(-0.7, terrainH(s, l));
+        localPos(s, l, floor + 0.35 + rand() * 0.3).toArray(origins, origins.length);
+        shapes.push(4 + rand() * 4.5, 0.85 + rand() * 0.6, rand() * 20, patch.density);
+      }
+    }
+    const geo = new THREE.InstancedBufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute([
+      -0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0
+    ], 3));
+    geo.setIndex([0, 1, 2, 0, 2, 3]);
+    geo.setAttribute("mistOrigin", new THREE.InstancedBufferAttribute(new Float32Array(origins), 3));
+    geo.setAttribute("mistShape", new THREE.InstancedBufferAttribute(new Float32Array(shapes), 4));
+    geo.instanceCount = patches.length * wisps;
+    const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
+      time: { value: 0 }, night: { value: 0 }, density: { value: 1 }, across: { value: B }
+    }]);
+    const material = new THREE.ShaderMaterial({
+      uniforms, fog: true, transparent: true, depthWrite: false,
+      vertexShader: `
+        attribute vec3 mistOrigin;
+        attribute vec4 mistShape;
+        uniform float time, density;
+        uniform vec3 across;
+        varying vec2 vPuff;
+        varying float vOpacity, vSeed;
+        #include <fog_pars_vertex>
+        void main() {
+          vec3 radial = normalize(mistOrigin);
+          vec3 tangent = across - radial * dot(across, radial);
+          float phase = time * 0.14 + mistShape.z;
+          vec3 center = mistOrigin + tangent * (1.5 * sin(phase))
+            + radial * (0.13 * sin(phase * 1.3));
+          vec4 mvPosition = modelViewMatrix * vec4(center, 1.0);
+          vec2 up = (mat3(modelViewMatrix) * radial).xy;
+          up = length(up) > 0.06 ? normalize(up) : vec2(0.0, 1.0);
+          vec2 right = vec2(up.y, -up.x);
+          mvPosition.xy += right * position.x * mistShape.x + up * position.y * mistShape.y;
+          gl_Position = projectionMatrix * mvPosition;
+          vPuff = position.xy * 2.0;
+          vSeed = mistShape.z;
+          vOpacity = density * mistShape.w * (0.69 + 0.31 * sin(phase * 0.83))
+            * smoothstep(1.5, 5.0, -mvPosition.z) * (1.0 - smoothstep(44.0, 78.0, -mvPosition.z));
+          #include <fog_vertex>
+        }
+      `,
+      fragmentShader: `
+        uniform float time, night;
+        varying vec2 vPuff;
+        varying float vOpacity, vSeed;
+        #include <fog_pars_fragment>
+        float hash(vec2 p) {
+          vec3 q = fract(vec3(p.xyx) * 0.1031);
+          q += dot(q, q.yzx + 33.33);
+          return fract((q.x + q.y) * q.z);
+        }
+        float noise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          vec2 w = f * f * (3.0 - 2.0 * f);
+          return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), w.x),
+            mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0)), w.x), w.y);
+        }
+        void main() {
+          float edge = 1.0 - smoothstep(0.04, 1.0, length(vPuff));
+          float curls = noise(vPuff * vec2(3.2, 1.8) + vec2(vSeed + time * 0.07, vSeed * 0.45));
+          float alpha = vOpacity * edge * (0.26 + 0.74 * curls);
+          if (alpha < 0.006) discard;
+          vec3 tint = mix(vec3(0.72, 0.75, 0.83), vec3(0.40, 0.43, 0.59), night);
+          gl_FragColor = vec4(tint, alpha);
+          #include <fog_fragment>
+        }
+      `
+    });
+    const batch = new THREE.Mesh(geo, material);
+    batch.name = "Ink Swamp low mist";
+    batch.frustumCulled = false; // Geometry bounds exclude the instanced origins.
+    batch.renderOrder = 1; // Draw above the pond surface, with opaque depth still tested.
+    batch.onBeforeRender = () => { uniforms.night.value = GameShared.sky.night; };
+    group.add(batch);
+    mist = batch;
+  }
+
   function placeInstanced(geo, mat, list) {
     const im = new THREE.InstancedMesh(geo, mat, list.length);
     const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), spin = new THREE.Quaternion(), sc = new V3(), up = new V3(0, 1, 0);
@@ -481,6 +592,10 @@ const InkSwamp = (() => {
     // the painted hero (same model as the player, tinted)
     mario = new THREE.Group();
     const mg = new THREE.Group(); add(mg, box(0.5, 0.7, 0.35, 0x2a2aa0), 0, 0.45, 0); add(mg, box(0.55, 0.5, 0.38, 0xd02020), 0, 1.0, 0); add(mg, ball(0.25, 0xffc79a), 0, 1.42, 0); add(mg, cyl(0.27, 0.27, 0.14, 12, 0xd02020), 0, 1.62, 0);
+    S.standInPaint = mg.children.map(part => {
+      part.material = part.material.clone();
+      return { color: part.material.color, base: part.material.color.clone() };
+    });
     mario.add(mg); mario.model = withModel("mario", mario, []); group.add(mario);
     S.marioFist = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 10), new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
     S.marioFist.position.set(0.4, 1.0, 0.5); mario.add(S.marioFist);
@@ -501,7 +616,7 @@ const InkSwamp = (() => {
   function makeMaterials() {
     glowMat = Grain.surface(H.mat(0xffffff, { emissive: 0xffffff, emissiveIntensity: 0.45, flatShading: false }), "petals");
     coinMat = H.mat(0xffd84a, { emissive: 0xffa020, emissiveIntensity: 0.6, roughness: 0.3, metalness: 0.5, flatShading: false });
-    footMat = new THREE.MeshBasicMaterial({ color: 0xb050ff, transparent: true, opacity: 0.7, depthWrite: false });
+    footMat = new THREE.MeshBasicMaterial({ color: 0xc772ff, transparent: true, opacity: 0.7, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });
   }
   function buildFootprints() {
     const g = new THREE.CircleGeometry(0.22, 8); g.rotateX(-Math.PI / 2); g.scale(1, 1, 1.6);
@@ -551,6 +666,7 @@ const InkSwamp = (() => {
     const keep = [S.bridgeMesh, S.raft, S.held, yoshiNpc, toad, mario, squid, S.inkBlob]
       .concat(S.stoneMeshes.map(m => m.g), S.huts.map(h => h.g), S.huts.map(h => h.lever), S.bedShrooms.map(b => b.g), S.trunkMeshes, coins.map(c => c.holder), piranhas.map(p => p.g));
     if (FX.merge) mergeStatic(keep);
+    if (FX.swampMist) buildMist();
   }
 
   // ============================================================
@@ -558,7 +674,9 @@ const InkSwamp = (() => {
   // ============================================================
   function reset() {
     S.t = 0; S.splits = []; S.cp = 0; S.hints = {}; S.coins = 0;
-    S.mounted = false; S.holding = false; S.marioScene = "intro"; S.sceneT = 0; S.introCue = false;
+    S.mistClearingAt = null;
+    updateMist();
+    S.mounted = false; S.holding = false; S.marioScene = "intro"; S.sceneT = 0;
     S.squid = { state: "idle", t: 0, target: -1, dead: false, h: 1.0 };
     S.inked = LAYOUT.stones.map(() => 0);
     S.piranha = LAYOUT.piranhas.map(() => ({ state: "idle", t: 0, dead: false, bs: 0, bl: 0 }));
@@ -580,7 +698,7 @@ const InkSwamp = (() => {
       placeAt(squid, LAYOUT.squid.s, LAYOUT.squid.l, 1, LAYOUT.squid.s, 0); squid.visible = true; squid.scale.setScalar(1);
       piranhas.forEach((p, i) => { placeAt(p.g, LAYOUT.piranhas[i].s, LAYOUT.piranhas[i].l, terrainH(LAYOUT.piranhas[i].s, LAYOUT.piranhas[i].l), LAYOUT.piranhas[i].s - 3, 0); p.g.visible = true; p.stem.rotation.x = 0; });
       placeAt(mario, 3, 2.5, terrainH(3, 2.5), 0, 0); mario.visible = true;
-      S.marioFist.material.opacity = 0; mFist = 0; mPrev = null;
+      resetIntroPose();
       for (const st of S.stoneMeshes) st.ink.material.opacity = 0;
       S.inkBlob.visible = false;
       placeRaft();
@@ -589,13 +707,18 @@ const InkSwamp = (() => {
 
   // ---- the painted hero: how much paint is left (3 = all over him, 0 = clean) ----
   let marioMats = null;
+  const inkColor = new THREE.Color(0xa044ee);
   function tintMario(level) {
     const h = mario.model;
-    if (h && h.ready && !marioMats) {
+    const k = level / 3;
+    if (!h.ready) {
+      for (const { color, base } of S.standInPaint) color.copy(base).lerp(inkColor, k);
+      return;
+    }
+    if (!marioMats) {
       marioMats = [];
       h.model.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); marioMats.push(o.material); } });
     }
-    const k = level / 3;
     if (marioMats) for (const m of marioMats) {
       if (m.emissiveMap) { m.emissiveMap = null; m.needsUpdate = true; }
       if (m.emissive) { m.emissive.setHex(0x9a3cff); m.emissiveIntensity = 0.6 * k; }
@@ -606,9 +729,16 @@ const InkSwamp = (() => {
   // were spread out to the sides the whole star. The same bones and numbers as the player's walk
   // in index.html (updateAvatar): arms hanging, legs and arms swinging with his own speed, and
   // the right fist up while it glows (the bridge punch, the wind-up, the dash, stuck in a trunk).
-  function poseMario(dt) {
+  function poseMario(dt, intro) {
     const h = mario.model;
-    if (!h || !h.ready || !mario.visible) { mPrev = null; return; }
+    if (!mario.visible || !h.ready) {
+      mPrev = null;
+      if (intro) {
+        h.standIn.rotation.x = 0.44 * intro.hunch - 0.18 * intro.recoil;
+        S.marioFist.position.set(-0.32, 0.96, 0.26);
+      }
+      return;
+    }
     if (!mb) {
       mb = {}; mRest = {};
       h.model.traverse(o => { if (o.isBone) { mb[o.name] = o; mRest[o.name] = o.rotation.clone(); } });
@@ -636,7 +766,7 @@ const InkSwamp = (() => {
     set("ElbowL_019", 0, 0, -elbowL); set("ElbowR_027", 0, 0, elbowR);
     set("Spine1_09", 0.09 * m, 0, 0);
     // the glowing fist: the right arm goes out in front (the player's punch pose, PUNCH_ARM)
-    const glow = S.marioFist.material.opacity;
+    const glow = intro ? 0 : S.marioFist.material.opacity;
     const stuck = S.marioScene === "fight" && S.fight.state === "stuck";
     mFist += ((stuck ? 1 : glow > 0.05 ? Math.min(1, glow / 0.6) : 0) - mFist) * Math.min(1, dt * 12);
     if (mFist > 0.001 && b.ShoulderR_025) {
@@ -647,6 +777,25 @@ const InkSwamp = (() => {
       if (a) a.rotation.set(a.rotation.x + (r.ArmR_026.x - a.rotation.x) * e, a.rotation.y + (r.ArmR_026.y - a.rotation.y) * e, a.rotation.z + (r.ArmR_026.z - a.rotation.z) * e);
       if (el) el.rotation.z += (r.ElbowR_027.z - el.rotation.z) * e;
     }
+    if (intro) {
+      const { hunch, inspect, wipe, recoil, warn } = intro;
+      set("Spine1_09", 0.09 * m + 0.52 * hunch - 0.19 * recoil + 0.17 * warn, 0, 0);
+      set("Spine2_010", 0.24 * wipe, 0, 0);
+      set("Head_011", 0.18 * wipe, 0, -0.37 * inspect + 0.12 * recoil);
+      set("LegL_03", 0, 0, -legSwing - 0.46 * hunch);
+      set("LegR_06", 0, 0, -legSwing - 0.22 * hunch);
+      set("KneeL_04", 0, 0, kneeL + 0.62 * hunch);
+      set("KneeR_07", 0, 0, -kneeR - 0.43 * hunch);
+      set("ShoulderR_025", 0.67 * inspect + 0.7 * recoil + 1.15 * warn, -clav, 0);
+      set("ArmR_026", -armSwing - 0.55 * inspect, -hang + 0.24 * inspect + 0.55 * warn, 0);
+      set("ElbowR_027", 0, 0, elbowR + 0.91 * inspect - 0.29 * recoil);
+      set("ShoulderL_017", -0.76 * wipe + 0.34 * recoil, clav, 0);
+      set("ArmL_018", armSwing - 0.62 * wipe, hang - 0.32 * wipe, 0);
+      set("ElbowL_019", 0, 0, -elbowL - 0.95 * wipe);
+    } else {
+      set("Spine2_010", 0, 0, 0);
+      set("Head_011", 0, 0, 0);
+    }
     // the glow sits on that fist (it used to float at a fixed spot on his left side)
     if (b.HandR_028) {
       b.HandR_028.updateWorldMatrix(true, false);
@@ -654,25 +803,112 @@ const InkSwamp = (() => {
     }
   }
   const _fistAt = new THREE.Vector3();
+
+  const INTRO = { inspect: 2.6, turn: 5.2, run: 7.65, duration: 10.2 };
+  const introCaption = t => t < INTRO.inspect ? "לואיג׳י: מריו! הצבע של באוזר ג׳וניור פגע בך!"
+    : t < INTRO.turn ? "מריו: הצבע לא יורד… לואיג׳י, תתרחק!"
+    : t < INTRO.run ? "מריו: מי אתה? אל תתקרב!"
+    : "לואיג׳י: הוא לא זיהה אותי. אעקוב אחרי העקבות שלו.";
+
+  function resetIntroPose() {
+    luigiFoot.rotation.x = 0;
+    mario.model.standIn.rotation.x = 0;
+    S.marioFist.material.color.setHex(0xffa040);
+    S.marioFist.material.opacity = 0;
+    S.marioFist.scale.setScalar(1);
+    footMat.opacity = 0.7;
+    mFist = mMove = mPhase = 0;
+    mPrev = null;
+  }
+
+  function endIntro() {
+    resetIntroPose();
+    S.marioScene = "away";
+    mario.visible = false;
+  }
+
+  function playIntro(ctx, hs, hl) {
+    let lastT = 0;
+    const height = terrainH(3, 2.5);
+    const face = worldPos(3, 2.5, height);
+    const portrait = ctx.viewAspect() < 1;
+    const started = ctx.scene("swamp-curse", {
+      score: "curse", heading: "כוכב 3 · ביצת הדיו", text: introCaption(0), caption: introCaption,
+      color: "violet", duration: INTRO.duration, pauseWorld: true,
+      start() {
+        ctx.facePlayer(face);
+        footMat.opacity = 0;
+        S.marioFist.material.color.setHex(0xb050ff);
+      },
+      progress(k) {
+        const t = k * INTRO.duration;
+        const stumble = 1 - smooth(0, 0.8, t);
+        const hunch = smooth(0.15, 0.8, t) * (1 - smooth(4.25, 5.6, t));
+        const inspect = smooth(0.8, 2.45, t) * (1 - smooth(4.5, 5.6, t));
+        const wipe = (0.7 + 0.3 * Math.sin(t * 11)) * smooth(2.5, 2.95, t) * (1 - smooth(3.75, 4.25, t));
+        const recoil = Math.sin(Math.PI * smooth(5.05, 6.7, t));
+        const warn = smooth(5.8, 6.55, t) * (1 - smooth(7.1, 7.78, t));
+        const run = smooth(INTRO.run, INTRO.duration, t);
+        const s = 3 + 1.15 * stumble + 19 * run, l = 2.5 * (1 - smooth(0, 0.27, run));
+        const turn = smooth(7.1, 7.85, t);
+        const forward = worldPos(s + 1, l, 0).sub(worldPos(s, l, 0));
+        const lookAtBrother = worldPos(hs, hl, 0).sub(worldPos(s, l, 0));
+        const up = dirAt(s, l);
+        const turnYaw = Math.atan2(up.dot(lookAtBrother.clone().cross(forward)), lookAtBrother.dot(forward));
+        placeAt(mario, s, l, terrainH(s, l) + 0.53 * stumble - 0.2 * hunch,
+          hs, hl);
+        mario.rotateY(turnYaw * turn + 0.11 * recoil * Math.sin(t * 15));
+
+        const paint = smooth(1.7, 5.5, t);
+        tintMario(0.28 + 2.72 * paint);
+        poseMario(t - lastT, { hunch, inspect, wipe, recoil, warn });
+        S.marioFist.scale.setScalar(0.57 + 0.25 * inspect);
+        S.marioFist.material.opacity = 0.68 * (1 - paint);
+        luigiFoot.rotation.x = -0.19 * recoil;
+        footMat.opacity = 0.7 * smooth(INTRO.run, INTRO.duration - 0.5, t);
+
+        if (lastT < 0.84 && t >= 0.84) {
+          ctx.Audio.effect("step", { pos: face, surface: "mud", mass: 1, force: 0.9 });
+          Dust.land(face, dirAt(3, 2.5), "mud", 9, 1.2);
+        }
+        if (lastT < 4.3 && t >= 4.3) ctx.cue("tension");
+        lastT = t;
+      },
+      frame(_k, t, reduced) {
+        const head = mario.getWorldPosition(new V3()).addScaledVector(dirAt(3, 2.5), 1.31);
+        if (t < INTRO.turn) {
+          const close = t >= INTRO.inspect;
+          const push = reduced ? 0 : smooth(close ? INTRO.inspect : 0, close ? INTRO.turn : INTRO.inspect, t);
+          if (close) head.addScaledVector(dirAt(3, 2.5), -0.27);
+          return { ...ctx.subjectFrame(head, (close ? 2.65 : 4.7) - 0.48 * push, 0.42, close ? 0.65 : 1.45), cut: true };
+        }
+        const running = t >= INTRO.run;
+        const look = running ? worldPos(6, 0.8, 1.28) : head.lerp(ctx.P.pos, portrait ? 0.38 : 0.46);
+        if (!running) look.addScaledVector(dirAt(3, 2.5), 0.42);
+        const pos = running ? worldPos(-4.8, -2.5, 2.75)
+          : worldPos(portrait ? -4.2 : 0.2, portrait ? -5.5 : -4.2, 2.15);
+        return { pos, look, cut: true };
+      },
+      finish() {
+        endIntro();
+        ctx.teleport(ctx.P.pos, worldPos(15, 0, 0).sub(ctx.P.pos));
+      }
+    });
+    if (!started) endIntro();
+    return started;
+  }
+
+  function arrival(ctx) {
+    const { s, l } = coordsAt(ctx.P.pos);
+    return S.marioScene === "intro" && playIntro(ctx, s, l);
+  }
+
   function updateMarioScenes(dt, P, ctx, hs, hl) {
     S.sceneT += dt;
     const t = S.sceneT;
     if (S.marioScene === "intro") {
-      if (t < 1.8) {
-        placeAt(mario, 3, 2.5, terrainH(3, 2.5), hs, hl);
-        if (!S.introCue) {
-          S.introCue = true;
-          ctx.scene("swamp-curse", {
-            score: "curse", heading: "Ink Swamp", text: "The paint has changed him",
-            color: "violet", flash: true, duration: 1.65,
-            frame: k => ctx.subjectFrame(worldPos(3, 2.5, terrainH(3, 2.5) + 1), 5.4 - k, 1.4, 1.5)
-          });
-        }
-      }
-      else if (t < 4.2) {                      // he dashes off along the trail and out of sight
-        const k = smooth(1.8, 4.2, t), s = 3 + 32 * k, l = 2.5 + 16 * k * k;
-        placeAt(mario, s, l, terrainH(s, l) + Math.abs(Math.sin(t * 12)) * 0.2, s + 2, l + 1);
-      } else { mario.visible = false; S.marioScene = "away"; }
+      playIntro(ctx, hs, hl);
+      return;
     } else if (S.marioScene === "away") {
       if (hs > 66 && !S.bridgeBroken) { S.marioScene = "bridge"; S.sceneT = 0; mario.visible = true; }
     } else if (S.marioScene === "bridge") {           // across the river he smashes the bridge
@@ -684,23 +920,26 @@ const InkSwamp = (() => {
         ctx.Audio.boom(); ctx.shake(0.25);
         ctx.Particles.spawn(worldPos(LAYOUT.bridge.s, 26, 0.5), 0x8a6a40, 30, 5);
         GameFx.debris(worldPos(LAYOUT.bridge.s, 26, 0.8), 0x8a6a40, 16, 6, 1.2);
-        ctx.toast("Mario smashed the bridge!", 2200);
-        ctx.hint("That's his power punch... He doesn't know you.\nKeep following, Luigi.", 6000);
+        ctx.toast("מריו ריסק את הגשר!", 2200);
+        ctx.hint("זה אגרוף העוצמה שלו… הוא לא מזהה אותך.\nתמשיך לעקוב אחריו, לואיג׳י.", 6000);
         ctx.scene("bridge-break", {
-          score: "danger", heading: "The bridge is down", text: "Find another way across",
+          score: "danger", heading: "הגשר קרס", text: "מצאו דרך אחרת לעבור",
           color: "violet", duration: 1.3,
           frame: () => ({ pos: worldPos(bk.s - 6, bk.l - 5, 4), look: worldPos(bk.s, bk.l - 2, 1) })
         });
       }
       if (t > 3.6) { mario.visible = false; S.marioScene = "waiting"; }
     } else if (S.marioScene === "waiting") {
-      if (S.ferry.state === "arrived" && hs > raftSolid.s1 && ctx.grounded) { S.marioScene = "fight"; S.fight.state = "prowl"; S.fight.t = 0; mario.visible = true; split("fight"); ctx.toast("Mario!", 1800);
+      if (S.ferry.state === "arrived" && hs > raftSolid.s1 && ctx.grounded) {
+        S.marioScene = "fight"; S.fight.state = "prowl"; S.fight.t = 0;
+        S.mistClearingAt = S.t;
+        mario.visible = true; split("fight"); ctx.toast("מריו!", 1800);
         ctx.scene("swamp-standoff", {
-          score: "danger", heading: "Under the spell", text: "Draw him toward a tree",
+          score: "danger", heading: "תחת הכישוף", text: "משכו אותו אל אחד העצים",
           color: "violet", duration: 1.3, pauseWorld: true,
           frame: () => ctx.subjectFrame(worldPos(S.fight.s, S.fight.l, terrainH(S.fight.s, S.fight.l) + 1.1))
         });
-        ctx.hint("Stand in front of a tree trunk. When Mario charges, jump aside!\nThen give him a glowing mushroom (tongue the mushroom bed first).", 9000); }
+        ctx.hint("עמדו לפני גזע עץ. כשמריו מסתער, קפצו הצידה!\nתפסו פטרייה זוהרת מהערוגה בעזרת הלשון של יושי ותנו אותה למריו.", 9000); }
     }
     tintMario(S.rescued ? 0 : 3 - S.fight.cured);
   }
@@ -735,8 +974,8 @@ const InkSwamp = (() => {
           f.state = "stuck"; f.t = 0; f.trunk = trunk;
           ctx.Audio.effect("wall", { pos: worldPos(trunk.s, trunk.l, 1.2), force: 1.3, surface: "wood" }); ctx.shake(0.3);
           ctx.Particles.spawn(worldPos(trunk.s, trunk.l, 1.2), 0x8a6a40, 24, 4);
-          once("stuck", ctx, S.holding ? "His fist is stuck! Bring him the mushroom, quick!" : "His fist is stuck! Get a glowing mushroom from the bed with the tongue.");
-        } else { f.state = "stumble"; f.t = 0; once("noTrunk", ctx, "He missed, but nothing stopped him.\nStand right in front of a trunk, then jump aside."); }
+          once("stuck", ctx, S.holding ? "האגרוף שלו נתקע! מהר, תנו לו את הפטרייה!" : "האגרוף שלו נתקע! תפסו פטרייה זוהרת מהערוגה בעזרת הלשון של יושי.");
+        } else { f.state = "stumble"; f.t = 0; once("noTrunk", ctx, "הוא פספס והמשיך הלאה.\nעמדו ממש מול גזע וקפצו הצידה כשהוא מסתער."); }
       }
     } else if (f.state === "stuck") {
       placeAt(mario, f.s, f.l, terrainH(f.s, f.l), f.trunk.s, f.trunk.l);
@@ -758,14 +997,14 @@ const InkSwamp = (() => {
     if (f.cured >= 3) { startRescue(ctx); return; }
     f.state = "cured";
     ctx.cue("heal");
-    ctx.toast(f.cured === 1 ? "The paint is coming off!" : "Almost! His red cap shows again!", 2000);
+    ctx.toast(f.cured === 1 ? "הצבע מתחיל לרדת!" : "כמעט! כבר רואים שוב את הכובע האדום שלו!", 2000);
   }
   function startRescue(ctx) {
     S.rescued = true; S.rescueT = 0; S.rescueCount++; S.fight.state = "done"; S.marioScene = "rescued";
     env.P.painted = false;
     split("rescue");
     if (!ctx.scene("spell-lifted", {
-      score: "reunion", heading: "The spell lifts", text: "He recognizes his brother",
+      score: "reunion", heading: "הכישוף מתפוגג", text: "מריו מזהה את אחיו",
       color: "green", flash: true, duration: 2.1, slow: [0.5, 0.35],
       frame: k => {
         const f = S.fight;
@@ -780,8 +1019,8 @@ const InkSwamp = (() => {
       }
     })) ctx.Audio.victory();
     else Characters.cheer();
-    ctx.toast("Mario: \"Luigi?! It's you!\"", 3000);
-    ctx.hint("Mario remembers his brother and takes his hand.\nThe gate is open!", 7000);
+    ctx.toast("מריו: ״לואיג׳י?! זה אתה!״", 3000);
+    ctx.hint("מריו מזהה את אחיו ולוקח את ידו.\nהשער פתוח!", 7000);
     ctx.revealGate(false);
   }
 
@@ -816,7 +1055,7 @@ const InkSwamp = (() => {
         S.inkBlob.visible = false; q.state = "idle"; q.t = 0;
         S.inked[q.target] = 3.5; stoneSolids[q.target].gone = true;
         ctx.Particles.spawn(worldPos(st.s, st.l, 0.4), 0x2a2040, 16, 3);
-        once("ink", ctx, "The squid inked the stone and it sank!\nWait until it comes back up, or catch the squid with the tongue.");
+        once("ink", ctx, "הדיונון כיסה את האבן בדיו והיא שקעה!\nחכו שהיא תצוף שוב או תפסו את הדיונון בלשון של יושי.");
       }
     }
   }
@@ -832,7 +1071,7 @@ const InkSwamp = (() => {
       placeAt(pl.g, pp.s, pp.l, base, hs, hl);
       if (st.state === "idle") {
         pl.stem.rotation.x = Math.sin(S.t * 2 + i) * 0.12;
-        if (d < 4.6 && hh - base < 2.5) { st.state = "bend"; st.t = 0; once("piranha", ctx, "Its stem bends back... it's about to bite! Step away."); }
+        if (d < 4.6 && hh - base < 2.5) { st.state = "bend"; st.t = 0; once("piranha", ctx, "הגבעול מתכופף לאחור… הצמח עומד לנשוך! התרחקו."); }
       } else if (st.state === "bend") {                    // the telegraph
         pl.stem.rotation.x = -0.75 * smooth(0, 0.7, st.t);
         if (st.t > 0.7) { st.state = "bite"; st.t = 0; st.bs = hs; st.bl = hl; ctx.Audio.tone(500, 0.12, "square", 0.12); }
@@ -841,7 +1080,7 @@ const InkSwamp = (() => {
         if (st.t > 0.18 && !st.hit) {
           st.hit = true;
           if (d < 2.6 && hh - base < 2) ctx.hurt(GameShared.projectTangent(localPos(hs, hl, 0).sub(localPos(pp.s, pp.l, 0)), dirAt(hs, hl)), "sting");
-          else once("piranhaMiss", ctx, "It missed and its head is stuck in the ground! Tongue it now.");
+          else once("piranhaMiss", ctx, "הוא פספס והראש שלו נתקע באדמה! עכשיו תפסו אותו בלשון של יושי.");
         }
         if (st.t > 0.3) { st.state = "stuck"; st.t = 0; st.hit = false; }
       } else if (st.state === "stuck") {
@@ -896,12 +1135,12 @@ const InkSwamp = (() => {
     for (const c of coins) if (!c.taken) cands.push({ d: reach(localPos(c.s, c.l, c.h + 1), 2.6), go: () => takeCoin(c, ctx) });
     S.huts.forEach((h, i) => { if (S.hutState[i] === "closed") cands.push({ d: reach(localPos(LAYOUT.leverS, LAYOUT.huts[i].l, 1.4), 1.6), go: () => pullLever(i, ctx) }); });
     S.bedShrooms.forEach(b => { if (!b.taken && !S.holding) cands.push({ d: reach(localPos(b.s, b.l, terrainH(b.s, b.l) + 0.6), 1.6), go: () => pickShroom(b, ctx) }); });
-    if (!S.squid.dead) cands.push({ d: reach(localPos(LAYOUT.squid.s, LAYOUT.squid.l, 1.4), 1.8), go: () => { S.squid.dead = true; S.squid.t = 0; if (!ctx.cue("pop")) ctx.Audio.collect(); ctx.toast("Gulp! The squid is gone.", 1500); } });
+    if (!S.squid.dead) cands.push({ d: reach(localPos(LAYOUT.squid.s, LAYOUT.squid.l, 1.4), 1.8), go: () => { S.squid.dead = true; S.squid.t = 0; if (!ctx.cue("pop")) ctx.Audio.collect(); ctx.toast("גלופ! יושי בלע את הדיונון.", 1500); } });
     LAYOUT.piranhas.forEach((pp, i) => {
       const st = S.piranha[i]; if (st.dead) return;
       cands.push({ d: reach(localPos(pp.s, pp.l, 0.6), 1.8), go: () => {
         if (st.state === "stuck") { st.dead = true; st.t = 0; if (!ctx.cue("pop")) ctx.Audio.collect(); ctx.Particles.spawn(worldPos(pp.s, pp.l, 0.6), 0x3a9a3a, 16, 3); }
-        else { ctx.Audio.tone(900, 0.08, "square", 0.1); once("piranhaTongue", ctx, "Not now! Wait until it bites and misses."); }
+        else { ctx.Audio.tone(900, 0.08, "square", 0.1); once("piranhaTongue", ctx, "חכו עד שהוא ינסה לנשוך ויפספס."); }
       } });
     });
     const f = S.fight;
@@ -915,7 +1154,7 @@ const InkSwamp = (() => {
     env.P.coins = (env.P.coins || 0) + 1;
     ctx.Audio.collect();
     ctx.Particles.spawn(worldPos(c.s, c.l, c.h + 1), 0xffd84a, 8, 2.5);
-    if (env.P.coins % 10 === 0 && env.P.health < 3) { env.P.health++; ctx.cue("heart"); ctx.toast("10 coins: a heart back!", 1600); }
+    if (env.P.coins % 10 === 0 && env.P.health < 3) { env.P.health++; ctx.cue("heart"); ctx.toast("10 מטבעות החזירו לכם לב!", 1600); }
     env.refreshHud && env.refreshHud();
   }
   function pullLever(i, ctx) {
@@ -925,25 +1164,25 @@ const InkSwamp = (() => {
     if (h.real) {
       S.hutState[i] = "open"; S.toadFree = true; S.toadT = 0;
       if (!ctx.scene("true-hut", {
-        score: "solve", heading: "The reflection was real", text: "The hut opens",
+        score: "solve", heading: "ההשתקפות הובילה לבקתה האמיתית", text: "הבקתה נפתחת",
         color: "green", duration: 1.25,
         frame: () => ctx.subjectFrame(worldPos(LAYOUT.hutS + 1, LAYOUT.huts[i].l, 1.5), 5.4, 1.5, -1.8)
       })) ctx.Audio.gate();
-      ctx.toast("The door opens!", 1800);
+      ctx.toast("הדלת נפתחת!", 1800);
       split("toad");
     } else {                                    // a painted fake: the paint runs off and the trunk is bare
       S.hutState[i] = "fake"; S.wrongHuts++;
       if (!ctx.cue("wrong")) ctx.Audio.tone(300, 0.3, "sawtooth", 0.1, 120);
       ctx.Particles.spawn(worldPos(LAYOUT.hutS + 1.2, LAYOUT.huts[i].l, 2.5), 0x9a40ff, 26, 4);
       h.g.children.forEach(c => { if (c.position.z > 2) c.visible = false; });
-      ctx.toast("Only paint! A fake hut.", 1800);
-      ctx.hint("Look at the water: only the real hut's light is reflected in the pond.", 6500);
+      ctx.toast("הבקתה הזאת עשויה מצבע!", 1800);
+      ctx.hint("הסתכלו על המים: רק האור של הבקתה האמיתית משתקף בבריכה.", 6500);
     }
   }
   function pickShroom(b, ctx) {
     b.taken = true; b.t = 0; b.g.visible = false; S.holding = true; S.held.visible = true;
     ctx.Audio.collect();
-    once("held", ctx, "Yoshi holds a glowing mushroom. Wait for Mario's fist to get stuck, then bring it to him.");
+    once("held", ctx, "יושי מחזיק פטרייה זוהרת. חכו שהאגרוף של מריו ייתקע ואז תנו לו אותה.");
   }
 
   // ---- mounting, Toad, the ferry ----
@@ -953,11 +1192,11 @@ const InkSwamp = (() => {
     yoshiNpc.position.addScaledVector(yoshiNpc.position.clone().normalize(), Math.abs(Math.sin(S.t * 3)) * 0.12);
     if (Math.hypot(hs - LAYOUT.yoshi.s, hl - LAYOUT.yoshi.l) < 2.2) {
       S.mounted = true; yoshiNpc.visible = false;
-      if (!ctx.celebrateAbility("Yoshi Ride", "green", 0x9df4cb)) ctx.Audio.victory();
+      if (!ctx.celebrateAbility("רכיבה על יושי", "green", 0x9df4cb)) ctx.Audio.victory();
       split("yoshi");
-      ctx.toast("Yoshi lets Luigi ride!", 2400);
-      ctx.hint(ctx.isTouch ? "Jump, then tap Jump again and hold it to flutter.\nThe Punch button is Yoshi's tongue: it grabs coins, levers and more."
-        : "Space to jump, press it again in the air and hold to flutter.\nJ or F: Yoshi's tongue. It grabs coins, levers and more.", 9000);
+      ctx.toast("לואיג׳י יכול לרכוב על יושי!", 2400);
+      ctx.hint(ctx.isTouch ? "קפצו, לחצו שוב על קפיצה והחזיקו כדי לרחף.\nכפתור האגרוף מפעיל את הלשון של יושי. אפשר לתפוס איתה מטבעות ולהפעיל ידיות."
+        : "קפצו עם מקש הרווח. לחצו שוב באוויר והחזיקו כדי לרחף.\nJ או F מפעילים את הלשון של יושי, שתופסת מטבעות ומפעילה ידיות.", 9000);
     }
   }
   function updateToad(dt, ctx, hs, hl) {
@@ -967,8 +1206,8 @@ const InkSwamp = (() => {
     if (S.toadT < 2.5) { toad.visible = true; const k = smooth(0, 2.5, S.toadT); const s = LAYOUT.hutS - 0.6 - 2.4 * k; placeAt(toad, s, rh.l, terrainH(s, rh.l), hs, hl); }
     else if (!S.toadSpoke) {
       S.toadSpoke = true;
-      ctx.toast("Toad: \"You found me!\"", 2400);
-      ctx.hint("Toad: \"I kept one glowing mushroom safe from the ink.\nIt cleans paint! Mario needs it, but he is too fast.\nThe old ferry crosses to the mushroom bed. It takes 10 coins.\"", 10000);
+      ctx.toast("טואד: ״מצאתם אותי!״", 2400);
+      ctx.hint("טואד: ״שמרתי פטרייה זוהרת אחת הרחק מהדיו.\nהיא מסירה צבע! מריו צריך אותה, אבל הוא מהיר מדי.\nהרפסודה הישנה מגיעה לערוגת הפטריות. ההפלגה עולה 10 מטבעות.״", 10000);
     } else if (S.toadT > 3 && S.ferry.state === "dock") { placeAt(toad, fe.s0 - 3, 3, 0.3, hs, hl); }   // he waits for you at the ferry dock
   }
   function placeRaft() {
@@ -987,11 +1226,11 @@ const InkSwamp = (() => {
           P.coins -= fe.fare;
           env.refreshHud && env.refreshHud();
         }
-        ctx.toast("The raft sets off!", 1800); ctx.Audio.gate();
+        ctx.toast("הרפסודה יוצאת לדרך!", 1800); ctx.Audio.gate();
         if (S.toadSpoke) { toad.visible = true; }
       } else if (!F.warned || F.warned < S.t - 4) {
         F.warned = S.t;
-        ctx.hint(S.toadFree ? "The ferry needs 10 coins from the swamp. You have " + S.coins + "." : "The ferry won't move. Maybe someone in the huts knows how it works.", 4000);
+        ctx.hint(S.toadFree ? "ההפלגה עולה 10 מטבעות מהביצה. אספתם " + S.coins + "." : "הרפסודה לא זזה. אולי מישהו בבקתות יודע להפעיל אותה.", 4000);
       }
     }
     if (F.state === "crossing") {
@@ -1000,7 +1239,7 @@ const InkSwamp = (() => {
       placeRaft();
       if (onRaft) P.pos.copy(worldPos(hs + (F.s - prev), hl, raftSolid.top));
       if (S.toadSpoke) placeAt(toad, F.s - 1.0, 1.8, fe.deckY, F.s + 3, fe.l);
-      if (F.s >= fe.s1) { F.state = "arrived"; ctx.toast("The mushroom bed!", 1600); }
+      if (F.s >= fe.s1) { F.state = "arrived"; ctx.toast("הגענו לערוגת הפטריות!", 1600); }
     }
   }
   function updateBed(dt, ctx) {
@@ -1024,12 +1263,12 @@ const InkSwamp = (() => {
   function once(key, ctx, text, ms) { if (!S.hints[key]) { S.hints[key] = true; ctx.hint(text, ms || 6000); } }
   function updateHints(P, ctx, s, l) {
     const h = (k, cond, text, ms) => { if (cond) once(k, ctx, text, ms); };
-    h("land", S.t > 0.5 && s < 6, "Mario is covered in the young villain's paint... he ran off!\nYou are Luigi now. Follow the purple footprints.", 8000);
-    h("yoshi", s > 4 && !S.mounted, "Someone is sniffing Mario's trail... Walk up to Yoshi!");
-    h("roots", S.mounted && s > 12 && s < 25, "Coins behind the hollow roots! Stick out Yoshi's tongue to grab them.");
-    h("pool", S.mounted && s > 22 && s < 28, "A wide paint pool. Jump, press jump again and hold it to flutter across!", 7000);
-    h("pond", s > 86 && s < 93, "Three huts beyond the pond... but which one is real?\nLook at the reflections in the water.", 8000);
-    h("roots2", S.toadFree && s > 103 && s < 110, "Tongue the coins between the roots: the ferry needs 10.");
+    h("land", S.marioScene === "away" && s < 6, "עכשיו אתם משחקים בתור לואיג׳י. עקבו אחרי העקבות הסגולים של מריו.", 8000);
+    h("yoshi", s > 4 && !S.mounted, "מישהו מרחרח את העקבות של מריו… גשו אל יושי!");
+    h("roots", S.mounted && s > 12 && s < 25, "יש מטבעות מאחורי השורשים החלולים! תפסו אותם בלשון של יושי.");
+    h("pool", S.mounted && s > 22 && s < 28, "בריכת צבע רחבה. קפצו, לחצו שוב על קפיצה והחזיקו כדי לרחף לצד השני!", 7000);
+    h("pond", s > 86 && s < 93, "מעבר לבריכה יש שלוש בקתות… איזו מהן אמיתית?\nחפשו את ההשתקפויות במים.", 8000);
+    h("roots2", S.toadFree && s > 103 && s < 110, "תפסו את המטבעות בין השורשים בלשון של יושי. להפלגה צריך 10.");
   }
   function split(name) { if (S.splits.some(x => x.name === name)) return; const prev = S.splits.length ? S.splits[S.splits.length - 1].t : 0; S.splits.push({ name, t: S.t, seg: S.t - prev }); }
   function checkpointUpdate(P, ctx, s, l, hh) {
@@ -1064,6 +1303,7 @@ const InkSwamp = (() => {
     updateNight();
     updateMount(P, ctx, c.s, c.l);
     updateMarioScenes(dt, P, ctx, c.s, c.l);
+    updateMist();
     updateSquid(dt, P, ctx, c.s, c.l, hh);
     updatePiranhas(dt, P, ctx, c.s, c.l, hh);
     updateToad(dt, ctx, c.s, c.l);
@@ -1076,7 +1316,7 @@ const InkSwamp = (() => {
     for (const co of coins) if (!co.taken && Math.hypot(c.s - co.s, c.l - co.l) < 1.2 && Math.abs(hh - co.h - 0.6) < 1.6) takeCoin(co, ctx);
     S.held.visible = S.holding;
     if (S.rescued) { S.rescueT += dt; if (S.rescueT < 6) placeAt(mario, S.fight.s, S.fight.l, terrainH(S.fight.s, S.fight.l), c.s, c.l); }
-    poseMario(dt);
+    if (S.marioScene !== "intro") poseMario(dt);
     updateHints(P, ctx, c.s, c.l);
     checkpointUpdate(P, ctx, c.s, c.l, hh);
     if ((poolDepth(c.s, c.l) > .05 && hh < -.75) || hh < LAYOUT.fallRespawn) ctx.die("water", -.7);
@@ -1124,12 +1364,12 @@ const InkSwamp = (() => {
   function abilities() { return S.mounted ? { flutter: true, tongue: true } : { flutter: false, tongue: false }; }
 
   function objective() {
-    if (S.rescued) return "Enter the gate";
-    if (S.marioScene === "fight") return "Give Mario the mushrooms (" + S.fight.cured + "/3)";
-    if (S.ferry.state !== "dock") return "Cross to the mushroom bed";
-    if (S.toadFree) return "Coins for the ferry (" + S.coins + "/10)";
-    if (!S.mounted) return "Follow Mario's trail";
-    return "Follow the purple footprints";
+    if (S.rescued) return "היכנסו לשער";
+    if (S.marioScene === "fight") return "תנו למריו פטריות (" + S.fight.cured + "/3)";
+    if (S.ferry.state !== "dock") return "חצו אל ערוגת הפטריות";
+    if (S.toadFree) return "מטבעות להפלגה (" + S.coins + "/10)";
+    if (!S.mounted) return "עקבו אחרי מריו";
+    return "עקבו אחרי העקבות הסגולים";
   }
   function hudText() { const n = (env && env.P && env.P.coins) || 0; return "🦖 " + objective() + (n ? "   🪙 " + n : ""); }
 
@@ -1145,7 +1385,7 @@ const InkSwamp = (() => {
     get squid() { return Object.assign({}, S.squid); }, get inked() { return S.inked.slice(); }, get piranha() { return S.piranha.map(p => Object.assign({}, p)); },
     get huts() { return S.hutState.slice(); }, get toadFree() { return S.toadFree; }, get holding() { return S.holding; },
     get bridgeBroken() { return S.bridgeBroken; },
-    skipIntro() { S.marioScene = "away"; mario.visible = false; },
+    skipIntro: endIntro,
     models: () => ({ yoshi: rider, toad, mario, squid, piranha: piranhas[0] && piranhas[0].g, yoshiNpc, luigiFoot })
   };
 
@@ -1163,9 +1403,9 @@ const InkSwamp = (() => {
   function attach(e) { env = e; reset(); }
 
   return {
-    configure, shapeGround, smoothGround, wantsSmooth, exitDir, build, biome: () => bio, attach, reset, update, query, surfaceAt, drift, constrain,
+    configure, shapeGround, smoothGround, wantsSmooth, exitDir, build, biome: () => bio, attach, reset, arrival, update, query, surfaceAt, drift, constrain,
     punchHit, aim, scripted() {}, objective, hudText, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, dayAxis,
-    avatar, abilities,
+    avatar, abilities, fogDensity,
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),
     isLocked: () => false,
     get layout() { return LAYOUT; }

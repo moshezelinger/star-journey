@@ -30,7 +30,8 @@ const H = require("./harness");
   // a hero who ends up inside a solid can walk out of it
   r = await ev(() => {
     const d = window.__dbg, sw = d.InkSwamp.debug, L = sw.layout;
-    d.goTo(2); d.step(110); // The landing scene takes input until the opening shot is done.
+    d.goTo(2); d.step(1);
+    for (let i = 0; i < 660 && Drama.id === "swamp-curse"; i++) d.step(1);
     d.place(L.hutS + 1.2, 0.6, 0.2); d.step(5);
     d.keys.KeyS = true; d.step(90); d.keys.KeyS = false;
     const c = sw.coordsOf(d.P.pos);
@@ -51,8 +52,8 @@ const H = require("./harness");
 
   r = await ev(() => {
     const d = window.__dbg, sw = d.InkSwamp.debug;
-    sw.skipIntro();
-    for (let i = 0; i < 120 && Drama.locked; i++) d.step(1);
+    d.step(5);
+    Drama.dismiss();
     d.place(5.5, -3, 0.2); d.keys.KeyW = true; d.step(40); d.keys.KeyW = false;
     for (let i = 0; i < 110 && Drama.locked; i++) d.step(1);
     return sw.mounted;
