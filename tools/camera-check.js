@@ -80,11 +80,12 @@ const CAMS = [["pitch-min-zoom-min", 0.1, 4.5], ["pitch-min-zoom-max", 0.1, 16],
       inFrame &&= Math.abs(chest.x) < 0.95 && Math.abs(chest.y) < 0.95 && Math.abs(chest.z) < 1;
       d.step(1);
     }
-    // s 90 is on island 1 of the bridge (issue #134): its checkpoint is the one a fall returns to
+    // the bridge has checkpoints on its islands (issue #134) and they only move forward: the far-planks
+    // spot above already reached island 2, so the fall returns to whichever checkpoint is current
     const W = d.WindGardens.debug, s = W.coordsOf(d.P.pos).s, cp = W.layout.checkpoints.find(x => x.name === W.checkpoint);
-    return { started, cp: cp.name, restored: d.health === 3 && cp.name === "island1" && Math.abs(s - cp.s) < 1, maxDist, lowestClearance, inFrame };
+    return { started, cp: cp.name, restored: d.health === 3 && Math.abs(s - cp.s) < 1, maxDist, lowestClearance, inFrame };
   });
-  c.ok("the fall scene returns the hero to the last checkpoint (island 1 of the bridge)", respawn.started && respawn.restored, respawn);
+  c.ok("the fall scene returns the hero to the last checkpoint", respawn.started && respawn.restored, respawn);
   c.ok("camera cuts to the checkpoint as soon as the hero respawns", respawn.inFrame && respawn.lowestClearance > 0.2 && respawn.maxDist <= 5.701, respawn);
   if (h.errors.length) c.ok("no page errors", false, h.errors.join(" | "));
   const failed = c.report();

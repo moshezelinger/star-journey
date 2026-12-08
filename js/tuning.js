@@ -40,9 +40,9 @@ const TUNE_DEFAULTS = {
     drift: 0.65,       // sideways push on Mario per unit of wind strength (half on the ground)
     // The bridge passages (issue #134). Push: units/s the gust adds where the hero steers in the
     // air (he runs at 8.5). Cycle: seconds of one gust and the calm after it. Calm: its share in s.
-    pass1Push: 8,  pass1Cycle: 6,   pass1Calm: 2.1,   // across, always to the right: wait for the calm
-    pass2Push: 4.5, pass2Cycle: 4.2, pass2Calm: 1.0,  // across, right then left: jump when it blows to the island
-    pass3Push: 5,  pass3Cycle: 4.8, pass3Calm: 1.6    // along, forward then back: ride the one going your way
+    pass1Push: 9,   pass1Cycle: 7,   pass1Calm: 1.6,   // across, always to the right: wait for the short calm
+    pass2Push: 4.5, pass2Cycle: 4.6, pass2Calm: 2.6,   // across, right then left (2 s each): jump as it blows to the island
+    pass3Push: 4.2, pass3Cycle: 4.6, pass3Calm: 2.6    // along, forward then back: ride the one going your way
   },
   camera: {
     zoom: 9.15,        // default distance (horizontal 8.5, height 3.4)

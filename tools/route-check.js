@@ -56,7 +56,8 @@ const STEP = 1 / 60;
           if (height() < -5) { out = { result: "fell" }; break; }
           if (jumped && t > 0.2 && d.P.grounded) {
             const cc = W.coordsOf(d.P.pos);
-            const onTo = cc.s >= to.s0 - 0.01 && cc.s <= to.s1 + 0.01 && Math.abs(cc.l - to.l) <= L.bridgeHalf + 0.05;
+            const onTo = cc.s >= to.s0 - 0.01 && cc.s <= to.s1 + 0.01 && Math.abs(cc.l - to.l) <= L.bridgeHalf + 0.05 &&
+              Math.abs(height() - L.plankTop) < 0.2;   // on top of the plank, not caught under it
             out = { result: onTo ? "landed" : "missed", s: +cc.s.toFixed(2), l: +cc.l.toFixed(2) };
             break;
           }
@@ -89,6 +90,24 @@ const STEP = 1 / 60;
     c.ok(`passage 3 ${back ? "backward" : "forward"}: in the calm the gap is too wide, the jump falls short`, r.result === "fell" || r.result === "missed", r);
   }
 
+  // a failed jump does not move him on: after the fall he is back on the plank he jumped from
+  // (forward: at the flag before the passage), never past the gap
+  r = await ev(() => {
+    const d = window.__dbg, W = d.WindGardens.debug, L = W.layout, bb = window.__bb, out = [];
+    for (let i = 0; i < 3; i++) {
+      bb.stand(i, false);
+      // reach the checkpoint of this plank first, as a player walking here would
+      const from = L.planks[i]; d.place(from.s0 + 1.2, from.l, 0.8); d.step(30); d.place(bb.edge(i, false) - 3, from.l, 0.8); d.step(20);
+      bb.wait(() => bb.wrong(i, false));
+      const res = bb.go(i, false).result;
+      d.step(240);
+      const c = W.coordsOf(d.P.pos), h = d.P.pos.distanceTo(d.active.center) - d.active.radius;
+      out.push({ passage: i + 1, res, s: +c.s.toFixed(2), behind: c.s < L.gaps[i].s0 && c.s >= from.s0 - 1 && h > 0, cp: W.checkpoint });
+    }
+    return out;
+  });
+  c.ok("a failed jump leaves the hero behind: back on the plank before the passage, at its flag", r.every(x => x.res !== "landed" && x.behind), r);
+
   // a whole crossing in one run, each way, waiting at every edge for the right moment
   for (const back of [false, true]) {
     const r = await ev(([back]) => {
@@ -111,34 +130,47 @@ const STEP = 1 / 60;
     c.ok(`one run across the whole bridge ${back ? "backward" : "forward"}, each jump timed to the wind, lands every time`, r.done, r);
   }
 
-  // jumping at random moments. Per passage: the share of takeoff moments that land, over two
-  // cycles in steps of 0.1 s (the exact odds of a random jump), and 20 seeded tries; then 20 whole
-  // crossings, seeded, jumping at a random moment at every edge
+  // jumping at random moments, both ways. Per passage and direction: the share of takeoff moments
+  // that land, over two cycles in steps of 0.1 s (the exact odds of a random jump), and 20 seeded
+  // tries; then 20 whole crossings each way, seeded, jumping at a random moment at every edge.
+  // The way back must be as hard as the way there (Moshe, 8.12.2026).
   r = await ev(() => {
-    const d = window.__dbg, W = d.WindGardens.debug, bb = window.__bb, rnd = bb.rng(134), share = [], tries = [];
-    for (let i = 0; i < 3; i++) {
-      const cyc = TUNE.wind["pass" + (i + 1) + "Cycle"];
-      let landed = 0, n = 0;
-      for (let T0 = 0; T0 < 2 * cyc - 1e-6; T0 += 0.1) { bb.stand(i, false); W.gustT = T0; n++; if (bb.go(i, false).result === "landed") landed++; }
-      share.push(+(landed / n).toFixed(2));
-      landed = 0;
-      for (let k = 0; k < 20; k++) { bb.stand(i, false); W.gustT = rnd() * 60; if (bb.go(i, false).result === "landed") landed++; }
-      tries.push(landed);
-    }
-    let whole = 0;
-    for (let n = 0; n < 20; n++) {
-      let ok = true;
-      for (let i = 0; i < 3 && ok; i++) {
-        bb.stand(i, false);       // as if he walked there
-        W.gustT = rnd() * 60;
-        ok = bb.go(i, false).result === "landed";
+    const d = window.__dbg, W = d.WindGardens.debug, bb = window.__bb, rnd = bb.rng(134), out = { share: {}, tries: {}, whole: {} };
+    for (const back of [false, true]) {
+      const dir = back ? "back" : "fwd";
+      out.share[dir] = []; out.tries[dir] = [];
+      for (let i = 0; i < 3; i++) {
+        const cyc = TUNE.wind["pass" + (i + 1) + "Cycle"];
+        let landed = 0, n = 0;
+        for (let T0 = 0; T0 < 2 * cyc - 1e-6; T0 += 0.1) { bb.stand(i, back); W.gustT = T0; n++; if (bb.go(i, back).result === "landed") landed++; }
+        out.share[dir].push(+(landed / n).toFixed(2));
+        landed = 0;
+        for (let k = 0; k < 20; k++) { bb.stand(i, back); W.gustT = rnd() * 60; if (bb.go(i, back).result === "landed") landed++; }
+        out.tries[dir].push(landed);
       }
-      if (ok) whole++;
+      let whole = 0;
+      for (let n = 0; n < 20; n++) {
+        let ok = true;
+        for (let k = 0; k < 3 && ok; k++) {
+          const i = back ? 2 - k : k;
+          bb.stand(i, back);       // as if he walked there
+          W.gustT = rnd() * 60;
+          ok = bb.go(i, back).result === "landed";
+        }
+        if (ok) whole++;
+      }
+      out.whole[dir] = whole;
     }
-    return { share, tries, whole };
+    return out;
   });
-  c.ok("a jump at a random moment lands less than half the time at each passage", r.share.every(x => x < 0.5), r);
-  c.ok("random timing fails most of 20 whole crossings", r.whole < 10, r);
+  for (const dir of ["fwd", "back"]) {
+    const way = dir === "fwd" ? "forward" : "backward";
+    c.ok(`${way}: a jump at a random moment lands less than 30% of the time at each passage`, r.share[dir].every(x => x < 0.3), r.share[dir]);
+    c.ok(`${way}: random timing fails most of 20 tries at each passage`, r.tries[dir].every(x => x < 10), r.tries[dir]);
+    c.ok(`${way}: random timing fails most of 20 whole crossings`, r.whole[dir] < 10, r.whole[dir]);
+  }
+  const gapShare = Math.max(...[0, 1, 2].map(i => Math.abs(r.share.fwd[i] - r.share.back[i])));
+  c.ok("the way back is as hard as the way there (random odds differ by at most 0.08 at each passage)", gapShare <= 0.08, r.share);
 
   // Only a double jump crosses (Moshe, 4.12.2026), in any wind: a single jump at every quarter
   // second of two cycles of each passage, both ways

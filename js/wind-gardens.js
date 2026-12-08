@@ -27,9 +27,9 @@ const WindGardens = (() => {
   // ---- layout (all arc lengths in world units) ----
   const LAYOUT = {
     trench: { a: 57, b: 66, depth: 3, ramp: 3.2 },
-    // the canyon is a ring; it is void (deeper than voidBelow) from about s 73.1 to 121.4, so
+    // the canyon is a ring; it is void (more than 1 deep, see query) from about s 72.5 to 122.5, so
     // every gap of the bridge drops into it, whichever way the hero jumps over it
-    canyon: { a: 72, b: 122.5, depth: 26, ramp: 4 },
+    canyon: { a: 72, b: 123, depth: 26, ramp: 4 },
     bridgeHalf: 2.8, plankTop: 0.35,
     // Four planks and three gaps (issue #134). The gap lengths come from TUNE.bridge (reload);
     // the planks around them keep their lengths, so the islands stay where the player can stand,
@@ -37,7 +37,7 @@ const WindGardens = (() => {
     planks: (() => {
       // an island is longer than the most a double jump lands past its near edge (13.4 - gap 1),
       // so holding forward after the landing still leaves room to stop
-      const g = TUNE.bridge, ISLAND1 = 5.5, ISLAND2 = 5;
+      const g = TUNE.bridge, ISLAND1 = 5.5, ISLAND2 = 5.5;
       const p0 = { s0: 69, s1: 76.25, l: 0 };
       const p1 = { s0: p0.s1 + g.gap1, l: 0 }; p1.s1 = p1.s0 + ISLAND1;
       const p2 = { s0: p1.s1 + g.gap2, l: 4 }; p2.s1 = p2.s0 + ISLAND2;
@@ -151,8 +151,11 @@ const WindGardens = (() => {
     _u.copy(pos).sub(center).normalize();
     const c = coordsOf(_u);
     let ground = terrainH(c.s, c.l), blocked = false;
-    let isVoid = ground < LAYOUT.voidBelow;
-    if (ground > curH + STEP) blocked = true;
+    // inside the canyon ring the walls are cliffs: more than 1 below the rim is the void, so a jump
+    // that falls short never lands on a wall under the far plank (and climbs out past the gap)
+    const cn = LAYOUT.canyon;
+    let isVoid = ground < LAYOUT.voidBelow || (c.s > cn.a && c.s < cn.b && ground < -1);
+    if (!isVoid && ground > curH + STEP) blocked = true;   // a cliff of the void is no wall to stand in
     for (const o of solids) {
       if (o.gone || !inFoot(o, c.s, c.l)) continue;
       if (o.top <= curH + STEP) { if (isVoid || o.top > ground) { ground = o.top; isVoid = false; } }
