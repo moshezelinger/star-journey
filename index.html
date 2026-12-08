@@ -1017,6 +1017,7 @@ const P = {
   health: 3,
   invuln: 0,
   armLiftR: 0, armLiftL: 0, armBalance: 0,
+  airLegs: 0, legLead: 1,            // the legs' jump pose (issue #133): its weight, and which leg leads (+1 the left)
   airJumps: 1, coyote: 0, punchT: 0, punchHit: false, climbing: false, punchDir: new THREE.Vector3(),
   hasPower: false, charge: 0, punchPower: false,  // power punch, found in star 2
   flutterT: 0,       // star 3: the dinosaur's flutter time left
@@ -1912,7 +1913,7 @@ function teleportPlayer(pos, forward) {
   wallContact = false;
   const up = surfaceUp(pos, active);
   P.pos.copy(pos); P.vel.set(0, 0, 0); P.up.copy(up); P.grounded = true;
-  P.armLiftR = P.armLiftL = P.armBalance = 0;
+  P.armLiftR = P.armLiftL = P.armBalance = 0; P.airLegs = 0; P.legLead = 1;
   P.airJumps = 1; P.punchT = 0;
   camDir.copy(projectTangent(forward, up)); P.face.copy(camDir); camUp.copy(up);
   player.position.copy(pos); orientPlayer(up, camDir, 1);
@@ -2253,7 +2254,7 @@ function landOnPlanet(index, dirOverride) {
   P.vel.set(0, 0, 0);
   P.up.copy(dir);
   P.grounded = true;
-  P.armLiftR = P.armLiftL = P.armBalance = 0;
+  P.armLiftR = P.armLiftL = P.armBalance = 0; P.airLegs = 0; P.legLead = 1;
   P.airJumps = 1; P.punchT = 0; P.climbing = false; P.cine = null;
   resetPunchInput();
   camDir.copy(projectTangent(new THREE.Vector3(0, 0, 1), P.up));
@@ -2605,8 +2606,10 @@ function poseClimb(b, rest, climb) {
 }
 
 // The hero's walk, air, punch and climb poses. The story scenes also call
-// this after setting the hero's velocity and grounded state.
-function poseHero(dt, up, climb) {
+// this after setting the hero's velocity and grounded state. play: the player
+// is moving him (updatePlaying), so the legs take the jump pose in the air
+// (issue #133); the scenes and flights keep their own air pose.
+function poseHero(dt, up, climb, play) {
   // walk animation
   //
   // Axis note: this rig's hip/knee/shoulder bones were assumed to swing on
@@ -2630,7 +2633,11 @@ function poseHero(dt, up, climb) {
   const moveFactor = clamp(speedNow / P.speed, 0, 1);
   // cadence is derived from a fixed stride length, so steps/sec stays realistic at any speed
   const STRIDE_LENGTH = 2.6;
-  P.walkPhase += dt * (Math.PI * 2 * speedNow / STRIDE_LENGTH);
+  // in the air the run cycle fades out and its phase waits, so the legs hold the jump pose and the
+  // stride picks up where it stopped on landing (issue #133)
+  P.airLegs = play ? P.airLegs + ((!P.grounded && !climb ? 1 : 0) - P.airLegs) * (1 - Math.exp(-14 * dt)) : 0;
+  const ground = 1 - P.airLegs;
+  P.walkPhase += dt * (Math.PI * 2 * speedNow / STRIDE_LENGTH) * ground;
   if (player.userData.ready) {
     const b = player.userData.bones;
     const rest = player.userData.restRot;
@@ -2639,9 +2646,9 @@ function poseHero(dt, up, climb) {
     // bind pose so nothing the walk code sets only in part carries over.
     for (const n of HERO_POSED) if (b[n]) b[n].rotation.copy(rest[n]);
 
-    const legAmp = moveFactor * 0.7;
+    const legAmp = moveFactor * 0.7 * ground;
     const armAmp = moveFactor * 1.0;
-    const kneeAmp = moveFactor * 1.1;
+    const kneeAmp = moveFactor * 1.1 * ground;
 
     const legSwing = Math.sin(t) * legAmp;
     // knee bends only through the forward half of that leg's own swing, straight on push-off;
@@ -2669,12 +2676,12 @@ function poseHero(dt, up, climb) {
     // the body joins the step: the pelvis turns with the leg going forward (Skl_Root_01 Z), the
     // chest turns the other way (Spine2_010 X), the head keeps looking ahead (Head_011 X); all
     // three turn left when positive. The left leg is forward while sin(t) > 0.
-    const twist = Math.sin(t) * 0.12 * moveFactor;
+    const twist = Math.sin(t) * 0.12 * moveFactor * ground;
     // and shifts onto the leg that carries it (mid-stance of the left leg at cos(t) = -1), leaning
     // a little forward with speed
-    const shift = -Math.cos(t) * 0.02 * moveFactor;
+    const shift = -Math.cos(t) * 0.02 * moveFactor * ground;
     const lean = 0.09 * moveFactor;
-    const bob = -Math.abs(Math.sin(t)) * 0.025 * moveFactor; // kept small - no IK, so feet don't track a bigger bounce
+    const bob = -Math.abs(Math.sin(t)) * 0.025 * moveFactor * ground; // kept small - no IK, so feet don't track a bigger bounce
     const idleBreathe = moveFactor < 0.05 ? Math.sin(clock.elapsedTime * 1.8) * 0.02 : 0;
 
     if (b.LegL_03) b.LegL_03.rotation.z = rest.LegL_03.z - legSwing;
@@ -2730,7 +2737,30 @@ function poseHero(dt, up, climb) {
       curlHand(b, rest, "R", .32 * w + .68 * r);
       curlHand(b, rest, "L", .32 * w + .68 * l);
     }
-    if (!P.grounded) {
+    if (play) {
+      // The jump pose follows the vertical speed: going up the lead knee tucks high and the back
+      // leg trails; at the top both gather; coming down the legs reach for the ground, knees soft.
+      // The lead leg is opposite the arm that rises (the right arm on the first jump, the left on
+      // the second), and swaps smoothly on a double jump.
+      P.legLead += ((P.airJumps ? 1 : -1) - P.legLead) * (1 - Math.exp(-18 * dt));
+      const a = P.airLegs, vUp = P.vel.dot(up) / P.jump;
+      const rising = clamp(vUp / .6, 0, 1), falling = clamp(-vUp / .6, 0, 1);
+      const mix = (apex, rise, fall) => apex + rising * (rise - apex) + falling * (fall - apex);
+      const leadHip = mix(.55, .85, .3), leadKnee = mix(1.05, 1.45, .35);
+      const backHip = mix(-.1, -.35, .15), backKnee = mix(.7, .3, .3);
+      const l = (1 + P.legLead) / 2;
+      const hipL = l * leadHip + (1 - l) * backHip, hipR = l * backHip + (1 - l) * leadHip;
+      const kneeAirL = l * leadKnee + (1 - l) * backKnee, kneeAirR = l * backKnee + (1 - l) * leadKnee;
+      if (a > .001) {
+        if (b.LegL_03) b.LegL_03.rotation.z -= hipL * a;      // the left hip swings forward on -Z, the right on +Z
+        if (b.LegR_06) b.LegR_06.rotation.z += hipR * a;
+        if (b.KneeL_04) b.KneeL_04.rotation.z += kneeAirL * a;
+        if (b.KneeR_07) b.KneeR_07.rotation.z -= kneeAirR * a;
+        if (b.FootL_05) b.FootL_05.rotation.z -= kneeAirL * .35 * a;
+        if (b.FootR_08) b.FootR_08.rotation.z -= kneeAirR * .35 * a;
+        playerRig.position.y += .04 * a;
+      }
+    } else if (!P.grounded) {
       if (b.KneeL_04) b.KneeL_04.rotation.z = rest.KneeL_04.z + .9;
       if (b.KneeR_07) b.KneeR_07.rotation.z = rest.KneeR_07.z - .9;
       playerRig.position.y = 0.04;
@@ -3225,7 +3255,7 @@ function updatePlaying(dt) {
 
   const previousStep = Math.floor((P.walkPhase + Math.PI / 2) / Math.PI);
   P.gesture = null;                 // the scenes' and the flights' gestures (issue #92) stay out of play
-  poseHero(dt, up);
+  poseHero(dt, up, null, true);
   // footsteps (issue #34): a sound and a print each time a foot comes down
   const stepSpeed = new THREE.Vector3().copy(P.vel).sub(up.clone().multiplyScalar(P.vel.dot(up))).length();
   const step = Math.floor((P.walkPhase + Math.PI / 2) / Math.PI);
@@ -3792,6 +3822,16 @@ window.__dbg = { P, camera, get camDir() { return camDir; }, WindGardens, Basalt
       leadBend: bend(lh, kl, fl), rearBend: bend(rh, kr, fr),
       weightFront: (((lh.z + rh.z) / 2) - fr.z) / Math.max(.05, fl.z - fr.z),
       rearToeDown: toe("FootR_08").y * -1, rearToeIn: toe("FootR_08").x, leadToeDown: toe("FootL_05").y * -1 };
+  },
+  // the legs in the hero's own frame (issue #133): feet and knees, and how far each knee bends
+  get legVisual() {
+    const b = player.userData.bones;
+    player.updateMatrixWorld(true);
+    const W = n => { const v = new THREE.Vector3(); if (b[n]) player.worldToLocal(b[n].getWorldPosition(v)); return v; };
+    const lh = W("LegL_03"), rh = W("LegR_06"), kl = W("KneeL_04"), kr = W("KneeR_07"), fl = W("FootL_05"), fr = W("FootR_08");
+    const bend = (a, m, c) => Math.PI - a.clone().sub(m).angleTo(c.clone().sub(m));
+    return { footL: fl.toArray(), footR: fr.toArray(), gap: fl.z - fr.z, bendL: bend(lh, kl, fl), bendR: bend(rh, kr, fr),
+      grounded: P.grounded, vUp: P.vel.dot(P.up), airLegs: P.airLegs || 0 };
   },
   powerPunch() { P.charge = TUNE.power.charge + 0.01; punchReleased = true; },
   setJumpHeld(v) { jumpHeld = !!v; },
