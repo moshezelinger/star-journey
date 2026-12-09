@@ -89,6 +89,8 @@ Measured with `node tools/martial-logic.js <label>` (the levels: legs under 0.35
 
 Not checked: whether it reads as a fight to someone who plays it, and the opponents' reaction to each level (they take every blow alike).
 
+**Slow motion on every blow** (Moshe, 9.12.2026): from 0.05 s before each impact of Ember and Cyclone, the game runs at a third of its speed for 0.24 s and comes back to full speed by 0.40 s (`SlowMo.attack()` in `js/slowmo.js`, plan `ATTACK`), whether or not the blow meets anyone. No camera cut and no bands: those stay for a knockout, which takes over when a blow drops an opponent. The ordinary punch and its three-tap combo are as before (no slow motion into the air, issue #90). With `?fx=-slowmo` it is off. Each combo takes about a second longer in real time. `martial-check` checks that all nine blows run at a third of the speed at their impact and that time comes back after.
+
 The choreography in `js/martial-combos.js` uses the existing hero rig. The stance foot pivots about the ball, joint chains reach authored ankle and wrist targets, and the jumps use the level's gravity and landing collision. Each attack checks the active limb against the target once. The ginga feint is a movement beat. The shield, vulnerable windows, and the final dash still follow the Furnace Moon encounter rules.
 
 Run `node tools/martial-check.js` for the keyboard and touch inputs, both chains on stars 2, 3 and 4, planted stance, and flight, and `node tools/ability-check.js` for earning them. Add `--shots` to martial-check for the contact poses.

@@ -70,7 +70,7 @@ async function openFurnace(options) {
         const airborne = [];
         const shoe = new THREE.Vector3();
         let footRange = 0, firstShoe;
-        for (let i = 0; martial && i < 300; i++) {
+        for (let i = 0; martial && i < 600; i++) {
           const { move, time, hit } = martial;
           if (phases[phases.length - 1] !== move.name) phases.push(move.name);
           if (!P.grounded) airborne.push({ height: P.pos.distanceTo(active.center) - floor, extraJump: P.airJumps, dashed: P.dashed });
@@ -184,7 +184,7 @@ async function openFurnace(options) {
         target.dispatchEvent(new TouchEvent("touchstart", { changedTouches: [finger], bubbles: true, cancelable: true }));
         __dbg.step(2);
         const moves = [];
-        for (let i = 0; martial && i < 300; i++) {
+        for (let i = 0; martial && i < 600; i++) {
           if (moves[moves.length - 1] !== martial.move.name) moves.push(martial.move.name);
           __dbg.step(1);
         }
@@ -198,6 +198,37 @@ async function openFurnace(options) {
   } finally {
     await touch.close();
   }
+  // slow motion around every blow of both combos (issue #114), with or without an opponent
+  const slow = await H.open({ query: "?q=low" });
+  try {
+    const r = await slow.page.evaluate(() => {
+      const d = __dbg, W = d.WindGardens.debug, out = {};
+      d.grant();
+      for (const [name, code] of [["ember", "KeyX"], ["cyclone", "KeyC"]]) {
+        d.place(-6, 0, W.terrainH(-6, 0) + .2); d.step(30); hintOff(); d.SlowMo.clear();
+        const before = d.SlowMo.debug.attacks;
+        document.body.dispatchEvent(new KeyboardEvent("keydown", { code, bubbles: true }));
+        d.step(1);
+        const atHit = [];
+        let wasHit = null;
+        for (let i = 0; martial && i < 900; i++) {
+          const m = martial;
+          if (m.move.limb && m.hit && wasHit !== m) { wasHit = m; atHit.push(+d.SlowMo.debug.scale.toFixed(2)); }
+          d.step(1);
+        }
+        for (let i = 0; i < 60; i++) d.step(1);
+        out[name] = { attacks: d.SlowMo.debug.attacks - before, atHit, after: d.SlowMo.debug.scale };
+      }
+      return out;
+    });
+    c.ok("every blow of both combos slows the game at its impact, and time comes back after",
+      r.ember.attacks === 5 && r.cyclone.attacks === 4 && [...r.ember.atHit, ...r.cyclone.atHit].every(k => k < .5)
+      && r.ember.atHit.length === 5 && r.cyclone.atHit.length === 4 && r.ember.after === 1 && r.cyclone.after === 1, r);
+    c.ok("the slow-motion run has no page errors", !slow.errors.length, slow.errors);
+  } finally {
+    await slow.close();
+  }
+
   // the logic of the combinations (issue #114, tools/martial-logic.js): every blow lands at speed,
   // the pelvis before the chest before the limb, in front of the hero on the opponent's line, at
   // the level of the plan; and the body never rests in the square stance between blows

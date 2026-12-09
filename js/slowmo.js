@@ -22,12 +22,15 @@ const SlowMo = (() => {
   const KO = { freeze: 0.08, hold: 1.0, end: 1.35, frozen: 0.02, slow: 0.16 };
   const KO_REDUCED = { freeze: 0.05, hold: 0.35, end: 0.55, frozen: 0.05, slow: 0.25 };
   const BEAT = { freeze: 0.07, hold: 0.07, end: 0.15, frozen: 0.05, slow: 0.05 };
+  // every move of the two combos (issue #114, Moshe 9.12.2026): the game runs at about a third of
+  // its speed around the impact, whether or not the blow meets anyone; no camera cut, no bands
+  const ATTACK = { freeze: 0, hold: 0.24, end: 0.40, frozen: 0.33, slow: 0.33 };
   const ORBIT = 0.55;            // radians the camera turns around the fighters during a knockout
   const smooth = (a, b, t) => THREE.MathUtils.smoothstep(t, a, b);
 
   let bars = null;
   let cur = null;                // { t, plan, knockout, cam: { focus, dir, side, up } | null }
-  let count = 0, lastKnockout = false;
+  let count = 0, lastKnockout = false, attacks = 0;
 
   function ensureBars() {
     if (bars || typeof document === "undefined") return bars;
@@ -62,6 +65,16 @@ const SlowMo = (() => {
     // a second knockout restarts the clock but keeps the camera and the bands where they are
     cur = { t: 0, since: cur && cur.knockout ? cur.since : 0, plan, knockout, cam };
     if (knockout) ensureBars();
+    return true;
+  }
+
+  // the impact of a combo move is near: slow the game down for a moment (a knockout's slow motion,
+  // or a blow that is already slowing, is left as it is)
+  function attack() {
+    if (!FX.slowmo) return false;
+    attacks++;
+    if (cur && (cur.knockout || cur.plan !== ATTACK)) return true;
+    cur = { t: 0, since: 0, plan: ATTACK, knockout: false, cam: null };
     return true;
   }
 
@@ -106,10 +119,10 @@ const SlowMo = (() => {
   }
 
   return {
-    strike, tick, timeScale, shot, clear,
+    strike, attack, tick, timeScale, shot, clear,
     get active() { return !!cur; },
     get knockout() { return !!(cur && cur.knockout); },
     get ducking() { return !!(cur && cur.knockout); },
-    get debug() { return { count, lastKnockout, t: cur ? cur.t : -1, scale: timeScale(), bars: bars ? +bars.style.getPropertyValue("--fight-bars") || 0 : 0 }; }
+    get debug() { return { count, attacks, lastKnockout, t: cur ? cur.t : -1, scale: timeScale(), bars: bars ? +bars.style.getPropertyValue("--fight-bars") || 0 : 0 }; }
   };
 })();

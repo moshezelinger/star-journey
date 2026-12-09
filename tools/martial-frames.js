@@ -25,7 +25,7 @@ const SIZE = 300;
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   fs.mkdirSync(DOCS, { recursive: true });
-  const h = await H.open({ query: "?q=low&fx=-slowmo", viewport: { width: 640, height: 480 } });
+  const h = await H.open({ query: "?q=low", viewport: { width: 640, height: 480 } });
   const clip = { x: 320 - SIZE / 2, y: 240 - SIZE / 2, width: SIZE, height: SIZE };
   const contacts = [], measures = {};
   try {
@@ -59,7 +59,7 @@ const SIZE = 300;
       const seen = new Set();
       const sway = [];
       let frame = 0, gifFrames = 0, startYaw = null;
-      for (let i = 0; i < 400; i++) {
+      for (let i = 0; i < 800; i++) {
         const s = await page.evaluate(() => {
           if (!martial) return null;
           const m = martial, out = { move: m.move.name, time: m.time, hit: m.hit, limb: m.move.limb };
