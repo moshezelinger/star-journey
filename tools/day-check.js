@@ -75,7 +75,7 @@ const H = require("./harness");
 
   // brake lever framing keeps Mario in frame
   r = await ev(() => {
-    const d = window.__dbg; d.setCam(0.38, 9.15); d.place(120.8, -9, 0.3); d.step(180);
+    const d = window.__dbg; d.setCam(0.38, 9.15); d.place(122.9, -9, 0.3); d.step(180);
     const v = d.P.pos.clone().addScaledVector(d.P.up, 0.8).project(d.camera);
     const hub = d.WindGardens.debug.worldPos(129.5, 0, 22).project(d.camera);
     return { mario: [v.x, v.y], hub: [hub.x, hub.y], dist: d.cam.dist };
@@ -86,7 +86,7 @@ const H = require("./harness");
 
   if (process.argv.includes("--shots")) {
     await h.page.keyboard.press("Backquote");
-    await ev(() => { window.__dbg.DayCycle.setMoment("dusk"); window.__dbg.place(92, 0, 0.8); window.__dbg.step(60); });
+    await ev(() => { window.__dbg.DayCycle.setMoment("dusk"); window.__dbg.place(88, 0, 0.8); window.__dbg.step(60); });
     await h.page.waitForTimeout(400);
     await h.shot("tune-panel");
   }

@@ -15,96 +15,178 @@ const STEP = 1 / 60;
   const ev = (fn, arg) => page.evaluate(fn, arg);
   const frame = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
 
-  // The bridge wind (strength, direction and gust) follows clock.elapsedTime, the real clock
-  // that only the rAF loop advances. Waiting for any calm moment left the base tailwind to chance:
-  // at some calm moments it carries a single jump 0.02 to 0.14 past the far edge, so the check
-  // failed now and then. Each run pins the clock to one calm moment (gust 0, average tailwind)
-  // and holds it there; d.step does not move it, and the run is one synchronous evaluate.
-  const CALM_T = 6.5;
-  // ---------- the gap: single and double jump, both directions ----------
-  // Runs toward the gap and jumps from the last plank. Returns where Mario ended up.
-  async function gapRun(back, double) {
-    await ev(([back, T]) => {
-      const d = window.__dbg, wg = d.WindGardens.debug, L = wg.layout;
-      const edge = back ? L.bridgeB[0] : L.bridgeA[1];
-      d.WindGardens.reset(); clock.elapsedTime = T;
-      // checkpoint near the bridge so a fall comes back somewhere known
-      d.place(back ? edge + 7 : edge - 7, 0, 0.8, back); d.step(40);
-    }, [back, CALM_T]);
-    // the gap gusts, then calms (issue: forced wait); cross in a calm window like a careful player would
-    return ev(([back, double, T]) => {
-      clock.elapsedTime = T;
-      const d = window.__dbg, wg = d.WindGardens.debug, L = wg.layout;
-      const edge = back ? L.bridgeB[0] : L.bridgeA[1];
-      d.keys.KeyW = true;
-      let jumped = false, second = false, tJump = 0, fell = false, minH = 99, landed = null;
-      for (let i = 0; i < 60 * 5; i++) {
-        const c = wg.coordsOf(d.P.pos);
-        const past = back ? c.s <= edge + 0.25 : c.s >= edge - 0.25;
-        if (!jumped && past) { d.jump(); jumped = true; tJump = 0; }
-        if (jumped) tJump += 1 / 60;
-        if (jumped && double && !second && tJump > 0.42) { d.jump(); second = true; }
-        d.step(1);
-        const h = d.P.pos.distanceTo(d.active.center) - d.active.radius;
-        minH = Math.min(minH, h);
-        if (h < -5) fell = true;
-        if (jumped && tJump > 0.2 && d.P.grounded && !landed) { const cc = wg.coordsOf(d.P.pos); landed = { s: cc.s, l: cc.l, h }; }
-        if (landed) break;
-      }
-      d.keys.KeyW = false;
-      return { fell, landed, minH, gust: wg.gustAtGap() };
-    }, [back, double, CALM_T]);
-  }
-  const L = await ev(() => window.__dbg.WindGardens.debug.layout);
-  const farA = (r) => r.landed && !r.fell && r.landed.s >= L.bridgeB[0] && Math.abs(r.landed.h - L.plankTop) < 0.2;
-  const farB = (r) => r.landed && !r.fell && r.landed.s <= L.bridgeA[1] && Math.abs(r.landed.h - L.plankTop) < 0.2;
-  let r = await gapRun(false, false);
-  c.ok("single jump forward falls into the canyon", r.fell || !farA(r), r);
-  r = await gapRun(false, true);
-  c.ok("double jump forward lands on the far planks", farA(r), r);
-  r = await gapRun(true, false);
-  c.ok("single jump backward falls into the canyon", r.fell || !farB(r), r);
-  r = await gapRun(true, true);
-  c.ok("double jump backward lands on the near planks", farB(r), r);
-  // Only a double jump crosses (Moshe, 4.12.2026), in any wind: a single jump is tried at every
-  // second of the 48 s wind cycle, both ways, gusts included. Before the fix a tailwind carried it
-  // over at 30 of 96 moments.
-  r = await ev(() => {
-    const d = window.__dbg, wg = d.WindGardens.debug, L = wg.layout, crossed = [];
-    for (const back of [false, true]) for (let T = 0; T < 48; T += 1) {
-      const edge = back ? L.bridgeB[0] : L.bridgeA[1];
-      d.WindGardens.reset(); clock.elapsedTime = T; d.place(back ? edge + 7 : edge - 7, 0, 0.8, back); d.step(40);
-      clock.elapsedTime = T; d.keys.KeyW = true;
-      let jumped = false, t = 0;
-      for (let i = 0; i < 300; i++) {
-        const c = wg.coordsOf(d.P.pos);
-        if (!jumped && (back ? c.s <= edge + .25 : c.s >= edge - .25)) { d.jump(); jumped = true; }
-        if (jumped) t += 1 / 60;
-        d.step(1);
-        const h = d.P.pos.distanceTo(d.active.center) - d.active.radius;
-        if (h < -5) break;
-        if (jumped && t > .2 && d.P.grounded) {
-          const s = wg.coordsOf(d.P.pos).s;
-          if ((back ? s <= L.bridgeA[1] : s >= L.bridgeB[0]) && Math.abs(h - L.plankTop) < .2) crossed.push({ back, T, s: +s.toFixed(2) });
-          break;
+  // ---------- the bridge: three wind passages (issue #134) ----------
+  // Each gap has its own gust on the level's own clock (S.gustT, advanced by d.step), so every run
+  // here is exact and repeatable. The bot in the page:
+  //   stand(i, back)  stands 3 units before the takeoff edge of passage i, on its plank
+  //   go(i, back)     runs to the edge, jumps at it and again 0.42 s later, and reports where it came down
+  //   good(i, back)   a player who reads the flag: passage 1 runs as the calm begins, passages 2
+  //                   and 3 as the gust toward where he goes begins (island side, or his way)
+  //   wrong(i, back)  the middle of the gust that hurts: passage 1 any gust, passage 2 the gust away
+  //                   from the island, passage 3 the gust against him
+  //   calmMid(i, back) the middle of the calm that leads into the gust against him (passage 3: too
+  //                   wide without a gust; the calm before the helpful gust is a good moment)
+  await ev(() => {
+    const d = window.__dbg, W = d.WindGardens.debug, L = W.layout;
+    const want = (i, back) => i === 0 ? 0 : i === 1 ? Math.sign((L.gaps[1].l1 - L.gaps[1].l0) * (back ? -1 : 1)) : (back ? -1 : 1);
+    const height = () => d.P.pos.distanceTo(d.active.center) - d.active.radius;
+    window.__bb = {
+      edge: (i, back) => back ? L.gaps[i].s1 : L.gaps[i].s0,
+      from: (i, back) => L.planks[back ? i + 1 : i], to: (i, back) => L.planks[back ? i : i + 1],
+      stand(i, back) {
+        d.keys.KeyW = d.keys.KeyA = d.keys.KeyD = false;
+        d.WindGardens.reset();
+        d.place(this.edge(i, back) + (back ? 3 : -3), this.from(i, back).l, 0.8, back); d.step(20);
+      },
+      good(i, back) { const p = W.gustPhase(i); return i === 0 ? p.calm && p.ph - p.on < 0.2 : !p.calm && p.sign === want(i, back) && p.ph < 0.25; },
+      wrong(i, back) { const p = W.gustPhase(i); return p.mid && (i === 0 || p.sign === -want(i, back)) && Math.abs(p.ph - p.on / 2) < 0.1; },
+      calmMid(i, back) { const p = W.gustPhase(i); return p.calm && p.sign === want(i, back) && Math.abs(p.ph - (p.on + p.cyc) / 2) < 0.05; },
+      wait(pred, max) { for (let k = 0; k < (max || 60 * 20); k++) { if (pred()) return true; d.step(1); } return false; },
+      go(i, back) {
+        const edge = this.edge(i, back), to = this.to(i, back);
+        d.keys.KeyW = true;
+        let jumped = false, t = 0, out = { result: "air" };
+        const ph = W.gustPhase(i);
+        for (let k = 0; k < 60 * 6; k++) {
+          const c = W.coordsOf(d.P.pos);
+          if (!jumped && (back ? c.s <= edge + 0.25 : c.s >= edge - 0.25)) { d.jump(); jumped = true; }
+          if (jumped) t += 1 / 60;
+          if (jumped && t > 0.42 && t <= 0.42 + 1 / 60 + 1e-9) d.jump();
+          d.step(1);
+          if (height() < -5) { out = { result: "fell" }; break; }
+          if (jumped && t > 0.2 && d.P.grounded) {
+            const cc = W.coordsOf(d.P.pos);
+            const onTo = cc.s >= to.s0 - 0.01 && cc.s <= to.s1 + 0.01 && Math.abs(cc.l - to.l) <= L.bridgeHalf + 0.05;
+            out = { result: onTo ? "landed" : "missed", s: +cc.s.toFixed(2), l: +cc.l.toFixed(2) };
+            break;
+          }
         }
-      }
-      d.keys.KeyW = false;
-    }
-    return crossed;
+        d.keys.KeyW = false; d.step(30);
+        out.gust = { k: +ph.k.toFixed(2), sign: ph.sign, calm: ph.calm };
+        return out;
+      },
+      // a lone attempt: stand, wait until pred, run and jump
+      attempt(i, back, kind) {
+        this.stand(i, back);
+        const ok = this.wait(() => kind === "good" ? this.good(i, back) : kind === "wrong" ? this.wrong(i, back) : this.calmMid(i, back));
+        return ok ? this.go(i, back) : { result: "never-waited" };
+      },
+      rng(seed) { let x = seed; return () => (x = (Math.imul(x, 1664525) + 1013904223) >>> 0) / 4294967296; }
+    };
   });
-  c.ok("a single jump never crosses the gap, at any moment of the wind cycle (96 tries)", r.length === 0, r);
+  let r;
+  const PASSES = [0, 1, 2];
+  for (const back of [false, true]) for (const i of PASSES) {
+    const r = await ev(([i, back]) => window.__bb.attempt(i, back, "good"), [i, back]);
+    c.ok(`passage ${i + 1} ${back ? "backward" : "forward"}: jumping in the right moment lands on the next plank`, r.result === "landed", r);
+  }
+  for (const back of [false, true]) for (const i of PASSES) {
+    const r = await ev(([i, back]) => window.__bb.attempt(i, back, "wrong"), [i, back]);
+    c.ok(`passage ${i + 1} ${back ? "backward" : "forward"}: jumping in the middle of the gust that hurts falls`, r.result === "fell" || r.result === "missed", r);
+  }
+  for (const back of [false, true]) {
+    const r = await ev(([back]) => window.__bb.attempt(2, back, "calm"), [back]);
+    c.ok(`passage 3 ${back ? "backward" : "forward"}: in the calm the gap is too wide, the jump falls short`, r.result === "fell" || r.result === "missed", r);
+  }
 
-  // falling sends Mario back to the bridge checkpoint without health loss
+  // a whole crossing in one run, each way, waiting at every edge for the right moment
+  for (const back of [false, true]) {
+    const r = await ev(([back]) => {
+      const d = window.__dbg, W = d.WindGardens.debug, L = W.layout, bb = window.__bb, log = [];
+      d.WindGardens.reset();
+      const start = back ? L.planks[3] : L.planks[0];
+      d.place(back ? start.s1 - 1 : start.s0 + 1, start.l, 0.8, back); d.step(20);
+      for (let k = 0; k < 3; k++) {
+        const i = back ? 2 - k : k, edge = bb.edge(i, back);
+        // walk to 3 units before the edge (or stay, if already closer after the landing)
+        d.keys.KeyW = true;
+        for (let n = 0; n < 600 && (back ? W.coordsOf(d.P.pos).s > edge + 3 : W.coordsOf(d.P.pos).s < edge - 3); n++) d.step(1);
+        d.keys.KeyW = false; d.step(20);
+        if (!bb.wait(() => bb.good(i, back))) return { log, done: false };
+        const r = bb.go(i, back); log.push(r);
+        if (r.result !== "landed") return { log, done: false, at: i + 1 };
+      }
+      return { log, done: true, cp: W.checkpoint };
+    }, [back]);
+    c.ok(`one run across the whole bridge ${back ? "backward" : "forward"}, each jump timed to the wind, lands every time`, r.done, r);
+  }
+
+  // jumping at random moments. Per passage: the share of takeoff moments that land, over two
+  // cycles in steps of 0.1 s (the exact odds of a random jump), and 20 seeded tries; then 20 whole
+  // crossings, seeded, jumping at a random moment at every edge
   r = await ev(() => {
-    const d = window.__dbg, wg = d.WindGardens.debug;
-    d.WindGardens.reset(); d.health = 3;
-    d.place(76, 0, 0.8); d.step(30);          // reach the bridge checkpoint
-    d.place(100, 0, 0.8); d.step(200);        // drop into the gap
-    const c = wg.coordsOf(d.P.pos);
-    return { s: c.s, cp: wg.checkpoint, health: d.health };
+    const d = window.__dbg, W = d.WindGardens.debug, bb = window.__bb, rnd = bb.rng(134), share = [], tries = [];
+    for (let i = 0; i < 3; i++) {
+      const cyc = TUNE.wind["pass" + (i + 1) + "Cycle"];
+      let landed = 0, n = 0;
+      for (let T0 = 0; T0 < 2 * cyc - 1e-6; T0 += 0.1) { bb.stand(i, false); W.gustT = T0; n++; if (bb.go(i, false).result === "landed") landed++; }
+      share.push(+(landed / n).toFixed(2));
+      landed = 0;
+      for (let k = 0; k < 20; k++) { bb.stand(i, false); W.gustT = rnd() * 60; if (bb.go(i, false).result === "landed") landed++; }
+      tries.push(landed);
+    }
+    let whole = 0;
+    for (let n = 0; n < 20; n++) {
+      let ok = true;
+      for (let i = 0; i < 3 && ok; i++) {
+        bb.stand(i, false);       // as if he walked there
+        W.gustT = rnd() * 60;
+        ok = bb.go(i, false).result === "landed";
+      }
+      if (ok) whole++;
+    }
+    return { share, tries, whole };
   });
-  c.ok("fall respawns at the bridge checkpoint with full health", r.cp === "bridge" && Math.abs(r.s - 74) < 2 && r.health === 3, r);
+  c.ok("a jump at a random moment lands less than half the time at each passage", r.share.every(x => x < 0.5), r);
+  c.ok("random timing fails most of 20 whole crossings", r.whole < 10, r);
+
+  // Only a double jump crosses (Moshe, 4.12.2026), in any wind: a single jump at every quarter
+  // second of two cycles of each passage, both ways
+  r = await ev(() => {
+    const d = window.__dbg, W = d.WindGardens.debug, L = W.layout, bb = window.__bb, crossed = [];
+    let tries = 0;
+    for (const back of [false, true]) for (let i = 0; i < 3; i++) {
+      const cyc = TUNE.wind["pass" + (i + 1) + "Cycle"], edge = bb.edge(i, back), to = bb.to(i, back);
+      for (let T0 = 0; T0 < 2 * cyc; T0 += 0.25) {
+        bb.stand(i, back); W.gustT = T0; tries++;
+        d.keys.KeyW = true;
+        let jumped = false, t = 0;
+        for (let k = 0; k < 300; k++) {
+          const c = W.coordsOf(d.P.pos);
+          if (!jumped && (back ? c.s <= edge + 0.25 : c.s >= edge - 0.25)) { d.jump(); jumped = true; }
+          if (jumped) t += 1 / 60;
+          d.step(1);
+          const h = d.P.pos.distanceTo(d.active.center) - d.active.radius;
+          if (h < -5) break;
+          if (jumped && t > 0.2 && d.P.grounded) {
+            const s = W.coordsOf(d.P.pos).s;
+            if (back ? s <= to.s1 : s >= to.s0) crossed.push({ i: i + 1, back, T0, s: +s.toFixed(2) });
+            break;
+          }
+        }
+        d.keys.KeyW = false;
+      }
+    }
+    return { crossed, tries };
+  });
+  c.ok(`a single jump never crosses a gap, at any moment of its gust, both ways (${r.tries} tries)`, r.crossed.length === 0 && r.tries > 150, r.crossed);
+
+  // falling: back to the bridge flag, or to the island before the passage, without health loss
+  r = await ev(() => {
+    const d = window.__dbg, W = d.WindGardens.debug, L = W.layout, out = [];
+    for (const [cpName, standOn, fallIn] of [["bridge", 0, 0], ["island1", 1, 1], ["island2", 2, 2]]) {
+      d.WindGardens.reset(); d.health = 3;
+      if (standOn === 0) { d.place(76, 0, 0.8); d.step(30); }
+      for (let k = 1; k <= standOn; k++) { const p = L.planks[k]; d.place(p.s0 + 2, p.l, 0.8); d.step(30); }
+      const g = L.gaps[fallIn];
+      d.place((g.s0 + g.s1) / 2, (g.l0 + g.l1) / 2, 0.8); d.step(240);
+      const c = W.coordsOf(d.P.pos), cp = L.checkpoints.find(x => x.name === cpName);
+      out.push({ cpName, cp: W.checkpoint, s: +c.s.toFixed(2), l: +c.l.toFixed(2), want: cp.s, h: +(d.P.pos.distanceTo(d.active.center) - d.active.radius).toFixed(2), health: d.health });
+    }
+    return out;
+  });
+  c.ok("a fall comes back to the last flag (before the bridge, island 1, island 2) with full health",
+    r.every(x => x.cp === x.cpName && Math.abs(x.s - x.want) < 2 && x.h > 0 && x.health === 3), r);
 
   // ---------- punch targets ----------
   r = await ev(() => {
@@ -177,7 +259,8 @@ const STEP = 1 / 60;
     return ev((angle) => {
       const d = window.__dbg, wg = d.WindGardens.debug;
       const lp = wg.coordsOf(wg.leverPos());
-      d.place(lp.s - 1.9, lp.l, 0.3); d.step(30);
+      // from the windmill side, facing back: the canyon rim is 1.5 before the lever (issue #134)
+      d.place(lp.s + 1.9, lp.l, 0.3, true); d.step(30);
       d.setInvuln(99);
       wg.setBladeAngle(angle);
       d.punch(); d.step(60 * 2);

@@ -12,7 +12,11 @@
    ============================================================ */
 const TUNE_DEFAULTS = {
   bridge: {
-    gap: 9            // reload. Width of the broken bridge gap in world units (single jump reaches ~8.15)
+    // reload. Length of the three gaps of the bridge (issue #134), in world units along the route.
+    // A single jump reaches ~8.2 (9 with the coyote window), a double jump ~13.4 (14.3 with it):
+    gap1: 9.25,       // passage 1: wait for the calm
+    gap2: 10,         // passage 2: a diagonal jump to the island 4 to the right
+    gap3: 15          // passage 3: wider than any double jump in the calm, only a gust your way carries you
   },
   mill: {
     stopWindowDeg: 22, // the ladder blade counts as "down" within this many degrees
@@ -34,9 +38,11 @@ const TUNE_DEFAULTS = {
   },
   wind: {
     drift: 0.65,       // sideways push on Mario per unit of wind strength (half on the ground)
-    gustBoost: 2.6,    // extra strength added only over the bridge gap during a gust (issue: forced wait)
-    gustPeriod: 8,      // seconds per gust cycle at the bridge
-    gustOn: 5           // seconds of each cycle spent gusting; the rest is the calm window to jump in
+    // The bridge passages (issue #134). Push: units/s the gust adds where the hero steers in the
+    // air (he runs at 8.5). Cycle: seconds of one gust and the calm after it. Calm: its share in s.
+    pass1Push: 8,  pass1Cycle: 6,   pass1Calm: 2.1,   // across, always to the right: wait for the calm
+    pass2Push: 4.5, pass2Cycle: 4.2, pass2Calm: 1.0,  // across, right then left: jump when it blows to the island
+    pass3Push: 5,  pass3Cycle: 4.8, pass3Calm: 1.6    // along, forward then back: ride the one going your way
   },
   camera: {
     zoom: 9.15,        // default distance (horizontal 8.5, height 3.4)

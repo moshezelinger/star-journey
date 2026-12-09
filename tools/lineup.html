@@ -38,7 +38,7 @@ const ROWS = [
    ["youngVillain", "הנבל הצעיר", "כוכב 2", () => Characters.youngVillain().g]],
   [["bigApe", "הקוף הגדול", "כוכב 2", () => Characters.bigApe().g],
    ["dinosaur", "הדינוזאור", "כוכב 3", () => Characters.dinosaur().g],
-   ["rider", "האח רוכב", "כוכב 3", () => { const g = new THREE.Group(); g.add(Characters.dinosaur().g); const seat = new THREE.Group(); seat.position.set(0, 0.95, -0.35); seat.scale.setScalar(0.82); seat.add(Characters.brother({ height: 1.8, lantern: false, sit: true }).g); g.add(seat); return g; }],
+   ["rider", "האח רוכב", "כוכב 3", () => { const g = new THREE.Group(); g.add(Characters.dinosaur().g); const seat = new THREE.Group(); seat.position.set(0, 0.95, -0.35); seat.scale.setScalar(0.82); seat.add(Characters.brother({ height: 1.8, lantern: true, lit: true, carry: true, sit: true }).g); g.add(seat); return g; }],
    ["mushroomFriend", "חבר הפטריות", "כוכב 3", () => Characters.mushroomFriend().g],
    ["inkSquid", "דיונון הדיו", "כוכב 3", () => Characters.inkSquid().g],
    ["swampSnapper", "צמח הביצה", "כוכב 3", () => Characters.swampSnapper().g]]

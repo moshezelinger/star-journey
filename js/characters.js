@@ -315,6 +315,7 @@ const Characters = (() => {
       if (c.head) lookAtHero(c, dt);
       if (c.head) gestureHead(c);
       if (c.walk && c.walk.strike && c.drive && c.drive.cross) strike(c, c.drive.cross);
+      if (c.settle) c.settle();
     }
     for (const M of mounts) ride(M);
   }
@@ -740,7 +741,10 @@ const Characters = (() => {
   // ============================================================
   const SKIN = 0xf7c9a0;
   function brother(o) {
-    o = Object.assign({ height: 1.85, lantern: true, lit: false, sit: false }, o || {});
+    o = Object.assign({ height: 1.85, lantern: true, lit: false, sit: false, carry: false }, o || {});
+    // carry (the player's brother, star 3): the lantern hangs on his left forearm, so the walk, the
+    // jump, the guard hand of the cross and the startle move it with no code of its own
+    const own = o.lantern && !o.carry;
     const g = new THREE.Group();
     const inner = group(g);
     const jacket = 0x3d8b4f, trousers = 0x2f5864, boot = 0x6b4423, hair = 0x6a4122;
@@ -759,10 +763,10 @@ const Characters = (() => {
         .build(knee);
       legs.push({ hip, knee });
     }
-    // torso, belt, scarf, satchel. The player's brother (no lantern, star 3) has his chest on its
+    // torso, belt, scarf, satchel. The player's brother (star 3) has his chest on its
     // own pivot at the waist (`chest`), so a punch turns the hips first and the chest after them;
     // the others keep one torso part (one draw call less)
-    const split = !o.lantern && !o.sit;
+    const split = !own && !o.sit;
     const chest = split ? group(inner, 0, 0.92, 0) : null, upper = split ? group(chest, 0, -0.92, 0) : inner;
     const hips = (p) => p
       .ball(trousers, { at: [0, 0.86, 0], size: [0.19, 0.12, 0.14] })
@@ -830,8 +834,8 @@ const Characters = (() => {
       g.updateMatrixWorld(true);
       const hand = arms[0].sw.localToWorld(new V3(-0.04, -0.56, 0.03));
       g.worldToLocal(hand);
-      lantern = group(g, hand.x, hand.y, hand.z);
-      const ls = k * 1.35;
+      lantern = o.carry ? group(arms[0].el, -0.02, -0.34, 0.02) : group(g, hand.x, hand.y, hand.z);
+      const ls = o.carry ? 1.35 : k * 1.35;          // carried: the elbow's space is already scaled by k
       const fr = group(lantern); fr.scale.setScalar(ls);
       part()
         .torus(0xc8a040, { at: [0, 0.03, 0], size: 0.05, tube: 0.18, arc: Math.PI })
@@ -851,7 +855,7 @@ const Characters = (() => {
     c.friend = true;                   // cheers with the hero (cheer())
     c.head = head;                     // it turns to look at the hero (look())
     addBlink(c, eyeG);
-    c.walk = { legs, arms: [o.lantern ? null : arms[0].sw, arms[1].sw], elbows: [o.lantern ? null : arms[0].el, arms[1].el],
+    c.walk = { legs, arms: [own ? null : arms[0].sw, arms[1].sw], elbows: [own ? null : arms[0].el, arms[1].el],
       stride: 1.3, full: 4, amp: 0.65, bob: inner, bobBase: inner.position.y, bobAmt: 0.03 * k, lean: 0.13, dip: 0.09 * k,
       // the hero's cross (strike): his units to this body's, thigh and shin+boot, upper arm and
       // forearm to the wrist, the ankle's height, how far the rear heel lifts the shoe
@@ -865,10 +869,10 @@ const Characters = (() => {
     // waiting: now and then he lifts the lantern and looks into it; the lantern follows his hand
     const grip = new V3(-0.02, -0.34, 0.02), _g = new V3();       // the handle, in the left elbow's space
     c.tick = (t, dt) => {
-      const e = lantern && !o.sit ? idle(c, dt, 3) : 0;
+      const e = own && !o.sit ? idle(c, dt, 3) : 0;
       head.rotation.y = Math.sin(t * 0.5 + c.seed) * 0.12 * (1 - e) - 0.3 * e;
       head.rotation.x = Math.sin(t * 0.37 + c.seed) * 0.04 * (1 - e) + 0.22 * e;
-      if (!lantern) return;
+      if (!own) return;
       // gestures (issue #92): he holds the lantern out to show it, lifts it with both hands up,
       // and raises it before his face when he cowers
       const show = gestureK(c, "show"), guard = c.startleE || 0;
@@ -879,6 +883,15 @@ const Characters = (() => {
       arms[0].el.updateWorldMatrix(true, false); g.updateWorldMatrix(true, false);
       lantern.position.copy(g.worldToLocal(arms[0].el.localToWorld(_g.copy(grip))));
     };
+    // a carried lantern stays upright whatever the forearm does: undo the arm's turn, keep the body's.
+    // Runs after the walk, the tick and the cross (c.settle), so it sees the arm's final pose
+    if (o.carry && lantern) {
+      const hold = arms[0].el, qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
+      c.settle = () => {
+        hold.getWorldQuaternion(qa).invert(); g.getWorldQuaternion(qb);
+        lantern.quaternion.copy(qa).multiply(qb);
+      };
+    }
     return { g, inner, head, armL, armR, legs, lantern, bulb, glass, scale: k };
   }
 

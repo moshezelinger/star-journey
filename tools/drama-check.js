@@ -87,7 +87,7 @@ async function openPaused(query) {
     if (shots) {
       await h.page.evaluate(() => {
         const d = window.__dbg;
-        d.place(119, 0, .2);
+        d.place(123, 0, .2);
         active.gate.holder.visible = false;
         revealGate();
         d.step(98);
