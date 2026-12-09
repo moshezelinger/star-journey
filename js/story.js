@@ -95,24 +95,24 @@ const Story = (() => {
   // (js/dialogue.js), a new line replaces the last
   const LINES = {
     intro: [
-      [5.5,  "brother", "תראה, אחי! הפנס עובד!"],
-      [10.5, "hero",    "הכוכב הקטן שלנו הכי טוב בעולם!"],
+      [5.5,  "brother", "תראה, אחי! תיקנתי את הפנס!"],
+      [10.5, "hero",    "יפה! עכשיו לא תפחד יותר מהחושך."],
       [17.8, "dino",    "יושי?!"],
-      [20.3, "jr",      "יותר מדי שמחים! הרבה יותר מדי!"],
-      [24.7, "jr",      "משיכה אחת במכחול שלי..."],
-      [29.0, "toad",    "וואו! משהו מושך אותי!"],
-      [32.9, "ape",     "אוּ־אוּ!"],
-      [35.4, "brother", "מריווו!"],
-      [37.8, "hero",    "אני אמצא את כולכם ואחזיר אתכם הביתה!"]
+      [20.3, "jr",      "איזה כוכב משעמם! חסר פה צבע."],
+      [24.7, "jr",      "משיכה אחת במכחול... יצירת אמנות!"],
+      [29.0, "toad",    "הכובע שלי! מישהו, הכובע!"],
+      [32.9, "ape",     "אוּ־אוּ! הבננות שלי!"],
+      [35.4, "brother", "מריו! אל תעזוב את היד!"],
+      [37.8, "hero",    "תדליק את הפנס! אני אמצא אותך!"]
     ],
     ending: [
-      [4.5,  "hero",    "כולם, אחריי על הקשת!"],
-      [9.3,  "brother", "ווייי! מגלשת קשת!"],
-      [13.5, "dino",    "יושי! יושי!"],
-      [16.8, "toad",    "הגענו הביתה! באמת חזרנו!"],
-      [21.5, "ape",     "מסיבת בננות!"],
-      [24.6, "jr",      "גם אני יכול להישאר?"],
-      [27.7, "hero",    "בטח! ברוך הבא הביתה."]
+      [4.5,  "hero",    "אחריי! האחרון שוטף כלים!"],
+      [9.3,  "brother", "ווייי! רגע, יש לזה מעקה?!"],
+      [13.5, "dino",    "יוש־יוש־יושי!"],
+      [16.8, "toad",    "הבית! אני מריח את הפטריות שלי!"],
+      [21.5, "ape",     "אוּ־אוּ! מסיבת בננות!"],
+      [24.6, "jr",      "ואם אצייר רק על דף... אפשר להישאר?"],
+      [27.7, "hero",    "בטח! ותצייר לנו את כולנו."]
     ]
   };
   // the narrator: [real seconds, heading, text, colour]; the text shows in the story card
@@ -138,29 +138,29 @@ const Story = (() => {
   // and heads, the hero's in index.html (HERO_GESTURES), and BODY below for the whole body.
   const ACTS = {
     intro: [
-      [5.5,  "brother", "show",  3.6],            // "Look, bro! The lantern works!": he holds it out
+      [5.5,  "brother", "show",  3.6],            // "Look, bro! I fixed the lantern!": he holds it out
       [6.6,  "toad",    "hop",   1.5],
-      [10.5, "hero",    "wide",  3.2],            // "Our little star is the best!"
+      [10.5, "hero",    "wide",  3.2],            // "Nice! Now you won't be scared of the dark."
       [11.0, "dino",    "up",    2.2],
       [11.3, "toad",    "hop",   2.0],
       [11.7, "ape",     "up",    2.0],
       [15.2, "hero",    "cower", 1.8, "jr"],      // the young villain comes down
       [17.8, "dino",    "cower", 2.4, "jr"],      // "Yoshi?!"
       [18.0, "toad",    "cower", 2.2, "jr"],
-      [20.3, "jr",      "fist",  3.4],            // "Too happy! Way too happy!"
-      [29.0, "toad",    "flail", 1.2],            // "Whoa! It's pulling me!"
-      [32.9, "ape",     "up",    0.9],            // "Ooh-ooh!"
-      [35.4, "brother", "point", 0.9, "hero"]     // "Mariooo!": he reaches for his brother
+      [20.3, "jr",      "fist",  3.4],            // "What a boring star! It needs colour."
+      [29.0, "toad",    "flail", 1.2],            // "My hat! Somebody, my hat!"
+      [32.9, "ape",     "up",    0.9],            // "Ooh-ooh! My bananas!"
+      [35.4, "brother", "point", 0.9, "hero"]     // "Mario! Don't let go of my hand!": he reaches for his brother
     ],
     ending: [
-      [4.5,  "hero",    "wave",  3.6],            // "Follow the rainbow, everybody!"
-      [9.3,  "brother", "up",    3.6],            // "Wheee! A rainbow slide!"
-      [13.5, "dino",    "up",    2.6],            // "Yoshi! Yoshi!"
-      [16.8, "toad",    "hop",   3.4],            // "We're home! We're really home!"
+      [4.5,  "hero",    "wave",  3.6],            // "Follow me! Last one does the dishes!"
+      [9.3,  "brother", "flail", 2.0],            // "Wheee! Wait, does this have a railing?!"
+      [13.5, "dino",    "up",    2.6],            // "Yosh-yosh-Yoshi!"
+      [16.8, "toad",    "hop",   3.4],            // "Home! I can smell my mushrooms!"
       [16.9, "hero",    "up",    3.2],
-      [21.5, "ape",     "up",    3.2],            // "Banana party!"
-      [24.6, "jr",      "shy",   3.4, "hero"],    // "Can I stay too?"
-      [27.7, "hero",    "wide",  3.6, "jr"],      // "Of course! Welcome home."
+      [21.5, "ape",     "up",    3.2],            // "Ooh-ooh! Banana party!"
+      [24.6, "jr",      "shy",   3.4, "hero"],    // "If I only paint on paper... can I stay?"
+      [27.7, "hero",    "wide",  3.6, "jr"],      // "Sure! And paint all of us."
       [29.6, "jr",      "up",    2.3]
     ]
   };

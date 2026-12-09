@@ -957,7 +957,7 @@ const BasaltMines = (() => {
       S.luigiLatch = true; S.switchStraight = !S.switchStraight; S.switchCount++; S.pullT = 0;
       const lever = LAYOUT.lever;
       ctx.Audio.effect("lever", { pos: worldPos(lever.s, lever.l, LAYOUT.floorTop + 0.7) });
-      ctx.toast(S.switchStraight ? "לואיג׳י: ישר קדימה, לכיוון החבטות!" : "לואיג׳י: המסילה פונה ימינה.", 1800);
+      ctx.toast(S.switchStraight ? "לואיג׳י: ישר אל החבטות! אני מחזיק אצבעות." : "לואיג׳י: עכשיו ימינה. אתה בטוח?", 1800);
     }
     if (d > 3.6) S.luigiLatch = false;
     S.pullT = (S.pullT || 0) + dt;
@@ -1108,6 +1108,10 @@ const BasaltMines = (() => {
     S.rescueT += dt;
     updateRubble(dt);
     const t = S.rescueT, f = floorH(LAYOUT.dk.s);
+    // the knocking was his call for help (issue #148): his line as he joins, and the brother's answer
+    const at = k => t >= k && t - dt < k;
+    if (at(DK_CALL_END) && ctx.say) ctx.say("ape", "אוּ־אוּ… חשבתי שאף אחד לא שומע אותי.", dk.g);
+    if (at(DK_CALL_END + 4.5) && ctx.say) ctx.say("brother", "שמענו כל דפיקה, ענק. כל אחת.", luigi.g);
     if (t < 2.4) {
       // A cart-mounted screw prop takes the roof load. Its foot stays bolted
       // to the cart deck throughout extension, so no timber floats through air.
@@ -1316,7 +1320,7 @@ const BasaltMines = (() => {
   // ---- hints, checkpoints, splits ----
   function updateHints(P, ctx, s, l) {
     const h = (k, cond, text, ms) => { if (cond) once(k, ctx, text, ms); };
-    h("land", s < 6 && S.t > 1, "בום, בום, בום... שלוש חבטות מתוך ההר!\nלואיג׳י: ״מישהו דופק. אני אמצא דרך להיכנס!״", 7000);
+    h("land", s < 6 && S.t > 1, "בום, בום, בום... שלוש חבטות מתוך ההר!\nלואיג׳י: ״מישהו דופק שם. אני מקווה שזה מישהו נחמד…״", 7000);
     h("glove", s > 5 && s < 12 && !P.hasPower, "כפפה זוהרת על המזבח. אספו אותה!");
     h("spurWall", s > 27 && s < wallFront + 0.4 && P.hasPower && !spurWall.solid.gone,
       "שלוש שכבות של סלע סדוק.\nלכל שכבה צריך אגרוף עוצמה אחד: החזיקו את כפתור האגרוף ואז שחררו.");

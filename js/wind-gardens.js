@@ -1738,6 +1738,10 @@ const WindGardens = (() => {
     if (!S.rescued) return;
     S.rescueT += dt;
     const t = S.rescueT;
+    // the brothers' two lines over the reunion (issue #148): bubbles that do not stop the play
+    const at = k => t >= k && t - dt < k;
+    if (at(0.5) && ctx.say) ctx.say("brother", "ראית את הפנס! ידעתי שתבוא!", luigi.g);
+    if (at(5.0) && ctx.say) ctx.say("hero", "אמרתי לך שאמצא אותך. קטן עליי!", ctx.hero);
     // Luigi turns to face Mario, waves, then joins him at the cart
     const lw = luigi.g.getWorldPosition(new V3());
     const up = lw.clone().sub(center).normalize();
