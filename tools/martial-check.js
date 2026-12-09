@@ -1,13 +1,15 @@
 "use strict";
-// Exercises both five-move chains through game inputs. They are earned with the ability coins of
+// Exercises both chains (five moves in Ember, four in Cyclone) through game inputs. They are earned with the ability coins of
 // Wind Gardens (issue #114, tools/ability-check.js) and work on every star; a jump straight to
 // star 2 or later gives them. Run with --shots to capture a profile of each contact from the game.
 const H = require("./harness");
 const Logic = require("./martial-logic");
+// how many moves of each combo leave the ground: the travel allowed is 1.2 per jump
+const MartialJumps = { ember: 1, cyclone: 2 };
 
 const expected = {
   ember: ["Reverse punch", "High roundhouse", "Turning back kick", "Jump switch kick", "Palm strike"],
-  cyclone: ["Ginga feint", "Low sweep", "Rising crescent", "Aerial corkscrew", "Recovery cross"],
+  cyclone: ["Rising crescent", "Tornado kick", "Aerial corkscrew", "Recovery cross"],
 };
 
 async function openFurnace(options) {
@@ -87,13 +89,13 @@ async function openFurnace(options) {
           finalGround: P.grounded, ended: martial === null, range: P.pos.distanceTo(start),
         };
       });
-      c.ok(name + " plays all five moves in order", r.phases.join() === expected[name].join() && r.ended, r.phases);
+      c.ok(name + " plays all its moves in order", r.phases.join() === expected[name].join() && r.ended, r.phases);
       const count = name === "ember" ? 5 : 4;
       c.ok(name + " checks each strike once at a valid limb position",
         r.contacts.length === count && r.contacts.every(hit => hit.finite && hit.reach > .16 && hit.reach < 1.45), r.contacts);
       const peak = Math.max(...r.airborne.map(a => a.height));
-      c.ok(name + " launches and lands using level gravity, with no extra jumps or dash",
-        r.finalGround && peak > .35 && peak < 1.1 && r.airborne.every(a => a.extraJump === 0 && a.dashed) && r.range < 1.2, { peak, range: r.range });
+      c.ok(name + " launches and lands using level gravity, with no extra jumps or dash, travelling at most 1.2 per jump",
+        r.finalGround && peak > .35 && peak < 1.1 && r.airborne.every(a => a.extraJump === 0 && a.dashed) && r.range < 1.2 * MartialJumps[name], { peak, range: r.range });
       if (name === "ember") c.ok("the lead shoe stays planted through the reverse punch", r.footRange < .034, r.footRange);
 
       if (show) {
@@ -162,7 +164,7 @@ async function openFurnace(options) {
       return out;
     });
     for (const i of [2, 3]) for (const name of ["ember", "cyclone"]) {
-      c.ok("star " + i + ": " + name + " plays all five moves", stars["star" + i + "-" + name].join() === expected[name].join(), stars["star" + i + "-" + name]);
+      c.ok("star " + i + ": " + name + " plays all its moves", stars["star" + i + "-" + name].join() === expected[name].join(), stars["star" + i + "-" + name]);
     }
     c.ok("a new journey starts on star 1 with both combos locked", stars.newJourney, stars.newJourney);
     c.ok("desktop has no page errors", !h.errors.length, h.errors);
@@ -190,7 +192,7 @@ async function openFurnace(options) {
       };
       return { visible: buttons.offsetHeight >= 44, ember: start("ember"), cyclone: start("cyclone") };
     });
-    c.ok("both touch buttons are visible and play their complete five-move chains",
+    c.ok("both touch buttons are visible and play their complete chains",
       r.visible && r.ember.join() === expected.ember.join() && r.cyclone.join() === expected.cyclone.join(), r);
     c.ok("touch has no page errors", !touch.errors.length, touch.errors);
   } finally {

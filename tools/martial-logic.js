@@ -17,7 +17,7 @@ const H = require("./harness");
 const label = process.argv[2] || "now";
 
 // The plan for each combo (issue #114): the level each blow aims at, in order.
-const PLAN = { ember: ["body", "high", "body", "high", "high"], cyclone: ["legs", "high", "high", "body"] };
+const PLAN = { ember: ["body", "high", "body", "high", "high"], cyclone: ["high", "high", "high", "body"] };
 // what every blow must meet (martial-check asserts it): at speed, the chain in order, on the line
 const RULES = { speed: .75, reach: .3, aside: .25 };
 

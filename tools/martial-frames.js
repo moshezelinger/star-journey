@@ -5,7 +5,7 @@
 //   node tools/martial-frames.js <label>
 //     -> docs/frames/martial/<label>-sheet.png, <label>-ember.gif, <label>-cyclone.gif
 // It also prints, at the high roundhouse's impact, how high the kicking shoe is against the head
-// and how far the support foot has turned, and how far the ginga feint sways from side to side.
+// and how far the support foot has turned.
 const fs = require("fs");
 const path = require("path");
 const { execFileSync } = require("child_process");
@@ -17,7 +17,7 @@ const DOCS = path.join(__dirname, "..", "docs", "frames", "martial");
 const NAMES = {
   "Reverse punch": "אגרוף נגדי", "High roundhouse": "בעיטה סיבובית גבוהה", "Turning back kick": "בעיטה אחורית בסיבוב",
   "Jump switch kick": "בעיטה בקפיצה עם החלפת רגל", "Palm strike": "מכת כף יד",
-  "Ginga feint": "הטעיית ג׳ינגה", "Low sweep": "טאטוא נמוך", "Rising crescent": "בעיטת חצי סהר עולה",
+  "Tornado kick": "בעיטת טורנדו", "Rising crescent": "בעיטת חצי סהר עולה",
   "Aerial corkscrew": "סיבוב בורג באוויר", "Recovery cross": "אגרוף ישר בסיום"
 };
 const SIZE = 300;

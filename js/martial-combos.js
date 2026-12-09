@@ -6,9 +6,9 @@
 // - Ember: a reverse punch to the body draws the guard down; the high roundhouse goes over it;
 //   the turning back kick carries the roundhouse's turn on into the body; the jumping switch
 //   kick goes high again; the palm strike finishes at close range. Body, high, body, high, high.
-// - Cyclone: the ginga's feint draws a reaction; the sweep takes the legs; the rising crescent
-//   meets the head as the opponent rises; the aerial corkscrew stays high; the cross ends at the
-//   body. Legs, high, high, body.
+// - Cyclone, in the style of tricking (Moshe, 9.12.2026): a rising crescent, then a tornado kick
+//   and an aerial corkscrew, each a turn in the air that ends in a kick, and a cross to the body
+//   on the landing. High, high, high, body.
 // Every blow: the pelvis turns first, then the chest, then the limb (the kinetic chain); the
 // contact comes just before the limb's full extension, while it is still fast; the hip drives
 // toward the target so the blow lands in front, on the opponent's line. A move hands over to
@@ -89,35 +89,6 @@ const MartialCombos = (() => {
     ],
     cyclone: [
       {
-        name: "Ginga feint",
-        keys: [
-          ready,
-          // the capoeira rock from side to side (issue #114): the right foot steps back with the left
-          // hand across the face, back to the base, the left foot back with the right hand across,
-          // and a feint to the right again that leads into the sweep. A foot lifts on its way, so
-          // nothing slides on the ground.
-          pose(.16, [.12, -.07, -.04, -.30, .16, -.16, .21], leftFoot, [-.16, .25, -.14, -.28, .15], [-.12, -.030, .195], [-.06, .087, .19]),
-          pose(.30, [.13, -.13, -.06, -.36, .22, -.18, .26], leftFoot, [-.17, .166, -.22, -.30, .10], [-.12, -.020, .20], [-.07, .08, .16]),
-          pose(.44, [.02, -.07, -.03, -.05, .12, -.02, .03], leftFoot, [-.14, .21, -.10, -.10, .10]),
-          pose(.52, [-.04, -.08, -.03, .10, .14, .05, -.08], [.15, .23, -.08, .10, .10], rightFoot),
-          pose(.66, [-.13, -.13, -.06, .36, .22, .18, -.26], [.17, .166, -.22, .30, .10], rightFoot, [.07, .08, .16], [.12, -.020, .20]),
-          pose(.80, [-.02, -.07, -.03, .05, .12, .02, -.03], [.14, .21, -.10, .10, .10], rightFoot),
-          pose(.92, [.10, -.10, -.04, -.25, .16, -.12, .18], leftFoot, [-.16, .24, -.13, -.25, .12], [-.11, -.030, .19], [-.05, .08, .18]),
-          pose(1.04),
-        ],
-      },
-      {
-        name: "Low sweep", limb: "FootR_08", contact: .30,
-        keys: [
-          ready,
-          pose(.13, [.095, -.24, -.07, -.55, .48, .20, -.21], leftFoot, [-.20, .238, -.14, -.5, .17], [-.14, -.19, .11], [-.19, -.10, -.108]),
-          pose(.24, [.132, -.295, -.13, .16, .73, .32, -.36], [.118, .166, -.018, .27, .30], [-.39, .19, .115, .44, .06], [-.16, -.205, .10], [-.22, -.12, -.065]),
-          pose(.30, [.135, -.30, -.136, .90, .79, .38, -.52], [.118, .166, -.018, .75, .25], [-.15, .22, .40, 1.12, .10], [-.19, -.18, .08], [-.21, -.085, -.10]),
-          pose(.42, [.10, -.22, -.09, .93, .56, .30, -.36], [.118, .166, -.018, .66, .18], [-.15, .27, .12, .83, .25]),
-          pose(.62),
-        ],
-      },
-      {
         name: "Rising crescent", limb: "FootL_05", contact: .24,
         keys: [
           ready,
@@ -127,6 +98,22 @@ const MartialCombos = (() => {
           pose(.29, [-.126, -.012, .10, -.38, -.27, -.38, .35], [-.10, .85, .53, -.18, .42], [-.118, .166, -.018, -.48, .27], [.13, -.175, -.08], rightGuard),
           pose(.40, [-.087, -.04, -.025, -.62, -.16, -.19, .31], [-.07, .45, .20, -.47, .28], [-.118, .166, -.018, -.45, .10]),
           pose(.58),
+        ],
+      },
+      {
+        // tricking (issue #114): the tornado kick, a jumping roundhouse after a full turn in the air.
+        // Its last keys are the roundhouse's, one turn on: the hip drives in, the chest leans back.
+        name: "Tornado kick", limb: "FootR_08", contact: .355, launch: .12, lift: 6.0, travel: 1.3,
+        keys: [
+          ready,
+          pose(.08, [-.06, -.14, -.05, -.55, .22, .06, -.30], leftFoot, rightFoot, [-.10, -.09, -.16], [.14, -.06, -.14]),
+          pose(.12, [0, -.02, 0, .30, .06, -.05, -.40], [.118, .166, -.018, .30, .45], [-.118, .166, -.018, .30, .30], [-.12, .11, .15], [.12, .13, .13]),
+          pose(.22, [0, .01, .04, 3.0, 0, -.20, -.50], [.06, .42, .02, 3.0, .5], [-.10, .50, .10, 3.0, .5], [.045, -.04, .17], [-.04, -.06, .16]),
+          pose(.30, [.05, .02, .12, 6.0, -.15, -.35, -.55], [.10, .38, -.06, 6.0, .45], [-.30, .66, .20, 6.6, .6], leftGuard, [-.16, -.17, -.09]),
+          pose(.38, [.10, .04, .52, twoPi + 1.18, -.30, -.50, -.20], [.12, .34, -.08, twoPi + 1.4, .4], [-.05, .98, .56, twoPi + .89, .57], leftGuard, [-.205, -.16, -.075]),
+          pose(.48, [.08, 0, .10, twoPi + .62, -.15, -.15, -.30], [.12, .30, -.05, twoPi + .7, .3], [-.25, .50, .08, twoPi + .4, .4]),
+          pose(.60, [0, -.16, .04, twoPi, .22, .04, 0], [.118, .166, -.018, twoPi, 0], [-.118, .166, -.018, twoPi, 0]),
+          pose(.76, [0, 0, 0, twoPi, 0, 0, 0], [.118, .166, -.018, twoPi, 0], [-.118, .166, -.018, twoPi, 0]),
         ],
       },
       {

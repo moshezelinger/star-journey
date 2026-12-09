@@ -170,7 +170,7 @@ const Bot = require("./ability-bot");
       }
       return out;
     });
-    c.ok("both combos play all five moves on Wind Gardens", combos.ember === 5 && combos.cyclone === 5, combos);
+    c.ok("both combos play all their moves on Wind Gardens (Ember five, Cyclone four)", combos.ember === 5 && combos.cyclone === 4, combos);
 
     const journey = await page.evaluate(() => {
       resetGame(); state = S.PLAYING; __dbg.step(5);

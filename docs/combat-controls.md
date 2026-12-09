@@ -49,7 +49,7 @@ Checks: `node tools/combat-check.js` measures the pose geometrically (fist closu
 | Combo | Movement order |
 | --- | --- |
 | Ember | Karate-inspired reverse punch, taekwondo-inspired high roundhouse, turning back kick, jumping switch kick, palm strike |
-| Cyclone | Capoeira-inspired ginga feint, low sweep, rising crescent, tricking-inspired aerial corkscrew, recovery cross |
+| Cyclone | Tricking (Moshe, 9.12.2026: the capoeira did not work and the ginga was not needed): rising crescent, tornado kick, aerial corkscrew, recovery cross |
 
 Two moves were reworked in issue #114. In the **high roundhouse** the kicking shoe reaches head height at the impact (0.73 over the ground against the head's 0.72; it was 0.65 against 0.83): the hero rises on the ball of the support foot, turned 1.75 rad, and leans back and away from the kick. The **ginga feint** is a capoeira rock of 1.04 s from side to side (right foot back, base, left foot back, a feint to the right into the sweep), where it was one quick shift of 0.52 s.
 
@@ -69,7 +69,7 @@ What the sources say, and what the game does with it:
 - **Flow.** A move hands over to the next once its limb is back (`martialLink` in `index.html`), and the next blends from the pose it found over 0.1 s, its turns carried the short way round. The body no longer settles in the square stance between blows (0.33 s in Ember and 0.22 s in Cyclone before), and each combo is about 0.65 s shorter.
 - **Tactics.** A blow to one level opens another ([Dynamic Striking, high-low](https://dynamicstriking.com/blogs/news/high-low-principles-with-brandon-gibson)); the spinning back kick is a follow-up, and roundhouse then back kick is a standard taekwondo combination ([Evolve](https://evolve-mma.com/blog/how-to-set-up-and-throw-a-spinning-back-kick/), [MIT TKD](https://stuff.mit.edu/afs/athena.mit.edu/activity/t/tkd/kicking-combinations.pdf)); the ginga feints to open the opponent and the rasteira takes his base ([Ginga](https://en.wikipedia.org/wiki/Ginga_(capoeira)), [Rasteira](https://en.wikipedia.org/wiki/Rasteira)).
   - **Ember:** reverse punch to the body (the karate gyaku-zuki chudan) draws the guard down; the high roundhouse goes over it; the turning back kick carries the roundhouse's turn on into the body; the jumping switch kick goes high again; the palm strike finishes. Body, high, body, high, high.
-  - **Cyclone:** the ginga feint draws a reaction; the sweep takes the legs; the rising crescent meets the head as the opponent rises; the aerial corkscrew stays high; the cross ends at the body. Legs, high, high, body.
+  - **Cyclone**, in the style of tricking: the rising crescent opens high; the tornado kick (a jumping roundhouse after a full turn in the air, built on the keys of the high roundhouse) and the aerial corkscrew each turn in the air and end in a kick; the cross lands at the body. High, high, high, body. The ginga feint and the low sweep were dropped (Moshe, 9.12.2026).
 
 Measured with `node tools/martial-logic.js <label>` (the levels: legs under 0.35 over the ground, body to 0.62, high above; the hero's head bone stands at 0.94):
 
@@ -80,7 +80,7 @@ Measured with `node tools/martial-logic.js <label>` (the levels: legs under 0.35
 | Turning back kick | 43% → 100% | yes → yes | 0.09 → 0.42 | body → body |
 | Jumping switch kick | 26% → 100% | yes → yes | 0.31 → 0.31 | high → high |
 | Palm strike | 46% → 80% | yes → yes | 0.62 → 0.57 | high → high |
-| Low sweep | 100% → 100% | yes → yes | 0.28 → 0.36 | legs → legs |
+| Tornado kick (new) | 100% | yes | 0.42 | high |
 | Rising crescent | 78% → 100% | no → yes | 0.27 → 0.32 | body → high |
 | Aerial corkscrew | 51% → 100% | no → yes | 0.31 → 0.31 | high → high |
 | Recovery cross | 51% → 77% | yes → yes | 0.65 → 0.58 | body → body |
