@@ -25,13 +25,18 @@ async function main() {
           let turn = 0, roll = 0, turnRate = 0, rollRate = 0, heroX = 0, heroY = 0;
           let clearance = Infinity, landmarks = [false, false], last = null, flightTrack = true;
           const draws = [];
-          let sampleAt = 0.15;
+          let sampleAt = 0.15, dustFrames = 0, dustMax = 0, dustFrames0 = 0;
 
           for (let frame = 1; transition; frame++) {
             updateTransition(step);
             syncMusic();
             if (!transition) break;
             const k = frame * step / route.dur;
+            // the space dust (issue #36), as animate drives it
+            const space = MathUtils.smoothstep(transition.t, 0.5, 2) * (1 - (transition.air || 0));
+            cosmos.flightDust(camera, transition.vel, space, reduceMotion.matches);
+            if (cosmos.spaceDust.visible) { dustFrames++; if (k < 0.03) dustFrames0++; }
+            dustMax = Math.max(dustMax, cosmos.spaceDust.visible ? cosmos.spaceDust.material.uniforms.strength.value : 0);
             flightTrack &&= Music.wanted === "lantern" && Audio.synthQuiet;
             camera.updateMatrixWorld();
             const now = camera.quaternion.clone();
@@ -67,8 +72,10 @@ async function main() {
             }
           }
 
+          cosmos.flightDust(camera, null, 0, false);
+          const dust = { frames: dustFrames, atTakeOff: dustFrames0, max: +dustMax.toFixed(2), afterLanding: cosmos.spaceDust.visible };
           flights.push({
-            turn, roll, turnRate, rollRate, heroX, heroY, clearance, landmarks, draws,
+            dust, turn, roll, turnRate, rollRate, heroX, heroY, clearance, landmarks, draws,
             flightTrack, landingTrack: Music.wanted,
             landed: active === planets[origin + 1], painted: P.painted
           });
@@ -86,6 +93,9 @@ async function main() {
         c.ok(label + " plays the flight track and switches on landing",
           flight.flightTrack && flight.landed && flight.landingTrack === ["knock", "mushroom", "volcanic"][i]);
         if (i === 1) c.ok(label + " keeps the paint ambush", flight.painted);
+        c.ok(label + " shows space dust out in space only, fainter with reduced motion, gone after landing",
+          flight.dust.frames > 60 && flight.dust.atTakeOff === 0 && !flight.dust.afterLanding &&
+          flight.dust.max <= (reducedMotion === "reduce" ? 0.36 : 0.81) && flight.dust.max > 0.2, flight.dust);
         c.ok(label + " keeps rendering within the graphics budget",
           draws.every(([calls, triangles]) => calls <= 350 && triangles <= 350000), { draws, landmarks });
       }
