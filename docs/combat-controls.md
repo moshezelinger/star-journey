@@ -58,6 +58,37 @@ Two moves were reworked in issue #114. In the **high roundhouse** the kicking sh
 
 GIFs of both combos at half speed: `frames/martial/after-ember.gif`, `frames/martial/after-cyclone.gif` (`node tools/martial-frames.js <label>`).
 
+### The logic of the combinations
+
+Moshe asked (9.12.2026) for combos with tactical and kinematic logic. The question: does each combo read as a sequence a fighter would really throw?
+
+What the sources say, and what the game does with it:
+
+- **The kinetic chain.** In the reverse punch the pelvis starts, then the trunk, the shoulder and the fist ([Stull and Barham, ISBS](https://ojs.ub.uni-konstanz.de/cpa/article/view/1937/1805); [MDPI 2025](https://www.mdpi.com/2075-4663/13/7/218)). In the roundhouse kick the thigh peaks before the shank, and the shank is fastest ([Estevan et al. 2015](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4633266/)). The support leg is the axis of the turn ([PMC5571909](https://pmc.ncbi.nlm.nih.gov/articles/PMC5571909)). So in every blow the pelvis reaches its fastest turn first, the chest after it, the limb last, and the contact comes while the limb is still fast, just before its full extension.
+- **Range.** The hip drives toward the target and only the chest leans back as a counterweight, so the blow lands in front of the hero on the opponent's line. (Before, the roundhouse leaned back from the feet and its foot landed at the hero's own position.)
+- **Flow.** A move hands over to the next once its limb is back (`martialLink` in `index.html`), and the next blends from the pose it found over 0.1 s, its turns carried the short way round. The body no longer settles in the square stance between blows (0.33 s in Ember and 0.22 s in Cyclone before), and each combo is about 0.65 s shorter.
+- **Tactics.** A blow to one level opens another ([Dynamic Striking, high-low](https://dynamicstriking.com/blogs/news/high-low-principles-with-brandon-gibson)); the spinning back kick is a follow-up, and roundhouse then back kick is a standard taekwondo combination ([Evolve](https://evolve-mma.com/blog/how-to-set-up-and-throw-a-spinning-back-kick/), [MIT TKD](https://stuff.mit.edu/afs/athena.mit.edu/activity/t/tkd/kicking-combinations.pdf)); the ginga feints to open the opponent and the rasteira takes his base ([Ginga](https://en.wikipedia.org/wiki/Ginga_(capoeira)), [Rasteira](https://en.wikipedia.org/wiki/Rasteira)).
+  - **Ember:** reverse punch to the body (the karate gyaku-zuki chudan) draws the guard down; the high roundhouse goes over it; the turning back kick carries the roundhouse's turn on into the body; the jumping switch kick goes high again; the palm strike finishes. Body, high, body, high, high.
+  - **Cyclone:** the ginga feint draws a reaction; the sweep takes the legs; the rising crescent meets the head as the opponent rises; the aerial corkscrew stays high; the cross ends at the body. Legs, high, high, body.
+
+Measured with `node tools/martial-logic.js <label>` (the levels: legs under 0.35 over the ground, body to 0.62, high above; the hero's head bone stands at 0.94):
+
+| Blow | Speed at contact, before → after | Chain in order | Reach ahead of the hero | Level |
+|---|---|---|---|---|
+| Reverse punch | 100% → 92% | yes → yes | 0.51 → 0.50 | high → body |
+| High roundhouse | 33% → 100% | no → yes | 0.02 → 0.30 | high → high (foot 0.88, over the head bone 0.86) |
+| Turning back kick | 43% → 100% | yes → yes | 0.09 → 0.42 | body → body |
+| Jumping switch kick | 26% → 100% | yes → yes | 0.31 → 0.31 | high → high |
+| Palm strike | 46% → 80% | yes → yes | 0.62 → 0.57 | high → high |
+| Low sweep | 100% → 100% | yes → yes | 0.28 → 0.36 | legs → legs |
+| Rising crescent | 78% → 100% | no → yes | 0.27 → 0.32 | body → high |
+| Aerial corkscrew | 51% → 100% | no → yes | 0.31 → 0.31 | high → high |
+| Recovery cross | 51% → 77% | yes → yes | 0.65 → 0.58 | body → body |
+
+`martial-check` asserts the rules for every blow: at least 75% of the limb's peak speed at the contact, the pelvis, the chest and the limb peaking in that order up to the contact, at least 0.3 ahead of the hero and at most 0.25 aside, the level of the plan, and no rest in the square stance between the first and the last blow.
+
+Not checked: whether it reads as a fight to someone who plays it, and the opponents' reaction to each level (they take every blow alike).
+
 The choreography in `js/martial-combos.js` uses the existing hero rig. The stance foot pivots about the ball, joint chains reach authored ankle and wrist targets, and the jumps use the level's gravity and landing collision. Each attack checks the active limb against the target once. The ginga feint is a movement beat. The shield, vulnerable windows, and the final dash still follow the Furnace Moon encounter rules.
 
 Run `node tools/martial-check.js` for the keyboard and touch inputs, both chains on stars 2, 3 and 4, planted stance, and flight, and `node tools/ability-check.js` for earning them. Add `--shots` to martial-check for the contact poses.

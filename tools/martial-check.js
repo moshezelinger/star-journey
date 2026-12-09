@@ -3,6 +3,7 @@
 // Wind Gardens (issue #114, tools/ability-check.js) and work on every star; a jump straight to
 // star 2 or later gives them. Run with --shots to capture a profile of each contact from the game.
 const H = require("./harness");
+const Logic = require("./martial-logic");
 
 const expected = {
   ember: ["Reverse punch", "High roundhouse", "Turning back kick", "Jump switch kick", "Palm strike"],
@@ -194,6 +195,17 @@ async function openFurnace(options) {
     c.ok("touch has no page errors", !touch.errors.length, touch.errors);
   } finally {
     await touch.close();
+  }
+  // the logic of the combinations (issue #114, tools/martial-logic.js): every blow lands at speed,
+  // the pelvis before the chest before the limb, in front of the hero on the opponent's line, at
+  // the level of the plan; and the body never rests in the square stance between blows
+  const logic = await H.open({ query: "?q=low&fx=-slowmo" });
+  try {
+    const r = await Logic.measure(logic.page), bad = Logic.judge(r);
+    c.ok("every blow meets the rules of the combination, and no rest in the square stance between blows", !bad.length, bad);
+    c.ok("the logic run has no page errors", !logic.errors.length, logic.errors);
+  } finally {
+    await logic.close();
   }
   process.exitCode = c.report() ? 1 : 0;
 })().catch(error => { console.error(error); process.exitCode = 1; });

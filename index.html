@@ -1539,9 +1539,28 @@ const martialLimbs = [
   { leg: "LegL_03", knee: "KneeL_04", foot: "FootL_05", arm: "ArmL_018", elbow: "ElbowL_019", hand: "HandL_020", side: "L", sign: 1 },
   { leg: "LegR_06", knee: "KneeR_07", foot: "FootR_08", arm: "ArmR_026", elbow: "ElbowR_027", hand: "HandR_028", side: "R", sign: -1 },
 ];
+// Combination flow (issue #114): a move hands over to the next one when its limb is back, at
+// `move.link`, or by default at its last key before the final settle (or 0.1 s after the contact).
+// The next move blends from the pose it found over MARTIAL_CARRY seconds. Turning channels (the
+// body's yaw and each shoe's) are carried by the short way round, so a full turn does not unwind.
+const MARTIAL_CARRY = .1, MARTIAL_TURNS = [3, 10, 15];
+function martialLink(move) {
+  if (move.link !== undefined) return move.link;
+  const settle = move.keys[move.keys.length - 2][0];
+  return move.contact === undefined || settle > move.contact ? settle : move.contact + .1;
+}
+function martialCarry(next) {
+  const from = Float32Array.from(martialPose), first = next.keys[0];
+  for (const j of MARTIAL_TURNS) from[j] -= Math.PI * 2 * Math.round((from[j] - first[j + 1]) / (Math.PI * 2));
+  return from;
+}
 function poseMartial(b, rest, action) {
   const c = martialPose, { move, time, weight } = action;
   sampleAttack(move.keys, time, c);
+  if (action.from && time < MARTIAL_CARRY) {
+    const k = easeAttack(time / MARTIAL_CARRY);
+    for (let j = 0; j < c.length; j++) c[j] = action.from[j] + (c[j] - action.from[j]) * k;
+  }
   playerRig.position.lerp(_cT.set(c[0], c[1], c[2]), weight);
   playerRig.rotation.set(c[4] * weight, c[3], c[5] * weight, "YXZ");
   turnBone(b.Spine2_010, HERO_UP, c[6] * weight);
@@ -3414,11 +3433,14 @@ function updatePlaying(dt) {
       Audio.effect("punchRelease", { force: move.limb.startsWith("Foot") ? .85 : .56 });
     }
     if (martial === action) updateChargeGlow(dt);
-    if (martial === action && time >= move.keys[move.keys.length - 1][0]) {
-      const next = action.chain[action.index + 1];
+    // the next move starts once the limb is back (martialLink), from the pose this one is in, so
+    // the body never settles in the square stance mid-combination; on the ground only
+    const next = action.chain[action.index + 1];
+    const end = move.keys[move.keys.length - 1][0];
+    if (martial === action && (time >= end || (next && P.grounded && time >= martialLink(move)))) {
       martial = next && P.grounded ? {
         name: action.name, chain: action.chain, index: action.index + 1, move: next,
-        time: 0, weight: 1, hit: false, launched: false,
+        time: 0, weight: 1, hit: false, launched: false, from: martialCarry(next),
       } : null;
     }
   }
