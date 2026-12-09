@@ -96,6 +96,7 @@ const TUNE = (() => {
 /* Visual effects that can be switched off one by one, to measure what each costs:
    index.html?fx=-canyon,-islands   (a leading minus turns that effect off).
    Names also include ripples, embers, debris, streaks, fireflies, swampMist (height fog and drifting mist on star 3), trail, punchStreaks and punchFlash (the star burst at a punch's contact),
+   spaceDust (streaks of dust that rush past the camera in a flight between the stars, js/cosmos.js),
    slowmo (the fight's slow motion, camera cut and black bands when a blow lands on an opponent, js/slowmo.js),
    flame (Bowser's fire breath as a stream of fire and smoke, js/effects.js; off, it is the old row of glowing balls),
    biomes (deserts, mountains and plains off the route on the three green stars, js/biomes.js), water (their streams and lakes) and volcano (the Furnace Moon volcano).
@@ -103,7 +104,7 @@ const TUNE = (() => {
 const FX = (() => {
   const fx = { clouds: true, footprints: true, dust: true, day: true, cosmos: true, canyon: true, windmill: true, markers: true, islands: true, stones: true, path: true, shadows: true, sky: true, merge: true, grain: true, sceneryGrain: true, relief: true, jungle: true, drama: true, reactions: true,
     ripples: true, embers: true, debris: true, streaks: true, fireflies: true, trail: true, punchStreaks: true, punchFlash: true, bossSky: true, slowmo: true, flame: true, asteroidTexture: true,
-    biomes: true, water: true, volcano: true, swampMist: true };
+    biomes: true, water: true, volcano: true, swampMist: true, spaceDust: true };
   try {
     const m = /[?&]fx=([^&]*)/.exec(location.search);
     if (m) decodeURIComponent(m[1]).split(",").forEach(k => { k = k.trim(); if (k[0] === "-" && k.slice(1) in fx) fx[k.slice(1)] = false; });

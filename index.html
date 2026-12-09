@@ -3450,6 +3450,7 @@ function updateTransition(dt) {
   const prev = P.pos.clone();
   P.pos.copy(pos);
   player.position.copy(pos);
+  if (dt > 0) (tr.vel || (tr.vel = new THREE.Vector3())).subVectors(pos, prev).divideScalar(dt);   // the space dust streams along it
 
   const dir = tr.route ? tr.route.curve.getTangentAt(e) : pos.clone().sub(prev);
   if (tr.flightCamera) {
@@ -3668,6 +3669,7 @@ function animate() {
   const swampFog = FX.swampMist && state === S.PLAYING && levelOf(active) === InkSwamp ? InkSwamp.fogDensity() : 0;
   DayCycle.apply(camera, P.pos, skyPlanet.center, space, spaceSun, bossSky, swampFog);
   if (cosmos) cosmos.update(camera, t, renderer.getPixelRatio(), space, sunDisc.visible, bossSky, state === S.MENU, portraitMenu.matches);
+  if (cosmos) cosmos.flightDust(camera, flying ? transition.vel : null, space, reduceMotion.matches);
   updateHeroShadow();
   heroNightGlow();
   TunePanel.update();

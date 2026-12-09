@@ -444,6 +444,42 @@ const Cosmos = (() => {
     return mesh;
   }
 
+  // Space dust (issue #36): short streaks that rush past the camera in a flight, so the speed
+  // shows out in space where nothing else is near. A box of grains wraps round the camera (it
+  // never runs out); each grain is a line drawn back along the hero's velocity, as long as the
+  // way he goes in 0.03 s. One LineSegments, one draw call, hidden outside a flight. ?fx=-spaceDust
+  const DUST_VERT = `
+    attribute vec3 seed; attribute float tail;
+    uniform vec3 cam; uniform vec3 vel; uniform float box; uniform float strength;
+    varying float alpha;
+    void main() {
+      vec3 p = (fract(seed - cam / box) - 0.5) * box + cam;
+      float d = length(p - cam);
+      alpha = strength * smoothstep(5.0, 14.0, d) * (1.0 - smoothstep(0.3 * box, 0.5 * box, d)) * (1.0 - 0.75 * tail);
+      p -= vel * 0.03 * tail;
+      gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+    }`;
+  const DUST_FRAG = `varying float alpha; void main() { gl_FragColor = vec4(0.78, 0.86, 1.0, alpha); }`;
+  function makeSpaceDust(rand) {
+    const n = 340, seed = new Float32Array(n * 6), tail = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) {
+      const a = [rand(), rand(), rand()];
+      seed.set(a, i * 6); seed.set(a, i * 6 + 3);
+      tail[i * 2 + 1] = 1;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 6), 3));   // unused: the shader places every grain
+    g.setAttribute("seed", new THREE.BufferAttribute(seed, 3));
+    g.setAttribute("tail", new THREE.BufferAttribute(tail, 1));
+    const dust = new THREE.LineSegments(g, new THREE.ShaderMaterial({
+      uniforms: { cam: { value: new V3() }, vel: { value: new V3() }, box: { value: 150 }, strength: { value: 0 } },
+      vertexShader: DUST_VERT, fragmentShader: DUST_FRAG,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
+    }));
+    dust.frustumCulled = false; dust.visible = false; dust.renderOrder = -4; dust.name = "cosmos-space-dust";
+    return dust;
+  }
+
   function create(scene, rng, randomDir) {
     const rand = rng(3607);
     const map = makeAtlas();
@@ -517,9 +553,22 @@ const Cosmos = (() => {
       belt.scale.setScalar(unit * (portrait ? .36 : .32) / 400);
       wasMenu = true;
     }
+    const spaceDust = FX.spaceDust ? makeSpaceDust(rng(4471)) : null;
     scene.add(band, far, stars, nearby, hole, belt);
+    if (spaceDust) scene.add(spaceDust);
     return {
-      stars,
+      stars, spaceDust,
+      // vel: the hero's velocity in the flight (null outside one); space: 0 near a star, 1 out in space;
+      // calm: reduced motion, the streaks show fainter
+      flightDust(camera, vel, space, calm) {
+        if (!spaceDust) return;
+        const speed = vel ? vel.length() : 0;
+        const strength = space * THREE.MathUtils.smoothstep(speed, 15, 60) * (calm ? 0.35 : 0.8);
+        spaceDust.visible = strength > 0.01;
+        if (!spaceDust.visible) return;
+        const u = spaceDust.material.uniforms;
+        u.cam.value.copy(camera.position); u.vel.value.copy(vel); u.strength.value = strength;
+      },
       update(camera, time, pixels, space, sunDiscVisible, bossSky = false, inMenu = false, portrait = false) {
         layoutMenu(camera, time, inMenu, portrait);
         const darkness = stars.material.opacity / 0.9;
