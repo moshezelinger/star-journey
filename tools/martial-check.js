@@ -198,32 +198,36 @@ async function openFurnace(options) {
   } finally {
     await touch.close();
   }
-  // slow motion around every blow of both combos (issue #114), with or without an opponent
+  // slow motion when a blow of the combos meets an opponent (issue #114), and not into the air
   const slow = await H.open({ query: "?q=low" });
   try {
     const r = await slow.page.evaluate(() => {
       const d = __dbg, W = d.WindGardens.debug, out = {};
-      d.grant();
-      for (const [name, code] of [["ember", "KeyX"], ["cyclone", "KeyC"]]) {
-        d.place(-6, 0, W.terrainH(-6, 0) + .2); d.step(30); hintOff(); d.SlowMo.clear();
-        const before = d.SlowMo.debug.attacks;
+      d.grant(); W.enemies.goomba.dead = true;
+      const run = (s, l, code) => {
+        d.WindGardens.reset(); W.enemies.goomba.dead = true;
+        d.place(s, l, W.terrainH(s, l) + .05); d.step(30); hintOff(); d.SlowMo.clear();
+        const before = d.SlowMo.debug.count, hits = [];
+        let seen = null;
         document.body.dispatchEvent(new KeyboardEvent("keydown", { code, bubbles: true }));
         d.step(1);
-        const atHit = [];
-        let wasHit = null;
         for (let i = 0; martial && i < 900; i++) {
           const m = martial;
-          if (m.move.limb && m.hit && wasHit !== m) { wasHit = m; atHit.push(+d.SlowMo.debug.scale.toFixed(2)); }
           d.step(1);
+          if (m.hit && seen !== m) { seen = m; hits.push({ move: m.move.name, connected: !!m.connected, scale: +d.SlowMo.debug.scale.toFixed(2) }); }
         }
-        for (let i = 0; i < 60; i++) d.step(1);
-        out[name] = { attacks: d.SlowMo.debug.attacks - before, atHit, after: d.SlowMo.debug.scale };
-      }
+        for (let i = 0; i < 90; i++) d.step(1);
+        return { slowed: d.SlowMo.debug.count - before, hits, after: d.SlowMo.debug.scale };
+      };
+      out.air = run(-6, 0, "KeyX");
+      // facing the straw post (s 26, l -5): the first blows meet it
+      out.post = run(24.4, -5, "KeyX");
       return out;
     });
-    c.ok("every blow of both combos slows the game at its impact, and time comes back after",
-      r.ember.attacks === 5 && r.cyclone.attacks === 4 && [...r.ember.atHit, ...r.cyclone.atHit].every(k => k < .5)
-      && r.ember.atHit.length === 5 && r.cyclone.atHit.length === 4 && r.ember.after === 1 && r.cyclone.after === 1, r);
+    const met = r.post.hits.filter(h => h.connected);
+    c.ok("a combo blow into the air does not slow the game", r.air.slowed === 0 && r.air.hits.every(h => h.scale === 1), r.air);
+    c.ok("each combo blow that meets the training post slows the game, and time comes back after",
+      met.length >= 1 && r.post.slowed >= met.length && met.every(h => h.scale < .5) && r.post.after === 1, r.post);
     c.ok("the slow-motion run has no page errors", !slow.errors.length, slow.errors);
   } finally {
     await slow.close();

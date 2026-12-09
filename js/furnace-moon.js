@@ -2434,6 +2434,7 @@ const FurnaceMoon = (() => {
       if (worldPos(Bw.s, Bw.l, floorAt(Bw.s, Bw.l, 4) + 1.2).distanceToSquared(contact) > 1.55 ** 2) return 0;
       Dust.impact(contact, up, fwd, .85);
       ctx.Audio.tone(160, .10, "triangle", .13);
+      ctx.strike(contact, false);       // a combo blow on Bowser: the fight slows for a moment (issue #114)
       return 1;
     }
     if (J.phase === "hang" && !S.saved && dist(c.s, c.l, LAYOUT.edge.s, LAYOUT.edge.l) < 2.8) { reachOut(ctx); return 1; }

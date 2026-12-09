@@ -3420,8 +3420,6 @@ function updatePlaying(dt) {
 
   if (martial) {
     const action = martial, { move, time } = action;
-    // slow motion around every blow of the combos (issue #114): from just before the impact
-    if (!action.slowed && move.limb && time >= move.contact - .05 && !Drama.locked) { action.slowed = true; SlowMo.attack(); }
     if (!action.hit && move.limb && time >= move.contact) {
       action.hit = true;
       const limb = player.userData.bones?.[move.limb];

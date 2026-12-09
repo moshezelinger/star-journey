@@ -4,7 +4,8 @@
    opponent, the levels call ctx.strike(at, knockout) and this module slows
    the game clock for a moment:
 
-   - a blow that does not drop the opponent: a short hit-stop (about 0.15 s);
+   - a blow that does not drop the opponent: the impact holds, then a third of the speed, back
+     by 0.4 s (issue #114; it was a hit-stop of 0.15 s);
    - a knockout: the impact freezes for a beat, the fight runs at a sixth of its
      speed for about a second, the camera cuts to a low angle beside the two
      fighters and turns slowly around them, black bands close in at the top and
@@ -21,16 +22,16 @@ const SlowMo = (() => {
   // seconds of real time: [freeze, slow until, back to full speed by], and the two speeds
   const KO = { freeze: 0.08, hold: 1.0, end: 1.35, frozen: 0.02, slow: 0.16 };
   const KO_REDUCED = { freeze: 0.05, hold: 0.35, end: 0.55, frozen: 0.05, slow: 0.25 };
-  const BEAT = { freeze: 0.07, hold: 0.07, end: 0.15, frozen: 0.05, slow: 0.05 };
-  // every move of the two combos (issue #114, Moshe 9.12.2026): the game runs at about a third of
-  // its speed around the impact, whether or not the blow meets anyone; no camera cut, no bands
-  const ATTACK = { freeze: 0, hold: 0.24, end: 0.40, frozen: 0.33, slow: 0.33 };
+  // a blow that meets an opponent without dropping him (Moshe, 9.12.2026, issue #114: slow motion
+  // on every attack that hits): the impact holds for a moment, then the fight runs at a third of
+  // its speed and catches up by 0.4 s. No camera cut and no bands: those are the knockout's.
+  const BEAT = { freeze: 0.05, hold: 0.24, end: 0.40, frozen: 0.05, slow: 0.33 };
   const ORBIT = 0.55;            // radians the camera turns around the fighters during a knockout
   const smooth = (a, b, t) => THREE.MathUtils.smoothstep(t, a, b);
 
   let bars = null;
   let cur = null;                // { t, plan, knockout, cam: { focus, dir, side, up } | null }
-  let count = 0, lastKnockout = false, attacks = 0;
+  let count = 0, lastKnockout = false;
 
   function ensureBars() {
     if (bars || typeof document === "undefined") return bars;
@@ -65,16 +66,6 @@ const SlowMo = (() => {
     // a second knockout restarts the clock but keeps the camera and the bands where they are
     cur = { t: 0, since: cur && cur.knockout ? cur.since : 0, plan, knockout, cam };
     if (knockout) ensureBars();
-    return true;
-  }
-
-  // the impact of a combo move is near: slow the game down for a moment (a knockout's slow motion,
-  // or a blow that is already slowing, is left as it is)
-  function attack() {
-    if (!FX.slowmo) return false;
-    attacks++;
-    if (cur && (cur.knockout || cur.plan !== ATTACK)) return true;
-    cur = { t: 0, since: 0, plan: ATTACK, knockout: false, cam: null };
     return true;
   }
 
@@ -119,10 +110,10 @@ const SlowMo = (() => {
   }
 
   return {
-    strike, attack, tick, timeScale, shot, clear,
+    strike, tick, timeScale, shot, clear,
     get active() { return !!cur; },
     get knockout() { return !!(cur && cur.knockout); },
     get ducking() { return !!(cur && cur.knockout); },
-    get debug() { return { count, attacks, lastKnockout, t: cur ? cur.t : -1, scale: timeScale(), bars: bars ? +bars.style.getPropertyValue("--fight-bars") || 0 : 0 }; }
+    get debug() { return { count, lastKnockout, t: cur ? cur.t : -1, scale: timeScale(), bars: bars ? +bars.style.getPropertyValue("--fight-bars") || 0 : 0 }; }
   };
 })();

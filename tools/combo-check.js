@@ -164,7 +164,7 @@ const H = require("./harness");
       r.log.map(x => x.style + (x.knockout ? "!" : "")).join() === "normal,hook,kick!" && r.log[2].shot && r.finals === 1
       && r.maxTilt > 0.15 && r.tiltAfter < 0.02 && r.spinAfter < 0.01, r);
 
-    // a blow that does not drop the opponent: the beetle's armour, a short beat only
+    // a blow that does not drop the opponent: the beetle's armour, a short slow motion (issue #114), not the knockout
     r = await page.evaluate(() => {
       const d = window.__dbg, q = window.comboQA, bm = d.BasaltMines.debug;
       q.stage(1, false);
@@ -176,7 +176,7 @@ const H = require("./harness");
       let real = 0; while (d.SlowMo.active && real < 60) { d.step(1); real++; }
       return { ...beat, realFrames: real };
     });
-    c.ok("a blow on the beetle's armour gives a short beat, not the knockout", r.count === 1 && !r.knockout && !r.dead && r.realFrames <= 12, r);
+    c.ok("a blow on the beetle's armour gives a short slow motion, not the knockout", r.count === 1 && !r.knockout && !r.dead && r.realFrames >= 15 && r.realFrames <= 30, r);
 
     // the switch and reduced motion
     r = await page.evaluate(() => {
