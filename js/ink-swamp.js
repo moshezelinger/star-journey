@@ -60,8 +60,9 @@ const InkSwamp = (() => {
   const GIANT_HEIGHT = 5;
   const GIANT_SCALE = GIANT_HEIGHT / MARIO_HEIGHT;
   const FALL_TIME = 0.65, DOWN_TIME = 10, RISE_TIME = 2.2, SHRINK_TIME = 0.9;
-  const CHARGE = { prowl: 2.2, windup: 1.1, speed: 15, hit: 1.5, hitHeight: 1.8, stuck: 4.5 };
-  const GIANT_CHARGE = { prowl: 1.45, windup: 0.8, speed: 23, hit: 2.8, hitHeight: 2.3, stuck: 3.0 };
+  // the charge runs at half its first speed (Moshe, 9.12.2026: easier, Mario twice as slow)
+  const CHARGE = { prowl: 2.2, windup: 1.1, speed: 7.5, hit: 1.5, hitHeight: 1.8, stuck: 4.5 };
+  const GIANT_CHARGE = { prowl: 1.45, windup: 0.8, speed: 11.5, hit: 2.8, hitHeight: 2.3, stuck: 3.0 };
 
   // ---- sphere frame (same as the other levels) ----
   let R = 140, center = new V3(), N = new V3(0, 1, 0), T = new V3(0, 0, 1), B = new V3(1, 0, 0);

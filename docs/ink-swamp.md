@@ -15,7 +15,7 @@ Ink Swamp replaces the old "Tiny Moon" as the third star. Story: `game-design/fo
 | 93..99 | The pond. Three huts painted on trunks beyond it; only the real one's light is reflected in the water. The tongue pulls a lever from the bank. A fake loses its paint; the real one opens and the mushroom friend comes out | Look at the reflection |
 | 104..122 | Coins between and on top of roots | The ferry needs 10 |
 | 124..148 | The ferry over the ink lake (10 coins collected in this star) | |
-| 150..176 | The mushroom bed and three trunks. Lure the painted hero into a trunk and feed him a glowing mushroom while his fist is stuck. The first mushroom knocks him down for ten seconds. He gets up angry and grows to ten metres in world scale. His next charges are wider and faster, and he pulls his fist free sooner. Two more mushrooms lift the spell and restore his normal height | Use the glowing fist as the cue to dodge sideways |
+| 150..176 | The mushroom bed and three trunks. Lure the painted hero into a trunk and feed him a glowing mushroom while his fist is stuck. The first mushroom knocks him down for ten seconds. He gets up angry and grows to five metres in world scale. He charges at 7.5 units a second, the giant at 11.5. His next charges are wider and faster, and he pulls his fist free sooner. Two more mushrooms lift the spell and restore his normal height | Use the glowing fist as the cue to dodge sideways |
 | 181 | The gate to the last planet | |
 
 Checkpoints: `landing` 0, `roots` 12, `lake` 41, `grove` 65, `pond` 87, `coins` 103, `bed` 150 (after the ferry). Falling into paint returns to the last one.
