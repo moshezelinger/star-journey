@@ -155,12 +155,16 @@ const H = require("./harness");
       S.hasDash = true; d.jump(); d.step(10); d.jump(); d.step(8); d.jump();
       for (let i = 0; i < 50 && !f.beaten; i++) d.step(1);
     }
-    for (let i = 0; i < 60 * 8 && !f.hanging; i++) { d.step(1); const l = Dialogue.debug.line; if (l && l.who === "bowser" && !said) said = { text: l.text, scene: Drama.id }; }
-    return { beaten: f.beaten, hanging: f.hanging, said, scene: Drama.id };
+    for (let i = 0; i < 60 * 18 && Drama.id !== "bowser-small"; i++) { d.step(1); const l = Dialogue.debug.line; if (l && l.who === "bowser" && !said) said = { text: l.text, scene: Drama.id }; }
+    return { beaten: f.beaten, small: Drama.id === "bowser-small", said, scene: Drama.id };
   });
   c.ok("the kick: Bowser cries out to his son as he flies, over the kick scene", r.beaten && r.said && r.said.scene === "boss-falls", r);
   if (r.said) allBowser.push(r.said.text);
-  ok = await stepUntil('Drama.id === "at-the-edge"', 120);
+  // issue #149: he comes up out of the lava small, and talks in his small voice
+  r = await readScene("bowser-small", "small", probe);
+  c.ok("small Bowser comes up from the lava and talks (2 lines, his small voice, his jaw on the letters)", r.lines.length === 2 && r.lines.every(l => l.who === "bowserSmall" && l.early.bowser.visible && l.next), r.lines.map(l => [l.who, l.text]));
+  r.lines.forEach(l => allBowser.push(l.text));
+  ok = await stepUntil('Drama.id === "at-the-edge"', 60 * 10);
   r = await readScene("at-the-edge", "edge", probe);
   c.ok("at the edge the young villain calls for his father and for help (2 lines), flailing", ok && r.lines.length === 2 && r.lines.every(l => l.who === "jr" && l.early.jrGest.some(g => g.startsWith("flail"))), r.lines.map(l => [l.text, l.early.jrGest]));
   r = await ev(() => {
@@ -173,9 +177,9 @@ const H = require("./harness");
   });
   c.ok("after the hero reaches out they talk at the edge", r.saved && r.id === "thanks", r);
   r = await readScene("thanks", "thanks", probe);
-  c.ok("the rescue talk: 5 lines, his father's voice from the chasm among them", r.lines.length === 5 && r.lines.some(l => l.who === "bowser" && !l.early.bowser.visible), r.lines.map(l => [l.name, l.text]));
-  r.lines.forEach(l => l.who === "bowser" && allBowser.push(l.text));
-  const lastHero = r.lines[4];
+  c.ok("the talk at the edge (issue #149): 9 lines, his father small in his cage among them (seen)", r.lines.length === 9 && r.lines.filter(l => l.who === "bowserSmall").length === 4 && r.lines.every(l => l.who !== "bowserSmall" || l.early.bowser.visible), r.lines.map(l => [l.name, l.text]));
+  r.lines.forEach(l => l.who.startsWith("bowser") && allBowser.push(l.text));
+  const lastHero = r.lines[8];
   c.ok("\"Let's go home\": the hero raises his hands (higher than at rest)", lastHero && lastHero.early.hero.hand[1] > restHero.hero.hand[1] + 0.25, lastHero && [lastHero.early.hero, restHero.hero]);
   r = await ev(() => { const d = window.__dbg, f = d.FurnaceMoon.debug; for (let i = 0; i < 60 * 8 && d.state === "PLAYING"; i++) d.step(1); return { won: f.won, state: d.state, bubble: !!Dialogue.debug.line }; });
   c.ok("then he paints the road home and the journey ends as before", r.won && r.state !== "PLAYING", r);

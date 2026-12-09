@@ -203,11 +203,23 @@ const FurnaceMoon = (() => {
   // his arms and lead knee up and leaves the ground (launch), turns tucked in slow motion (until
   // slow), opens and snaps the last turn and the kick out (until impact). The impact holds (freeze),
   // Bowser flies over the arena into the lava chasm (fly) and sinks (end). The world runs at
-  // `slowScale` until `slow`. The pose clock (CINE in index.html) follows: see kickHero.
-  const KICK = { settle: .25, coil: 1.15, plant: 1.45, launch: 1.72, slow: 3.45, impact: 3.6, freeze: .14, fly: 1.55, end: 7.0,
-    slowScale: .14, coilTurn: -.4, groundTurn: .95, airTurn: .82, lift: 2.6, rise: .2, gap: 3.2, at: 134.6, splashDepth: -3 };
+  // `slowScale` until `slow`, and at `fallScale` while he flies and splashes (kickWorldScale): his
+  // fall is in slow motion too (issue #149). The pose clock (CINE in index.html) follows: see kickHero.
+  const KICK = { settle: .25, coil: 1.15, plant: 1.45, launch: 1.72, slow: 3.45, impact: 3.6, freeze: .14, fly: 2.5, end: 7.95,
+    slowScale: .14, fallScale: .35, coilTurn: -.4, groundTurn: .95, airTurn: .82, lift: 2.6, rise: .2, gap: 3.2, at: 134.6, splashDepth: -3 };
   KICK.plunge = KICK.impact + KICK.freeze + KICK.fly;
   const bossFallDuration = KICK.end, fallStart = KICK.plunge;
+  // The end of the fight (issue #149): after the lava he comes up small and without his fire, and his
+  // own hanging cage drops on him. Real seconds from the start of each scene.
+  // SHRINK: the lava bubbles (until bubble), he rises out of it (until up), shrinks in three pulses of
+  // steam (pulses, each `pulse` long, through `sizes`), then stands there dazed until end.
+  // CAGE: the chain gives (release), the cage falls round him into the lava (slam), the chain pulls it
+  // up (hoist to up) to hang over the chasm at the height of the edge, swinging (until end).
+  // HANG: where the cage hangs (over the spot he fell in), its bottom high up at the start of the star,
+  // down in the lava, and where it stays; the crane on the far rim that holds the chain.
+  const SHRINK = { bubble: 1.0, up: 2.2, pulses: [2.4, 3.2, 4.0], pulse: .45, sizes: [1, .78, .58, .38], end: 5.6 };
+  const CAGE = { release: .5, slam: 1.1, hoist: 1.8, up: 3.6, end: 4.6 };
+  const HANG = { s: KICK.at, l: 0, high: 6.5, low: -3.4, hang: 0.1, floor: 0.4, r: 1.45, top: 3.4, anchorS: 141, anchorL: -3.5, anchorH: 11.2 };
   const colliders = [];
   let group = null, planet = null, H = null, env = null;
   const kitGeo = new Map(), kitMat = new Map(), mergeMats = new Set();
@@ -702,6 +714,30 @@ const FurnaceMoon = (() => {
       colliders.push(g);
       return { g, cracks };
     });
+    // his own cage (issue #149): the same basalt cage, hanging empty on a chain from a crane on the
+    // far rim of the chasm, high over the spot where he will fall. One mesh per material.
+    {
+      const g = new THREE.Group();
+      add(g, cyl(1.6, 1.7, 0.4, 10, 0x2a2428), 0, 0.2, 0);
+      add(g, cyl(1.6, 1.4, 0.4, 10, 0x2a2428), 0, 3.2, 0);
+      add(g, cyl(0.3, 0.45, 0.35, 8, 0x2a2428), 0, 3.55, 0);
+      for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; add(g, cyl(0.14, 0.18, 3, 5, 0x3a3236), Math.cos(a) * 1.45, 1.7, Math.sin(a) * 1.45); }
+      mergeGroup(g);
+      S.hangCage = g; group.add(g);
+      const chainGeo = new THREE.CylinderGeometry(0.08, 0.08, 1, 6, 1, true); chainGeo.translate(0, 0.5, 0);
+      S.chain = new THREE.Mesh(chainGeo, H.mat(0x5a5258, { metalness: 0.6, roughness: 0.4 }));
+      S.chain.userData.noCast = true; group.add(S.chain);
+      // the crane: a post on the far rim and a beam out over the chasm (static, merged with the scenery)
+      const cr = new THREE.Group(), gs = HANG.anchorS, gl = HANG.anchorL, gh = terrainH(gs, gl);
+      const reach = dist(gs, gl, HANG.s, HANG.l), top = HANG.anchorH - gh;
+      add(cr, cyl(0.7, 0.95, top + 0.6, 8, 0x2a2228), 0, (top + 0.6) / 2, 0);
+      add(cr, box(0.8, 0.8, reach + 1.2, 0x2a2228), 0, top + 0.4, reach / 2 - 0.2);
+      const strut = add(cr, box(0.45, 0.45, 4.2, 0x2a2228), 0, top - 1.2, 1.4); strut.rotation.x = -Math.PI / 4;
+      add(cr, cyl(0.35, 0.35, 0.9, 8, 0x3a3236), 0, top, reach);
+      placeAt(cr, gs, gl, gh, HANG.s, HANG.l);
+      group.add(cr);
+      S.craneTip = new V3(0, top - 0.1, reach).applyQuaternion(cr.quaternion).add(cr.position);   // in the group's frame, as the cage
+    }
     // the stone slabs the big ape lifts, with coins under each
     S.slabMeshes = L.slabs.map(sl => {
       const g = new THREE.Group();
@@ -878,6 +914,27 @@ const FurnaceMoon = (() => {
     }
   }
 
+  // one mesh per material for a group of kit parts that moves as one (the hanging cage)
+  function mergeGroup(g) {
+    g.updateMatrixWorld(true);
+    const byMat = new Map();
+    for (const o of g.children.slice()) {
+      if (!o.isMesh) continue;
+      const geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      geo.applyMatrix4(o.matrix);
+      if (!byMat.has(o.material)) byMat.set(o.material, []);
+      byMat.get(o.material).push(geo); g.remove(o);
+    }
+    for (const [mat, geos] of byMat) {
+      let n = 0; for (const q of geos) n += q.attributes.position.count;
+      const pos = new Float32Array(n * 3), nrm = new Float32Array(n * 3);
+      let k = 0;
+      for (const q of geos) { pos.set(q.attributes.position.array, k * 3); nrm.set(q.attributes.normal.array, k * 3); k += q.attributes.position.count; q.dispose(); }
+      const bg = new THREE.BufferGeometry(); bg.setAttribute("position", new THREE.BufferAttribute(pos, 3)); bg.setAttribute("normal", new THREE.BufferAttribute(nrm, 3)); bg.computeBoundingSphere();
+      g.add(new THREE.Mesh(bg, mat));
+    }
+  }
+
   function build(p, grp, helpers) {
     planet = p; group = grp; H = helpers;
     makeMaterials();
@@ -889,7 +946,7 @@ const FurnaceMoon = (() => {
     buildProps();
     for (const c of LAYOUT.shoreCoins) makeCoin(c[0], c[1], terrainH(c[0], c[1]));
     buildCharacters();
-    const keep = [S.shrine, jr.g, bowser, S.markG, S.fireShroom, S.shield, S.waveMesh, S.fireRing, S.reflection, S.wall, S.lightCone]
+    const keep = [S.shrine, jr.g, bowser, S.hangCage, S.chain, S.markG, S.fireShroom, S.shield, S.waveMesh, S.fireRing, S.reflection, S.wall, S.lightCone]
       .concat(S.bridgeMeshes, S.cageMeshes.map(c => c.g), S.slabMeshes, S.shroomMeshes, S.flames, S.ballMeshes, S.road, coins.map(c => c.holder), Object.values(friends));
     if (FX.merge) mergeStatic(keep);
   }
@@ -915,6 +972,7 @@ const FurnaceMoon = (() => {
     S.slabsUp = 0; S.dkT = 0;
     S.shieldT = 0; S.final = false; S.beaten = false; S.beatenT = 0; S.burnT = -1; S.burnPuff = 0; S.kick = null; if (env && env.P) env.P.cine = null;
     S.hanging = false; S.saved = false; S.savedT = 0; S.won = false; S.thanked = false;
+    S.fate = null; S.soot = 0; S.jrFace = null;
     S.introT = -1; S.capture = null;
     for (const b of bridgeSolids) b.gone = false;
     wallSolid.gone = false;
@@ -938,6 +996,7 @@ const FurnaceMoon = (() => {
       jr.brush.visible = true; jr.brush.rotation.set(0, 0, 0);
       placeAt(jr.g, S.jr.s, S.jr.l, terrainH(S.jr.s, S.jr.l), S.jr.s, 0);
       bowser.visible = false; bowser.scale.setScalar(1); bowser.inner.rotation.set(0, 0, 0); bowser.inner.scale.set(1, 1, 1); bowser.inner.position.y = 0;
+      placeCage(HANG.high, 0);                                  // his own cage hangs empty, high over the chasm
       // the friends stand together at the landing, looking into the crater
       const spots = { luigi: [2, -3], yoshi: [1, 3.2], toad: [3.5, 1.4], dk: [-1, -5.5] };
       for (const k in friends) { friends[k].visible = true; S.friendAt[k] = { s: spots[k][0], l: spots[k][1] }; placeFriend(k, 20, 0); }
@@ -1068,7 +1127,7 @@ const FurnaceMoon = (() => {
   // bowser: one of BOWSER_GESTURES. voice: true is a voice from out of sight (no tail on the bubble).
   // A gesture eases in over the first 0.35 s of its line while the one before eases out.
   // index.html's talkScene shows the bubbles, says the lines and waits for Next.
-  const speakerOf = (who, ctx) => who === "bowser" ? bowser : who === "jr" ? jr.g : who === "hero" ? ctx.hero : null;
+  const speakerOf = (who, ctx) => who === "bowser" || who === "bowserSmall" ? bowser : who === "jr" ? jr.g : who === "hero" ? ctx.hero : null;
   function talk(ctx, id, o) {
     let cur = null, last = {};
     const layer = (now, before, k) => (before && before !== now ? [[before, 1 - k]] : []).concat(now ? [[now, before === now ? 1 : k]] : []).filter(([, w]) => w > 0.001);
@@ -1087,7 +1146,10 @@ const FurnaceMoon = (() => {
         for (const f in friends) Characters.gesture(friends[f], layer(L.friends, last.friends, k));
         ctx.heroGesture(layer(L.hero, last.hero, k).map(([name, w]) => ({ name, k: w })));
         S.bowserGest = L.bowser ? { [L.bowser]: 1 } : null;
-        S.bowserJaw = L.who === "bowser" && !L.voice && (Dialogue.talking === "bowser" || (typeof Story !== "undefined" && Story.speaking));
+        const big = L.who === "bowser" || L.who === "bowserSmall";
+        S.bowserJaw = big && !L.voice && (Dialogue.talking === L.who || (typeof Story !== "undefined" && Story.speaking));
+        if (L.jrFace) { const c = L.jrFace === "cage" ? { s: HANG.s, l: HANG.l } : coordsAt(ctx.P.pos); S.jrFace = c; placeAt(jr.g, S.jr.s, S.jr.l, S.jr.h, c.s, c.l); }
+        if (S.fate && S.fate.phase === "hung") updateHung(dt);
         if (bowser.visible) poseBowser(dt);
         if (o.act) o.act(i, t, dt);
       },
@@ -1100,7 +1162,7 @@ const FurnaceMoon = (() => {
   // the head of each speaker, and a shot of a face from the side of whoever it talks to
   const jrHead = () => jr.g.getWorldPosition(new V3()).addScaledVector(dirAt(S.jr.s, S.jr.l), 1.35);
   const heroHead = ctx => ctx.P.pos.clone().addScaledVector(ctx.P.up, 1.35);
-  const bowserHead = () => bowser.getWorldPosition(new V3()).addScaledVector(dirAt(S.bowser.s, S.bowser.l), 3.4);
+  const bowserHead = () => { const p = bowser.getWorldPosition(new V3()), c = coordsAt(p); return p.addScaledVector(dirAt(c.s, c.l), 3.4 * bowser.scale.y); };
   // (the camera stays 1.5 over the ground there, so a rise in the crater does not hide the speaker)
   function faceShot(at, toward, back, height, side) {
     const up = at.clone().sub(center).normalize();
@@ -1789,7 +1851,7 @@ const FurnaceMoon = (() => {
     const Bw = S.bowser, st = Bw.state;
     const want = S.burnT >= 0 && bowser.visible ? 0.9 : S.beaten || !bowser.visible ? 0 : st === "inhale" ? 0.75 * smooth(0, 1, Bw.t) : st === "breath" ? 1 : st === "rain" ? 0.45 : 0;
     S.glow = (S.glow || 0) + (want - (S.glow || 0)) * Math.min(1, dt * (want > (S.glow || 0) ? 6 : 3));
-    const charred = S.burnT >= 0 ? smooth(0, 0.5, S.burnT) : 0;   // burning in the lava blackens him
+    const charred = S.burnT >= 0 ? smooth(0, 0.5, S.burnT) : S.fate ? S.soot : 0;   // burning in the lava blackens him; he comes up sooty
     if (S.glow < 0.002 && !S.glowOn && !S.charOn) return;
     // his materials, made his own once (the stand-in shares kit materials with the scenery)
     let n = 0; bowser.inner.traverse(o => { if (o.isMesh) n++; });
@@ -1849,7 +1911,10 @@ const FurnaceMoon = (() => {
     want.arm += 0.04 * Math.sin(S.t * 2.2);                 // he breathes
     want.brow = -0.12 - 0.07 * Bw.rage;                       // he frowns harder with every friend set free
     let lift = null;                                          // a leg raised for a stomp: [side, amount]
-    if (S.beaten && (!S.kick || S.kick.hit)) {
+    if (S.fate && !(S.fate.phase === "shrink" && S.fate.t < SHRINK.pulses[0])) {
+      // small and dazed after the lava (issue #149): arms hanging, the head wobbling, the brows up
+      Object.assign(want, { arm: -1.2, fwd: 0.1, elbow: -0.3, elbowUp: 0, head: 0.12 + 0.12 * Math.sin(S.t * 2.6), mouth: 0.2, fist: -0.1, brow: 0.5, lean: 0.05 });
+    } else if (S.beaten && (!S.kick || S.kick.hit)) {
       Object.assign(want, { arm: 0.5 + 0.4 * Math.sin(S.beatenT * 14), fwd: 0.4 * Math.sin(S.beatenT * 11), elbow: 0, elbowUp: 0.4, head: -0.3, mouth: 0.5, fist: -0.2, brow: 0.45, lean: -0.3 });
     } else if (st === "land") {
       Object.assign(want, { arm: 0.7, elbow: -0.2, elbowUp: 0.4, mouth: 0.35, legs: -0.4, knees: 0.8 * Math.sin(smooth(0, 1.2, t) * Math.PI), fist: 1 });
@@ -1928,7 +1993,9 @@ const FurnaceMoon = (() => {
     fist:  t => ({ R: { arm: 0.75 + 0.12 * Math.sin(t * 13), fwd: 0.2, elbow: -0.5, elbowUp: 0.6, fist: 1 }, brow: -0.7, head: 0.08 }),
     laugh: t => ({ R: { arm: -0.85, fwd: 0.4, elbow: -1.25, elbowUp: 0, fist: 0.2 }, L: { arm: -0.85, fwd: 0.4, elbow: -1.25, elbowUp: 0, fist: 0.2 },
       head: -0.45 + 0.07 * Math.sin(t * 17), mouth: 0.5 + 0.12 * Math.sin(t * 17), lean: -0.3 + 0.05 * Math.sin(t * 17), brow: 0.1 }),
-    up:    t => ({ R: { arm: 0.7, fwd: 0, elbow: 0, elbowUp: 0.6, fist: -0.25 }, L: { arm: 0.7, fwd: 0, elbow: 0, elbowUp: 0.6, fist: -0.25 }, head: -0.3, mouth: 0.5, brow: -0.6, lean: -0.2 })
+    up:    t => ({ R: { arm: 0.7, fwd: 0, elbow: 0, elbowUp: 0.6, fist: -0.25 }, L: { arm: 0.7, fwd: 0, elbow: 0, elbowUp: 0.6, fist: -0.25 }, head: -0.3, mouth: 0.5, brow: -0.6, lean: -0.2 }),
+    // issue #149: the head drops, the arms hang, the brows rise; he has no answer
+    down:  t => ({ R: { arm: -1.3, fwd: 0.2, elbow: -0.15, elbowUp: 0, fist: -0.15 }, L: { arm: -1.3, fwd: 0.2, elbow: -0.15, elbowUp: 0, fist: -0.15 }, head: 0.5 + 0.03 * Math.sin(t * 2), mouth: 0.08, brow: 0.55, lean: 0.18 })
   };
   const SIDE_KEYS = ["arm", "fwd", "elbow", "elbowUp", "fist"];
   function talkGestures(r, c, dt, ease) {
@@ -2122,9 +2189,9 @@ const FurnaceMoon = (() => {
     let cheered = false;
     const played = ctx.scene("boss-falls", {
       score: "win", heading: "המכה האחרונה", text: "בעיטה בסיבוב של 720°",
-      color: "gold", duration: bossFallDuration, slow: [KICK.slow, KICK.slowScale],
+      color: "gold", duration: bossFallDuration, slow: kickWorldScale,
       // updateBeaten keeps the clock (real seconds) and ends the scene once he has sunk
-      complete: () => S.hanging,
+      complete: () => S.hanging || !!S.fate,
       progress(k) {
         if (S.kick) S.kick.real = k * bossFallDuration;
         if (!cheered && S.kick && S.kick.hit) { cheered = true; Characters.cheer(); }
@@ -2135,6 +2202,14 @@ const FurnaceMoon = (() => {
     env.refreshHud && env.refreshHud();
   }
 
+  // the world's speed in the kick scene: a seventh through the kick, full speed for the hit, and
+  // `fallScale` from just after the hit until he has splashed into the lava (issue #149)
+  function kickWorldScale(t) {
+    const kick = 1 - (1 - KICK.slowScale) * smooth(0, 0.08, t) * (1 - smooth(KICK.slow, KICK.slow + 0.25, t));
+    const from = KICK.impact + KICK.freeze;
+    const fall = smooth(from, from + 0.15, t) * (1 - smooth(KICK.plunge + 0.7, KICK.plunge + 1.1, t));
+    return kick * (1 - (1 - KICK.fallScale) * fall);
+  }
   // ---- the 720 kick: one clock (real seconds since the dash) sets everyone's place ----
   function makeKick(P) {
     const Bw = S.bowser, from = coordsAt(P.pos), ks = Bw.s - KICK.gap, kl = Bw.l;
@@ -2191,7 +2266,7 @@ const FurnaceMoon = (() => {
     const K = S.kick, after = t - KICK.impact - KICK.freeze;
     if (t < KICK.impact) return { s: K.bs, l: K.bl, h: K.bh, tumble: 0 };
     if (after <= 0) return { s: K.bs, l: K.bl, h: K.bh, tumble: -0.35 * smooth(0, KICK.freeze, t - KICK.impact) };
-    const u = clamp(after / KICK.fly, 0, 1), endL = K.bl * 0.4;
+    const u = clamp(after / KICK.fly, 0, 1), endL = HANG.l;   // into the lava under his own cage
     const s = lerp(K.bs, KICK.at, u), l = lerp(K.bl, endL, u);
     let h = lerp(K.bh, KICK.splashDepth - 0.6, u * u) + 4 * 8.5 * u * (1 - u);
     const sink = t - KICK.plunge;
@@ -2225,16 +2300,18 @@ const FurnaceMoon = (() => {
       return { pos, look: body, cut: true };
     }
     // down in the chasm at the level of the lava, from the side
-    const lava = worldPos(KICK.at, K.bl * 0.4, KICK.splashDepth + 2.6);
+    const lava = worldPos(KICK.at, HANG.l, KICK.splashDepth + 2.6);
     const sink = Math.max(0, t - KICK.plunge), jolt = Math.max(0, 1 - sink / 0.5) * (sink > 0 ? 1 : 0);
-    const pos = worldPos(KICK.at - 1.2, K.bl * 0.4 + 12, 0.15);   // the camera floor counts the lava as -0.7; a 12-unit chord sags 0.18
+    const pos = worldPos(KICK.at - 1.2, HANG.l + 12, 0.15);   // the camera floor counts the lava as -0.7; a 12-unit chord sags 0.18
     // the clearance is tested from just above the lava: the sinking body is below the camera's floor
     return { pos: pos.add(shake(0.3 * jolt, 39)), look: lava.lerp(body, 0.35 * (1 - smooth(0, 0.6, sink))), cut: true,
-      clearanceLook: worldPos(KICK.at, K.bl * 0.4, 0.4) };
+      clearanceLook: worldPos(KICK.at, HANG.l, 0.4) };
   }
 
   function updateBeaten(dt, ctx, hs, hl) {
-    if (!S.beaten || S.hanging) return;
+    if (!S.beaten) return;
+    if (S.fate) { updateFate(dt, ctx); return; }
+    if (S.hanging) return;
     S.beatenT += dt;
     const E = LAYOUT.edge, P = ctx.P;
     if (!S.kick) S.kick = makeKick(P);                         // beaten without the dash (a debug shortcut): no scene, game clock
@@ -2281,31 +2358,232 @@ const FurnaceMoon = (() => {
       }
     }
     if (t >= KICK.end - 0.05) {
-      // he is gone; the hero stands where he landed, and the young villain hangs at the edge
+      // he is under the lava; the hero stands where he landed. Then he comes up small (issue #149)
       bowser.visible = false; bowser.inner.position.set(0, 0, 0); bowser.inner.rotation.set(0, 0, 0);
       P.cine = null; P.grounded = true; P.vel.set(0, 0, 0);
       S.kick = null;
-      S.hanging = true; S.jr.phase = "hang"; S.jr.t = 0;
-      jr.g.visible = true; jr.paint.visible = false;
-      ctx.Audio.boom(); ctx.shake(0.4);
-      ctx.toast("באוזר ג׳וניור מחליק מעבר לקצה!", 2600);
-      updateEnding(0, ctx, E.s - 3, 0, 0);                         // he hangs there from the first frame of the scene
-      const edgeH = terrainH(E.s - .5, E.l);
-      talk(ctx, "at-the-edge", {
-        score: "tension", heading: "שפת המצוק מתפוררת", text: "הושיטו לו יד", color: "warm",
-        start() { faceHero(ctx, worldPos(E.s, E.l, edgeH)); },
-        lines: [
-          { who: "jr", text: "אבא?! אבאאא!", jr: "flail" },
-          { who: "jr", text: "הצילו! אני מחליק!", jr: "flail" }
-        ],
-        frame(i, t) {
-          const pos = i === 0 ? worldPos(E.s - 5 + 0.2 * t, E.l + 4, edgeH + 2.8) : worldPos(E.s + 2.4, E.l + 3.6, edgeH + 5);
-          return { pos, look: jrHead() };
-        },
-        finish() { ctx.hint("המכחול נפל לתהום… התקרבו לקצה ולחצו על אגרוף כדי להושיט לו יד.", 9000); }
-      });
+      startFate(ctx);
     }
   }
+  // the young villain slips over the edge, and the hero has to reach out to him (#127)
+  function startHanging(ctx) {
+    const E = LAYOUT.edge;
+    S.hanging = true; S.jr.phase = "hang"; S.jr.t = 0;
+    jr.g.visible = true; jr.paint.visible = false;
+    ctx.Audio.boom(); ctx.shake(0.4);
+    ctx.toast("באוזר ג׳וניור מחליק מעבר לקצה!", 2600);
+    updateEnding(0, ctx, E.s - 3, 0, 0);                         // he hangs there from the first frame of the scene
+    const edgeH = terrainH(E.s - .5, E.l);
+    talk(ctx, "at-the-edge", {
+      score: "tension", heading: "שפת המצוק מתפוררת", text: "הושיטו לו יד", color: "warm",
+      start() { faceHero(ctx, worldPos(E.s, E.l, edgeH)); },
+      lines: [
+        { who: "jr", text: "אבא?! אבאאא!", jr: "flail" },
+        { who: "jr", text: "הצילו! אני מחליק!", jr: "flail" }
+      ],
+      frame(i, t) {
+        const pos = i === 0 ? worldPos(E.s - 5 + 0.2 * t, E.l + 4, edgeH + 2.8) : worldPos(E.s + 2.4, E.l + 3.6, edgeH + 5);
+        return { pos, look: jrHead() };
+      },
+      finish() { ctx.hint("המכחול נפל לתהום… התקרבו לקצה ולחצו על אגרוף כדי להושיט לו יד.", 9000); }
+    });
+  }
+
+  // ---- after the lava (issue #149): he comes up small, says a word, and his own cage takes him ----
+  // S.fate = { phase: shrink | small | cage | hung, t }: each phase has its scene; its clock is the
+  // game's (the scenes do not slow the world), so without scenes (?fx=-drama) it plays the same.
+  const LAVA_UP = -3.3;                                         // his feet in the lava, up to his ankles
+  function startFate(ctx) {
+    S.fate = { phase: "shrink", t: 0, bub: 0, pulsed: 0, up: false };
+    S.burnT = -1; S.glow = 0; S.soot = 1;                       // the lava put his fire out; he comes up black with soot
+    const played = ctx.scene("bowser-shrinks", {
+      score: "curse", heading: "התהום", text: "מי עולה מהלבה?", color: "warm", duration: SHRINK.end + 2,
+      complete: () => S.fate && S.fate.phase !== "shrink",
+      finish: () => { if (S.fate && S.fate.phase === "shrink") { S.fate.t = SHRINK.end; shrinkAt(S.fate, 0, ctx); endShrink(ctx); } },
+      frame: () => shrinkFrame()
+    });
+    if (!played) shrinkAt(S.fate, 0, ctx);
+  }
+  function updateFate(dt, ctx) {
+    const F = S.fate;
+    if (F.phase === "shrink") { F.t += dt; shrinkAt(F, dt, ctx); if (F.t >= SHRINK.end) endShrink(ctx); }
+    else if (F.phase === "small") { F.t += dt; smallIdle(); }
+    else if (F.phase === "cage") { F.t += dt; cageAt(F, ctx); if (F.t >= CAGE.end) endCage(ctx); }
+    else updateHung(dt);
+  }
+  // the size of him at a moment of SHRINK: one step down at each pulse
+  function shrinkSize(t) {
+    let k = SHRINK.sizes[0];
+    SHRINK.pulses.forEach((p, i) => { k = lerp(k, SHRINK.sizes[i + 1], smooth(p, p + SHRINK.pulse, t)); });
+    return k;
+  }
+  function shrinkAt(F, dt, ctx) {
+    const t = F.t, at = worldPos(HANG.s, HANG.l, CHASM_LAVA + 0.1), up = dirAt(HANG.s, HANG.l);
+    // the lava bubbles where he went down
+    F.bub -= dt;
+    if (t < SHRINK.up && F.bub <= 0 && dt > 0) {
+      F.bub = 0.12;
+      const p = worldPos(HANG.s + (Math.random() - 0.5) * 2.4, HANG.l + (Math.random() - 0.5) * 2.4, CHASM_LAVA + 0.15);
+      ctx.Particles.spawn(p, Math.random() < 0.5 ? 0xff8a2a : 0xffc050, 5, 2.2);
+      if (Math.random() < 0.35) { GameFx.ripple(p, up, 1.6, 1); ctx.Audio.tone(70 + Math.random() * 40, 0.16, "sine", 0.08, 45); }
+    }
+    if (t < SHRINK.bubble) { bowser.visible = false; return; }
+    if (!F.up) {                                                // he breaks the surface
+      F.up = true; bowser.visible = true;
+      ctx.Particles.spawn(at, 0xff8a2a, 40, 6); GameFx.ripple(at, up, 4, 2);
+      Dust.impact(at, up, _burnDir.set(0, 0, 1), 1.2, 0x4a4040);
+      ctx.Audio.fire({ duration: 0.6, force: 0.5 });
+    }
+    // up out of the lava, then a step smaller at each pulse, with a burst of steam and a falling note
+    const k = smooth(SHRINK.bubble, SHRINK.up, t), size = shrinkSize(t);
+    bowser.scale.setScalar(size);
+    let squash = 0;
+    SHRINK.pulses.forEach((p, i) => {
+      const u = (t - p) / SHRINK.pulse;
+      if (u > 0 && u < 1) squash = Math.sin(u * Math.PI) * (1 - u);
+      if (t >= p && F.pulsed <= i && dt >= 0) {
+        F.pulsed = i + 1;
+        const head = worldPos(HANG.s, HANG.l, LAVA_UP + 3 * SHRINK.sizes[i]);
+        for (let n = 0; n < 4; n++) Dust.impact(head, up, _burnDir.set(Math.cos(n * 1.6 + i), 0, Math.sin(n * 1.6 + i)), 1.1 - 0.2 * i, 0xd8d2cc);
+        ctx.Audio.tone(330 - 70 * i, 0.32, "triangle", 0.12, 170 - 40 * i);
+      }
+    });
+    bowser.inner.scale.set(1 + 0.16 * squash, 1 - 0.2 * squash, 1 + 0.16 * squash);
+    bowser.inner.rotation.set(0, 0, t > SHRINK.pulses[2] ? 0.12 * Math.sin(t * 2.6) : 0);
+    S.soot = lerp(1, 0.45, smooth(SHRINK.up, SHRINK.pulses[2] + SHRINK.pulse, t));
+    S.dizzy.visible = t > SHRINK.pulses[2] + 0.3; S.dizzy.rotation.y = S.t * 4;
+    placeAt(bowser, HANG.s, HANG.l, lerp(CHASM_LAVA - 3.4, LAVA_UP, k), LAYOUT.edge.s - 4, 0);
+  }
+  function endShrink(ctx) {
+    const F = S.fate;
+    if (F.phase !== "shrink") return;
+    F.phase = "small"; F.t = 0; F.sneezed = false;
+    bowser.inner.scale.set(1, 1, 1);
+    talk(ctx, "bowser-small", {
+      score: null, heading: "התהום", text: "באוזר?", color: "warm",
+      lines: [
+        { who: "bowserSmall", text: "מה… מה קרה? למה הכול פה כל כך גדול?", bowser: "talk" },
+        { who: "bowserSmall", text: "אני המלך באוזר! גוואה… גווא… אפצ׳י!", bowser: "up" }
+      ],
+      act(i, t, dt) {
+        smallIdle();
+        // the roar comes out as a sneeze of smoke, not fire
+        if (i === 1 && !F.sneezed && t > 0.4 && typeof Dialogue !== "undefined" && Dialogue.done) {
+          F.sneezed = true;
+          const mouth = bowserHead(), up = dirAt(HANG.s, HANG.l);
+          for (let n = 0; n < 3; n++) Dust.impact(mouth, up, _burnDir.set(-1, 0, (n - 1) * 0.4).normalize(), 0.7, 0x5a5050);
+          ctx.Audio.tone(520, 0.12, "square", 0.06, 260);
+        }
+      },
+      frame: (i, t) => smallShot(t),
+      finish: () => startCage(ctx)
+    });
+  }
+  function smallIdle() {
+    S.dizzy.visible = S.fate.phase === "small"; S.dizzy.rotation.y = S.t * 4;
+    bowser.inner.rotation.set(0, 0, 0.1 * Math.sin(S.t * 2.6));
+    placeAt(bowser, HANG.s, HANG.l, LAVA_UP, LAYOUT.edge.s - 4, 0);
+  }
+  function startCage(ctx) {
+    const F = S.fate;
+    if (!F || F.phase !== "small") return;
+    F.phase = "cage"; F.t = 0; F.slammed = false; F.clank = 0;
+    S.dizzy.visible = false;
+    ctx.Audio.tone(150, 0.55, "sawtooth", 0.07, 95);                                // the chain gives with a creak
+    const played = ctx.scene("bowser-caged", {
+      score: "solve", heading: "התהום", text: "הכלוב התלוי", color: "warm", duration: CAGE.end + 2,
+      complete: () => S.fate && S.fate.phase !== "cage",
+      finish: () => { if (S.fate && S.fate.phase === "cage") { S.fate.t = CAGE.end; cageAt(S.fate, ctx); endCage(ctx); } },
+      frame: () => cageFrame()
+    });
+    if (!played) cageAt(F, ctx);
+  }
+  // where the bottom of the cage is at a moment of CAGE, and how it swings
+  function cageBottom(t) {
+    if (t < CAGE.release) return HANG.high;
+    if (t < CAGE.slam) { const u = (t - CAGE.release) / (CAGE.slam - CAGE.release); return lerp(HANG.high, HANG.low, u * u); }
+    if (t < CAGE.hoist) return HANG.low;
+    return lerp(HANG.low, HANG.hang, smooth(CAGE.hoist, CAGE.up, t));
+  }
+  function cageAt(F, ctx) {
+    const t = F.t, bottom = cageBottom(t), up = dirAt(HANG.s, HANG.l);
+    if (!F.slammed && t >= CAGE.slam) {                         // round him in the lava: a clang, a splash
+      F.slammed = true;
+      const at = worldPos(HANG.s, HANG.l, CHASM_LAVA + 0.2);
+      ctx.Particles.spawn(at.clone().addScaledVector(up, 0.4), 0xff8a2a, 60, 7);
+      GameFx.ripple(at, up, 5, 3); GameFx.debris(at, 0xff5a1a, 10, 6, 1);
+      ctx.Audio.boom(); ctx.Audio.tone(880, 0.3, "square", 0.07, 520); ctx.shake(0.5);
+    }
+    if (t > CAGE.hoist && t < CAGE.up) {                        // the chain clanks as it pulls him up, dripping lava
+      F.clank -= 1 / 60;
+      if (F.clank <= 0) {
+        F.clank = 0.22;
+        ctx.Audio.tone(240, 0.06, "square", 0.05);
+        if (t < CAGE.hoist + 0.8) ctx.Particles.spawn(worldPos(HANG.s, HANG.l, bottom), 0xff7a24, 6, 1.5);
+      }
+    }
+    const since = t - CAGE.slam;
+    const swing = since > 0 ? 0.09 * Math.exp(-since / 2.2) * Math.sin(since * 3.1) : 0.02 * Math.sin(t * 30) * (t < CAGE.release ? 1 : 0);
+    placeCage(bottom, swing);
+    S.bowserGest = since > 0 && since < 1.4 ? { up: 1 } : null;                  // caught: both arms up
+    if (since > 0) placeInCage(Math.max(LAVA_UP, bottom + HANG.floor), swing);   // inside it once it is round him
+    else smallIdle();
+  }
+  function endCage(ctx) {
+    const F = S.fate;
+    if (F.phase !== "cage") return;
+    F.phase = "hung"; F.t = 0; S.bowserGest = null;
+    startHanging(ctx);
+  }
+  // his cage hangs over the chasm, swinging a little, for the rest of the star
+  function updateHung(dt) {
+    const F = S.fate;
+    F.t += dt;
+    const swing = 0.03 * Math.sin(S.t * 1.7) + 0.05 * Math.exp(-F.t / 2) * Math.sin(F.t * 3.1);
+    placeCage(HANG.hang, swing);
+    placeInCage(HANG.hang + HANG.floor, swing);
+  }
+  // the cage (and the chain up to the crane) with its bottom at h, swung by `swing` radians toward the edge
+  function placeCage(h, swing) {
+    if (!S.hangCage) return;
+    const len = HANG.anchorH - (h + HANG.top + 0.3), ds = Math.sin(swing) * len;
+    placeAt(S.hangCage, HANG.s + ds, HANG.l, h + (1 - Math.cos(swing)) * len, LAYOUT.edge.s - 4, 0);
+    S.hangCage.rotateX(-swing);
+    const top = new V3(0, HANG.top + 0.3, 0).applyQuaternion(S.hangCage.quaternion).add(S.hangCage.position);
+    const span = S.craneTip.clone().sub(top), n = span.length();
+    S.chain.position.copy(top);
+    S.chain.quaternion.setFromUnitVectors(_yAxis, span.divideScalar(n));
+    S.chain.scale.set(1, n, 1);
+    S.chainLen = n;
+  }
+  const _yAxis = new V3(0, 1, 0);
+  function placeInCage(feet, swing) {
+    const len = HANG.anchorH - (feet - HANG.floor + HANG.top + 0.3), ds = Math.sin(swing) * len;
+    placeAt(bowser, HANG.s + ds, HANG.l, feet, LAYOUT.edge.s - 4, 0);
+    bowser.rotateX(-swing);
+    bowser.inner.rotation.set(0, 0, 0);
+  }
+  // the shots: low in the chasm from the side as he comes up; closer while he talks; wide for the cage
+  const edgeLook = () => worldPos(HANG.s, HANG.l, 0.4);
+  function shrinkFrame() {
+    const t = S.fate ? S.fate.t : 0, k = smooth(SHRINK.bubble, SHRINK.end, t);
+    const pos = worldPos(HANG.s - 1.2 - 1.4 * k, HANG.l + 8.5 - 3 * k, 0.15 + 0.2 * k);
+    return { pos, look: worldPos(HANG.s, HANG.l, CHASM_LAVA + 1 - 0.3 * k), cut: true, clearanceLook: edgeLook() };
+  }
+  function smallShot(t) {
+    const pos = worldPos(HANG.s - 3.6 + 0.15 * Math.min(t, 3), HANG.l + 2.4, 0.1);
+    return { pos, look: worldPos(HANG.s, HANG.l, LAVA_UP + 0.8), clearanceLook: edgeLook() };
+  }
+  function cageFrame() {
+    // from the side, over the chasm (it runs round the moon): the cage high up and he small in the
+    // lava below it, then the cage as it comes up, a little closer
+    const t = S.fate ? S.fate.t : 0, bottom = cageBottom(t);
+    const both = (bottom + HANG.top / 2 + LAVA_UP + 0.6) / 2, k = smooth(CAGE.hoist, CAGE.end, t);
+    const look = worldPos(HANG.s, HANG.l, t < CAGE.slam ? both : bottom + 1.6);
+    const pos = worldPos(HANG.s - 2.5 + 0.5 * k, HANG.l + 13 - 4 * k, 1.2 + 0.4 * k);
+    return { pos, look, cut: true, clearanceLook: edgeLook() };
+  }
+
   // the splash when he falls into the chasm: glowing drops, molten chunks, a cloud of smoke, a hiss and his roar
   const CHASM_LAVA = -3, BURN_SINK = 3.6;                  // the chasm's lava sheet (buildLava); how fast he sinks in it
   const _burnDir = new V3();
@@ -2334,7 +2612,8 @@ const FurnaceMoon = (() => {
     const k = smooth(0.38, 1, S.savedT), land = E.s - 1.5;
     J.s = lerp(S.rescueS, land, k);
     J.h = lerp(S.rescueH, terrainH(land, E.l), smooth(0, 0.38, S.savedT)) + 0.32 * Math.sin(Math.PI * k);
-    placeAt(jr.g, J.s, 0, J.h, S.savedT < 2 ? hs : E.s + 10, S.savedT < 2 ? hl : 6);
+    if (S.jrFace) placeAt(jr.g, J.s, 0, J.h, S.jrFace.s, S.jrFace.l);              // the one he talks to (issue #149)
+    else placeAt(jr.g, J.s, 0, J.h, S.savedT < 2 ? hs : E.s + 10, S.savedT < 2 ? hl : 6);
     jr.brush.visible = S.savedT > 1.6;
     if (S.savedT > 1.7 && !S.thanked) {                  // up on the ledge, brush in hand: they talk (issue #117)
       S.thanked = true;
@@ -2350,20 +2629,25 @@ const FurnaceMoon = (() => {
           }
           faceHero(ctx, jrHead());
         },
+        // issue #149: his father hangs small in his own cage over the chasm, and the three of them talk
         lines: [
-          { who: "jr", text: "אתה… הצלת אותי? אחרי כל מה שעשיתי?", jr: "shy" },
-          { who: "hero", text: "אנחנו לא משאירים אף אחד מאחור.", hero: "wide", jr: "shy" },
-          { who: "bowser", voice: true, text: "ג׳וניור… אני אחזור בשבילך!", jr: "point" },
-          { who: "jr", text: "אני אצייר גם לך דרך הביתה, אבא!", jr: "wave" },
+          { who: "bowserSmall", text: "ג׳וניור! אל תדאג, הכול בשליטה! זה… זה הכלוב שלי. אני בניתי אותו!", bowser: "fist", jr: "shy", jrFace: "cage" },
+          { who: "jr", text: "אבא, אמרת לי שמריו הוא האויב. אז למה הוא חזר בשבילי?", jr: "shy", jrFace: "cage" },
+          { who: "bowserSmall", text: "כי… כי הוא… אממ…", bowser: "down", jrFace: "cage" },
+          { who: "bowserSmall", text: "תגיד לו תודה, ג׳וניור.", bowser: "down", jrFace: "cage" },
+          { who: "jr", text: "תודה, מריו. ומה יהיה עם אבא שלי?", jr: "shy", jrFace: "hero" },
+          { who: "hero", text: "זה תלוי בו.", jrFace: "hero" },
+          { who: "bowserSmall", text: "תלוי בי?! אני תלוי פה בשרשרת!", bowser: "fist", jrFace: "hero" },
+          { who: "jr", text: "אני אצייר גם לך דרך הביתה, אבא. כשתהיה מוכן.", jr: "wave", jrFace: "cage" },
           { who: "hero", text: "קדימה, כולם הביתה!", hero: "up", jr: "up", friends: "up", start: () => Characters.cheer() }
         ],
         frame(i, t) {
-          if (i === 0 || i === 3) return sideShot(jrHead(), heroHead(ctx), i ? -3.4 : 3.4, 0.5, 1.6, 0.2);
-          if (i === 1) return sideShot(heroHead(ctx), jrHead(), 3.6, 0.5, 1.6, 0.2);
-          if (i === 2) {                                   // from over the chasm, up at him on the edge as he hears his father below
-            const h = terrainH(E.s - .5, E.l);
-            return { pos: worldPos(E.s + 5 + 0.1 * t, E.l + 3, h + 0.8), look: jrHead() };
-          }
+          const h = terrainH(E.s - .5, E.l);
+          if (i === 0 || i === 6) return { pos: worldPos(E.s - 1.2, 3.2, h + 1.7), look: bowserHead() };           // from the edge, over his son's shoulder
+          if (i === 2 || i === 3) return { pos: worldPos(HANG.s - 3.6 + 0.08 * t, HANG.l + 1.1, 0.8), look: bowserHead() };   // close on him through the bars, his head down
+          if (i === 1 || i === 7) return { pos: worldPos(E.s + 1.9, 2.4, h + 1.1), look: jrHead() };              // from over the chasm, at the son's face
+          if (i === 4) return sideShot(jrHead(), heroHead(ctx), 3.4, 0.5, 1.6, 0.2);
+          if (i === 5) return sideShot(heroHead(ctx), jrHead(), 3.6, 0.5, 1.6, 0.2);
           return sideShot(heroHead(ctx), jrHead(), 7, 1.6, -1.5);
         }
       });
@@ -2575,6 +2859,9 @@ const FurnaceMoon = (() => {
     get bowser() { return Object.assign({}, S.bowser); }, get cages() { return S.cages.slice(); }, get freed() { return Object.assign({}, S.freed); },
     get lit() { return S.lit; }, get marked() { return S.marked; }, get delivered() { return S.delivered; }, get slabsUp() { return S.slabsUp; },
     get shield() { return S.shieldT; }, get final() { return S.final; }, get beaten() { return S.beaten; }, get hanging() { return S.hanging; },
+    kickTimes: KICK,
+    get fate() { return S.fate && { phase: S.fate.phase, t: S.fate.t }; },
+    get hang() { return { s: HANG.s, l: HANG.l, r: HANG.r, top: HANG.top, floor: HANG.floor, lava: CHASM_LAVA, cage: S.hangCage, chain: S.chain, chainLen: S.chainLen, glow: S.glow || 0, mouth: S.mouthGlow.material.opacity }; },
     get saved() { return S.saved; }, get won() { return S.won; }, get wave() { return S.wave && Object.assign({}, S.wave); },
     get fake() { return S.fake.map(f => Object.assign({}, f)); }, get wallGone() { return wallSolid.gone; },
     get checkpoint() { return LAYOUT.checkpoints[S.cp].name; }, get splits() { return S.splits; },

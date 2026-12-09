@@ -350,7 +350,7 @@ const H = require("./harness");
   // the ending: his son hangs on the edge, the hero reaches out, the road home, the victory screen
   r = await ev(() => {
     const d = window.__dbg, f = d.FurnaceMoon.debug, E = f.layout.edge;
-    for (let i = 0; i < 60 * 8 && !f.hanging; i++) d.step(1);   // the 720 kick runs 6.3 s
+    for (let i = 0; i < 60 * 25 && !f.hanging; i++) d.step(1);   // the 720 kick (8 s), then he shrinks and his cage takes him (issue #149, 10 s)
     const j = f.jr;
     const hanging = f.hanging && f.models().jr.visible && j.s > f.layout.chasm.s0 &&
       j.h > f.terrainH(j.s, j.l) && j.h < f.terrainH(E.s, E.l);

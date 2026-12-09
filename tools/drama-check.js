@@ -411,17 +411,21 @@ async function openPaused(query) {
 
     const end = await finale.evaluate(({ d, f, E, cost, step }) => {
       let frames = 0, firstAfter = null;
-      while (Drama.locked && frames < 600) {
+      const seen = [];
+      while (Drama.locked && frames < 1500) {
         step(1); frames++;
         if (firstAfter === null && Drama.id !== "boss-falls") firstAfter = Drama.id || "unlocked";
+        if (Drama.id && seen[seen.length - 1] !== Drama.id) seen.push(Drama.id);
       }
       d.place(E.s - 4, 0, f.terrainH(E.s - 4, 0) + .05);
       const feet = d.P.pos.clone();
       d.keys.KeyW = true; d.step(12); d.keys.KeyW = false;
-      return { frames, firstAfter, hanging: f.hanging, canMove: d.P.pos.distanceTo(feet) > .15, cost };
+      return { frames, firstAfter, seen, hanging: f.hanging, canMove: d.P.pos.distanceTo(feet) > .15, cost };
     });
-    c.ok("the hanging scene follows immediately and hands control back by 9 s",
-      end.firstAfter === "at-the-edge" && end.hanging && end.canMove && end.frames < 540, end);
+    // issue #149: he comes up small, says his two words, his cage takes him; then his son hangs at the edge
+    c.ok("he shrinks, talks, is caged, then the hanging scene, and control comes back by 15 s",
+      end.firstAfter === "bowser-shrinks" && end.seen.join() === "boss-falls,bowser-shrinks,bowser-small,bowser-caged,at-the-edge" &&
+      end.hanging && end.canMove && end.frames < 900, end);
     c.ok("the cinematic frames stay within 350 calls and 350k triangles",
       end.cost.calls <= 350 && end.cost.triangles <= 350000, end.cost);
     await finale.dispose();
