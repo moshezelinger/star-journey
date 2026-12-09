@@ -189,9 +189,65 @@ const Bot = require("./ability-bot");
       return document.querySelector("#shards").textContent;
     });
     c.ok("near a zone the HUD counts its coins", /1\/5/.test(hud) && hud.includes("נווה המדבר"), hud);
+    const hidden = await page.evaluate(() => { const b = document.querySelector("#tuneGifts"); return !b || b.offsetParent === null; });
+    c.ok("in a normal game the test button for all abilities is not shown", hidden, hidden);
     c.ok("no page errors", !h.errors.length, h.errors);
   } finally {
     await h.close();
+  }
+
+  // the test button in the tuning panel (?tune) and ?abilities=all (Moshe, 9.12.2026): all of star 1's
+  // abilities at once, without the coins; the same bot then crosses the first passage
+  const crossFirst = () => {
+    const d = __dbg, W = d.WindGardens.debug, L = W.layout, edge = L.gaps[0].s0;
+    d.place(edge - 3, 0, 0.8); d.step(20);
+    for (let k = 0; k < 60 * 20; k++) { const p = W.gustPhase(0); if (p.calm && p.ph - p.on < 0.2) break; d.step(1); }
+    d.keys.KeyW = true;
+    let jumped = false, t = 0, result = "air";
+    for (let k = 0; k < 60 * 6; k++) {
+      const s = W.coordsOf(d.P.pos).s;
+      if (!jumped && s >= edge - 0.25) { d.jump(); jumped = true; }
+      if (jumped) t += 1 / 60;
+      if (jumped && Math.abs(t - 0.42) < 0.009) d.jump();
+      d.step(1);
+      if (d.P.pos.distanceTo(d.active.center) - d.active.radius < -5) { result = "fell"; break; }
+      if (jumped && t > 0.2 && d.P.grounded) { result = W.coordsOf(d.P.pos).s >= L.planks[1].s0 ? "landed" : "missed"; break; }
+    }
+    d.keys.KeyW = false;
+    return result;
+  };
+  // (the open panel covers the menu's Play button: the game is started from the page)
+  const t = await H.open({ query: "?q=low&tune", play: false });
+  try {
+    await t.page.waitForFunction(() => window.__dbg?.ready, null, { timeout: 45000 });
+    await t.page.evaluate(() => { startGame(false); __dbg.pause = true; __dbg.step(5); });
+    const before = await t.page.evaluate(() => ({ gifts: __dbg.gifts, shown: document.querySelector("#tuneGifts").offsetParent !== null }));
+    await t.page.click("#tuneGifts");
+    const after = await t.page.evaluate(() => {
+      __dbg.step(2);
+      return { gifts: __dbg.gifts, jumpQueued, punch: P.punchT > 0 || punchPressed, keys: document.querySelector("#martialKeys").textContent,
+        zones: __dbg.WindGardens.debug.zones.map(z => z.open), coins: P.coins };
+    });
+    c.ok("with ?tune the test button shows, and one click opens Ember, Cyclone and the double jump",
+      before.shown && !before.gifts.ember && after.gifts.ember && after.gifts.cyclone && after.gifts.doubleJump && /X/.test(after.keys) && /C/.test(after.keys), { before, after });
+    c.ok("the click neither jumps nor punches, and closes the zones without touching the shrine coins",
+      !after.jumpQueued && !after.punch && after.zones.every(o => !o) && after.coins === 0, after);
+    const r = await t.page.evaluate(crossFirst);
+    c.ok("after the button, with no coin taken, the bot crosses the first passage", r === "landed", r);
+    c.ok("no page errors with ?tune", !t.errors.length, t.errors);
+  } finally {
+    await t.close();
+  }
+  const a = await H.open({ query: "?q=low&abilities=all" });
+  try {
+    const r = await a.page.evaluate(() => ({ gifts: __dbg.gifts, air: __dbg.P.airJumps, shown: !!document.querySelector("#tuneGifts")?.offsetParent }));
+    const cross = await a.page.evaluate(crossFirst);
+    const again = await a.page.evaluate(() => { resetGame(); state = S.PLAYING; __dbg.step(3); return __dbg.gifts.doubleJump; });
+    c.ok("?abilities=all opens all three on load and after a new journey, and the bot crosses the first passage",
+      r.gifts.ember && r.gifts.cyclone && r.gifts.doubleJump && r.air === 1 && cross === "landed" && again, { ...r, cross, again });
+    c.ok("no page errors with ?abilities=all", !a.errors.length, a.errors);
+  } finally {
+    await a.close();
   }
   process.exitCode = c.report() ? 1 : 0;
 })().catch(e => { console.error(e); process.exitCode = 1; });

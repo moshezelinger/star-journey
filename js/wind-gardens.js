@@ -2232,6 +2232,7 @@ const WindGardens = (() => {
     worldPos, windmillView: () => worldPos(mill.hubS, 0, mill.hubH + 6), arrivalDetail, advanceMill,
     punchHit, aim, scripted, climbContact, objective, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, biome: () => bio,
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),
+    syncGifts: () => resetZones(),   // the zones after the gifts changed from outside (the test button)
     isLocked: () => S.locked,
     get layout() { return LAYOUT; }
   };

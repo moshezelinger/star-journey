@@ -13,6 +13,13 @@ The question this answers: does the player leave the route to discover the star,
 - Until then the second jump does nothing on star 1. At the start of the bridge a card says the bridge needs the double jump and sends the player back to the columns; the HUD keeps saying it ("אספו מטבעות יכולת ליד עמודי האור"). The hint that teaches the double jump at the pedestal (s 40) waits until it is earned.
 - What is earned stays for the whole journey: through falls and respawns, on every star. A new journey takes it away. A jump straight to star 2 or later (Shift+2..4, the stars menu) gives all of it, as the story has passed star 1 by then.
 
+## For quick tests
+
+Moshe asked (9.12.2026) for an optional way to get the abilities of the first star at once, for quick tests in the game:
+
+- **The tuning panel** (the ` key, or `?tune` in the URL) has a button, "All star 1 abilities": one click gives Ember, Cyclone and the double jump, as if every ability coin were taken (`grantAbilities()` in `index.html`), closes the zones and updates the HUD and the touch buttons. A child never sees it: the panel opens only with the key or the URL, and it already stops its clicks and touches from jumping or punching. That is why it is there and not on the screen of the game.
+- **`?abilities=all`** in the URL gives all three at the start of every journey, so one link goes straight to a test, with Shift+1 to Shift+4 too.
+
 ![Wind Gardens from above: the route, the three zones and their coins](frames/ability/map.png)
 
 ## The zones

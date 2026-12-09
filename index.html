@@ -1811,6 +1811,17 @@ let punchSource = null, fireTap = -1;  // remaining time after the first short t
 let comboQueued = false, comboGrace = 0, comboLast = null;   // the combo (issue #90): a queued blow, the window after a strike
 let martial = null, martialQueued = null;
 // the second jump in the air: on Wind Gardens only once the hero has earned it there (issue #114)
+// For quick tests (issue #114): every ability of star 1 at once, as if every ability coin were taken.
+// The button is in the tuning panel (` or ?tune); ?abilities=all does it at the start of each journey.
+const ABILITIES_ALL = /[?&]abilities=all\b/.test(location.search);
+function grantAbilities(quiet) {
+  GameShared.resetGifts(true);
+  P.airJumps = airJumpsMax();
+  WindGardens.syncGifts();
+  updateHud();
+  if (!quiet) toast("כל היכולות של הכוכב הראשון פתוחות: גחלת, ציקלון וקפיצה כפולה", 2400);
+}
+window.grantAbilities = grantAbilities;
 function airJumpsMax() { return levelOf(active) === WindGardens && !GameShared.gifts.doubleJump ? 0 : 1; }
 function queueMartial(name) {
   if (state === S.PLAYING && !Drama.locked && levelOf(active) && GameShared.gifts[name]) {
@@ -2387,7 +2398,7 @@ function resetGame() {
   Story.stop();
   ui.skip.classList.remove("on");
   P.hasPower = false; P.charge = 0; P.coins = 0; P.painted = false;
-  GameShared.resetGifts();               // the combos and the double jump are earned again (issue #114)
+  GameShared.resetGifts(ABILITIES_ALL);  // the combos and the double jump are earned again (issue #114), unless ?abilities=all
   villain.g.visible = false; villainPaint.visible = false;
   for (const k in LEVELS) LEVELS[k].reset({ newJourney: true });
   DayCycle.reset();                       // restart begins in the morning again

@@ -66,7 +66,8 @@ const TunePanel = (() => {
     perf.innerHTML = `<h3>Performance</h3><div id="tunePerf" class="note"></div>`;
     el.appendChild(perf);
     const stars = document.createElement("div");      // quick jump between the stars for testing (also Shift+1..4)
-    stars.innerHTML = `<h3>Jump to star</h3><div class="bar"><button data-star="0">1 Wind Gardens</button><button data-star="1">2 Basalt Mines</button><button data-star="2">3 Ink Swamp</button><button data-star="3">4 Furnace Moon</button></div><div class="note">Keyboard: Shift+1 to Shift+4.</div>`;
+    stars.innerHTML = `<h3>Jump to star</h3><div class="bar"><button data-star="0">1 Wind Gardens</button><button data-star="1">2 Basalt Mines</button><button data-star="2">3 Ink Swamp</button><button data-star="3">4 Furnace Moon</button></div><div class="note">Keyboard: Shift+1 to Shift+4.</div>
+      <h3>Abilities (issue #114)</h3><div class="bar"><button data-a="gifts" id="tuneGifts">All star 1 abilities</button></div><div class="note">Ember, Cyclone and the double jump at once, as if every ability coin were taken. In the URL: ?abilities=all</div>`;
     el.appendChild(stars);
     const day = document.createElement("div");
     day.innerHTML = `<h3>Time of day</h3><div id="tuneDay" class="note"></div><div class="bar">
@@ -101,6 +102,7 @@ const TunePanel = (() => {
       if (b.dataset.a === "defaults") { TUNE.clear(); for (const g in TUNE_DEFAULTS) Object.assign(TUNE[g], TUNE_DEFAULTS[g]); inputs.forEach(f => f()); }
       if (b.dataset.a === "copy") { const txt = JSON.stringify(TUNE, null, 2); try { navigator.clipboard.writeText(txt); b.textContent = "Copied"; } catch (err) { prompt("Values", txt); } }
       if (b.dataset.a === "close") toggle(false);
+      if (b.dataset.a === "gifts" && window.grantAbilities) window.grantAbilities();
     });
     gear = document.createElement("button"); gear.id = "tuneGear"; gear.textContent = "⚙";
     gear.addEventListener("click", e => { e.stopPropagation(); toggle(); });
