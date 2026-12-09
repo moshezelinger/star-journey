@@ -1563,7 +1563,8 @@ function poseMartial(b, rest, action) {
       _cT.z += pivot * (1 - Math.cos(heel) * Math.cos(toeYaw));
       _cT.applyMatrix4(player.matrixWorld);
       const radius = P.pos.distanceTo(active.center);
-      const ground = FurnaceMoon.query(_cT, radius - active.radius).radius;
+      // the ground of the star the hero is on: the combos work on every star (issue #114)
+      const ground = (levelOf(active) || FurnaceMoon).query(_cT, radius - active.radius).radius;
       if (Number.isFinite(ground)) _cT.addScaledVector(P.up, clamp(ground - radius, -.10, .10));
     } else _cT.applyMatrix4(player.matrixWorld);
     _cP.set(sign * .28, .16, 1).applyAxisAngle(HERO_UP, yaw).applyQuaternion(_cq);
