@@ -14,7 +14,8 @@ function instancesOf(group, fn) {
   group.updateMatrixWorld(true);
   let k = 0;
   group.traverse(o => {
-    if (!o.isInstancedMesh) return;
+    // the ability coins (issue #114) and the ladder's rungs, which turn with the blade, are no scenery
+    if (!o.isInstancedMesh || o.userData.pickup || o.userData.turns) return;
     for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, M); p.setFromMatrixPosition(M).applyMatrix4(o.matrixWorld); fn(o, k, p); }
     k++;
   });

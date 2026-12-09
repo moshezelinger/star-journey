@@ -323,7 +323,7 @@ body.story-scene #storyCueCard { padding-left: 160px; padding-right: 160px; }   
     <button type="button" data-martial="cyclone" aria-label="קומבו ציקלון">ציקלון</button>
   </div>
   <button id="camReset" title="איפוס מצלמה">&#10227;</button>
-  <div id="controlsHint">תנועה: WASD · קפיצה: מקש רווח (ושוב באוויר)<br>אגרוף: J או F (3 לחיצות לשילוב) · סיבוב מצלמה: גרירה · תקריב: גלגלת · איפוס מצלמה: R<span id="martialKeys" hidden><br>קומבו גחלת: X · קומבו ציקלון: C</span></div>
+  <div id="controlsHint">תנועה: WASD · קפיצה: מקש רווח<span id="doubleKeys" hidden> (ושוב באוויר)</span><br>אגרוף: J או F (3 לחיצות לשילוב) · סיבוב מצלמה: גרירה · תקריב: גלגלת · איפוס מצלמה: R<span id="martialKeys" hidden></span></div>
 </div>
 <div id="fade"></div>
 <button type="button" id="skip" title="דילוג על הסצנה (Esc)">דילוג על הסצנה</button>
@@ -1707,6 +1707,7 @@ const ui = {
   punchBtn: document.getElementById("punchBtn"),
   martialButtons: document.getElementById("martialButtons"),
   martialKeys: document.getElementById("martialKeys"),
+  doubleKeys: document.getElementById("doubleKeys"),
   camReset: document.getElementById("camReset"),
   fade: document.getElementById("fade"),
   skip: document.getElementById("skip"),
@@ -1752,8 +1753,12 @@ function updateHud() {
   } else {
     ui.shards.textContent = "⭐ " + active.collected + " / " + active.total;
   }
-  const hasMartial = levelOf(active) === FurnaceMoon && FurnaceMoon.abilities().martial;
-  ui.martialButtons.hidden = ui.martialKeys.hidden = !hasMartial;
+  // the combos and the double jump the hero has earned on Wind Gardens (issue #114), on every star
+  const gifts = GameShared.gifts, playing = !!levelOf(active);
+  ui.martialButtons.hidden = ui.martialKeys.hidden = !playing || !(gifts.ember || gifts.cyclone);
+  for (const b of ui.martialButtons.querySelectorAll("[data-martial]")) b.hidden = !gifts[b.dataset.martial];
+  ui.martialKeys.innerHTML = (gifts.ember ? "<br>קומבו גחלת: X" : "") + (gifts.cyclone ? (gifts.ember ? " · " : "<br>") + "קומבו ציקלון: C" : "");
+  ui.doubleKeys.hidden = !gifts.doubleJump;
   ui.planetTitle.textContent = active.label;
   ui.planetRegion.textContent = cosmos ? Cosmos.sectors[activeIndex].name : "";
 }
@@ -1804,8 +1809,10 @@ let punchHeld = false, punchReleased = false, punchPressed = false;
 let punchSource = null, fireTap = -1;  // remaining time after the first short tap
 let comboQueued = false, comboGrace = 0, comboLast = null;   // the combo (issue #90): a queued blow, the window after a strike
 let martial = null, martialQueued = null;
+// the second jump in the air: on Wind Gardens only once the hero has earned it there (issue #114)
+function airJumpsMax() { return levelOf(active) === WindGardens && !GameShared.gifts.doubleJump ? 0 : 1; }
 function queueMartial(name) {
-  if (state === S.PLAYING && !Drama.locked && levelOf(active) === FurnaceMoon && FurnaceMoon.abilities().martial) {
+  if (state === S.PLAYING && !Drama.locked && levelOf(active) && GameShared.gifts[name]) {
     martialQueued = name;
     Audio.resume();
   }
@@ -2005,7 +2012,7 @@ function teleportPlayer(pos, forward) {
   const up = surfaceUp(pos, active);
   P.pos.copy(pos); P.vel.set(0, 0, 0); P.up.copy(up); P.grounded = true;
   P.armLiftR = P.armLiftL = P.armBalance = 0;
-  P.airJumps = 1; P.punchT = 0;
+  P.airJumps = airJumpsMax(); P.punchT = 0;
   camDir.copy(projectTangent(forward, up)); P.face.copy(camDir); camUp.copy(up);
   player.position.copy(pos); orientPlayer(up, camDir, 1);
   // A checkpoint can be far from the last shot. Cut to the new position under
@@ -2346,7 +2353,7 @@ function landOnPlanet(index, dirOverride) {
   P.up.copy(dir);
   P.grounded = true;
   P.armLiftR = P.armLiftL = P.armBalance = 0;
-  P.airJumps = 1; P.punchT = 0; P.climbing = false; P.cine = null;
+  P.airJumps = airJumpsMax(); P.punchT = 0; P.climbing = false; P.cine = null;
   resetPunchInput();
   camDir.copy(projectTangent(new THREE.Vector3(0, 0, 1), P.up));
   camUp.copy(P.up);
@@ -2379,6 +2386,7 @@ function resetGame() {
   Story.stop();
   ui.skip.classList.remove("on");
   P.hasPower = false; P.charge = 0; P.coins = 0; P.painted = false;
+  GameShared.resetGifts();               // the combos and the double jump are earned again (issue #114)
   villain.g.visible = false; villainPaint.visible = false;
   for (const k in LEVELS) LEVELS[k].reset({ newJourney: true });
   DayCycle.reset();                       // restart begins in the morning again
@@ -2404,8 +2412,8 @@ function enterPlay() {
   applySky();
   ui.hud.classList.add("on");
   hint(isTouch
-    ? "זוזו בעזרת הג׳ויסטיק השמאלי. לחצו פעמיים על קפיצה כדי לקפוץ שוב באוויר.\nלחצו על אגרוף כדי לשבור ארגזים."
-    : "לתנועה: WASD. לקפיצה: מקש רווח, ושוב באוויר לקפיצה כפולה.\nלאגרוף: J או F.", 8000);
+    ? "זוזו בעזרת הג׳ויסטיק השמאלי ולחצו על קפיצה כדי לקפוץ.\nלחצו על אגרוף כדי לשבור ארגזים."
+    : "לתנועה: WASD. לקפיצה: מקש רווח.\nלאגרוף: J או F.", 8000);
 }
 
 // Quick jump to any star (for play-testing): the menu row, the tuning panel, or Shift+1..4 in the game.
@@ -2423,6 +2431,7 @@ function goToStar(i) {
   P.health = 3; P.invuln = 0; P.charge = 0;
   P.hasPower = i >= 2;
   P.painted = i === 2;
+  if (i >= 1) GameShared.resetGifts(true);   // past star 1 the hero has its combos and double jump (issue #114)
   landOnPlanet(i);
   state = S.PLAYING;
   hintOff();
@@ -3137,11 +3146,11 @@ function updatePlaying(dt) {
   let moving = moveDir.lengthSq() > 0.001;
   if (moving) moveDir.normalize();
 
-  if (martial && (wg !== FurnaceMoon || !ab.martial || jumpQueued || punchPressed || punchQueued)) martial = null;
-  if (martialQueued && !martial && ab?.martial && P.grounded && P.vel.dot(up) <= 0.01 && P.punchT <= 0 && !punchHeld && !jumpQueued) {
-    const chain = MartialCombos[martialQueued];
+  if (martial && (!wg || !GameShared.gifts[martial.name] || jumpQueued || punchPressed || punchQueued)) martial = null;
+  if (martialQueued && !martial && wg && GameShared.gifts[martialQueued] && P.grounded && P.vel.dot(up) <= 0.01 && P.punchT <= 0 && !punchHeld && !jumpQueued) {
+    const name = martialQueued, chain = MartialCombos[name];
     resetPunchInput();
-    martial = { chain, index: 0, move: chain[0], time: 0, weight: 0, hit: false, launched: false };
+    martial = { name, chain, index: 0, move: chain[0], time: 0, weight: 0, hit: false, launched: false };
     const face = moving ? moveDir : (P.face.lengthSq() ? P.face : camDir);
     P.face.copy(wg.aim(P, projectTangent(face, up), up));
     P.punchDir.copy(P.face);
@@ -3241,7 +3250,7 @@ function updatePlaying(dt) {
   if (jumpQueued) {
     if (P.grounded || P.coyote > 0) {
       vRad.copy(up).multiplyScalar(P.jump * jumpScale);
-      P.grounded = false; P.coyote = 0; P.airJumps = 1;
+      P.grounded = false; P.coyote = 0; P.airJumps = airJumpsMax();
       Audio.jump();
     } else if (P.airJumps > 0 && ab && ab.flutter) {
       // the dinosaur's flutter: a small hop, then hovering while the button is held (TUNE.flutter)
@@ -3331,7 +3340,7 @@ function updatePlaying(dt) {
       }
     }
     P.grounded = true;
-    P.airJumps = 1; P.dashed = false; P.dashT = 0;
+    P.airJumps = airJumpsMax(); P.dashed = false; P.dashT = 0;
     P.up.copy(newUp);
 
     // spring pads
@@ -3396,7 +3405,7 @@ function updatePlaying(dt) {
     if (martial === action && time >= move.keys[move.keys.length - 1][0]) {
       const next = action.chain[action.index + 1];
       martial = next && P.grounded ? {
-        chain: action.chain, index: action.index + 1, move: next,
+        name: action.name, chain: action.chain, index: action.index + 1, move: next,
         time: 0, weight: 1, hit: false, launched: false,
       } : null;
     }
@@ -3921,7 +3930,10 @@ window.__dbg = { P, camera, get camDir() { return camDir; }, WindGardens, Basalt
     P.grounded = false;
   },
   // land on a planet by index (QA: start a test on star 2 without the launch)
-  goTo(i) { clearStory(); transition = null; state = S.PLAYING; landOnPlanet(i); },
+  goTo(i) { clearStory(); transition = null; state = S.PLAYING; if (i >= 1) GameShared.resetGifts(true); landOnPlanet(i); },
+  // the abilities earned with the coins of Wind Gardens (issue #114); grant() gives all of them,
+  // for a check of something else that needs the double jump on star 1 (the bridge, a pose)
+  get gifts() { return { ...GameShared.gifts }; }, grant(v = true) { GameShared.resetGifts(v); P.airJumps = airJumpsMax(); updateHud(); },
   get punchVisual() {
     // Measured from the posed skeleton in the hero's own frame (x left, y up,
     // z forward), so the checks do not depend on how a pose is built.

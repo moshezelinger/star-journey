@@ -1,6 +1,7 @@
 "use strict";
-// Exercises the special coin and both five-move chains through game inputs.
-// Run with --shots to capture a profile of each contact from the game.
+// Exercises both five-move chains through game inputs. They are earned with the ability coins of
+// Wind Gardens (issue #114, tools/ability-check.js) and work on every star; a jump straight to
+// star 2 or later gives them. Run with --shots to capture a profile of each contact from the game.
 const H = require("./harness");
 
 const expected = {
@@ -20,15 +21,6 @@ async function openFurnace(options) {
   }
 }
 
-async function collectCoin(page) {
-  return page.evaluate(() => {
-    const d = window.__dbg, f = d.FurnaceMoon.debug, coin = f.layout.martialCoin;
-    d.place(coin.s, coin.l, f.terrainH(coin.s, coin.l));
-    d.step(8);
-    return d.FurnaceMoon.abilities().martial;
-  });
-}
-
 (async () => {
   const c = H.checker("Furnace Moon martial combos");
   const h = await openFurnace({ query: "?q=low&fx=-slowmo", viewport: { width: 840, height: 480 } });
@@ -45,26 +37,17 @@ async function collectCoin(page) {
       window.martialKey = code => document.body.dispatchEvent(new KeyboardEvent("keydown", { code, bubbles: true }));
       window.martialStage();
     });
-    const locked = await page.evaluate(() => {
-      martialKey("KeyX"); __dbg.step(3);
-      return martial === null && document.querySelector("#martialKeys").hidden;
+    const reward = await page.evaluate(() => {
+      const f = __dbg.FurnaceMoon.debug;
+      return { gifts: __dbg.gifts, keys: document.querySelector("#martialKeys").textContent, glowing: f.splits.some(s => s.name === "martial") };
     });
-    c.ok("both combos are locked on arrival", locked);
-
+    c.ok("on the Furnace Moon both combos are there from the start, with no glowing coin", reward.gifts.ember && reward.gifts.cyclone && /X/.test(reward.keys) && /C/.test(reward.keys), reward);
     const ordinary = await page.evaluate(() => {
       const f = __dbg.FurnaceMoon.debug, [s, l] = f.layout.shoreCoins[0];
       __dbg.place(s, l, f.terrainH(s, l)); __dbg.step(2);
-      return [f.coins, P.coins, __dbg.FurnaceMoon.abilities().martial];
+      return [f.coins, P.coins];
     });
-    c.ok("a regular coin still counts toward the shrine", ordinary.join() === "1,1,false", ordinary);
-
-    c.ok("the glowing coin unlocks both combos", await collectCoin(page));
-    const reward = await page.evaluate(() => {
-      const f = __dbg.FurnaceMoon.debug;
-      __dbg.step(6);
-      return [f.coins, P.coins, f.splits.filter(s => s.name === "martial").length, document.querySelector("#martialKeys").hidden];
-    });
-    c.ok("one unlock, with shrine currency and the controls intact", reward.join() === "1,1,1,false", reward);
+    c.ok("a regular coin still counts toward the shrine", ordinary.join() === "1,1", ordinary);
 
     for (const [name, code] of [["ember", "KeyX"], ["cyclone", "KeyC"]]) {
       await page.evaluate(code => {
@@ -151,15 +134,36 @@ async function collectCoin(page) {
       __dbg.jump(); __dbg.step(1);
       const canceled = martial === null && !P.grounded;
       __dbg.FurnaceMoon.respawn(P, wgEnv, false);
-      const afterRespawn = FurnaceMoon.abilities().martial;
-      __dbg.goTo(2); martialKey("KeyC"); __dbg.step(1);
-      const onlyFurnace = martial === null && document.querySelector("#martialKeys").hidden;
-      __dbg.goTo(3);
-      FurnaceMoon.reset({ newJourney: true });
-      updateHud();
-      return { canceled, afterRespawn, onlyFurnace, reset: !FurnaceMoon.abilities().martial };
+      const afterRespawn = __dbg.gifts.ember && __dbg.gifts.cyclone;
+      return { canceled, afterRespawn };
     });
-    c.ok("jump takes control back, the unlock survives respawn, and a new journey resets it", Object.values(result).every(Boolean), result);
+    c.ok("jump takes control back, and the combos survive a respawn", Object.values(result).every(Boolean), result);
+
+    // every star: stars 2 and 3 on their landing, and a new journey takes them away (issue #114)
+    const stars = await page.evaluate(() => {
+      const out = {};
+      for (const [i, L] of [[1, BasaltMines], [2, InkSwamp]]) {
+        goToStar(i); __dbg.pause = true;
+        if (L.debug.skipIntro) L.debug.skipIntro();
+        __dbg.step(30); hintOff();
+        for (const [name, code] of [["ember", "KeyX"], ["cyclone", "KeyC"]]) {
+          const W = L.debug, s = 3, l = 0;
+          __dbg.place(s, l, W.terrainH(s, l) + .2); __dbg.step(30); hintOff();
+          martialKey(code); __dbg.step(1);
+          const moves = [];
+          for (let k = 0; martial && k < 400; k++) { if (moves[moves.length - 1] !== martial.move.name) moves.push(martial.move.name); __dbg.step(1); }
+          out["star" + (i + 1) + "-" + name] = moves;
+        }
+      }
+      resetGame(); state = S.PLAYING; __dbg.step(5);
+      martialKey("KeyX"); __dbg.step(2);
+      out.newJourney = martial === null && document.querySelector("#martialKeys").hidden;
+      return out;
+    });
+    for (const i of [2, 3]) for (const name of ["ember", "cyclone"]) {
+      c.ok("star " + i + ": " + name + " plays all five moves", stars["star" + i + "-" + name].join() === expected[name].join(), stars["star" + i + "-" + name]);
+    }
+    c.ok("a new journey starts on star 1 with both combos locked", stars.newJourney, stars.newJourney);
     c.ok("desktop has no page errors", !h.errors.length, h.errors);
   } finally {
     await h.close();
@@ -167,7 +171,6 @@ async function collectCoin(page) {
 
   const touch = await openFurnace({ query: "?q=low", viewport: { width: 740, height: 360 }, context: { hasTouch: true, isMobile: true } });
   try {
-    await collectCoin(touch.page);
     const r = await touch.page.evaluate(() => {
       const f = FurnaceMoon.debug;
       const buttons = document.querySelector("#martialButtons");

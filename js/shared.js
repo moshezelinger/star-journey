@@ -28,5 +28,11 @@ const GameShared = (() => {
   const wind = { direction: new THREE.Vector3(0, 0, 0), strength: 0 };
   const brake = { engaged: false };
 
-  return { surfaceUp, nearestPlanet, projectTangent, wind, brake };
+  // What the hero has earned with the ability coins of Wind Gardens (issue #114). They stay for
+  // the whole journey: only a new journey takes them away (resetGifts()), and a jump straight to
+  // star 2 or later gives all of them (resetGifts(true)), as the story has passed star 1 by then.
+  const gifts = { ember: false, cyclone: false, doubleJump: false };
+  function resetGifts(all) { for (const k in gifts) gifts[k] = !!all; }
+
+  return { surfaceUp, nearestPlanet, projectTangent, wind, brake, gifts, resetGifts };
 })();

@@ -42,9 +42,9 @@ Checks: `node tools/combat-check.js` measures the pose geometrically (fist closu
 
 ![before and after](frames/punch/power-before-after.gif)
 
-## Furnace Moon's glowing coin
+## The two five-move combos, earned on Wind Gardens
 
-The larger, pulsing coin on the far shore unlocks **Ember (X, גחלת on screen)** and **Cyclone (C, ציקלון on screen)**. On touch screens, the two buttons stand in a column left of Punch (above the controls they covered the hint card on a landscape phone). One press plays the chain. Start from the ground and use Jump or Punch to resume direct control. The reward lasts through checkpoint respawns and resets with a new journey. The eight coins for the shrine and the nine for the dash are counted separately.
+**Ember (X, גחלת on screen)** and **Cyclone (C, ציקלון on screen)** are earned with the ability coins of Wind Gardens (issue #114, `docs/ability-coins.md`): the big coin of the oasis gives Ember, the big coin of the falls gives Cyclone. From then on they work on every star (`GameShared.gifts`). A jump straight to star 2 or later gives both, as the story has passed star 1 by then. The glowing coin that gave them on the Furnace Moon is gone. On touch screens, the buttons stand in a column left of Punch (above the controls they covered the hint card on a landscape phone); each shows once its combo is earned. One press plays the chain. Start from the ground and use Jump or Punch to resume direct control. The combos last through checkpoint respawns and are lost only with a new journey. The eight coins for the shrine and the nine for the dash on the Furnace Moon are counted apart from the ability coins.
 
 | Combo | Movement order |
 | --- | --- |
@@ -53,4 +53,4 @@ The larger, pulsing coin on the far shore unlocks **Ember (X, גחלת on screen
 
 The choreography in `js/martial-combos.js` uses the existing hero rig. The stance foot pivots about the ball, joint chains reach authored ankle and wrist targets, and the jumps use the level's gravity and landing collision. Each attack checks the active limb against the target once. The ginga feint is a movement beat. The shield, vulnerable windows, and the final dash still follow the Furnace Moon encounter rules.
 
-Run `node tools/martial-check.js` for the pickup, keyboard and touch inputs, both chains, planted stance, and flight. Add `--shots` for the contact poses.
+Run `node tools/martial-check.js` for the keyboard and touch inputs, both chains on stars 2, 3 and 4, planted stance, and flight, and `node tools/ability-check.js` for earning them. Add `--shots` to martial-check for the contact poses.
