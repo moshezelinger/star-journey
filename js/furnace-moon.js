@@ -35,6 +35,7 @@ const FurnaceMoon = (() => {
     slope: { s0: 4, s1: 17, jr: { s: 11, l: -17 }, from: -14, to: 15 },
     shoreCoins: [[45, -4], [46.5, 3], [48, -1], [49.5, 5], [51, -5], [52, 1.5], [53.5, -2.5], [54.5, 4]],
     shrine: { s: 56, l: 7, cost: 8 },
+    martialCoin: { s: 55.5, l: .4 },
     pillar: { s: 77, l: 0, r: 1.8, top: 9 },
     jrLand: { s: 72.5, l: 0 },
     wall: { s: 81 },
@@ -333,6 +334,7 @@ const FurnaceMoon = (() => {
       if (s > L.lake.s0 - 5 && s < L.lake.s1 + 5 && L.bridges.some(b => Math.abs(l - b.l) < 3.5)) continue;
       if (L.shoreCoins.some(c => Math.hypot(c[0] - s, c[1] - l) < 3.5) || Math.hypot(L.shrine.s - s, L.shrine.l - l) < 4) continue;
       const rk = { s, l, h: terrainH(s, l) - 0.15, k: 0.4 + Math.pow(rand(), 2.5) * 2.2, ky: 0.6 + rand() * 0.8, rot: rand() * 6.28 };
+      if (Math.hypot(L.martialCoin.s - s, L.martialCoin.l - l) < 3.5) continue;
       rocks.push(rk);
       if (Math.abs(l) < LAYOUT.edgeL + 2 && rk.k > 0.6) addRock(s, l, 0.7 * rk.k, rk.h + 1.2 * rk.k * rk.ky);   // pebbles stay walkable
     }
@@ -888,6 +890,14 @@ const FurnaceMoon = (() => {
     if (FX.volcano) buildVolcanoes();
     buildProps();
     for (const c of LAYOUT.shoreCoins) makeCoin(c[0], c[1], terrainH(c[0], c[1]));
+    const reward = LAYOUT.martialCoin;
+    const coin = makeCoin(reward.s, reward.l, terrainH(reward.s, reward.l), "martial");
+    coin.spin.material = H.mat(0xffd46f, { emissive: 0xff8c35, emissiveIntensity: 1.5, roughness: .23, metalness: .4 });
+    coin.spin.scale.setScalar(1.45);
+    const halo = glowMesh(new THREE.TorusGeometry(.69, .036, 6, 24), 0xffbd60, .85);
+    halo.userData.noCast = true;
+    coin.spin.add(halo);
+    coin.halo = halo;
     buildCharacters();
     const keep = [S.shrine, jr.g, bowser, S.markG, S.fireShroom, S.shield, S.waveMesh, S.fireRing, S.reflection, S.wall, S.lightCone]
       .concat(S.bridgeMeshes, S.cageMeshes.map(c => c.g), S.slabMeshes, S.shroomMeshes, S.flames, S.ballMeshes, S.road, coins.map(c => c.holder), Object.values(friends));
@@ -900,7 +910,7 @@ const FurnaceMoon = (() => {
   function reset({ newJourney = false } = {}) {
     if (newJourney) ledgeSeen = false;
     S.t = 0; S.splits = []; S.cp = 0; S.hints = {}; S.coins = 0; S.slabCoins = 0;
-    S.hasDeflect = false; S.hasDash = false;
+    S.hasDeflect = false; S.hasDash = false; S.hasMartial = false;
     S.fake = LAYOUT.bridges.map(() => ({ gone: false, t: 0, steps: 0 }));
     S.wrongBridges = 0;
     S.jr = { phase: "slope", state: "idle", t: 0, hp: 3, s: LAYOUT.slope.jr.s, l: LAYOUT.slope.jr.l, h: 0, blind: 0 };
@@ -955,7 +965,17 @@ const FurnaceMoon = (() => {
 
   // ---- coins ----
   function takeCoin(c, ctx) {
-    c.taken = true; c.holder.visible = false; S.coins++;
+    c.taken = true; c.holder.visible = false;
+    if (c.tag === "martial") {
+      S.hasMartial = true;
+      split("martial");
+      ctx.Audio.collect();
+      ctx.Particles.spawn(worldPos(c.s, c.l, c.h + 1.25), 0xffc568, 18, 3.6);
+      ctx.toast(ctx.isTouch ? "נפתחו שני קומבואים! הקישו גחלת או ציקלון" : "נפתחו שני קומבואים! גחלת במקש X, ציקלון במקש C", 3800);
+      ctx.refreshHud();
+      return;
+    }
+    S.coins++;
     if (c.tag === "slab") S.slabCoins++;
     env.P.coins = (env.P.coins || 0) + 1;
     ctx.Audio.collect();
@@ -2406,10 +2426,11 @@ const FurnaceMoon = (() => {
     LAYOUT.cages.forEach((c, i) => consider(localPos(c.s, c.l, 1.2), S.cages[i] === "cracked"));
     return best || dir;
   }
-  function punchHit(P, fwd, up) {
-    const ctx = env, c = coordsAt(P.pos), hh = heightAt(P.pos);
+  function punchHit(P, fwd, up, contact) {
+    const ctx = env, c = coordsAt(P.pos);
     const m = P.pos.clone().sub(center);
     const reach = (local, r) => {
+      if (contact) return local.add(center).distanceToSquared(contact) <= 1.15 ** 2;
       const v = local.clone().sub(m), along = v.dot(fwd);
       if (along < -0.6 || along > (r || 2.6)) return false;
       if (P.punchStyle === "uppercut") {
@@ -2424,6 +2445,16 @@ const FurnaceMoon = (() => {
     if (S.hasDeflect) for (const b of S.balls) if (!b.back && reach(localPos(b.ps, b.pl, b.ph + 0.7), 3.4)) { deflect(b, ctx, up, fwd); return 1; }
     const J = S.jr;
     if (J.phase === "pillar" && J.state === "blind" && reach(localPos(J.s, J.l, J.h + 0.8), 2.8)) { hitJr(ctx, up, fwd); return 1; }
+    if (contact) {
+      // Combos can meet the vulnerable fighter and paint balls. The main
+      // boss's armored body can take a physical contact without opening a phase.
+      const Bw = S.bowser;
+      if (!S.caged || S.beaten) return 0;
+      if (worldPos(Bw.s, Bw.l, floorAt(Bw.s, Bw.l, 4) + 1.2).distanceToSquared(contact) > 1.55 ** 2) return 0;
+      Dust.impact(contact, up, fwd, .85);
+      ctx.Audio.tone(160, .10, "triangle", .13);
+      return 1;
+    }
     if (J.phase === "hang" && !S.saved && dist(c.s, c.l, LAYOUT.edge.s, LAYOUT.edge.l) < 2.8) { reachOut(ctx); return 1; }
     for (let i = 0; i < LAYOUT.cages.length; i++) {
       const cg = LAYOUT.cages[i];
@@ -2486,7 +2517,11 @@ const FurnaceMoon = (() => {
     updateBeaten(dt, ctx, c.s, c.l);
     poseBowser(dt);
     for (const co of coins) if (!co.taken && !co.hidden) {
-      co.spin.rotation.y += dt * 3;
+      co.spin.rotation.y += dt * (co.halo ? 2.4 : 3);
+      if (co.halo) {
+        co.spin.position.y = 1.25 + .14 * Math.sin(S.t * 3);
+        co.halo.material.opacity = .66 + .19 * Math.sin(S.t * 5);
+      }
       if (Math.hypot(c.s - co.s, c.l - co.l) < 1.2 && Math.abs(hh - co.h - 0.6) < 1.6) takeCoin(co, ctx);
     }
     updateHints(ctx, c.s, c.l);
@@ -2537,7 +2572,7 @@ const FurnaceMoon = (() => {
   }
   function dayAxis() { const a = dirAt(70, 0), b = dirAt(71, 0); return { up: a, forward: b.sub(a) }; }
   function avatar() { return null; }
-  function abilities() { return { dash: !!S.hasDash }; }
+  function abilities() { return { dash: !!S.hasDash, martial: !!S.hasMartial }; }
 
   function objective() {
     if (S.won || S.saved) return "חוזרים הביתה יחד!";
