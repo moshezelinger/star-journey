@@ -18,7 +18,7 @@ Desktop controls: `WASD` or arrows move, `Space` jumps (press again in the air),
 | -15..20 | Landing meadow, flags, the brother's lantern beam on the horizon | Find the goal |
 | 22 | Punch crate | Punch |
 | 34 | Mushroom walker, alone on flat ground | Step aside, punch it |
-| 40..46 | Stone pedestal, 3.4 high | Double jump (single jump tops out at 2.76) |
+| 40..46 | Stone pedestal, 3.4 high | Double jump (single jump tops out at 2.76), once it is earned (below) |
 | 50 | Winged winged turtle, alone in an open meadow | Shadow telegraphs the dive; punch it while dazed |
 | 57..66 | Training trench, 3 deep, net floor | Safe place to miss; walk or jump out |
 | 66..69 | Wind path with cloth flags | Read the wind |

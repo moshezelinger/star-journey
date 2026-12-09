@@ -955,7 +955,8 @@ const FurnaceMoon = (() => {
 
   // ---- coins ----
   function takeCoin(c, ctx) {
-    c.taken = true; c.holder.visible = false; S.coins++;
+    c.taken = true; c.holder.visible = false;
+    S.coins++;
     if (c.tag === "slab") S.slabCoins++;
     env.P.coins = (env.P.coins || 0) + 1;
     ctx.Audio.collect();
@@ -2406,10 +2407,11 @@ const FurnaceMoon = (() => {
     LAYOUT.cages.forEach((c, i) => consider(localPos(c.s, c.l, 1.2), S.cages[i] === "cracked"));
     return best || dir;
   }
-  function punchHit(P, fwd, up) {
-    const ctx = env, c = coordsAt(P.pos), hh = heightAt(P.pos);
+  function punchHit(P, fwd, up, contact) {
+    const ctx = env, c = coordsAt(P.pos);
     const m = P.pos.clone().sub(center);
     const reach = (local, r) => {
+      if (contact) return local.add(center).distanceToSquared(contact) <= 1.15 ** 2;
       const v = local.clone().sub(m), along = v.dot(fwd);
       if (along < -0.6 || along > (r || 2.6)) return false;
       if (P.punchStyle === "uppercut") {
@@ -2424,6 +2426,16 @@ const FurnaceMoon = (() => {
     if (S.hasDeflect) for (const b of S.balls) if (!b.back && reach(localPos(b.ps, b.pl, b.ph + 0.7), 3.4)) { deflect(b, ctx, up, fwd); return 1; }
     const J = S.jr;
     if (J.phase === "pillar" && J.state === "blind" && reach(localPos(J.s, J.l, J.h + 0.8), 2.8)) { hitJr(ctx, up, fwd); return 1; }
+    if (contact) {
+      // Combos can meet the vulnerable fighter and paint balls. The main
+      // boss's armored body can take a physical contact without opening a phase.
+      const Bw = S.bowser;
+      if (!S.caged || S.beaten) return 0;
+      if (worldPos(Bw.s, Bw.l, floorAt(Bw.s, Bw.l, 4) + 1.2).distanceToSquared(contact) > 1.55 ** 2) return 0;
+      Dust.impact(contact, up, fwd, .85);
+      ctx.Audio.tone(160, .10, "triangle", .13);
+      return 1;
+    }
     if (J.phase === "hang" && !S.saved && dist(c.s, c.l, LAYOUT.edge.s, LAYOUT.edge.l) < 2.8) { reachOut(ctx); return 1; }
     for (let i = 0; i < LAYOUT.cages.length; i++) {
       const cg = LAYOUT.cages[i];

@@ -4,6 +4,7 @@
 //   node tools/route-check.js            -> checks only
 //   node tools/route-check.js --shots    -> also writes tools/out/route-*.png (climb and rescue framing)
 const H = require("./harness");
+const Bot = require("./ability-bot");
 
 const STEP = 1 / 60;
 
@@ -75,6 +76,17 @@ const STEP = 1 / 60;
     };
   });
   let r;
+  // The double jump is earned with the ability coins (issue #114). Before them, every passage at
+  // its best moment falls; then the bot walks the three zones like a player (tools/ability-bot.js)
+  // and takes it, and the checks of the bridge below run with it.
+  // (passage 3 alone: a single jump right as the gust behind him begins can land, so the bridge is
+  // shut at passages 1 and 2, before island 2 is reached)
+  r = await ev(() => [0, 1].map(i => [false, true].map(back => window.__bb.attempt(i, back, "good").result)));
+  c.ok("with no ability coins the double jump is shut: passages 1 and 2 fall both ways, even at their best moment", r.flat().every(x => x !== "landed"), r);
+  await Bot.install(page);
+  r = await Bot.tour(page);
+  c.ok("the bot walks the oasis, the falls and the hills, takes 15 coins and earns Ember, Cyclone and the double jump",
+    r.zones.every(z => z.gift && z.log.every(x => x.ok)) && r.back.ok && r.gifts.doubleJump, { walked: r.zones.map(z => z.walked), gifts: r.gifts });
   const PASSES = [0, 1, 2];
   for (const back of [false, true]) for (const i of PASSES) {
     const r = await ev(([i, back]) => window.__bb.attempt(i, back, "good"), [i, back]);

@@ -5,7 +5,7 @@ const H = require("./harness");
 (async () => {
   const h = await H.open({ play: false, query: "?q=low&fx=-drama", viewport: { width: 360, height: 360 } });
   try {
-    await h.page.evaluate(() => { goToStar(0); __dbg.pause = true; });
+    await h.page.evaluate(() => { goToStar(0); __dbg.pause = true; __dbg.grant(); });   // the double jump, earned on star 1 (issue #114)
     await h.page.waitForFunction(() => __dbg.ready);
     const poses = await h.page.evaluate(() => {
       const d = __dbg;

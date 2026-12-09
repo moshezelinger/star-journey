@@ -15,6 +15,7 @@ async function run(query, tag, baseline) {
     await ev(h, () => {
       const d = window.__dbg;
       d.pause = true;
+      if (d.grant) d.grant();   // the double jump, earned with the ability coins on star 1 (issue #114)
       d.place(92, 0, 0.8); d.step(70);
       d.DayCycle.setMoment("morning"); DayCycle.apply(camera, d.P.pos, d.active.center);
       hintOff();

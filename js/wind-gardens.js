@@ -62,6 +62,17 @@ const WindGardens = (() => {
       { name: "island1", s: 0, l: 0, h: 0.4, split: false },
       { name: "island2", s: 0, l: 0, h: 0.4, split: false },
       { name: "windmill", s: 125, l: -3 }
+    ],
+    // Ability coins off the route (issue #114, docs/ability-coins.md): five small coins in each zone,
+    // then a big coin appears at its landmark and gives an ability. The hills show only once both
+    // combos are taken; their gift, the double jump, is what crosses the bridge. Points are (s, l).
+    zones: [
+      { id: "oasis", name: "נווה המדבר", gift: "ember", color: 0xffa040,
+        coins: [[-4, -20], [-10, -36], [-14, -50], [-30, -62], [-36, -46]], big: [-22, -55] },
+      { id: "falls", name: "המפל", gift: "cyclone", color: 0xc49bff,
+        coins: [[24, 20], [30, 36], [34, 54], [30, 66], [12, 62]], big: [21, 60] },
+      { id: "hills", name: "גבעות ההר", gift: "doubleJump", needs: ["ember", "cyclone"], color: 0x8fe8ff,
+        coins: [[-22, 26], [-26, 42], [-31.5, 57], [-44, 62], [-36, 66]], big: [-42.5, 64.5] }
     ]
   };
   // one entry per gap, between consecutive planks: where it starts and ends, and the lateral
@@ -390,6 +401,7 @@ const WindGardens = (() => {
       const transform = new THREE.Matrix4();
       for (let i = 0; i < RUNG_COUNT; i++) rungs.setMatrixAt(i, transform.makeTranslation(0, rungY(i), RUNG_DEPTH));
       rungs.frustumCulled = false; // r128 culls using only the source geometry
+      rungs.userData.turns = true;  // turns with the blade: no scenery (tools/biome-check.js)
       g.add(rungs);
       ladderRungMaterial = rungs.material;
       if (FX.windmill) {               // a red pennant at the tip: the one blade without a sail
@@ -1209,6 +1221,7 @@ const WindGardens = (() => {
 
     if (FX.merge) S.mergeInfo = mergeStatic([crateMesh, dummy, bladeRoot, lever.g, luigi.g, cart, goomba.g, koopa.g, koopa.shadow, tower, roof, balG, pedMesh, beam]);
 
+    buildZones();
     if (FX.clouds) buildClouds(p, rand);
 
   }
@@ -1300,6 +1313,7 @@ const WindGardens = (() => {
     S.blades = { angle: 0.5, w: TUNE.mill.bladeSpeed, state: "spin", heldT: 0 };
     S.rescued = false; S.rescueT = 0; S.locked = false; S.climb = null;
     S.hints = {};
+    resetZones();
     S.fade = 0;
     S.climbReady = false;
     S.puncherT = 0;
@@ -1815,13 +1829,176 @@ const WindGardens = (() => {
     once("combo", crateSolid.gone && Math.hypot(s - LAYOUT.dummy.s, l - LAYOUT.dummy.l) < 3.5,
       ctx.isTouch ? "מול עמוד הקש, לחצו שלוש פעמים מהר על אגרוף: ישרה, מכת וו ובעיטה." : "מול עמוד הקש, לחצו שלוש פעמים מהר על J: ישרה, מכת וו ובעיטה.");
     once("goomba", s > 28 && s < 40 && !S.goomba.dead, "גומבה מתקרב בקו ישר. זוזו הצידה ואז תנו לו אגרוף.");
-    once("double", s > 36 && s < 48, "קפצו ושוב קפצו באוויר כדי להגיע לאבן.");
+    const dj = GameShared.gifts.doubleJump;
+    once("zones", S.t > 6 && s > 2 && s < 14 && !S.zones.some(z => z.got), "עמודי האור מחוץ לשביל מסמנים מטבעות יכולת.\nאספו חמישה מטבעות באזור, ויופיע שם מטבע גדול עם יכולת חדשה.", 8000);
+    once("double", dj && s > 36 && s < 48, "קפצו ושוב קפצו באוויר כדי להגיע לאבן.");
     once("koopa", s > 44 && s < 56 && !S.koopa.dead, "קופה אורב לכם. הצל שלו מראה איפה הוא יצלול.");
     once("trench", s > 52 && s < 64, "אפשר לקפוץ מעל הפער. אם תיפלו, הרשת תתפוס אתכם.");
-    once("wind", s > 62 && s < 76, "הדגלים מראים לאן נושבת הרוח. בקפיצה היא תדחוף אתכם הצידה.");
-    once("bridge", s > gaps[0].s0 - 4.5 && s < gaps[0].s0 && Math.abs(l) < 9,
+    once("bridgeLocked", !dj && s > 60 && s < 72, "את הגשר אפשר לחצות רק בקפיצה כפולה, ועוד אין לכם אותה.\nחזרו אל עמודי האור מחוץ לשביל: בכל אזור חמישה מטבעות פותחים יכולת חדשה.", 9000);
+    if (S.hints.bridgeLocked && !S.hints.lockedHud) { S.hints.lockedHud = true; ctx.refreshHud(); }
+    once("wind", dj && s > 62 && s < 76, "הדגלים מראים לאן נושבת הרוח. בקפיצה היא תדחוף אתכם הצידה.");
+    once("bridge", dj && s > gaps[0].s0 - 4.5 && s < gaps[0].s0 && Math.abs(l) < 9,
       "על הגשר נושבים משבים. לפני כל קפיצה הסתכלו על הדגל: הוא מראה לאן הרוח תדחוף אתכם.", 7000);
     once("lever", s > 120 && s < 130, "תנו אגרוף לידית האדומה כדי לעצור את תחנת הרוח. כוונו ללהב עם הסולם הזוהר.", 8000);
+  }
+
+  // ---- ability coins (issue #114): zones off the route, each with five coins and a big one ----
+  const GIFT = {
+    ember: { name: "גחלת", color: "warm", spark: 0xffa040 },
+    cyclone: { name: "ציקלון", color: "violet", spark: 0xc49bff },
+    doubleJump: { name: "קפיצה כפולה", color: "blue", spark: 0x8fe8ff }
+  };
+  const ZONE_COINS = 5, COIN_LIFT = 1.0, BIG_LIFT = 1.5, BEAM_H = 46;
+  let zoneMesh = null;   // { coins, big, halo, beams }: one InstancedMesh each
+  const _zm = new THREE.Matrix4(), _zq = new THREE.Quaternion(), _zs = new V3(), _zp = new V3(), _zspin = new THREE.Quaternion(), _zy = new V3(0, 1, 0);
+  const zoneCenter = z => {
+    const pts = z.coins.concat([z.big]);
+    return { s: pts.reduce((a, p) => a + p[0], 0) / pts.length, l: pts.reduce((a, p) => a + p[1], 0) / pts.length };
+  };
+  LAYOUT.zones.forEach(z => { z.center = zoneCenter(z); });
+  const zoneOpen = z => !GameShared.gifts[z.gift] && (z.needs || []).every(k => GameShared.gifts[k]);
+
+  function buildZones() {
+    const n = LAYOUT.zones.length;
+    const coinGeo = new THREE.CylinderGeometry(0.45, 0.45, 0.1, 20).rotateX(Math.PI / 2);
+    const coinMat = H.mat(0xffd84a, { emissive: 0xffa000, emissiveIntensity: 0.45, roughness: 0.35, metalness: 0.3, flatShading: false });
+    const coins = new THREE.InstancedMesh(coinGeo, coinMat, n * ZONE_COINS);
+    const bigGeo = new THREE.CylinderGeometry(0.95, 0.95, 0.2, 28).rotateX(Math.PI / 2);
+    const big = new THREE.InstancedMesh(bigGeo, H.mat(0xffffff, { emissive: 0x664411, emissiveIntensity: 0.8, roughness: 0.25, metalness: 0.4, flatShading: false }), n);
+    const halo = new THREE.InstancedMesh(new THREE.TorusGeometry(1.3, 0.08, 6, 32),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), n);
+    // a column of light over each open zone, seen from the route: bright at the foot, fading upward
+    // (alpha in the vertex colours, normal blending: an additive column turned white on the bright sky)
+    const beamGeo = new THREE.CylinderGeometry(0.8, 1.2, BEAM_H, 12, 6, true).translate(0, BEAM_H / 2, 0);
+    const fade = [], pos = beamGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) { const k = 1 - pos.getY(i) / BEAM_H; fade.push(1, 1, 1, 0.6 * k * k); }
+    beamGeo.setAttribute("color", new THREE.Float32BufferAttribute(fade, 4));
+    const beams = new THREE.InstancedMesh(beamGeo,
+      new THREE.MeshBasicMaterial({ vertexColors: true, vertexAlphas: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false }), n);
+    const c = new THREE.Color();
+    LAYOUT.zones.forEach((z, i) => {
+      c.set(z.color); big.setColorAt(i, c.clone().lerp(new THREE.Color(0xffd84a), 0.45)); halo.setColorAt(i, c); beams.setColorAt(i, c);
+    });
+    for (const m of [coins, big, halo, beams]) {
+      m.frustumCulled = false;            // the instances stand far from the group's origin, the star's centre
+      m.userData.noCast = true; m.userData.noMerge = true; m.userData.pickup = true;
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      group.add(m);
+    }
+    zoneMesh = { coins, big, halo, beams };
+    // where each coin stands: on the ground as the hero walks it (the drawn triangles off the route)
+    LAYOUT.zones.forEach(z => {
+      z.coinH = z.coins.map(p => terrainH(p[0], p[1]));
+      z.bigH = terrainH(z.big[0], z.big[1]);
+    });
+    drawZones();
+  }
+
+  function resetZones() {
+    S.zones = LAYOUT.zones.map(z => {
+      const owned = !!GameShared.gifts[z.gift];
+      return { got: owned ? ZONE_COINS : 0, taken: z.coins.map(() => owned), big: owned ? "taken" : "hidden", grow: owned ? 1 : 0, open: !owned && zoneOpen(z) };
+    });
+    S.nearZone = -1;
+    if (zoneMesh) drawZones();
+  }
+
+  // place one instance: at (s, l), h over the base sphere, upright, turned by `spin` about its up
+  function zoneMatrix(s, l, h, spin, scale) {
+    const dir = dirAt(s, l), fr = frameAt(dir);
+    _zq.setFromRotationMatrix(_zm.makeBasis(fr.r, fr.u, fr.f.clone().negate()));
+    if (spin) _zq.multiply(_zspin.setFromAxisAngle(_zy, spin));
+    return _zm.compose(_zp.copy(dir).multiplyScalar(R + h), _zq, _zs.setScalar(scale));
+  }
+  function drawZones() {
+    if (!zoneMesh || !S.zones) return;
+    const t = S.t || 0, { coins, big, halo, beams } = zoneMesh;
+    LAYOUT.zones.forEach((z, i) => {
+      const st = S.zones[i];
+      z.coins.forEach((p, k) => {
+        const on = st.open && !st.taken[k];
+        coins.setMatrixAt(i * ZONE_COINS + k, zoneMatrix(p[0], p[1], z.coinH[k] + COIN_LIFT + 0.12 * Math.sin(t * 2.2 + k), t * 3 + k, on ? 1 : 0));
+      });
+      const showBig = st.big === "shown", g = showBig ? st.grow : 0;
+      const bob = BIG_LIFT + 0.15 * Math.sin(t * 2);
+      big.setMatrixAt(i, zoneMatrix(z.big[0], z.big[1], z.bigH + bob, t * 2.2, g));
+      halo.setMatrixAt(i, zoneMatrix(z.big[0], z.big[1], z.bigH + bob, t * 2.2, g * (1 + 0.06 * Math.sin(t * 5))));
+      // the column stands over the zone's landmark, where its big coin will show
+      beams.setMatrixAt(i, zoneMatrix(z.big[0], z.big[1], z.bigH, 0, st.open ? 1 : 0));
+    });
+    for (const m of [coins, big, halo, beams]) m.instanceMatrix.needsUpdate = true;
+  }
+
+  function giftCard(gift, ctx) {
+    const touch = ctx.isTouch;
+    if (gift === "ember") return "קיבלתם את גחלת: חמש תנועות קרב ברצף, מאגרוף ועד בעיטה בקפיצה.\n"
+      + (touch ? "עמדו על הקרקע ולחצו על הכפתור גחלת, ליד האגרוף." : "עמדו על הקרקע ולחצו על X.");
+    if (gift === "cyclone") return "קיבלתם את ציקלון: ארבע תנועות טריקינג, בעיטת חצי סהר, בעיטת טורנדו, סיבוב בורג באוויר ואגרוף.\n"
+      + (touch ? "עמדו על הקרקע ולחצו על הכפתור ציקלון, ליד האגרוף." : "עמדו על הקרקע ולחצו על C.");
+    return "קיבלתם קפיצה כפולה! קפצו, ובזמן שאתם באוויר קפצו שוב.\n"
+      + (touch ? "לחצו על קפיצה פעמיים. " : "לחצו על רווח פעמיים. ") + "עכשיו אפשר לחצות את הגשר.";
+  }
+
+  function revealBig(i, ctx) {
+    const z = LAYOUT.zones[i], st = S.zones[i];
+    st.big = "shown"; st.grow = 0;
+    const look = worldPos(z.big[0], z.big[1], z.bigH + BIG_LIFT);
+    ctx.Particles.spawn(look, z.color, 26, 4);
+    const shown = ctx.scene && ctx.scene("solve", {
+      heading: "מטבע יכולת", text: "המטבע הגדול הופיע ב" + z.name, color: GIFT[z.gift].color, duration: 1.7, pauseWorld: true,
+      frame: () => ctx.subjectFrame(look, 6.5, 2.6, 2.4),
+      progress(k) { st.grow = Math.min(1, k * 1.6); drawZones(); },
+      finish() { st.grow = 1; drawZones(); }
+    });
+    if (!shown) ctx.Audio.gate();
+  }
+
+  function takeBig(i, P, ctx) {
+    const z = LAYOUT.zones[i], st = S.zones[i], g = GIFT[z.gift];
+    st.big = "taken"; st.open = false;
+    GameShared.gifts[z.gift] = true;
+    split(z.gift);
+    if (z.gift === "doubleJump" && !P.grounded) P.airJumps = 1;
+    if (!ctx.celebrateAbility(g.name, g.color, g.spark)) ctx.Audio.collect();
+    let card = giftCard(z.gift, ctx);
+    // both combos taken: the hills open
+    LAYOUT.zones.forEach((o, k) => {
+      if (S.zones[k].big === "hidden" && !S.zones[k].open && zoneOpen(o)) {
+        S.zones[k].open = true;
+        card += "\nמאחורי הנחיתה, בגבעות מימין, נדלק עמוד אור חדש.";
+      }
+    });
+    ctx.hint(card, 9000);
+    ctx.refreshHud();
+    drawZones();
+  }
+
+  function updateZones(dt, P, ctx, s, l) {
+    if (!zoneMesh || !S.zones) return;
+    const hh = ctx.heightOf(P);
+    let near = -1, nearD = 32, beamD = Infinity;
+    LAYOUT.zones.forEach((z, i) => {
+      const st = S.zones[i];
+      if (st.big === "shown" && st.grow < 1) st.grow = Math.min(1, st.grow + dt * 1.5);
+      if (!st.open) return;
+      beamD = Math.min(beamD, Math.hypot(s - z.big[0], l - z.big[1]));
+      const d = Math.hypot(s - z.center.s, l - z.center.l);
+      if (d < nearD) { near = i; nearD = d; }
+      if (S.locked) return;
+      z.coins.forEach((p, k) => {
+        if (st.taken[k] || Math.hypot(s - p[0], l - p[1]) > 1.4 || Math.abs(hh - z.coinH[k] - 0.5) > 2) return;
+        st.taken[k] = true; st.got++;
+        ctx.Audio.collect();
+        ctx.Particles.spawn(worldPos(p[0], p[1], z.coinH[k] + COIN_LIFT), 0xffd84a, 10, 2.6);
+        ctx.refreshHud();
+        if (st.got >= ZONE_COINS) revealBig(i, ctx);
+      });
+      if (st.big === "shown" && st.grow > 0.5 && Math.hypot(s - z.big[0], l - z.big[1]) < 1.9 && Math.abs(hh - z.bigH - 0.8) < 2.4) takeBig(i, P, ctx);
+    });
+    if (near !== S.nearZone) { S.nearZone = near; ctx.refreshHud(); }
+    // a column is a landmark from afar; close by it thins out, so the hero and the coin show through it
+    zoneMesh.beams.material.opacity = clamp((beamD - 3) / 28, 0.18, 1);
+    drawZones();
   }
 
   // ---- main update ----
@@ -1874,6 +2051,7 @@ const WindGardens = (() => {
     const u = tmpV.copy(P.pos).sub(center).normalize();
     const c = coordsOf(u);
     updateHints(P, ctx, c.s, c.l);
+    updateZones(dt, P, ctx, c.s, c.l);
     gustSound(P, ctx, c);
     checkpointUpdate(P, ctx, c.s, c.l);
     checkBalcony(P, ctx);
@@ -1992,10 +2170,17 @@ const WindGardens = (() => {
 
   function wantsSmooth() { return FX.path && FX.canyon; }
   function dayAxis() { const a = dirAt(70, 0), b = dirAt(71, 0); return { up: a, forward: b.sub(a) }; }   // the sun turns over s = 70
-  function hudText() { return "💡 " + objective(); }
+  function hudText() {
+    // near an open zone: how many of its coins are taken (issue #114)
+    const i = S.nearZone, st = S.zones && S.zones[i];
+    if (st && st.open) return st.big === "shown" ? "✨ המטבע הגדול מחכה לכם ב" + LAYOUT.zones[i].name
+      : "🪙 מטבעות יכולת: " + st.got + "/" + ZONE_COINS + ", " + LAYOUT.zones[i].name;
+    return "💡 " + objective();
+  }
   function objective() {
     if (S.rescued) return S.rescueT > 5.4 ? "לואיג׳י ניצל! היכנסו לשער" : "לואיג׳י ניצל!";
     if (S.climbReady) return "טפסו בסולם אל לואיג׳י";
+    if (S.hints && S.hints.bridgeLocked && !GameShared.gifts.doubleJump) return "אספו מטבעות יכולת ליד עמודי האור";
     return "מצאו את הפנס של לואיג׳י";
   }
 
@@ -2025,6 +2210,7 @@ const WindGardens = (() => {
     driftAt(s, l, grounded, single) { const p = worldPos(s, l, 1); return drift(p, !!grounded, dirAt(s, l), !!single); },
     get gustT() { return S.gustT; }, set gustT(v) { S.gustT = v; },
     passAt: (s, l) => passAt(s, l, false),
+    get zones() { return S.zones; },
     windShown
   };
 
@@ -2046,6 +2232,7 @@ const WindGardens = (() => {
     worldPos, windmillView: () => worldPos(mill.hubS, 0, mill.hubH + 6), arrivalDetail, advanceMill,
     punchHit, aim, scripted, climbContact, objective, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, biome: () => bio,
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),
+    syncGifts: () => resetZones(),   // the zones after the gifts changed from outside (the test button)
     isLocked: () => S.locked,
     get layout() { return LAYOUT; }
   };
