@@ -79,7 +79,7 @@ Measured with `node tools/martial-logic.js <label>` (the levels: legs under 0.35
 | High roundhouse | 33% → 100% | no → yes | 0.02 → 0.30 | high → high (foot 0.88, over the head bone 0.86) |
 | Turning back kick | 43% → 100% | yes → yes | 0.09 → 0.42 | body → body |
 | Jumping switch kick | 26% → 100% | yes → yes | 0.31 → 0.31 | high → high |
-| Palm strike | 46% → 80% | yes → yes | 0.62 → 0.57 | high → high |
+| Rising punch (was the palm strike) | 46% → 80% | yes → yes | 0.62 → 0.57 | high → high |
 | Tornado kick (new) | 100% | yes | 0.42 | high |
 | Rising crescent | 78% → 100% | no → yes | 0.27 → 0.32 | body → high |
 | Aerial corkscrew | 51% → 100% | no → yes | 0.31 → 0.31 | high → high |
@@ -90,6 +90,17 @@ Measured with `node tools/martial-logic.js <label>` (the levels: legs under 0.35
 Not checked: whether it reads as a fight to someone who plays it, and the opponents' reaction to each level (they take every blow alike).
 
 **Slow motion when a blow meets an opponent** (Moshe, 9.12.2026: every attack, when it hits): a blow that meets an opponent without dropping him holds the impact for 0.05 s, then the fight runs at a third of its speed to 0.24 s and catches up by 0.40 s (plan `BEAT` in `js/slowmo.js`; it was a hit-stop of 0.15 s). A knockout keeps its longer slow motion with the camera and the bands. It is the same for the ordinary punch, the three-tap combo, Ember and Cyclone, on every star; a combo blow on Bowser now reports itself too (`ctx.strike` in `punchHit`, `js/furnace-moon.js`). A blow into the air or on a crate does not slow anything. `?fx=-slowmo` turns it off. `martial-check` checks the combos into the air and on the training post; `combo-check` the beetle's armour.
+
+### Landing on the opponent, and the whole combination in slow motion
+
+Moshe (9.12.2026): the combos did not work on Bowser Junior, Mario seemed to slap and to miss, and when Mario hits, the whole combination should play in slow motion.
+
+- **Missing.** A combo blow counts where its limb is (within 1.15 of the opponent's centre, `punchHit` with a contact), while an ordinary punch counts anywhere up to 2.6 ahead. Before, only the first move turned to the target and nothing closed the distance, so a combo started a step away from Junior hit nothing. Now every move turns to the target the level aims at (`aim` leaves it in `P.aimAt`, stars 1, 2 and 4) and closes in (`martialAim` in `index.html`): on the ground a step in up to the contact, in a jump a longer or shorter flight, so the limb lands about 0.25 from the target's centre (each move's `reach`, measured with `tools/martial-logic.js`).
+- **Slapping.** The fists travel straight (at most 0.25 aside per unit ahead in the last 0.1 s, now asserted); what read as a slap was the open palm by the face. The fifth move of Ember is now a rising punch with the lead fist.
+- **Slow motion.** When a blow of a combo meets an opponent, the rest of the combination runs at 0.4 of the speed to its end, every impact holds for a moment (0.06 s, 0.14 for a knockout), the camera stays beside the fighters and follows them, and the bands come in (`SlowMo.combo` and `SlowMo.release` in `js/slowmo.js`). Time catches up over 0.35 s once the combo is over. A combo into the air stays at full speed.
+- **Checked** in `martial-check`: both combos hit a blind Bowser Junior from 0.9, 1.6 and 2.4 ahead and from 0.7 and 0.8 to the side; every blow of both combos meets the training post; after the first blow that lands no frame of the combination runs above 0.45 of the speed (the post and Junior, both combos), and time is back to full after. Frames: `node tools/martial-frames.js post --post` (the GIFs at the real pace of the slow motion: `frames/martial/post-ember.gif`, `frames/martial/post-cyclone.gif`).
+
+![Every blow at the training post](frames/martial/post-sheet.png)
 
 The choreography in `js/martial-combos.js` uses the existing hero rig. The stance foot pivots about the ball, joint chains reach authored ankle and wrist targets, and the jumps use the level's gravity and landing collision. Each attack checks the active limb against the target once. The ginga feint is a movement beat. The shield, vulnerable windows, and the final dash still follow the Furnace Moon encounter rules.
 

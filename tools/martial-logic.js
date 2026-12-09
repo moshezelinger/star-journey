@@ -19,7 +19,7 @@ const label = process.argv[2] || "now";
 // The plan for each combo (issue #114): the level each blow aims at, in order.
 const PLAN = { ember: ["body", "high", "body", "high", "high"], cyclone: ["high", "high", "high", "body"] };
 // what every blow must meet (martial-check asserts it): at speed, the chain in order, on the line
-const RULES = { speed: .75, reach: .3, aside: .25 };
+const RULES = { speed: .75, reach: .3, aside: .25, straight: .5 };
 
 async function measure(page) {
   return page.evaluate(() => {
@@ -74,6 +74,15 @@ async function measure(page) {
               m.target = { ahead: +at.f.toFixed(2), aside: +at.s.toFixed(2), height: +at.h.toFixed(2) };
               // how far ahead of the hero himself, at that moment: the reach of the blow
               m.reach = +(at.f - f.pos.f).toFixed(2);
+              // a fist that travels straight: over the last 0.1 s before the contact, how far it moves
+              // aside (and up or down) for each unit it moves ahead (a slap swings across)
+              if (limb.startsWith("Hand")) {
+                const k0 = Math.max(0, hitK - 1 - 6), f0 = fr[k0];
+                const p0 = local(start.clone().addScaledVector(fwd, f0.pos.f).addScaledVector(side, f0.pos.s).addScaledVector(up, f0.pos.h).add(f0.limbs[limb]));
+                const dA = at.f - p0.f, dS = at.s - p0.s, dH = at.h - p0.h;
+                m.straight = +(Math.hypot(dS, dH) / Math.max(1e-3, Math.abs(dA))).toFixed(2);
+                m.drive = +dA.toFixed(2);
+              }
               const hipName = limb.startsWith("FootR") ? "LegR_06" : limb.startsWith("FootL") ? "LegL_03" : limb.startsWith("HandR") ? "ArmR_026" : "ArmL_018";
               const hip = local(heroAt.clone().add(f.joints[hipName]));
               m.root = { ahead: +(hip.f - f.pos.f).toFixed(2), aside: +hip.s.toFixed(2), height: +hip.h.toFixed(2) };
@@ -112,6 +121,7 @@ function judge(out) {
       if (!m.chain) bad.push(m.move + ": chain out of order " + [m.pelvisPeak, m.chestPeak, m.limbPeak, m.contact].join("/"));
       if (!(m.reach >= RULES.reach) || Math.abs(m.target.aside) > RULES.aside) bad.push(m.move + ": off the line " + JSON.stringify(m.target) + " reach " + m.reach);
       if (PLAN[name] && m.level !== PLAN[name][i]) bad.push(m.move + ": " + m.level + ", planned " + PLAN[name][i]);
+      if (m.straight !== undefined && !(m.straight <= RULES.straight && m.drive > 0)) bad.push(m.move + ": the fist swings across (" + m.straight + " aside per unit ahead, " + m.drive + " ahead)");
     });
   }
   return bad;

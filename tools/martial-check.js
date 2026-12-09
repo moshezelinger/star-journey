@@ -8,7 +8,7 @@ const Logic = require("./martial-logic");
 const MartialJumps = { ember: 1, cyclone: 2 };
 
 const expected = {
-  ember: ["Reverse punch", "High roundhouse", "Turning back kick", "Jump switch kick", "Palm strike"],
+  ember: ["Reverse punch", "High roundhouse", "Turning back kick", "Jump switch kick", "Rising punch"],
   cyclone: ["Rising crescent", "Tornado kick", "Aerial corkscrew", "Recovery cross"],
 };
 
@@ -132,6 +132,31 @@ async function openFurnace(options) {
     });
     c.ok("a distant limb misses and the real combo can hit a vulnerable fighter", Object.values(encounter).every(Boolean), encounter);
 
+    // Bowser Junior, blind and dizzy, from wherever the player starts the combo (Moshe: the combos
+    // did not work on him): near, far, and off to one side. Each move turns to him and closes in.
+    // When a blow lands, the rest of the combination runs in slow motion, and time comes back after.
+    const junior = await page.evaluate(() => {
+      const f = FurnaceMoon.debug, boss = f.state.jr, { s, l } = f.layout.jrLand, out = [];
+      for (const code of ["KeyX", "KeyC"]) for (const [ahead, aside] of [[0.9, 0], [1.6, 0], [2.4, 0], [1.6, 0.7], [2.2, -0.8]]) {
+        Object.assign(boss, { phase: "pillar", state: "blind", t: 0.8, hp: 3 });   // down on the ground (the fall from the pillar takes 0.6 s)
+        __dbg.place(s - ahead, l + aside, f.terrainH(s - ahead, l + aside));
+        __dbg.step(4); __dbg.SlowMo.clear(); hintOff();
+        martialKey(code); __dbg.step(1);
+        let hitBy = null, slowAfter = [], frames = 0;
+        for (let i = 0; martial && i < 1200; i++) {
+          const m = martial.move.name;
+          __dbg.step(1); frames++;
+          if (!hitBy && boss.hp < 3) hitBy = m;
+          if (hitBy) slowAfter.push(__dbg.SlowMo.debug.scale);
+        }
+        for (let i = 0; i < 60; i++) __dbg.step(1);
+        out.push({ combo: code === "KeyX" ? "ember" : "cyclone", ahead, aside, hitBy,
+          slowWhole: slowAfter.length > 10 && slowAfter.every(k => k <= .45), slowMax: Math.max(...slowAfter, 0), slowFrames: slowAfter.length, after: __dbg.SlowMo.debug.scale });
+      }
+      return out;
+    });
+    c.ok("both combos hit a blind Bowser Junior from near, far and to the side", junior.every(r => r.hitBy), junior.filter(r => !r.hitBy));
+
     const result = await page.evaluate(() => {
       martialStage(); martialKey("KeyX"); __dbg.step(7);
       __dbg.jump(); __dbg.step(1);
@@ -211,23 +236,43 @@ async function openFurnace(options) {
         let seen = null;
         document.body.dispatchEvent(new KeyboardEvent("keydown", { code, bubbles: true }));
         d.step(1);
-        for (let i = 0; martial && i < 900; i++) {
+        let first = -1, fastAfter = 0, frames = 0;
+        for (let i = 0; martial && i < 1500; i++) {
           const m = martial;
-          d.step(1);
+          d.step(1); frames++;
           if (m.hit && seen !== m) { seen = m; hits.push({ move: m.move.name, connected: !!m.connected, scale: +d.SlowMo.debug.scale.toFixed(2) }); }
+          if (first < 0 && m.connected) first = frames;
+          if (first >= 0 && martial && d.SlowMo.debug.scale > .45) fastAfter++;   // a frame of the combination at full speed after a hit
         }
         for (let i = 0; i < 90; i++) d.step(1);
-        return { slowed: d.SlowMo.debug.count - before, hits, after: d.SlowMo.debug.scale };
+        return { slowed: d.SlowMo.debug.count - before, hits, fastAfter, slowFrames: first < 0 ? 0 : frames - first, after: d.SlowMo.debug.scale };
       };
       out.air = run(-6, 0, "KeyX");
       // facing the straw post (s 26, l -5): the first blows meet it
       out.post = run(24.4, -5, "KeyX");
+      out.postC = run(24.4, -5, "KeyC");
+      // Bowser Junior down and dizzy on the Furnace Moon, 1.6 ahead
+      goToStar(3); d.pause = true; d.step(2);
+      const f = d.FurnaceMoon.debug, boss = f.state.jr, { s, l } = f.layout.jrLand;
+      for (const code of ["KeyX", "KeyC"]) {
+        Object.assign(boss, { phase: "pillar", state: "blind", t: 0.8, hp: 3 });
+        d.place(s - 1.6, l, f.terrainH(s - 1.6, l)); d.step(4); d.SlowMo.clear(); hintOff();
+        let first = -1, fastAfter = 0, frames = 0;
+        document.body.dispatchEvent(new KeyboardEvent("keydown", { code, bubbles: true })); d.step(1);
+        for (let i = 0; martial && i < 1500; i++) { d.step(1); frames++; if (first < 0 && boss.hp < 3) first = frames; if (first >= 0 && martial && d.SlowMo.debug.scale > .45) fastAfter++; }
+        for (let i = 0; i < 90; i++) d.step(1);
+        out["junior" + code] = { hit: boss.hp < 3, fastAfter, slowFrames: first < 0 ? 0 : frames - first, after: d.SlowMo.debug.scale };
+      }
       return out;
     });
     const met = r.post.hits.filter(h => h.connected);
     c.ok("a combo blow into the air does not slow the game", r.air.slowed === 0 && r.air.hits.every(h => h.scale === 1), r.air);
     c.ok("each combo blow that meets the training post slows the game, and time comes back after",
       met.length >= 1 && r.post.slowed >= met.length && met.every(h => h.scale < .5) && r.post.after === 1, r.post);
+    // when a blow lands, the whole rest of the combination runs in slow motion (Moshe, 9.12.2026)
+    const whole = [r.post, r.postC, r.juniorKeyX, r.juniorKeyC];
+    c.ok("once a blow lands, the rest of the combination runs in slow motion to its end, then time comes back",
+      whole.every(w => w.slowFrames > 60 && w.fastAfter === 0 && w.after === 1) && r.juniorKeyX.hit && r.juniorKeyC.hit, whole);
     c.ok("the slow-motion run has no page errors", !slow.errors.length, slow.errors);
   } finally {
     await slow.close();

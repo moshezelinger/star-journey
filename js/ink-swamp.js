@@ -1095,6 +1095,7 @@ const InkSwamp = (() => {
   const TONGUE = 8.5;   // long enough to reach the levers across the pond from its bank
   function mouth(P) { const up = P.up; return P.pos.clone().addScaledVector(up, 1.45).sub(center); }
   function aim(P, dir, up) {
+    P.aimAt = null;                  // the tongue aims, a combo does not close in here
     if (!S.mounted) return dir;
     const m = mouth(P);
     let best = null, bestD = TONGUE + 0.5;

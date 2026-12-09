@@ -2393,18 +2393,19 @@ const FurnaceMoon = (() => {
   // ---- punch: deflect, the young villain, cages, reaching out at the end ----
   function aim(P, dir, up) {
     const m = P.pos.clone().sub(center);
-    let best = null, bestD = 4.5;
+    let bestAt = null, best = null, bestD = 4.5;
     const consider = (local, ok) => {
       if (!ok) return;
       const d = local.distanceTo(m); if (d >= bestD) return;
       const to = GameShared.projectTangent(local.clone().sub(m), up);
       if (to.lengthSq() < 1e-6 || to.normalize().dot(dir) < 0.2) return;
-      best = to; bestD = d;
+      best = to; bestD = d; bestAt = local;
     };
     for (const b of S.balls) if (!b.back) consider(localPos(b.ps, b.pl, b.ph + 0.7), S.hasDeflect);
     const J = S.jr;
     consider(localPos(J.s, J.l, J.h + 0.8), J.state === "blind" || (J.phase === "hang" && !S.saved));
     LAYOUT.cages.forEach((c, i) => consider(localPos(c.s, c.l, 1.2), S.cages[i] === "cracked"));
+    P.aimAt = best ? bestAt.clone().add(center) : null;   // what was aimed at (index.html: a combo closes in)
     return best || dir;
   }
   function punchHit(P, fwd, up, contact) {

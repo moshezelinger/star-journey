@@ -1520,20 +1520,21 @@ const WindGardens = (() => {
   // Aim assist: if something punchable is close and roughly in front, turn the punch toward it.
   function aim(P, dir, up) {
     const mp = P.pos.clone().sub(center);
-    let best = null, bestD = 4.6;
+    let bestAt = null, best = null, bestD = 4.6;
     const consider = (local, ok) => {
       if (!ok) return;
       const d = local.distanceTo(mp);
       if (d >= bestD) return;
       const to = GameShared.projectTangent(local.clone().sub(mp), up);
       if (to.dot(dir) < -0.2) return;
-      best = to; bestD = d;
+      best = to; bestD = d; bestAt = local;
     };
     if (S.goomba && !S.goomba.dead && goomba) consider(S.goomba.pos, true);
     if (S.koopa && !S.koopa.dead && koopa) consider(S.koopa.pos, S.koopa.h < 2.2);
     if (lever && S.blades.state === "spin" && !S.rescued) consider(lever.g.position, true);
     if (!crateSolid.gone && crateMesh) consider(crateMesh.position, true);
     if (dummy) consider(dummy.position, true);
+    P.aimAt = best ? bestAt.clone().add(center) : null;   // what was aimed at (index.html: a combo closes in)
     return best || dir;
   }
 

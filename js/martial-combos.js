@@ -5,7 +5,8 @@
 // The logic of each combination (docs/combat-controls.md, tools/martial-logic.js):
 // - Ember: a reverse punch to the body draws the guard down; the high roundhouse goes over it;
 //   the turning back kick carries the roundhouse's turn on into the body; the jumping switch
-//   kick goes high again; the palm strike finishes at close range. Body, high, body, high, high.
+//   kick goes high again; a rising punch with the lead fist finishes at close range. Body, high,
+//   body, high, high. (It was an open palm strike, which read as a slap.)
 // - Cyclone, in the style of tricking (Moshe, 9.12.2026): a rising crescent, then a tornado kick
 //   and an aerial corkscrew, each a turn in the air that ends in a kick, and a cross to the body
 //   on the landing. High, high, high, body.
@@ -29,7 +30,7 @@ const MartialCombos = (() => {
   return {
     ember: [
       {
-        name: "Reverse punch", limb: "HandR_028", contact: .23,
+        name: "Reverse punch", limb: "HandR_028", reach: 0.50, contact: .23,
         keys: [
           ready,
           pose(.11, [-.08, -.075, -.06, -.56, .08, -.06, -.26], leftFoot, rightFoot, leftGuard, [.085, -.148, -.105]),
@@ -39,7 +40,7 @@ const MartialCombos = (() => {
         ],
       },
       {
-        name: "High roundhouse", limb: "FootR_08", contact: .26,
+        name: "High roundhouse", limb: "FootR_08", reach: 0.30, contact: .26,
         keys: [
           ready,
           pose(.12, [.09, -.075, -.04, -.38, .07, .04, -.21], leftFoot, [-.135, .40, .055, -.27, .42]),
@@ -52,7 +53,7 @@ const MartialCombos = (() => {
         ],
       },
       {
-        name: "Turning back kick", limb: "FootR_08", contact: .27,
+        name: "Turning back kick", limb: "FootR_08", reach: 0.42, contact: .27,
         keys: [
           ready,
           pose(.13, [.102, -.079, .01, 1.02, .12, .09, .37], [.118, .166, -.018, 1.08, .44], [-.05, .34, -.20, 1.4, .38]),
@@ -64,7 +65,7 @@ const MartialCombos = (() => {
         ],
       },
       {
-        name: "Jump switch kick", limb: "FootL_05", contact: .29, launch: .135, lift: 5.6, travel: 1.25,
+        name: "Jump switch kick", limb: "FootL_05", reach: 0.31, contact: .29, launch: .135, lift: 5.6, travel: 1.25,
         keys: [
           ready,
           pose(.095, [-.045, -.15, -.06, -.20, .26, .05, -.14], leftFoot, rightFoot, [-.105, -.15, -.11], [.10, -.13, -.145]),
@@ -77,7 +78,7 @@ const MartialCombos = (() => {
         ],
       },
       {
-        name: "Palm strike", limb: "HandL_020", contact: .22, openPalm: true,
+        name: "Rising punch", limb: "HandL_020", reach: 0.57, contact: .22,
         keys: [
           ready,
           pose(.11, [.03, -.08, -.048, .38, .08, .07, .26], leftFoot, rightFoot, [-.13, -.115, -.044], rightGuard),
@@ -89,7 +90,7 @@ const MartialCombos = (() => {
     ],
     cyclone: [
       {
-        name: "Rising crescent", limb: "FootL_05", contact: .24,
+        name: "Rising crescent", limb: "FootL_05", reach: 0.32, contact: .24,
         keys: [
           ready,
           pose(.12, [-.104, -.079, -.07, .35, .14, -.15, .12], [.231, .34, .085, .35, .34], rightFoot, [.12, -.08, -.09], rightGuard),
@@ -103,7 +104,7 @@ const MartialCombos = (() => {
       {
         // tricking (issue #114): the tornado kick, a jumping roundhouse after a full turn in the air.
         // Its last keys are the roundhouse's, one turn on: the hip drives in, the chest leans back.
-        name: "Tornado kick", limb: "FootR_08", contact: .355, launch: .12, lift: 6.0, travel: 1.3,
+        name: "Tornado kick", limb: "FootR_08", reach: 0.42, contact: .355, launch: .12, lift: 6.0, travel: 1.3,
         keys: [
           ready,
           pose(.08, [-.06, -.14, -.05, -.55, .22, .06, -.30], leftFoot, rightFoot, [-.10, -.09, -.16], [.14, -.06, -.14]),
@@ -117,7 +118,7 @@ const MartialCombos = (() => {
         ],
       },
       {
-        name: "Aerial corkscrew", limb: "FootR_08", contact: .40, launch: .16, lift: 6.6, travel: 1.55,
+        name: "Aerial corkscrew", limb: "FootR_08", reach: 0.31, contact: .40, launch: .16, lift: 6.6, travel: 1.55,
         keys: [
           ready,
           pose(.10, [-.08, -.15, -.07, -.61, .28, .10, -.24], leftFoot, rightFoot, [-.10, -.09, -.16], [.14, -.06, -.14]),
@@ -131,7 +132,7 @@ const MartialCombos = (() => {
         ],
       },
       {
-        name: "Recovery cross", limb: "HandR_028", contact: .22,
+        name: "Recovery cross", limb: "HandR_028", reach: 0.58, contact: .22,
         keys: [
           ready,
           pose(.12, [-.085, -.12, -.09, -.47, .26, -.12, -.31], leftFoot, rightFoot, leftGuard, [.11, -.12, -.11]),

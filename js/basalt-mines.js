@@ -1188,17 +1188,18 @@ const BasaltMines = (() => {
   // ---- punch ----
   function aim(P, dir, up) {
     const hp = P.pos.clone().sub(center);
-    let best = null, bestD = 4.6;
+    let bestAt = null, best = null, bestD = 4.6;
     const consider = (local, ok) => {
       if (!ok) return;
       const d = local.distanceTo(hp);
       if (d >= bestD) return;
       const to = GameShared.projectTangent(local.clone().sub(hp), up);
       if (to.dot(dir) < -0.2) return;
-      best = to; bestD = d;
+      best = to; bestD = d; bestAt = local;
     };
     for (const b of breakables) if (!b.solid.gone) consider(localPos(b.kind === "wall" ? b.solid.s0 : b.s, b.l, b.h), true);
     if (S.beetle && !S.beetle.dead) consider(localPos(S.beetle.s, S.beetle.l, 0.6), true);
+    P.aimAt = best ? bestAt.clone().add(center) : null;   // what was aimed at (index.html: a combo closes in)
     return best || dir;
   }
   function once(key, ctx, text, ms) { if (!S.hints[key]) { S.hints[key] = true; ctx.hint(text, ms || 6000); } }

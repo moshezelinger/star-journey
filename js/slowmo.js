@@ -26,6 +26,11 @@ const SlowMo = (() => {
   // on every attack that hits): the impact holds for a moment, then the fight runs at a third of
   // its speed and catches up by 0.4 s. No camera cut and no bands: those are the knockout's.
   const BEAT = { freeze: 0.05, hold: 0.24, end: 0.40, frozen: 0.05, slow: 0.33 };
+  // a combination that lands (issue #114, Moshe 9.12.2026: when Mario hits, show the whole
+  // combination in slow motion): from the first blow that meets an opponent to the end of the combo
+  // the fight runs at COMBO.slow, each impact holds for a moment, the camera stays beside the
+  // fighters with the bands in, and it all catches up over COMBO.release once the combo is over
+  const COMBO = { slow: 0.4, frozen: 0.05, impact: 0.06, impactKO: 0.14, release: 0.35, orbit: 3 };
   const ORBIT = 0.55;            // radians the camera turns around the fighters during a knockout
   const smooth = (a, b, t) => THREE.MathUtils.smoothstep(t, a, b);
 
@@ -45,28 +50,49 @@ const SlowMo = (() => {
 
   // at: the opponent (world); hero, up, dir: where the hero stands, his up and the blow's direction;
   // camPos: where the camera is now (the cut stays on that side of the fight)
+  // the camera beside the two fighters, on the side it is already on
+  function fightCam(at, hero, up, dir, camPos) {
+    const fwd = at.clone().sub(hero); fwd.addScaledVector(up, -fwd.dot(up));
+    if (fwd.lengthSq() < 0.04) fwd.copy(dir);
+    fwd.normalize();
+    const side = new THREE.Vector3().crossVectors(up, fwd).normalize();     // the hero's left
+    // between the two fighters, at the hero's chest (the opponent's point may be its feet or its back)
+    const gap = at.clone().sub(hero); gap.addScaledVector(up, -gap.dot(up));
+    const focus = hero.clone().addScaledVector(gap, 0.5).addScaledVector(up, 0.65);
+    // stay on the side the camera is already on: the cut does not jump across the line
+    const sign = camPos && camPos.clone().sub(focus).dot(side) > 0 ? 1 : -1;
+    return { focus, fwd, side: side.multiplyScalar(sign), up: up.clone(), sign, t: 0 };
+  }
+
   function strike(at, knockout, hero, up, dir, camPos) {
     if (!FX.slowmo) return false;
     count++; lastKnockout = knockout;
     const plan = knockout ? (reduced.matches ? KO_REDUCED : KO) : BEAT;
     if (cur && cur.knockout && !knockout) return true;      // a lighter blow inside a knockout changes nothing
+    if (cur && cur.combo && cur.released < 0) return combo(at, knockout, hero, up, dir, camPos);
     let cam = cur && cur.cam;
-    if (knockout && !reduced.matches && !cam) {
-      const fwd = at.clone().sub(hero); fwd.addScaledVector(up, -fwd.dot(up));
-      if (fwd.lengthSq() < 0.04) fwd.copy(dir);
-      fwd.normalize();
-      const side = new THREE.Vector3().crossVectors(up, fwd).normalize();     // the hero's left
-      // between the two fighters, at the hero's chest (the opponent's point may be its feet or its back)
-      const gap = at.clone().sub(hero); gap.addScaledVector(up, -gap.dot(up));
-      const focus = hero.clone().addScaledVector(gap, 0.5).addScaledVector(up, 0.65);
-      // stay on the side the camera is already on: the cut does not jump across the line
-      const sign = camPos && camPos.clone().sub(focus).dot(side) > 0 ? 1 : -1;
-      cam = { focus, fwd, side: side.multiplyScalar(sign), up: up.clone(), sign, t: 0 };
-    }
+    if (knockout && !reduced.matches && !cam) cam = fightCam(at, hero, up, dir, camPos);
     // a second knockout restarts the clock but keeps the camera and the bands where they are
     cur = { t: 0, since: cur && cur.knockout ? cur.since : 0, plan, knockout, cam };
     if (knockout) ensureBars();
     return true;
+  }
+
+  // a blow of a combo met an opponent: the rest of the combination runs in slow motion (hero: the
+  // hero's own position vector, followed while the combo lasts); release() when the combo is over
+  function combo(at, knockout, hero, up, dir, camPos) {
+    if (!FX.slowmo) return false;
+    if (!(cur && cur.combo && cur.released < 0)) {
+      count++; lastKnockout = knockout;
+      const cam = reduced.matches ? null : fightCam(at, hero, up, dir, camPos);
+      cur = { t: 0, since: 0, combo: true, plan: { end: Infinity }, knockout: false, cam, hero, at: at.clone(), impact: 0, impactLen: 0, released: -1 };
+      ensureBars();
+    } else { count++; lastKnockout = knockout; cur.at.copy(at); }
+    cur.impact = cur.t; cur.impactLen = knockout ? COMBO.impactKO : COMBO.impact;
+    return true;
+  }
+  function release() {
+    if (cur && cur.combo && cur.released < 0) { cur.released = cur.t; cur.plan = { end: cur.t + COMBO.release }; }
   }
 
   function tick(dt) {
@@ -80,6 +106,10 @@ const SlowMo = (() => {
   function timeScale() {
     if (!cur) return 1;
     const { t, plan } = cur;
+    if (cur.combo) {
+      if (cur.released >= 0) return COMBO.slow + (1 - COMBO.slow) * smooth(cur.released, cur.released + COMBO.release, t);
+      return t - cur.impact < cur.impactLen ? COMBO.frozen : COMBO.slow;
+    }
     if (t < plan.freeze) return plan.frozen;
     if (t < plan.hold) return plan.slow;
     return plan.slow + (1 - plan.slow) * smooth(plan.hold, plan.end, t);
@@ -87,8 +117,14 @@ const SlowMo = (() => {
 
   // A low camera beside the two fighters, turning slowly around them (null outside a knockout).
   function shot() {
-    if (!cur || !cur.cam || cur.t >= cur.plan.hold) return null;
-    const c = cur.cam, k = smooth(0, cur.plan.hold, c.t);
+    if (!cur || !cur.cam) return null;
+    if (cur.combo) {
+      if (cur.released >= 0) return null;
+      // the focus follows the hero and the last blow as the combination travels
+      const gap = cur.at.clone().sub(cur.hero); gap.addScaledVector(cur.cam.up, -gap.dot(cur.cam.up));
+      cur.cam.focus.copy(cur.hero).addScaledVector(gap, 0.5).addScaledVector(cur.cam.up, 0.65);
+    } else if (cur.t >= cur.plan.hold) return null;
+    const c = cur.cam, k = cur.combo ? smooth(0, COMBO.orbit, c.t) : smooth(0, cur.plan.hold, c.t);
     const turn = ORBIT * k * c.sign;
     const across = c.side.clone().applyAxisAngle(c.up, turn);
     const along = c.fwd.clone().applyAxisAngle(c.up, turn);
@@ -100,7 +136,8 @@ const SlowMo = (() => {
   // the bands: in with the knockout's freeze, out as time catches up
   function paintBars() {
     if (!bars) return;
-    const k = cur && cur.knockout ? smooth(0, 0.12, cur.since) * (1 - smooth(cur.plan.hold, cur.plan.end, cur.t)) : 0;
+    const k = cur && cur.combo ? smooth(0, 0.12, cur.since) * (cur.released < 0 ? 1 : 1 - smooth(cur.released, cur.plan.end, cur.t))
+      : cur && cur.knockout ? smooth(0, 0.12, cur.since) * (1 - smooth(cur.plan.hold, cur.plan.end, cur.t)) : 0;
     bars.style.setProperty("--fight-bars", k.toFixed(3));
   }
 
@@ -110,10 +147,11 @@ const SlowMo = (() => {
   }
 
   return {
-    strike, tick, timeScale, shot, clear,
+    strike, combo, release, tick, timeScale, shot, clear,
     get active() { return !!cur; },
     get knockout() { return !!(cur && cur.knockout); },
-    get ducking() { return !!(cur && cur.knockout); },
+    get ducking() { return !!(cur && (cur.knockout || cur.combo)); },
+    get inCombo() { return !!(cur && cur.combo && cur.released < 0); },
     get debug() { return { count, lastKnockout, t: cur ? cur.t : -1, scale: timeScale(), bars: bars ? +bars.style.getPropertyValue("--fight-bars") || 0 : 0 }; }
   };
 })();
