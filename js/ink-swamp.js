@@ -571,7 +571,7 @@ const InkSwamp = (() => {
     return Models.load(id, parent, stand, opts);
   }
   // the characters themselves are built in js/characters.js (original designs)
-  function makeLuigiStand(o) { return Characters.brother(Object.assign({ height: 1.8, lantern: false }, o || {})).g; }
+  function makeLuigiStand(o) { return Characters.brother(Object.assign({ height: 1.8, lantern: true, lit: true, carry: true }, o || {})).g; }
   function makeYoshiStand() { return Characters.dinosaur().g; }
   let luigiFoot = null, rider = null, tongue = null, tongueCoin = null, yoshiNpc = null, toad = null, mario = null, squid = null, piranhas = [];
   let mb = null, mRest = null, mPrev = null, mPhase = 0, mMove = 0, mFist = 0;   // the painted hero's pose (poseMario)
