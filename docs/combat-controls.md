@@ -51,6 +51,13 @@ Checks: `node tools/combat-check.js` measures the pose geometrically (fist closu
 | Ember | Karate-inspired reverse punch, taekwondo-inspired high roundhouse, turning back kick, jumping switch kick, palm strike |
 | Cyclone | Capoeira-inspired ginga feint, low sweep, rising crescent, tricking-inspired aerial corkscrew, recovery cross |
 
+Two moves were reworked in issue #114. In the **high roundhouse** the kicking shoe reaches head height at the impact (0.73 over the ground against the head's 0.72; it was 0.65 against 0.83): the hero rises on the ball of the support foot, turned 1.75 rad, and leans back and away from the kick. The **ginga feint** is a capoeira rock of 1.04 s from side to side (right foot back, base, left foot back, a feint to the right into the sweep), where it was one quick shift of 0.52 s.
+
+![The ten moves at impact, before](frames/martial/before-sheet.png)
+![The ten moves at impact, after](frames/martial/after-sheet.png)
+
+GIFs of both combos at half speed: `frames/martial/after-ember.gif`, `frames/martial/after-cyclone.gif` (`node tools/martial-frames.js <label>`).
+
 The choreography in `js/martial-combos.js` uses the existing hero rig. The stance foot pivots about the ball, joint chains reach authored ankle and wrist targets, and the jumps use the level's gravity and landing collision. Each attack checks the active limb against the target once. The ginga feint is a movement beat. The shield, vulnerable windows, and the final dash still follow the Furnace Moon encounter rules.
 
 Run `node tools/martial-check.js` for the keyboard and touch inputs, both chains on stars 2, 3 and 4, planted stance, and flight, and `node tools/ability-check.js` for earning them. Add `--shots` to martial-check for the contact poses.
