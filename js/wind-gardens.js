@@ -782,7 +782,9 @@ const WindGardens = (() => {
   }
   const glowMat = (color, o) => Object.assign(new THREE.SpriteMaterial({ map: glowTexture(), color, transparent: true, opacity: 0,
     blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), o || {});
-  function glowSprite(color, size, o) { const sp = new THREE.Sprite(glowMat(color, o)); sp.scale.set(size, size, 1); sp.userData.size = size; sp.userData.noCast = true; return sp; }
+  function glowSprite(color, size, o) { const sp = new THREE.Sprite(glowMat(color, o)); sp.scale.set(size, size, 1); sp.userData.size = size; sp.userData.noCast = true;
+    sp.raycast = () => {};     // light is not a body: the camera and ground rays pass through it
+    return sp; }
   // a light that falls on the ground around a lamp: the glow texture laid flat on the surface
   // (one instanced mesh for every pool, additive; it brightens what is under it, as the light would)
   function lightPools(spots, color, size) {
