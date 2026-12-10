@@ -48,7 +48,7 @@ const H = require("./harness");
     return { before, one };
   });
   c.ok("junction: nothing before the thinking time", r.before.step === 0 && !(r.before.line && r.before.line.who === "brother"), r.before);
-  c.ok("junction: then Luigi asks, in his own bubble, without the answer", r.one.step === 1 && r.one.line && r.one.line.who === "brother" && /\?/.test(r.one.line.text) && !/גשו ללואיג׳י/.test(r.one.box), r.one);
+  c.ok("junction: then Luigi asks, in his own bubble, without the answer", r.one.step === 1 && r.one.line && r.one.line.who === "brother" && /\?/.test(r.one.line.text) && !/לכוון את המסילה ישר/.test(r.one.box), r.one);
   c.ok("junction: his bubble is on screen", r.one.on, r.one);
   await shot("junction");
 
@@ -66,22 +66,24 @@ const H = require("./harness");
     return { clock, away, two, three };
   });
   c.ok("junction: away from it the clock waits and the bubble goes", Math.abs(r.away.clock - r.clock) < 0.01 && r.away.step === 1 && !r.away.line, r.away);
-  c.ok("junction: back there, Luigi says it more plainly", r.two.step === 2 && r.two.line && r.two.line.who === "brother" && /ידית/.test(r.two.line.text) && !/גשו ללואיג׳י/.test(r.two.box), r.two);
-  c.ok("junction: the full instruction comes last, in the hint box", r.three.step === 3 && /גשו ללואיג׳י/.test(r.three.box) && /אגרוף עוצמה/.test(r.three.box), r.three);
+  c.ok("junction: back there, Luigi says it more plainly", r.two.step === 2 && r.two.line && r.two.line.who === "brother" && /ידית/.test(r.two.line.text) && !/לכוון את המסילה ישר/.test(r.two.box), r.two);
+  c.ok("junction: the full instruction comes last, in the hint box", r.three.step === 3 && /לכוון את המסילה ישר/.test(r.three.box) && /אגרוף עוצמה/.test(r.three.box), r.three);
 
   // a player who works it out alone: switch straight, block broken, the cart reaches DK
   r = await ev(() => {
     const d = window.__dbg, bm = d.BasaltMines.debug, ch = window.__ch;
     d.BasaltMines.reset(); d.P.hasPower = true; d.health = 3; d.setInvuln(0);
     bm.luigiReady(); bm.setSwitch(true); ch.clear();
+    d.place(109.9, 0, 9.05, true); d.step(10);
+    for (let i = 0; i < 60 * 30 && Drama.locked; i++) d.step(1);   // the junction talk (issue #155) turns him to Luigi
     d.place(109.9, 0, 9.05, true); d.step(10); d.powerPunch(); d.step(24);
     d.place(104, 7, 9.05); d.step(1);
     let praise = null;
-    for (let i = 0; i < 60 * 9 && !ch.st("junction").solved; i++) d.step(1);
+    for (let i = 0; i < 60 * 15 && !ch.st("junction").solved; i++) d.step(1);
     const l = ch.line(); if (l) praise = l;
     return { st: ch.st("junction"), praise, box: ch.hintBox() };
   });
-  c.ok("junction: solving it alone brings Luigi's praise and no hint", r.st.solved && r.st.praised && r.st.step === 0 && r.praise && r.praise.who === "brother" && !/גשו ללואיג׳י/.test(r.box), r);
+  c.ok("junction: solving it alone brings Luigi's praise and no hint", r.st.solved && r.st.praised && r.st.step === 0 && r.praise && r.praise.who === "brother" && !/לכוון את המסילה ישר/.test(r.box), r);
 
   // the cart in the wrong tunnel: Luigi reacts at once, the next step waits for the gap
   r = await ev(() => {
@@ -89,6 +91,8 @@ const H = require("./harness");
     for (let i = 0; i < 60 * 30 && Drama.locked; i++) d.step(1);
     d.BasaltMines.reset(); d.P.hasPower = true; d.health = 3; d.setInvuln(0);
     bm.luigiReady(); bm.setSwitch(false); ch.clear();
+    d.place(109.9, 0, 9.05, true); d.step(10);
+    for (let i = 0; i < 60 * 30 && Drama.locked; i++) d.step(1);   // the junction talk (issue #155) turns him to Luigi
     d.place(109.9, 0, 9.05, true); d.step(10); d.powerPunch(); d.step(24);
     d.place(104, 7, 9.05); d.step(1);
     for (let i = 0; i < 60 * 9 && bm.cart.state !== "crashed"; i++) d.step(1);
