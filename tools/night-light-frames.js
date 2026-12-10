@@ -1,6 +1,6 @@
 "use strict";
-// The night lights of star 1 (issue #156, round 2): the lantern on the balcony, its signal beam,
-// the edge markers. Fixed cameras at night, rendered straight from the canvas (no HUD), with
+// The night lights of star 1 (issue #156, rounds 2 and 3): the lantern on the balcony, its light
+// on what is around it, the edge markers and the light they throw on the ground. Fixed cameras at night, rendered straight from the canvas (no HUD), with
 // draw calls and triangles per view.
 //   node tools/night-light-frames.js [label] [--lit]
 //     -> tools/out/night-<label>-*.png, docs/frames/night-light/<label>.jpg, counts as JSON
@@ -16,7 +16,8 @@ const VIEWS = [
   ["bridge", [70, 2, 2.2], [92, 0, 0.5], "on"],
   ["mill", [118, -6, 2.4], [134, 7.5, 20], "on"],
   ["balcony", [128, 16, 22], [134.5, 7.5, 20.5], "on"],
-  ["balcony-dark", [128, 16, 22], [134.5, 7.5, 20.5], "off"]
+  ["balcony-dark", [128, 16, 22], [134.5, 7.5, 20.5], "off"],
+  ["trench", [50, -5, 2.4], [57, 0, 0], "on"]
 ];
 
 (async () => {
