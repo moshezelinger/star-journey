@@ -56,6 +56,14 @@ const InkSwamp = (() => {
     ]
   };
 
+  const MARIO_HEIGHT = Models.REGISTRY.mario.height;
+  const GIANT_HEIGHT = 3;
+  const GIANT_SCALE = GIANT_HEIGHT / MARIO_HEIGHT;
+  const FALL_TIME = 0.65, DOWN_TIME = 10, RISE_TIME = 2.2, SHRINK_TIME = 0.9;
+  // the charge runs at half its first speed (Moshe, 9.12.2026: easier, Mario twice as slow)
+  const CHARGE = { prowl: 2.2, windup: 1.1, speed: 7.5, hit: 1.5, hitHeight: 1.8, stuck: 4.5 };
+  const GIANT_CHARGE = { prowl: 1.45, windup: 0.8, speed: 11.5, hit: 2.8, hitHeight: 2.3, stuck: 3.0 };
+
   // ---- sphere frame (same as the other levels) ----
   let R = 140, center = new V3(), N = new V3(0, 1, 0), T = new V3(0, 0, 1), B = new V3(1, 0, 0);
   let bio = null;   // deserts, mountains and plains off the route (js/biomes.js, issue #93)
@@ -592,6 +600,7 @@ const InkSwamp = (() => {
     // the painted hero (same model as the player, tinted)
     mario = new THREE.Group();
     const mg = new THREE.Group(); add(mg, box(0.5, 0.7, 0.35, 0x2a2aa0), 0, 0.45, 0); add(mg, box(0.55, 0.5, 0.38, 0xd02020), 0, 1.0, 0); add(mg, ball(0.25, 0xffc79a), 0, 1.42, 0); add(mg, cyl(0.27, 0.27, 0.14, 12, 0xd02020), 0, 1.62, 0);
+    mg.scale.setScalar(MARIO_HEIGHT / 1.69); // match the fitted model even before it loads
     S.standInPaint = mg.children.map(part => {
       part.material = part.material.clone();
       return { color: part.material.color, base: part.material.color.clone() };
@@ -697,7 +706,7 @@ const InkSwamp = (() => {
       placeAt(toad, LAYOUT.hutS - 0.6, LAYOUT.huts[LAYOUT.realHut].l, 0, LAYOUT.hutS - 5, 0); toad.visible = false;
       placeAt(squid, LAYOUT.squid.s, LAYOUT.squid.l, 1, LAYOUT.squid.s, 0); squid.visible = true; squid.scale.setScalar(1);
       piranhas.forEach((p, i) => { placeAt(p.g, LAYOUT.piranhas[i].s, LAYOUT.piranhas[i].l, terrainH(LAYOUT.piranhas[i].s, LAYOUT.piranhas[i].l), LAYOUT.piranhas[i].s - 3, 0); p.g.visible = true; p.stem.rotation.x = 0; });
-      placeAt(mario, 3, 2.5, terrainH(3, 2.5), 0, 0); mario.visible = true;
+      placeAt(mario, 3, 2.5, terrainH(3, 2.5), 0, 0); mario.visible = true; mario.scale.setScalar(1);
       resetIntroPose();
       for (const st of S.stoneMeshes) st.ink.material.opacity = 0;
       S.inkBlob.visible = false;
@@ -765,6 +774,18 @@ const InkSwamp = (() => {
     set("ArmL_018", armSwing, hang, 0); set("ArmR_026", -armSwing, -hang, 0);
     set("ElbowL_019", 0, 0, -elbowL); set("ElbowR_027", 0, 0, elbowR);
     set("Spine1_09", 0.09 * m, 0, 0);
+    set("Head_011", 0, 0, 0);
+    const f = S.fight;
+    if (f.state === "rising") {
+      // Pull both fists in, then throw the shoulders back as he roars.
+      const tense = smooth(0.25, 0.95, f.t), roar = band(f.t, 1.2, 1.9, 0.28);
+      set("Spine1_09", 0.28 * tense - 0.46 * roar, 0, 0);
+      set("Head_011", -0.12 * tense - 0.25 * roar, 0, 0);
+      set("ArmL_018", 0.35 * tense, 0.87 - 0.36 * roar, 0);
+      set("ArmR_026", 0.35 * tense, -0.87 + 0.36 * roar, 0);
+      set("ElbowL_019", 0, 0, -0.5 - 0.75 * tense);
+      set("ElbowR_027", 0, 0, 0.5 + 0.75 * tense);
+    }
     // the glowing fist: the right arm goes out in front (the player's punch pose, PUNCH_ARM)
     const glow = intro ? 0 : S.marioFist.material.opacity;
     const stuck = S.marioScene === "fight" && S.fight.state === "stuck";
@@ -941,34 +962,85 @@ const InkSwamp = (() => {
         });
         ctx.hint("עמדו לפני גזע עץ. כשמריו מסתער, קפצו הצידה!\nתפסו פטרייה זוהרת מהערוגה בעזרת הלשון של יושי ותנו אותה למריו.", 9000); }
     }
-    tintMario(S.rescued ? 0 : 3 - S.fight.cured);
+    const f = S.fight;
+    tintMario(S.rescued ? 0 : Math.max(0, 3 - f.cured) + (f.cured === 1 ? (mario.scale.x - 1) / (GIANT_SCALE - 1) : 0));
   }
 
   // ---- the fight: dodge in front of a trunk, feed him mushrooms while his fist is stuck ----
-  function updateFight(dt, P, ctx, hs, hl, hh) {
+  function beginCharge(f, giant) {
+    const d = Math.hypot(f.ts - f.s, f.tl - f.l) || 1;
+    f.state = "dash"; f.t = 0;
+    f.ds = (f.ts - f.s) / d; f.dl = (f.tl - f.l) / d;
+    f.left = d + 0.8;
+    const endS = f.s + f.ds * f.left, endL = f.l + f.dl * f.left;
+    f.trunk = LAYOUT.trunks.find(t => Math.hypot(t.s - endS, t.l - endL) < 2.9);
+    if (giant && f.trunk) {
+      // Stop his body short of the bark so only the giant fist reaches the trunk.
+      const along = (f.trunk.s - f.s) * f.ds + (f.trunk.l - f.l) * f.dl;
+      f.left = Math.max(0, Math.min(f.left, along - 4.3));
+    }
+  }
+  function updateFight(dt, ctx, hs, hl, hh) {
     const f = S.fight;
     if (S.marioScene !== "fight") return;
     f.t += dt;
     const A = LAYOUT.arena;
-    if (f.state === "prowl") {
-      const a = S.t * 0.6, ts = A.s + Math.cos(a) * 5, tl = A.l + Math.sin(a) * 6;
+    const giant = f.cured > 0;
+    const charge = giant ? GIANT_CHARGE : CHARGE;
+    const ground = terrainH(f.s, f.l);
+    if (f.state === "fallen") {
+      const fall = smooth(0, FALL_TIME, f.t);
+      f.s = f.fallFrom.s + (f.fallTo.s - f.fallFrom.s) * fall;
+      f.l = f.fallFrom.l + (f.fallTo.l - f.fallFrom.l) * fall;
+      placeAt(mario, f.s, f.l, terrainH(f.s, f.l) + 0.12 * fall, f.trunk.s, f.trunk.l);
+      mario.rotateX(-Math.PI / 2 * fall);
+      if (f.t >= FALL_TIME && f.t - dt < FALL_TIME) {
+        const at = worldPos(f.s, f.l, terrainH(f.s, f.l));
+        ctx.Audio.effect("land", { pos: at, force: 0.8, surface: "mud" }); ctx.shake(0.12);
+        ctx.Particles.spawn(at, 0x7b528c, 12, 2);
+      }
+      if (f.t >= FALL_TIME + DOWN_TIME) {
+        f.state = "rising"; f.t -= FALL_TIME + DOWN_TIME;
+        f.riseFrom = { s: f.s, l: f.l };
+        S.marioFist.material.color.setHex(0xcb60ff);
+        ctx.Audio.tone(90, 1.3, "sawtooth", 0.15, 230);
+        ctx.toast("הדיו נלחם בחזרה!", 2200);
+      }
+    } else if (f.state === "rising") {
+      const up = smooth(0, 0.85, f.t), growth = smooth(0.32, RISE_TIME - 0.25, f.t);
+      const clear = smooth(0.5, 1.65, f.t);
+      f.s = f.riseFrom.s + (A.s - f.riseFrom.s) * clear;
+      f.l = f.riseFrom.l + (A.l - f.riseFrom.l) * clear;
+      mario.scale.setScalar(1 + (GIANT_SCALE - 1) * growth);
+      const riseGround = terrainH(f.s, f.l);
+      placeAt(mario, f.s, f.l, riseGround + 0.12 * (1 - up), f.trunk.s, f.trunk.l);
+      mario.rotateX(-Math.PI / 2 * (1 - up));
+      mario.rotateY(Math.PI * smooth(0.85, 1.65, f.t));
+      if (f.t >= RISE_TIME) {
+        f.state = "prowl"; f.t = 0;
+        const at = worldPos(f.s, f.l, riseGround + 0.3);
+        ctx.Audio.effect("stomp", { pos: at, force: 1.2 }); ctx.shake(0.24);
+        ctx.Particles.spawn(at, 0xbc63ff, 32, 6);
+      }
+    } else if (f.state === "prowl") {
+      const a = S.t * 0.6, ts = A.s + Math.cos(a) * (giant ? 2.6 : 5), tl = A.l + Math.sin(a) * (giant ? 2.4 : 6);
       f.s += (ts - f.s) * Math.min(1, dt * 1.5); f.l += (tl - f.l) * Math.min(1, dt * 1.5);
       placeAt(mario, f.s, f.l, terrainH(f.s, f.l), hs, hl);
-      if (f.t > 2.2) { f.state = "windup"; f.t = 0; ctx.Audio.tone(140, 0.6, "sawtooth", 0.12, 260); }
+      if (f.t >= charge.prowl) { f.state = "windup"; f.t = 0; ctx.Audio.tone(giant ? 100 : 140, 0.6, "sawtooth", 0.12, 260); }
     } else if (f.state === "windup") {                 // his fist glows; he locks onto where Luigi stands
-      placeAt(mario, f.s, f.l, terrainH(f.s, f.l), hs, hl);
-      S.marioFist.material.opacity = 0.3 + 0.6 * (f.t / 1.1);
       f.ts = hs; f.tl = hl;
-      if (f.t > 1.1) { f.state = "dash"; f.t = 0; const d = Math.hypot(f.ts - f.s, f.tl - f.l) || 1; f.ds = (f.ts - f.s) / d; f.dl = (f.tl - f.l) / d; f.left = d + 0.8; }
+      placeAt(mario, f.s, f.l, ground, f.ts, f.tl);
+      S.marioFist.material.opacity = 0.3 + 0.6 * Math.min(1, f.t / charge.windup);
+      if (f.t >= charge.windup) beginCharge(f, giant);
     } else if (f.state === "dash") {
-      const step = Math.min(f.left, 15 * dt); f.left -= step;
+      const step = Math.min(f.left, charge.speed * dt); f.left -= step;
       f.s += f.ds * step; f.l += f.dl * step;
       placeAt(mario, f.s, f.l, terrainH(f.s, f.l), f.s + f.ds, f.l + f.dl);
-      if (Math.hypot(hs - f.s, hl - f.l) < 1.5 && hh - terrainH(f.s, f.l) < 1.8) {
+      if (Math.hypot(hs - f.s, hl - f.l) < charge.hit && hh - terrainH(hs, hl) < charge.hitHeight) {
         ctx.hurt(GameShared.projectTangent(localPos(hs, hl, 0).sub(localPos(f.s, f.l, 0)), dirAt(hs, hl)));
         f.state = "stumble"; f.t = 0; S.marioFist.material.opacity = 0;
       } else if (f.left <= 0) {
-        const trunk = LAYOUT.trunks.find(t => Math.hypot(t.s - f.s, t.l - f.l) < 2.9);
+        const trunk = f.trunk;
         S.marioFist.material.opacity = 0;
         if (trunk) {                                   // the fist goes into the trunk and stays there
           f.state = "stuck"; f.t = 0; f.trunk = trunk;
@@ -980,13 +1052,17 @@ const InkSwamp = (() => {
     } else if (f.state === "stuck") {
       placeAt(mario, f.s, f.l, terrainH(f.s, f.l), f.trunk.s, f.trunk.l);
       mario.position.addScaledVector(mario.position.clone().normalize(), Math.sin(f.t * 30) * 0.03);
-      if (S.holding && Math.hypot(hs - f.s, hl - f.l) < 2.6) feedMario(ctx);
-      else if (f.t > 4.5) { f.state = "prowl"; f.t = 0; }
+      if (S.holding && Math.hypot(hs - f.s, hl - f.l) < (giant ? 3.3 : 2.6)) feedMario(ctx);
+      else if (f.t >= charge.stuck) { f.state = "prowl"; f.t = 0; }
     } else if (f.state === "stumble") {
       if (f.t > 1.0) { f.state = "prowl"; f.t = 0; }
     } else if (f.state === "cured") {
-      placeAt(mario, f.s, f.l, terrainH(f.s, f.l), hs, hl);
+      placeAt(mario, f.s, f.l, ground, hs, hl);
       if (f.t > 1.2) { f.state = "prowl"; f.t = 0; }
+    } else if (f.state === "shrinking") {
+      mario.scale.setScalar(1 + (GIANT_SCALE - 1) * (1 - smooth(0, SHRINK_TIME, f.t)));
+      placeAt(mario, f.s, f.l, ground, hs, hl);
+      if (f.t >= SHRINK_TIME) startRescue(ctx);
     }
   }
   function feedMario(ctx) {
@@ -994,10 +1070,21 @@ const InkSwamp = (() => {
     S.holding = false; S.held.visible = false;
     f.cured++; f.t = 0;
     ctx.Audio.collect(); ctx.Particles.spawn(worldPos(f.s, f.l, 1.4), 0x60ffd0, 30, 4);
-    if (f.cured >= 3) { startRescue(ctx); return; }
-    f.state = "cured";
     ctx.cue("heal");
-    ctx.toast(f.cured === 1 ? "הצבע מתחיל לרדת!" : "כמעט! כבר רואים שוב את הכובע האדום שלו!", 2000);
+    if (f.cured === 1) {
+      f.state = "fallen";
+      f.fallFrom = { s: f.s, l: f.l };
+      const ds = LAYOUT.arena.s - f.trunk.s, dl = LAYOUT.arena.l - f.trunk.l;
+      const recoil = Math.max(2.5, Math.hypot(f.s - f.trunk.s, f.l - f.trunk.l)) / Math.hypot(ds, dl);
+      f.fallTo = { s: f.trunk.s + ds * recoil, l: f.trunk.l + dl * recoil };
+      ctx.hint("");
+      ctx.toast("הפטרייה הפילה אותו!", 2500);
+    } else if (f.cured === 2) {
+      f.state = "cured";
+      ctx.toast("כמעט! כבר רואים שוב את הכובע האדום שלו!", 2000);
+    } else {
+      f.state = "shrinking";
+    }
   }
   function startRescue(ctx) {
     S.rescued = true; S.rescueT = 0; S.rescueCount++; S.fight.state = "done"; S.marioScene = "rescued";
@@ -1144,7 +1231,7 @@ const InkSwamp = (() => {
       } });
     });
     const f = S.fight;
-    if (S.holding && f.state === "stuck") cands.push({ d: reach(localPos(f.s, f.l, 1.2), 1.8), go: () => feedMario(ctx) });
+    if (S.holding && f.state === "stuck") cands.push({ d: reach(localPos(f.s, f.l, terrainH(f.s, f.l) + 1.2), 1.8), go: () => feedMario(ctx) });
     cands.sort((a, b) => a.d - b.d);
     return cands;
   }
@@ -1309,7 +1396,7 @@ const InkSwamp = (() => {
     updateToad(dt, ctx, c.s, c.l);
     updateFerry(dt, P, ctx, c.s, c.l, hh);
     updateBed(dt, ctx);
-    updateFight(dt, P, ctx, c.s, c.l, hh);
+    updateFight(dt, ctx, c.s, c.l, hh);
     updateTongue(P);
     for (const co of coins) if (!co.taken) co.spin.rotation.y += dt * 3;
     // walking over a coin takes it too
@@ -1341,6 +1428,11 @@ const InkSwamp = (() => {
   }
   function cameraHint() { return null; }
   function cameraFocus(P) {
+    const f = S.fight;
+    if (S.marioScene === "fight" && f.cured > 0 && f.state !== "fallen") {
+      const c = coordsAt(P.pos), d = Math.hypot(c.s - f.s, c.l - f.l);
+      if (d < 20) return { point: worldPos(f.s, f.l, terrainH(f.s, f.l) + 0.46 * MARIO_HEIGHT * mario.scale.x), weight: 0.8 * (1 - smooth(12, 20, d)) };
+    }
     if (S.toadFree) return null;
     const c = coordsAt(P.pos);
     if (c.s < 86 || c.s > 99 || Math.abs(c.l) > 14) return null;      // the pond: huts and reflections together
@@ -1351,8 +1443,21 @@ const InkSwamp = (() => {
       const c = coordsAt(P.pos);
       return { pos: worldPos(c.s - 4, c.l - 3, heightAt(P.pos) + 3.5), look: worldPos(LAYOUT.bridge.s, 27, 1), kind: "bridge" };
     }
+    const f = S.fight;
+    if (f.state === "fallen" || f.state === "rising") {
+      const c = coordsAt(P.pos);
+      if (Math.hypot(c.s - f.s, c.l - f.l) < 16) {
+        const k = (mario.scale.x - 1) / (GIANT_SCALE - 1);
+        // View him from inside the clearing, with the struck trunk behind him.
+        const ds = LAYOUT.arena.s - f.trunk.s, dl = LAYOUT.arena.l - f.trunk.l;
+        const length = Math.hypot(ds, dl), s = ds / length, l = dl / length;
+        const y = terrainH(f.s, f.l), back = (5.0 + 7.5 * k) * Math.max(1, 0.95 / env.viewAspect());
+        const side = (f.trunk.s < LAYOUT.arena.s ? -1 : 1) * (2.2 + 3.6 * k);
+        return { pos: worldPos(f.s + s * back - l * side, f.l + l * back + s * side, y + 3.6 + 2.2 * k),
+          look: worldPos(f.s, f.l, y + 0.85 + 4.25 * k), kind: "swamp-giant" };
+      }
+    }
     if (S.rescued && S.rescueT < 4 && Math.hypot(coordsAt(P.pos).s - S.fight.s, coordsAt(P.pos).l - S.fight.l) < 15) {
-      const f = S.fight;
       return { pos: worldPos(f.s - 5, f.l - 3, terrainH(f.s, f.l) + 2.6), look: worldPos(f.s, f.l, terrainH(f.s, f.l) + 1.2), kind: "rescue" };
     }
     return null;
@@ -1365,7 +1470,13 @@ const InkSwamp = (() => {
 
   function objective() {
     if (S.rescued) return "היכנסו לשער";
-    if (S.marioScene === "fight") return "תנו למריו פטריות (" + S.fight.cured + "/3)";
+    if (S.marioScene === "fight") {
+      const f = S.fight;
+      if (f.state === "fallen") return "מריו על הקרקע (1/3)";
+      if (f.state === "rising") return "מריו גדל!";
+      if (f.state === "shrinking") return "הכישוף נשבר";
+      return "תנו למריו פטריות (" + f.cured + "/3)";
+    }
     if (S.ferry.state !== "dock") return "חצו אל ערוגת הפטריות";
     if (S.toadFree) return "מטבעות להפלגה (" + S.coins + "/10)";
     if (!S.mounted) return "עקבו אחרי מריו";

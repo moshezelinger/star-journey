@@ -15,7 +15,7 @@ Ink Swamp replaces the old "Tiny Moon" as the third star. Story: `game-design/fo
 | 93..99 | The pond. Three huts painted on trunks beyond it; only the real one's light is reflected in the water. The tongue pulls a lever from the bank. A fake loses its paint; the real one opens and the mushroom friend comes out | Look at the reflection |
 | 104..122 | Coins between and on top of roots | The ferry needs 10 |
 | 124..148 | The ferry over the ink lake (10 coins collected in this star) | |
-| 150..176 | The mushroom bed and three trunks. The hero winds up (his fist glows), locks onto the brother and dashes. If the brother jumps aside in front of a trunk, the fist gets stuck; bring him a glowing mushroom then. Three mushrooms clean the paint, he recognises his brother | Stand before a trunk, dodge at the right moment |
+| 150..176 | The mushroom bed and three trunks. Lure the painted hero into a trunk and feed him a glowing mushroom while his fist is stuck. The first mushroom knocks him down for ten seconds. He gets up angry and grows to three metres in world scale. He charges at 7.5 units a second, the giant at 11.5. His next charges are wider and faster, and he pulls his fist free sooner. Two more mushrooms lift the spell and restore his normal height | Use the glowing fist as the cue to dodge sideways |
 | 181 | The gate to the last planet | |
 
 Checkpoints: `landing` 0, `roots` 12, `lake` 41, `grove` 65, `pond` 87, `coins` 103, `bed` 150 (after the ferry). Falling into paint returns to the last one.
@@ -47,7 +47,7 @@ Headless Chromium, software rendering: landing 160 draw calls and 305 thousand t
 
 ## Tests
 
-`node tools/swamp-check.js` (22 checks): landing on foot, mounting, a coin by tongue, a single jump falls in the first pool and the flutter crosses it, the squid inks a stone and the tongue catches it, the piranha plant bites when you stay and misses when you step away, the tongue defeats it while stuck, the bridge scene, a wrong and the right hut, the ferry with and without coins, three rounds of the fight with the fist stuck in a trunk, the rescue, the gate, and the camera at 21 spot and angle combinations. `--shots` writes `tools/out/swamp-*.png`. `__dbg.goTo(2)` lands on star 3.
+`node tools/swamp-check.js` covers the route from landing to the gate. The fight checks all three mushrooms, a ten-second knockdown, the giant's height and camera framing, the faster charge, and the return to normal size. `--shots` writes `tools/out/swamp-*.png`, adds a frame halfway through the growth, and reads the draw calls and triangles while he is down, growing and giant (`docs/frames/swamp-giant-rise.jpg`: 113, 114 and 114 calls, about 218k triangles each, headless SwiftShader, 1280x720). `__dbg.goTo(2)` lands on star 3.
 
 Not tested: real devices, touch, frame rate, a child.
 
