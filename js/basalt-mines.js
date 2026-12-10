@@ -41,7 +41,7 @@ const BasaltMines = (() => {
     branchEnd: { s: 124, l: 17 },
     chamber: { s0: 124, s1: 136, half: 7 }, dk: { s: 127.6, l: -4.0 }, cartStop: 127.2,
     // the release (issue #155): where the hero and the brother watch, and where they help him dig
-    luigiWall: { s: 27.6, l: 2.4 }, watch: { s: 125.4, l: 4.6 }, brotherWatch: { s: 125.6, l: 2.6 },
+    luigiWall: { s: 27.6, l: 2.4 }, watch: { s: 125.4, l: 4.6 }, brotherWatch: { s: 124.6, l: 5.6 },
     dig: { hero: { s: 125.3, l: -2.0 }, brother: { s: 124.9, l: -4.6 } },
     // the giant boulder at the foot of the pile, against his hip and over the near rail; the cart
     // knocks it off along the floor to the chamber's wall
@@ -1211,12 +1211,13 @@ const BasaltMines = (() => {
   function updateLuigi(dt, P, ctx, hs, hl) {
     const st = S.luigi; st.t += dt;
     if (S.rescued && S.dk.state === "holding") {
-      // he runs in after the cart, goes over to the pile for the dig, then back to watch the frame go up
-      const t = S.rescueT, W = LAYOUT.brotherWatch, G = LAYOUT.dig.brother, L0 = LAYOUT.luigi;
-      const k1 = smooth(0, 3.0, t), k2 = smooth(R_DIG - 1.6, R_DIG - 0.1, t) * (1 - smooth(R_DIG, R_DIG + 1.0, t));
+      // he runs in after the cart and watches from beside the hero, out of the chamber's shots; the
+      // dig talk puts him by the pile and its end back here (a cut, so he never walks across a shot)
+      const t = S.rescueT, W = LAYOUT.brotherWatch, L0 = LAYOUT.luigi;
+      const k1 = smooth(0, 3.0, t);
       const retreat = t >= DK_STRIKE_START && t < DK_STRIKE_END ? 0.65 * Math.sin(Math.PI * clamp(((t - DK_STRIKE_START) % DK_STRIKE_PERIOD) / DK_STRIKE_PERIOD, 0, 1)) : 0;
       let s = L0.s + (W.s - L0.s) * k1, l = L0.l + (W.l - L0.l) * k1;
-      s += (G.s - s) * k2 - retreat; l += (G.l - l) * k2;
+      s -= retreat;
       placeAt(luigi.g, s, l, floorH(s), S.dk.s, S.dk.l);
       // he holds his lantern out over the work while the frame goes up
       if (t < R_TALK) Characters.gesture(luigi.g, "show", smooth(R_DIG + 2.2, R_DIG + 2.6, t) * (1 - smooth(R_TALK - 0.6, R_TALK, t)));
