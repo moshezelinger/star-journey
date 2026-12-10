@@ -15,7 +15,7 @@ Desktop controls: `WASD` or arrows move, `Space` jumps (press again in the air),
 
 | s | What | Teaches |
 |---|---|---|
-| -15..20 | Landing meadow at night, flags, the brother's lantern beam on the horizon; Mario thinks aloud (below) | Find the goal |
+| -15..20 | Landing meadow at night, flags, the glow of the brother's lantern over the horizon; Mario thinks aloud (below) | Find the goal |
 | 22 | Punch crate | Punch |
 | 34 | Mushroom walker, alone on flat ground | Step aside, punch it |
 | 40..46 | Stone pedestal, 3.4 high | Double jump (single jump tops out at 2.76) |
@@ -46,13 +46,25 @@ Measured with `tools/route-check.js` (game logic in headless Chromium, not feel)
 
 ## The story talks: why the windmill (issue #156)
 
-A journey now starts at night (`TUNE.day.startAngle`, -175: just past midnight), so on landing the brother's lantern is the brightest thing on the horizon. The night passes quickly (`morningHold`) and the sun comes up about 56 s into play; the talks hold the world, so that time is all walking.
+A journey now starts at night (`TUNE.day.startAngle`, -175: just past midnight), so on landing the glow of the brother's lantern is the brightest thing on the horizon. The night passes quickly (`morningHold`) and the sun comes up about 56 s into play; the talks hold the world, so that time is all walking.
 
-- **The landing** (`landingTalk`, once per run, 0.5 s after the hero is down, s < 12): Mario thinks aloud, nine lines, with the gestures `think` and `shade` (new in `HERO_GESTURES`), `point` and `fist`. He asks where his brother is (they were flung together, so he cannot be far), guesses that Luigi, afraid of the dark, lit his lantern, sees the beam flash long, short, short (the brothers' sign from the Home Star), and guesses why it is up on the windmill: he climbed to look for Mario from above, and if he does not come down he is stuck. Shots: his face from the lantern's side, then over his shoulder to the beam and the mill.
+- **The landing** (`landingTalk`, once per run, 0.5 s after the hero is down, s < 12): Mario thinks aloud, nine lines, with the gestures `think` and `shade` (new in `HERO_GESTURES`), `point` and `fist`. He asks where his brother is (they were flung together, so he cannot be far), guesses that Luigi, afraid of the dark, lit his lantern, sees the glow flash long, short, short (the brothers' sign from the Home Star), and guesses why it is up on the windmill: he climbed to look for Mario from above, and if he does not come down he is stuck. Shots: his face from the lantern's side, then over his shoulder to the light and the mill.
 - **The windmill** (`millTalk`, once, on the ground past the bridge, s 123 to 129): Luigi calls from the balcony and answers: he climbed the ladder blade to look for Mario, the wind turned the blades and took the ladder up. Mario works out the lever puzzle (stop the blades with the ladder down), and Luigi points at the red lever. From here Luigi stops signalling and holds the lantern low (`S.lampSteady`). Luigi is shot from the open end of the balcony, clear of the tower and the blades.
 - The reunion bubble (`updateRescue`) now closes the thread: "ידעתי שתראה את העששית בלילה!"
 - The lantern keeps its own clock (`S.lampT`) so it goes on blinking during the talks.
 - The mechanics checks skip the talks (`__dbg.noLevelTalks`, set by `tools/harness.js` unless `levelTalks: true`). `node tools/wind-talk-frames.js <label>` reads both talks line by line and writes `docs/frames/wind-talk/<label>.jpg`.
+
+## Night lights (issue #156, rounds 2 and 3)
+
+Moshe, 10.12.2026: "the lights should affect the shading around them, the halos should look more real, no tall column of light." All of it is in `js/wind-gardens.js`.
+
+- **The lantern lights its surroundings:** one `PointLight` on the lantern, without a shadow (warm, range 11), that flashes with the signal and flickers a little like a flame. Luigi, the deck, the rail and the tower take its light and shading. It is the one exception to rule 5 of `docs/performance-rules.md` (no extra point lights): `?fx=-lampLight` turns it off, and it is never built on the low tier.
+- **Halos like light:** one shared 128×128 texture with the falloff of light in air, `1 / (1 + (r / core)²)`: a small hot core and a long soft tail, instead of an even disc. The lantern has a core, a warm halo and a glint that keeps a fixed size on screen, so it stays a visible point from far away. Between the flashes the flame still burns low, so it never goes black.
+- **No column of light.** From the landing the lantern is just under the curve of the star (23 high, 140 away), so what shows there is its light scattered in the night air over the hill: a wide, faint gaussian glow (`skyGlow`, its own texture) above the balcony that blinks with the signal and fades as the hero comes within 45 to 100 units.
+- **Light on the ground:** a warm pool on the balcony deck around Luigi, and a pool on the grass under each lamp on a post (one instanced mesh for all of them). Both are additive and lie on the surface (`?fx=-lampLight`).
+- **The edge markers:** the bulbs are one instanced mesh and the halos one set of points on the light texture (were two spheres a marker, 54 draw calls).
+
+Measured with `node tools/night-light-frames.js <label>` (fixed cameras at night; `docs/frames/night-light/before.jpg` and `after.jpg`): draw calls at the landing 265 → 216, on the bridge 193 → 164, at the mill and the balcony +1 (146 to 149); triangles within 4 thousand either way. The cost of the point light is per pixel on every lit surface and does not show in these counts; it was not measured on a real device.
 
 ## Mechanics (#4)
 
@@ -77,7 +89,7 @@ How the rotation works: the planet stays still and the sun direction turns aroun
 
 - Light: one directional sun. Sky colour, fog colour and range, the hemisphere (ambient) light, the purple rim fill and the stars all follow the sun's elevation over the middle of the route (s 70), interpolated between six key frames (night, twilight, sunset, golden, morning, noon). Stars show only once the sun is under the horizon. A sun disc follows the camera far away.
 - Speed curve: `TUNE.day.morningHold` (0 to 0.9) makes the sun move slowly around noon and quickly around midnight, so most of the cycle is daylight. At 0.35 roughly 60% of the cycle has the sun up.
-- Night: `TUNE.day.nightDarkness` sets how dark it gets, `TUNE.day.minAmbient` is the floor for the ambient light. At night the edge markers (gap edges, bridge ends, trench rim, pedestal top, balcony, lever), the tower windows and a warm ring around the koopa's shadow brighten, and the lantern's beam and glow grow. The hero's own textures glow faintly (emissive), without adding a light.
+- Night: `TUNE.day.nightDarkness` sets how dark it gets, `TUNE.day.minAmbient` is the floor for the ambient light. At night the edge markers (gap edges, bridge ends, trench rim, pedestal top, balcony, lever), the tower windows and a warm ring around the koopa's shadow brighten, and the lantern's glow and the light it throws grow (see Night lights). The hero's own textures glow faintly (emissive), without adding a light.
 - Pause and restart: time advances only inside `updatePlaying`, so a paused game pauses the cycle. `resetGame` returns it to the night start. Other planets and the menu keep the old night sky.
 - QA: `__dbg.DayCycle.setMoment("morning" | "noon" | "dusk" | "twilight" | "night")`.
 
@@ -118,7 +130,7 @@ All values that need a play session are in `js/tuning.js`: the three gap lengths
 
 ## Characters (#6)
 
-The brother, the mushroom walker and the winged turtle are built in `js/characters.js` (`docs/characters.md`); the cart is still plain boxes, and the hero GLB is unchanged. The brother (knitted beanie, jacket, scarf, satchel) stands on the balcony with a lantern that flashes long, short, short every 6 s and shoots a light beam up so it can be seen from the landing. After the rescue he turns toward the hero, waves, and hops down to the cart.
+The brother, the mushroom walker and the winged turtle are built in `js/characters.js` (`docs/characters.md`); the cart is still plain boxes, and the hero GLB is unchanged. The brother (knitted beanie, jacket, scarf, satchel) stands on the balcony with a lantern that flashes long, short, short every 6 s and lights the tower around him; at night its glow shows over the horizon from the landing. After the rescue he turns toward the hero, waves, and hops down to the cart.
 
 The punch pose moves the right shoulder bone (`PUNCH_ARM` in `index.html`); the ladder climb raises both arms. The punch pose was checked in a side-view screenshot (arm extends forward); the climb pose has only been checked from behind.
 
