@@ -9,8 +9,11 @@ const H = require("./harness");
   const ev = (fn, a) => h.page.evaluate(fn, a);
 
   let r = await ev(() => { window.__dbg.DayCycle.apply(camera); return Object.assign({}, window.__dbg.DayCycle.state, { stars: starfield.visible, t: window.__dbg.DayCycle.time }); });
-  c.ok("a new game starts in the morning", r.name === "morning" && Math.abs(r.elev - 30) < 1 && r.t < 1, r);
-  c.ok("no stars in daylight", !r.stars, r.stars);
+  // issue #156: a journey starts at night, so the lantern shows from the landing on star 1
+  c.ok("a new game starts at night (TUNE.day.startAngle)", r.name === "night" && r.night > 0.9 && r.t < 1, r);
+  c.ok("stars at the night start", r.stars, r.stars);
+  r = await ev(() => { const D = window.__dbg.DayCycle, t0 = D.time; let t = t0; for (; t < t0 + 200; t += 1) { D.time = t; D.apply(camera); if (D.state.elev > 0) break; } D.time = t0; D.apply(camera); return +(t - t0).toFixed(0); });
+  c.ok("the sun comes up within about a minute of play", r > 30 && r < 90, r + " s");
 
   // a full cycle in 0.1 s game steps (a few frames): watch for jumps in sky colour and light (flicker)
   r = await ev(() => {
@@ -54,7 +57,7 @@ const H = require("./harness");
 
   // restart returns to the morning
   r = await ev(() => { const D = window.__dbg.DayCycle; D.setMoment("night"); resetGame(); D.apply(camera); return { t: D.time, name: D.state.name }; });
-  c.ok("restart resets to the morning", r.t === 0 && r.name === "morning", r);
+  c.ok("restart resets to the night start", r.t === 0 && r.name === "night", r);
 
   r = await ev(() => {
     const d = window.__dbg, D = d.DayCycle;

@@ -1300,6 +1300,7 @@ const WindGardens = (() => {
     S.blades = { angle: 0.5, w: TUNE.mill.bladeSpeed, state: "spin", heldT: 0 };
     S.rescued = false; S.rescueT = 0; S.locked = false; S.climb = null;
     S.hints = {};
+    S.talks = {}; S.lampT = 0; S.lampSteady = false;
     S.fade = 0;
     S.climbReady = false;
     S.puncherT = 0;
@@ -1740,7 +1741,7 @@ const WindGardens = (() => {
     const t = S.rescueT;
     // the brothers' two lines over the reunion (issue #148): bubbles that do not stop the play
     const at = k => t >= k && t - dt < k;
-    if (at(0.5) && ctx.say) ctx.say("brother", "ראית את העששית! ידעתי שתבוא!", luigi.g);
+    if (at(0.5) && ctx.say) ctx.say("brother", "ידעתי שתראה את העששית בלילה!", luigi.g);
     if (at(5.0) && ctx.say) ctx.say("hero", "אמרתי לך שאמצא אותך. קטן עליי!", ctx.hero);
     // Luigi turns to face Mario, waves, then joins him at the cart
     const lw = luigi.g.getWorldPosition(new V3());
@@ -1771,14 +1772,15 @@ const WindGardens = (() => {
   }
 
   // ---- lantern: one long flash, then two short ones ----
-  function updateLantern(t) {
+  function updateLantern(t) {      // t: the level's own lamp clock (S.lampT), which also runs in the talks
     const ph = (t % 6);
-    const on = ph < 1.0 || (ph > 1.5 && ph < 1.8) || (ph > 2.2 && ph < 2.5);
-    const lit = S.rescued ? 0.25 : (on ? 1 : 0);
+    // once he has seen Mario (the mill talk) Luigi stops signalling and holds the lantern low
+    const on = !S.lampSteady && (ph < 1.0 || (ph > 1.5 && ph < 1.8) || (ph > 2.2 && ph < 2.5));
+    const lit = S.rescued || S.lampSteady ? 0.25 : (on ? 1 : 0);
     const night = (GameShared.sky && GameShared.sky.night) || 0;   // the signal is at its best in the dark
     beam.material.opacity += ((on && !S.rescued ? 0.55 + 0.35 * night : (S.rescued ? 0.08 : 0)) - beam.material.opacity) * 0.35;
     lanternGlow.material.opacity += (lit * (0.7 + 0.3 * night) - lanternGlow.material.opacity) * 0.4;
-    lanternGlow.scale.setScalar(1 + 0.8 * night);
+    lanternGlow.scale.setScalar(S.lampSteady && !S.rescued ? 0.45 : 1 + 0.8 * night);   // held low: a small glow round the hand
     luigi.bulb.material.opacity = 0.35 + lit * 0.65;
   }
 
@@ -1810,6 +1812,118 @@ const WindGardens = (() => {
       }
       a.needsUpdate = true;
     }
+  }
+
+  // ---- the story talks (issue #156): Mario thinks aloud at the landing, Luigi calls from the mill ----
+  // The journey starts at night (TUNE.day.startAngle), so from the landing the lantern's beam is
+  // the brightest thing on the horizon. At the landing Mario asks where his brother is, guesses
+  // (Luigi is afraid of the dark, so he lights the lantern), sees the signal (long, short, short,
+  // the brothers' sign from the Home Star) and guesses why it is up on the windmill. Near the
+  // lever Luigi answers him: he climbed the ladder blade to look for Mario from up high, the wind
+  // turned the blades and took the ladder up with them. That is the lever puzzle, in their words.
+  // Each talk plays once per run, through ctx.talk (index.html, talkScene), with gestures.
+  function updateTalks(P, ctx, s, l) {
+    if (!ctx.talk || S.rescued || S.climb || (window.__dbg && window.__dbg.noLevelTalks)) return;   // the mechanics checks skip the story
+    if (!S.talks.landing && S.t > 0.5 && ctx.grounded && s > -20 && s < 12) { S.talks.landing = true; landingTalk(ctx); }
+    else if (!S.talks.mill && ctx.grounded && s > 123 && s < 129 && Math.abs(l) < 14) { S.talks.mill = true; millTalk(ctx); }
+  }
+  // lines: { who: "hero" | "brother", text, hero: gesture, luigi: gesture, shot: name }
+  function talk(ctx, id, o) {
+    let cur = null, last = {};
+    const layer = (now, before, k) => (before && before !== now ? [[before, 1 - k]] : []).concat(now ? [[now, before === now ? 1 : k]] : []).filter(([, w]) => w > 0.001);
+    const clear = () => Characters.gesture(luigi.g, []);
+    const played = ctx.talk(id, {
+      heading: o.heading, text: o.text, color: "blue",
+      start: o.start,
+      lines: o.lines.map(L => ({ who: L.who, text: L.text, obj: () => L.who === "hero" ? ctx.hero : luigi.g })),
+      act(i, t, dt) {
+        const L = o.lines[i], k = smooth(0, 0.35, t);
+        if (L !== cur) { last = cur || {}; cur = L; }
+        Characters.gesture(luigi.g, layer(L.luigi, last.luigi, k));
+        ctx.heroGesture(layer(L.hero, last.hero, k).map(([name, w]) => ({ name, k: w })));
+        S.lampT += dt; updateLantern(S.lampT);           // the signal goes on blinking while they talk
+        if (o.act) o.act(i, t, dt);
+      },
+      finish() { clear(); },
+      frame: (i, t) => o.frame(o.lines[Math.max(0, i)], t)
+    });
+    if (!played) clear();
+    return played;
+  }
+  const lampPos = () => luigi.lantern.getWorldPosition(new V3());
+  const heroHead = P => P.pos.clone().addScaledVector(P.up, 1.3);
+  // the hero's face, from the side he looks to (toward: a world point he faces)
+  function faceShot(P, toward, back, height, side) {
+    const head = heroHead(P), dir = GameShared.projectTangent(toward.clone().sub(head), P.up).normalize();
+    const across = new V3().crossVectors(P.up, dir);
+    return { pos: head.clone().addScaledVector(dir, back).addScaledVector(P.up, height).addScaledVector(across, side), look: head };
+  }
+  // over the hero's shoulder toward a far point (the lantern), aimed a little above it
+  function overShoulder(P, at, back, height, side, aimUp) {
+    const head = heroHead(P), dir = GameShared.projectTangent(at.clone().sub(head), P.up).normalize();
+    const across = new V3().crossVectors(P.up, dir);
+    const pos = head.clone().addScaledVector(dir, -back).addScaledVector(P.up, height).addScaledVector(across, side);
+    const look = at.clone().addScaledVector(at.clone().sub(center).normalize(), aimUp || 0);
+    return { pos, look };
+  }
+  function faceHeroToward(P, at) {
+    const f = GameShared.projectTangent(at.clone().sub(P.pos), P.up);
+    if (f.lengthSq() > 1e-4) P.face.copy(f.normalize());
+  }
+
+  function landingTalk(ctx) {
+    const P = ctx.P;
+    return talk(ctx, "landing-talk", {
+      heading: "גני הרוח", text: "איפה לואיג׳י?",
+      start() { faceHeroToward(P, lampPos()); },
+      lines: [
+        { who: "hero", hero: "think", shot: "face", text: "איפה לואיג׳י? הוא עף ממש לידי!" },
+        { who: "hero", hero: "shade", shot: "around", text: "אם נפלנו יחד, הוא לא רחוק. אבל חושך פה." },
+        { who: "hero", hero: "think", shot: "face", text: "רגע. לואיג׳י הרי מפחד מהחושך..." },
+        { who: "hero", hero: "think", shot: "face", text: "אז הוא בטח הדליק את העששית שלו!" },
+        { who: "hero", hero: "point", shot: "lamp", text: "הנה! אור מהבהב שם, רחוק." },
+        { who: "hero", hero: "point", shot: "lamp", text: "ארוך, קצר, קצר. זה הסימן שלנו מהבית!" },
+        { who: "hero", hero: "think", shot: "mill", text: "אבל למה למעלה, על תחנת הרוח?" },
+        { who: "hero", hero: "think", shot: "mill", text: "אולי טיפס כדי לחפש אותי מלמעלה." },
+        { who: "hero", hero: "fist", shot: "face", text: "ואם הוא לא יורד, הוא תקוע. אני בא!" }
+      ],
+      frame(L, t) {
+        const lamp = lampPos();
+        if (L.shot === "face") return faceShot(P, lamp, 3.4, 0.35, 1.1);
+        if (L.shot === "around") return faceShot(P, lamp, 3.0 + 0.6 * smooth(0, 4, t), 0.6, -1.6);
+        if (L.shot === "lamp") return overShoulder(P, lamp, 3.2, 1.1, 0.9, 8);
+        return overShoulder(P, lamp, 4.5, 2.0, -1.2, 22);          // the mill: the tower, the blades and the beam
+      }
+    });
+  }
+
+  function millTalk(ctx) {
+    const P = ctx.P;
+    const toHero = () => {                                // Luigi turns to the hero while they talk
+      const lw = luigi.g.getWorldPosition(new V3()), up = lw.clone().sub(center).normalize();
+      faceObj(luigi.g, up, GameShared.projectTangent(P.pos.clone().sub(lw), up));
+    };
+    return talk(ctx, "mill-talk", {
+      heading: "תחנת הרוח", text: "לואיג׳י למעלה",
+      start() { faceHeroToward(P, lampPos()); toHero(); S.lampSteady = true; },
+      lines: [
+        { who: "brother", luigi: "wave", shot: "luigi", text: "מריו! כאן למעלה! ראית את העששית?" },
+        { who: "hero", hero: "wave", shot: "hero", text: "ראיתי מהנחיתה! איך נתקעת שם?" },
+        { who: "brother", luigi: "talk", shot: "luigi", text: "טיפסתי בסולם שעל הכנף, לחפש אותך." },
+        { who: "brother", luigi: "show", shot: "luigi", text: "ואז הרוח סובבה, והסולם עלה עם הכנף." },
+        { who: "hero", hero: "think", shot: "hero", text: "אז הסולם שם, הוא רק לא נעצר..." },
+        { who: "hero", hero: "fist", shot: "hero", text: "אעצור את הכנפיים כשהסולם למטה!" },
+        { who: "brother", luigi: "point", shot: "luigi", text: "הידית האדומה! היא בולמת את התחנה." }
+      ],
+      act() { toHero(); },
+      frame(L) {
+        const lamp = lampPos();
+        if (L.shot === "hero") return faceShot(P, lamp, 3.4, 0.6, 1.3);
+        // Luigi, from the open end of the balcony (as the rescue shot), clear of the tower and the blades
+        const head = luigi.g.getWorldPosition(new V3()).addScaledVector(dirAt(LUIGI_SPOT.s, LUIGI_SPOT.l), 1.6);
+        return { pos: worldPos(LUIGI_SPOT.s - 3.5, bal.l1 + 5.5, bal.top + 2.6), look: head };
+      }
+    });
   }
 
   // ---- hints: shown once, when Mario first gets near ----
@@ -1870,7 +1984,8 @@ const WindGardens = (() => {
     updateSails(ctx.t);
     updateNight();
     grassU.uTime.value = ctx.t; grassU.uWind.value = Math.min(1.6, wind.strength);
-    updateLantern(ctx.t);
+    S.lampT += dt;
+    updateLantern(S.lampT);
     if (!S.locked) { updateGoomba(dt, P, ctx); updateKoopa(dt, P, ctx); }
     updateDummy(dt);
     updateMill(dt, P, ctx);
@@ -1878,6 +1993,7 @@ const WindGardens = (() => {
     const u = tmpV.copy(P.pos).sub(center).normalize();
     const c = coordsOf(u);
     updateHints(P, ctx, c.s, c.l);
+    updateTalks(P, ctx, c.s, c.l);
     gustSound(P, ctx, c);
     checkpointUpdate(P, ctx, c.s, c.l);
     checkBalcony(P, ctx);

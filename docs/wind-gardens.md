@@ -15,7 +15,7 @@ Desktop controls: `WASD` or arrows move, `Space` jumps (press again in the air),
 
 | s | What | Teaches |
 |---|---|---|
-| -15..20 | Landing meadow, flags, the brother's lantern beam on the horizon | Find the goal |
+| -15..20 | Landing meadow at night, flags, the brother's lantern beam on the horizon; Mario thinks aloud (below) | Find the goal |
 | 22 | Punch crate | Punch |
 | 34 | Mushroom walker, alone on flat ground | Step aside, punch it |
 | 40..46 | Stone pedestal, 3.4 high | Double jump (single jump tops out at 2.76) |
@@ -44,6 +44,16 @@ Reading the wind before the jump: a flag at each end of each passage points wher
 
 Measured with `tools/route-check.js` (game logic in headless Chromium, not feel): a jump at a random moment lands 33%, 43% and 40% of the time at passages 1 to 3 (a fine sweep over two cycles), and 2 of 20 seeded random crossings of the whole bridge succeed.
 
+## The story talks: why the windmill (issue #156)
+
+A journey now starts at night (`TUNE.day.startAngle`, -175: just past midnight), so on landing the brother's lantern is the brightest thing on the horizon. The night passes quickly (`morningHold`) and the sun comes up about 56 s into play; the talks hold the world, so that time is all walking.
+
+- **The landing** (`landingTalk`, once per run, 0.5 s after the hero is down, s < 12): Mario thinks aloud, nine lines, with the gestures `think` and `shade` (new in `HERO_GESTURES`), `point` and `fist`. He asks where his brother is (they were flung together, so he cannot be far), guesses that Luigi, afraid of the dark, lit his lantern, sees the beam flash long, short, short (the brothers' sign from the Home Star), and guesses why it is up on the windmill: he climbed to look for Mario from above, and if he does not come down he is stuck. Shots: his face from the lantern's side, then over his shoulder to the beam and the mill.
+- **The windmill** (`millTalk`, once, on the ground past the bridge, s 123 to 129): Luigi calls from the balcony and answers: he climbed the ladder blade to look for Mario, the wind turned the blades and took the ladder up. Mario works out the lever puzzle (stop the blades with the ladder down), and Luigi points at the red lever. From here Luigi stops signalling and holds the lantern low (`S.lampSteady`). Luigi is shot from the open end of the balcony, clear of the tower and the blades.
+- The reunion bubble (`updateRescue`) now closes the thread: "ידעתי שתראה את העששית בלילה!"
+- The lantern keeps its own clock (`S.lampT`) so it goes on blinking during the talks.
+- The mechanics checks skip the talks (`__dbg.noLevelTalks`, set by `tools/harness.js` unless `levelTalks: true`). `node tools/wind-talk-frames.js <label>` reads both talks line by line and writes `docs/frames/wind-talk/<label>.jpg`.
+
 ## Mechanics (#4)
 
 - Double jump: one extra jump in the air, restored on landing, with a 0.1 s coyote window after walking off an edge.
@@ -61,14 +71,14 @@ Measured with `tools/route-check.js` (game logic in headless Chromium, not feel)
 
 ## Day and night (#5)
 
-`js/day-cycle.js`. One full cycle takes `TUNE.day.length` seconds (300 by default) and starts in the morning, with the sun 30° up behind the hero at the landing.
+`js/day-cycle.js`. One full cycle takes `TUNE.day.length` seconds (300 by default). A journey starts just past midnight (`TUNE.day.startAngle`, issue #156) and the sun rises behind the hero about a minute into play.
 
 How the rotation works: the planet stays still and the sun direction turns around the planet's axis (option A in `docs/next-steps-star1.md`). From the ground this looks the same as a turning planet, and physics, enemies, camera and every world coordinate stay untouched. Option B (turning the planet group and carrying everything in its frame) was not needed. The axis is the route's right-hand direction, so the sun crosses the sky along the route: it rises behind the hero at the landing, stands over the route at noon and sets behind the windmill.
 
 - Light: one directional sun. Sky colour, fog colour and range, the hemisphere (ambient) light, the purple rim fill and the stars all follow the sun's elevation over the middle of the route (s 70), interpolated between six key frames (night, twilight, sunset, golden, morning, noon). Stars show only once the sun is under the horizon. A sun disc follows the camera far away.
 - Speed curve: `TUNE.day.morningHold` (0 to 0.9) makes the sun move slowly around noon and quickly around midnight, so most of the cycle is daylight. At 0.35 roughly 60% of the cycle has the sun up.
 - Night: `TUNE.day.nightDarkness` sets how dark it gets, `TUNE.day.minAmbient` is the floor for the ambient light. At night the edge markers (gap edges, bridge ends, trench rim, pedestal top, balcony, lever), the tower windows and a warm ring around the koopa's shadow brighten, and the lantern's beam and glow grow. The hero's own textures glow faintly (emissive), without adding a light.
-- Pause and restart: time advances only inside `updatePlaying`, so a paused game pauses the cycle. `resetGame` returns it to the morning. Other planets and the menu keep the old night sky.
+- Pause and restart: time advances only inside `updatePlaying`, so a paused game pauses the cycle. `resetGame` returns it to the night start. Other planets and the menu keep the old night sky.
 - QA: `__dbg.DayCycle.setMoment("morning" | "noon" | "dusk" | "twilight" | "night")`.
 
 ## Look (#5)

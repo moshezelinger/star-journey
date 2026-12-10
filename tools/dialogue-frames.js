@@ -13,6 +13,8 @@ const read = f => fs.readFileSync(path.join(H.ROOT, f), "utf8");
 function levelLines() {
   const out = [];
   for (const m of read("js/furnace-moon.js").matchAll(/\{ who: "(\w+)",(?: voice: true,)? text: "([^"]+)"/g)) out.push([m[1], m[2], "star 4"]);
+  // the talks of star 1 (issue #156): { who, gestures and shot..., text }
+  for (const m of read("js/wind-gardens.js").matchAll(/\{ who: "(\w+)",[^{}]*?text: "([^"]+)"/g)) out.push([m[1], m[2], "star 1"]);
   for (const f of ["js/wind-gardens.js", "js/basalt-mines.js", "js/ink-swamp.js", "js/furnace-moon.js"])
     for (const m of read(f).matchAll(/ctx\.say\("(\w+)", "([^"]+)"/g)) out.push([m[1], m[2], f]);
   return out;

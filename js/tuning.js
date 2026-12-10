@@ -81,7 +81,8 @@ const TUNE_DEFAULTS = {
   },
   day: {
     length: 300,       // seconds for a full day and night (5 minutes)
-    startPhase: 0.0,   // fraction of a full cycle to skip at the start (0 = morning)
+    startPhase: 0.0,   // fraction of a full cycle to skip at the start (0 = startAngle below)
+    startAngle: -175,  // where a new journey starts, sun degrees from noon (-60 morning, 0 noon, 92 dusk, ±180 midnight): night, so the lantern shows from the landing
     morningHold: 0.35, // 0..0.9: how much the cycle lingers in daylight (0 = constant speed)
     nightDarkness: 0.78, // 0..1: how dark the night gets (1 = darkest allowed)
     minAmbient: 0.34   // lowest hemisphere light intensity, keeps the route readable at night
