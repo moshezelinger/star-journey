@@ -272,7 +272,7 @@ const H = require("./harness");
   await ev(() => { window.goToStar(3); window.__dbg.step(30); finishJourney(); const d = window.__dbg; for (let i = 0; i < 60 * 4 && d.state === "VICTORY"; i++) d.step(1); });
   judge("homecoming", await gates(), await plan("ending"));
   r = await ev(() => { const V = window.__dbg.Story.debug.VOICE; const k = Object.values(V).map(v => v.pitch + "/" + v.rate); return { n: k.length, distinct: new Set(k).size, V }; });
-  c.ok("each speaker has his own voice (pitch and speed)", r.n === r.distinct && r.n === 8, r);   // with Bowser's, for star 4's talks (issue #117)
+  c.ok("each speaker has his own voice (pitch and speed)", r.n === r.distinct && r.n === 9, r);   // with Bowser's for star 4's talks (issue #117) and his small voice (issue #149)
 
   // Next while a line is still typing shows it in full; a tap is Next, not a skip; the Next button
   r = await ev(() => { const d = window.__dbg; goToMenu(); startGame(); for (let i = 0; i < 60 * 12 && !(d.Story.debug.gate && d.Story.debug.gate.who === "brother"); i++) { if (d.Story.waiting) d.Story.next(); d.step(1); }

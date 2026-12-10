@@ -27,7 +27,10 @@ const Dialogue = (() => {
     ape:     { name: "דונקי קונג",            color: "#8a4a1c", f0: 92,  wave: "sawtooth", formant: 0.74, cps: 22, bounce: 0.1,  glide: -0.14, vib: 0,     grit: 0.55, head: 3.2, vol: 0.30 },
     jr:      { name: "באוזר ג׳וניור", color: "#e9821a", f0: 168, wave: "square",   formant: 1.16, cps: 30, bounce: 0.07, glide: -0.12, vib: 0,     grit: 0.15, head: 1.5, vol: 0.26 },
     // star 4 (issue #117): deep, slow and rough, with the pitch dropping at the end of each sound
-    bowser:  { name: "באוזר",        color: "#c8401c", f0: 68,  wave: "sawtooth", formant: 0.66, cps: 19, bounce: 0.12, glide: -0.2,  vib: 0.02,  grit: 0.85, head: 3.6, vol: 0.34 }
+    bowser:  { name: "באוזר",        color: "#c8401c", f0: 68,  wave: "sawtooth", formant: 0.66, cps: 19, bounce: 0.12, glide: -0.2,  vib: 0.02,  grit: 0.85, head: 3.6, vol: 0.34 },
+    // the same Bowser after the lava (issue #149): shrunk, his deep voice gone with his size; a stammer in the wobble.
+    // head stays his full height: the bubble rides his model, whose scale brings it down with him
+    bowserSmall: { name: "באוזר",    color: "#c8401c", f0: 158, wave: "sawtooth", formant: 1.0,  cps: 25, bounce: 0.2,  glide: 0.12,  vib: 0.06,  grit: 0.35, head: 3.6, vol: 0.3 }
   };
   // the first two formants of each vowel (Hz, a grown man's voice; scaled by the voice's formant)
   const VOWELS = { a: [730, 1090], e: [530, 1840], i: [300, 2250], o: [570, 840], u: [320, 870], y: [300, 2100] };
