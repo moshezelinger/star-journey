@@ -1909,11 +1909,11 @@ const WindGardens = (() => {
       lines: [
         { who: "brother", luigi: "wave", shot: "luigi", text: "מריו! אני פה למעלה! ראית את העששית?" },
         { who: "hero", hero: "wave", shot: "hero", text: "ראיתי אותה מיד כשנחתתי! איך נתקעת שם?" },
-        { who: "brother", luigi: "talk", shot: "luigi", text: "טיפסתי בסולם שעל הכנף כדי לחפש אותך." },
-        { who: "brother", luigi: "show", shot: "luigi", text: "ואז הרוח סובבה את הכנף, והסולם עלה איתה." },
-        { who: "hero", hero: "think", shot: "hero", text: "אז הסולם בסדר. הכנפיים פשוט לא עוצרות..." },
-        { who: "hero", hero: "fist", shot: "hero", text: "אני אעצור אותן בדיוק כשהסולם למטה!" },
-        { who: "brother", luigi: "point", shot: "luigi", text: "שם, הידית האדומה! היא עוצרת את הכנפיים." }
+        { who: "brother", luigi: "talk", shot: "luigi", text: "טיפסתי בסולם שעל הלהב כדי לחפש אותך." },
+        { who: "brother", luigi: "show", shot: "luigi", text: "ואז הרוח סובבה את הלהב, והסולם עלה איתו." },
+        { who: "hero", hero: "think", shot: "hero", text: "אז הסולם בסדר. הלהבים פשוט לא עוצרים..." },
+        { who: "hero", hero: "fist", shot: "hero", text: "אני אעצור אותם בדיוק כשהסולם למטה!" },
+        { who: "brother", luigi: "point", shot: "luigi", text: "שם, הידית האדומה! היא עוצרת את הלהבים." }
       ],
       act() { toHero(); },
       frame(L) {
