@@ -754,7 +754,7 @@ const BasaltMines = (() => {
   }
 
   function reset() {
-    S.t = 0; S.splits = []; S.cp = 0; S.hints = {}; S.coins = 0;
+    S.t = 0; S.splits = []; S.cp = 0; S.hints = {}; S.coins = 0; junctionHelp.reset();
     S.hasPower = false; S.thudT = 2.5; S.thudN = 0;
     S.switchStraight = false; S.luigiLatch = false; S.switchCount = 0;
     S.cart = { state: "parked", s: LAYOUT.cart.s, l: 0, u: 0, v: 0, t: 0 };
@@ -923,7 +923,7 @@ const BasaltMines = (() => {
           ctx.Particles.spawn(worldPos(p.s, p.l, floorH(p.s) + 1.5), 0xc8955a, 26, 5);
           ctx.cue("wrong");
           ctx.toast("בום! זו המנהרה הלא נכונה.", 1800);
-          ctx.hint("החבטות מגיעות מהמנהרה הישרה.\nגשו ללואיג׳י כדי להחליף מסילה, ואז שחררו שוב את העגלה.", 7000);
+          junctionHelp.miss(ctx);                         // Luigi saw it (issue #154)
         }
       } else {
         c.s += c.v * dt;
@@ -957,7 +957,8 @@ const BasaltMines = (() => {
       S.luigiLatch = true; S.switchStraight = !S.switchStraight; S.switchCount++; S.pullT = 0;
       const lever = LAYOUT.lever;
       ctx.Audio.effect("lever", { pos: worldPos(lever.s, lever.l, LAYOUT.floorTop + 0.7) });
-      ctx.toast(S.switchStraight ? "לואיג׳י: ישר אל החבטות! אני מחזיק אצבעות." : "לואיג׳י: עכשיו ימינה. אתה בטוח?", 1800);
+      const said = S.switchStraight ? "ישר אל החבטות! אני מחזיק אצבעות." : "עכשיו ימינה. אתה בטוח?";
+      if (ctx.say) ctx.say("brother", said, luigi.g); else ctx.toast("לואיג׳י: " + said, 1800);
     }
     if (d > 3.6) S.luigiLatch = false;
     S.pullT = (S.pullT || 0) + dt;
@@ -1318,6 +1319,21 @@ const BasaltMines = (() => {
   }
 
   // ---- hints, checkpoints, splits ----
+  // The junction (issue #154): the player works out the tunnel; Luigi, at the switch, helps only
+  // when he is stuck there or after the cart crashes (js/companion-hints.js)
+  const atLuigi = () => luigi && luigi.g;
+  const junctionHelp = CompanionHints.ladder("junction", {
+    steps: [
+      { who: "brother", obj: atLuigi, text: () => S.switchStraight
+          ? "המסילה כבר ישרה אל החבטות. אבל משהו עוד מחזיק את העגלה, נכון?"
+          : "שמעת? החבטות באות מקדימה. ולאן המסילה פונה עכשיו?" },
+      { who: "brother", obj: atLuigi, text: () => S.switchStraight
+          ? "גוש הבזלת הסדוק מחזיק את העגלה. אתה יודע מה שובר סלע סדוק!"
+          : "אני ליד הידית של המסילה. בוא אליי ונכוון אותה ישר אל החבטות!" },
+      { hint: "גשו ללואיג׳י כדי לכוון את המסילה ישר.\nאחר כך שברו את גוש הבזלת באגרוף עוצמה כדי לשחרר את העגלה." }
+    ],
+    praise: { who: "brother", obj: atLuigi, text: "ישר אל החבטות! ידעתי שתקשיב טוב." }
+  });
   function updateHints(P, ctx, s, l) {
     const h = (k, cond, text, ms) => { if (cond) once(k, ctx, text, ms); };
     h("land", s < 6 && S.t > 1, "בום, בום, בום... שלוש חבטות מתוך ההר!\nלואיג׳י: ״מישהו דופק שם. אני מקווה שזה מישהו נחמד…״", 7000);
@@ -1328,7 +1344,6 @@ const BasaltMines = (() => {
     h("grotto", s > 47 && s < 56 && l < -4, "משהו זהוב מנצנץ בקיר הסדוק משמאל...");
     h("mine", s > 57 && s < 62, "הקופים שעל הקורות מגלגלים אבנים במורד המסילה.\nחכו בגומחה עם עששית ואז רוצו לבאה.", 8000);
     h("junction", s > 101 && s < 106, "העגלה מלאה קורות וגוש בזלת חוסם אותה.\nהקשיבו: מאיזו מנהרה מגיעות החבטות?", 8000);
-    h("luigi", s > 106 && s < 116 && !S.switchCount, "גשו ללואיג׳י כדי להחליף מסילה.", 6000);
     h("dk", s > 124 && !S.rescued, "דונקי קונג מחזיק את הקורה האחרונה מתחת לתקרה הסדוקה.\nהביאו לו את הקורות מהעגלה ושמרו על הקורה שלו.", 8000);
   }
   function split(name) {
@@ -1382,6 +1397,7 @@ const BasaltMines = (() => {
       if (S.slabMesh) S.slabMesh.position.copy(localPos((LAYOUT.slab.s0 + LAYOUT.slab.s1) / 2, 0, LAYOUT.slab.bottom - Math.max(0, S.beamWarnT) * 0.25 * Math.abs(Math.sin(S.t * 40))));
     }
     updateHints(P, ctx, c.s, c.l);
+    junctionHelp.update(dt, ctx, c.s > 101 && c.s < 126 && hh > LAYOUT.floorTop - 2, S.cart.state === "arrived" || S.rescued);
     checkpointUpdate(P, ctx, c.s, c.l, hh);
   }
 

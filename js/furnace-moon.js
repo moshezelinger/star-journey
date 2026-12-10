@@ -899,7 +899,7 @@ const FurnaceMoon = (() => {
   // ============================================================
   function reset({ newJourney = false } = {}) {
     if (newJourney) ledgeSeen = false;
-    S.t = 0; S.splits = []; S.cp = 0; S.hints = {}; S.coins = 0; S.slabCoins = 0;
+    S.t = 0; S.splits = []; S.cp = 0; S.hints = {}; S.coins = 0; S.slabCoins = 0; bridgeHelp.reset();
     S.hasDeflect = false; S.hasDash = false;
     S.fake = LAYOUT.bridges.map(() => ({ gone: false, t: 0, steps: 0 }));
     S.wrongBridges = 0;
@@ -1011,7 +1011,7 @@ const FurnaceMoon = (() => {
         ctx.Audio.tone(300, 0.3, "sawtooth", 0.1, 120);
         ctx.Particles.spawn(worldPos(hs, b.l, 0.4), 0xb050ff, 30, 4);
         ctx.toast("זה היה רק צבע!", 1600);
-        ctx.hint("הסתכלו על הלבה: רק הגשר האמיתי משתקף בה.", 6500);
+        bridgeHelp.miss(ctx);                         // Luigi saw it from the rim (issue #154)
       }
     });
   }
@@ -1196,7 +1196,7 @@ const FurnaceMoon = (() => {
         J.phase = "fly"; J.state = "fly"; J.t = 0; J.fs = J.s; J.fl = J.l; J.fh = J.h;
         ctx.toast("באוזר ג׳וניור: ״ציירתי לכם גשרים. נו, תבחרו!״", 2400);
         ctx.cue("danger");
-        once("bridges", ctx, "הוא צייר שלושה גשרים מעל הלבה…\nאיזה מהם אמיתי? הסתכלו על הלבה.", 8000);
+        once("bridges", ctx, "הוא צייר שלושה גשרים מעל הלבה…\nרק אחד מהם אמיתי. איזה?", 8000);
       }
       return;
     }
@@ -2443,6 +2443,17 @@ const FurnaceMoon = (() => {
 
   // ---- hints, checkpoints ----
   function once(key, ctx, text, ms) { if (!S.hints[key]) { S.hints[key] = true; ctx.hint(text, ms || 6000); } }
+  // The painted bridges (issue #154): Luigi met the same trick at the huts on star 3, and tells the
+  // hero what he learnt there only when the hero is stuck (js/companion-hints.js)
+  const atLuigi = () => friends.luigi;
+  const bridgeHelp = CompanionHints.ladder("bridges", {
+    steps: [
+      { who: "brother", obj: atLuigi, text: "מריו! בביצה הוא צייר לי בקתות מזויפות. אתה יודע איך גיליתי איזו אמיתית?" },
+      { who: "brother", obj: atLuigi, text: "רק האור של הבקתה האמיתית השתקף במים. אולי גם הלבה עובדת ככה?" },
+      { hint: "הסתכלו על הלבה: רק הגשר האמיתי משתקף בה." }
+    ],
+    praise: { who: "brother", obj: atLuigi, text: "ישר על הגשר האמיתי! לי זה לקח הרבה יותר זמן בביצה." }
+  });
   function updateHints(ctx, s, l) {
     const h = (k, cond, text, ms) => { if (cond) once(k, ctx, text, ms); };
     h("land", S.t > 0.5 && s < 4, "ירח הכבשן! אגם לבה, הרי געש והמצודה של באוזר…\nוממש למטה מחכה באוזר ג׳וניור עם המכחול.", 8000);
@@ -2490,6 +2501,7 @@ const FurnaceMoon = (() => {
       if (Math.hypot(c.s - co.s, c.l - co.l) < 1.2 && Math.abs(hh - co.h - 0.6) < 1.6) takeCoin(co, ctx);
     }
     updateHints(ctx, c.s, c.l);
+    bridgeHelp.update(dt, ctx, c.s > LAYOUT.slope.s1 - 1 && c.s < LAYOUT.lake.s1 + 1, c.s > LAYOUT.lake.s1 + 1 && hh > -0.5);
     checkpointUpdate(ctx, c.s, c.l, hh);
     if (!S.won && ((lavaDepth(c.s, c.l) > .05 && hh < -.75) || hh < LAYOUT.fallRespawn)) ctx.die("fire", -.7);
   }

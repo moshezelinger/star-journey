@@ -673,7 +673,7 @@ const InkSwamp = (() => {
   // runtime
   // ============================================================
   function reset() {
-    S.t = 0; S.splits = []; S.cp = 0; S.hints = {}; S.coins = 0;
+    S.t = 0; S.splits = []; S.cp = 0; S.hints = {}; S.coins = 0; S.fell = false; poolHelp.reset(); hutHelp.reset();
     S.mistClearingAt = null;
     updateMist();
     S.mounted = false; S.holding = false; S.marioScene = "intro"; S.sceneT = 0;
@@ -1176,7 +1176,7 @@ const InkSwamp = (() => {
       ctx.Particles.spawn(worldPos(LAYOUT.hutS + 1.2, LAYOUT.huts[i].l, 2.5), 0x9a40ff, 26, 4);
       h.g.children.forEach(c => { if (c.position.z > 2) c.visible = false; });
       ctx.toast("הבקתה הזאת עשויה מצבע!", 1800);
-      ctx.hint("הסתכלו על המים: רק האור של הבקתה האמיתית משתקף בבריכה.", 6500);
+      hutHelp.miss(ctx);                          // Toad heard it, from the real hut (issue #154)
     }
   }
   function pickShroom(b, ctx) {
@@ -1261,13 +1261,36 @@ const InkSwamp = (() => {
     tongueCoin.visible = S.lick.carry;
   }
   function once(key, ctx, text, ms) { if (!S.hints[key]) { S.hints[key] = true; ctx.hint(text, ms || 6000); } }
+  // The friends help only when the player is stuck (issue #154, js/companion-hints.js):
+  // Yoshi at the first paint pool, Toad calling from inside the real hut
+  const onYoshi = () => rider;
+  const poolHelp = CompanionHints.ladder("pool", {
+    pace: 0.6,                                    // a control he was shown when he mounted, not a riddle: sooner
+    steps: [
+      { who: "dino", obj: onYoshi, text: "יוש־יוש! (יושי מנפנף ברגליים באוויר, כאילו הוא מרחף)" },
+      { hint: ctx => (ctx.isTouch ? "קפצו, לחצו שוב על קפיצה באוויר והחזיקו את הכפתור." : "קפצו עם מקש הרווח, לחצו עליו שוב באוויר והחזיקו אותו.") +
+          "\nכך יושי מרחף מעל בריכת הצבע עד הצד השני." }
+    ],
+    praise: { who: "dino", obj: onYoshi, text: "יוש־יושי! (הוא מקפץ משמחה)" }
+  });
+  const toadWindow = () => S.huts && S.huts[LAYOUT.realHut].win;
+  const hutHelp = CompanionHints.ladder("huts", {
+    steps: [
+      { who: "toad", obj: toadWindow, text: "הצילו! אני כלוא באחת הבקתות! השתיים האחרות רק מצוירות." },
+      { who: "toad", obj: toadWindow, text: "צבע לא משתקף במים, אבל האור שלי כן! תסתכלו בבריכה." },
+      { hint: "הסתכלו על המים: רק האור של הבקתה האמיתית משתקף בבריכה.\nמשכו את הידית שלה בלשון של יושי." }
+    ]
+  });
+  function updateHelp(dt, ctx, s, hh) {
+    poolHelp.update(dt, ctx, S.mounted && s > 22 && s < 41, s > 41 && hh > -0.5);
+    hutHelp.update(dt, ctx, s > 86 && s < 104, S.toadFree);
+  }
   function updateHints(P, ctx, s, l) {
     const h = (k, cond, text, ms) => { if (cond) once(k, ctx, text, ms); };
     h("land", S.marioScene === "away" && s < 6, "עכשיו אתם משחקים בתור לואיג׳י. עקבו אחרי העקבות הסגולים של מריו.", 8000);
     h("yoshi", s > 4 && !S.mounted, "מישהו מרחרח את העקבות של מריו… גשו אל יושי!");
     h("roots", S.mounted && s > 12 && s < 25, "יש מטבעות מאחורי השורשים החלולים! תפסו אותם בלשון של יושי.");
-    h("pool", S.mounted && s > 22 && s < 28, "בריכת צבע רחבה. קפצו, לחצו שוב על קפיצה והחזיקו כדי לרחף לצד השני!", 7000);
-    h("pond", s > 86 && s < 93, "מעבר לבריכה יש שלוש בקתות… איזו מהן אמיתית?\nחפשו את ההשתקפויות במים.", 8000);
+    h("pond", s > 86 && s < 93, "מעבר לבריכה יש שלוש בקתות, ולכל אחת ידית על הגדה.\nאיזו מהן אמיתית?", 8000);
     h("roots2", S.toadFree && s > 103 && s < 110, "תפסו את המטבעות בין השורשים בלשון של יושי. להפלגה צריך 10.");
   }
   function split(name) { if (S.splits.some(x => x.name === name)) return; const prev = S.splits.length ? S.splits[S.splits.length - 1].t : 0; S.splits.push({ name, t: S.t, seg: S.t - prev }); }
@@ -1318,8 +1341,13 @@ const InkSwamp = (() => {
     if (S.rescued) { S.rescueT += dt; if (S.rescueT < 6) placeAt(mario, S.fight.s, S.fight.l, terrainH(S.fight.s, S.fight.l), c.s, c.l); }
     if (S.marioScene !== "intro") poseMario(dt);
     updateHints(P, ctx, c.s, c.l);
+    updateHelp(dt, ctx, c.s, hh);
     checkpointUpdate(P, ctx, c.s, c.l, hh);
-    if ((poolDepth(c.s, c.l) > .05 && hh < -.75) || hh < LAYOUT.fallRespawn) ctx.die("water", -.7);
+    if ((poolDepth(c.s, c.l) > .05 && hh < -.75) || hh < LAYOUT.fallRespawn) {
+      if (!S.fell && S.mounted && c.s > 22 && c.s < 41) poolHelp.miss(ctx);   // Yoshi saw the fall
+      S.fell = true;
+      ctx.die("water", -.7);
+    } else S.fell = false;
   }
 
   function constrain(P, curH) {
