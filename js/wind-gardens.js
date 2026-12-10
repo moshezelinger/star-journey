@@ -4,7 +4,7 @@
    Wind Gardens - star 1 of Little Star Journey (issues #3-#6).
    Route (arc length `s` along a great circle from the landing, `l` = lateral,
    positive to Mario's right):
-     s -15..20   landing meadow, Luigi's lantern beam visible on the horizon
+     s -15..20   landing meadow, Luigi's lantern visible on the horizon at night
      s  22       punch crate        s  34  goomba (alone, flat ground)
      s  26       straw training post (off the path, left): the combo
      s  40..46   double-jump pedestal
@@ -324,7 +324,7 @@ const WindGardens = (() => {
   const S = {}; // runtime state, rebuilt by reset()
   const colliders = [];  // meshes the camera must not hide Mario behind
   let group = null, planet = null, H = null, env = null;
-  let flags = [], blades = [], ladderRungMaterial = null, lever = null, luigi = null, cart = null, beam = null, lanternGlow = null;
+  let flags = [], blades = [], ladderRungMaterial = null, lever = null, luigi = null, cart = null, lanternGlow = null, lanternHalo = null, lanternGlint = null, lampLight = null, lampPool = null, skyGlow = null;
   let crateMesh = null, goomba = null, koopa = null, punchHint = null, dummy = null, dummyBase = null;
 
   // Shared kit (issue #5): identical parts share one geometry, and parts of one plain colour share
@@ -444,10 +444,21 @@ const WindGardens = (() => {
   // level's, it grows at night and flashes with the signal
   function makeLuigi() {
     const b = Characters.brother({ height: 2.1, lantern: true });
-    lanternGlow = new THREE.Mesh(new THREE.SphereGeometry(1.6, 14, 10),
-      new THREE.MeshBasicMaterial({ color: 0xfff0b0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
-    b.lantern.add(lanternGlow);
-    lanternGlow.position.copy(b.bulb.position);
+    // the light of the lantern (issue #156, round 2): a hot core and a wide warm halo, soft
+    // sprites on the shared glow texture (no extra light: docs/performance-rules.md, rule 5)
+    lanternGlow = glowSprite(0xfff4d0, 1.4);
+    lanternHalo = glowSprite(0xffa848, 5.5);
+    // seen from far (the landing) a light is a point that does not shrink away: a few pixels, fixed on screen
+    lanternGlint = glowSprite(0xffe0a0, 0.05, { sizeAttenuation: false });
+    for (const sp of [lanternGlow, lanternHalo, lanternGlint]) { b.lantern.add(sp); sp.position.copy(b.bulb.position); }
+    // The lantern lights what is around it (Moshe, 10.12.2026): one point light, no shadow, on the
+    // lantern, so Luigi, the deck, the rail and the tower take its warm light and its shading.
+    // The one exception to rule 5 of docs/performance-rules.md; ?fx=-lampLight, off on the low tier.
+    if (FX.lampLight && QUALITY.name !== "low") {
+      lampLight = new THREE.PointLight(0xffa850, 0, 11, 2);
+      lampLight.castShadow = false;
+      b.lantern.add(lampLight); lampLight.position.copy(b.bulb.position);
+    }
     b.g.scale.setScalar(1.15);
     return b;
   }
@@ -733,23 +744,79 @@ const WindGardens = (() => {
     group.add(m);
   }
 
+  // ---------- soft light (issue #156, round 2) ----------
+  // One small canvas texture, a round falloff with a hot centre, shared by every glow on the star:
+  // the marker halos, the lantern and the pool of light on the balcony. Additive, no depth write,
+  // no fog (a light seen from far keeps its colour), so it reads as light and not as a ball.
+  // The falloff is the way light spreads in air: a small hot core and a long soft tail,
+  // 1 / (1 + (r / core)^2), pulled to zero at the edge, instead of an even disc.
+  let glowTex = null;
+  function glowTexture() {
+    if (glowTex) return glowTex;
+    const N = 128, c = document.createElement("canvas"); c.width = c.height = N;
+    const x = c.getContext("2d"), img = x.createImageData(N, N), core = 0.07, edge = 1 / (1 + 1 / (core * core));
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const r = Math.hypot(i + 0.5 - N / 2, j + 0.5 - N / 2) / (N / 2);
+      const f = r >= 1 ? 0 : (1 / (1 + (r / core) * (r / core)) - edge) / (1 - edge) * (1 - r * r);
+      const k = (j * N + i) * 4;
+      img.data[k] = img.data[k + 1] = img.data[k + 2] = 255; img.data[k + 3] = Math.round(255 * Math.min(1, f * 1.15));
+    }
+    x.putImageData(img, 0, 0);
+    glowTex = new THREE.CanvasTexture(c);
+    return glowTex;
+  }
+  // light scattered in the air (the glow over the hill): a wide gaussian, no hot core
+  let hazeTex = null;
+  function hazeTexture() {
+    if (hazeTex) return hazeTex;
+    const N = 64, c = document.createElement("canvas"); c.width = c.height = N;
+    const x = c.getContext("2d"), img = x.createImageData(N, N);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const r = Math.hypot(i + 0.5 - N / 2, j + 0.5 - N / 2) / (N / 2), k = (j * N + i) * 4;
+      img.data[k] = img.data[k + 1] = img.data[k + 2] = 255;
+      img.data[k + 3] = r >= 1 ? 0 : Math.round(255 * (Math.exp(-3.2 * r * r) - Math.exp(-3.2)) / (1 - Math.exp(-3.2)));
+    }
+    x.putImageData(img, 0, 0);
+    hazeTex = new THREE.CanvasTexture(c);
+    return hazeTex;
+  }
+  const glowMat = (color, o) => Object.assign(new THREE.SpriteMaterial({ map: glowTexture(), color, transparent: true, opacity: 0,
+    blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), o || {});
+  function glowSprite(color, size, o) { const sp = new THREE.Sprite(glowMat(color, o)); sp.scale.set(size, size, 1); sp.userData.size = size; sp.userData.noCast = true;
+    sp.raycast = () => {};     // light is not a body: the camera and ground rays pass through it
+    return sp; }
+  // a light that falls on the ground around a lamp: the glow texture laid flat on the surface
+  // (one instanced mesh for every pool, additive; it brightens what is under it, as the light would)
+  function lightPools(spots, color, size) {
+    const geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    const mat = new THREE.MeshBasicMaterial({ map: glowTexture(), color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+    const m = new THREE.InstancedMesh(geo, mat, spots.length), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new V3(0, 1, 0), sc = new V3(size, 1, size);
+    spots.forEach(([s0, l0, h0], i) => { const dir = dirAt(s0, l0); q.setFromUnitVectors(up, dir); m.setMatrixAt(i, m4.compose(dir.clone().multiplyScalar(R + h0 + 0.05), q, sc)); });
+    m.instanceMatrix.needsUpdate = true;
+    m.userData.noCast = true; m.renderOrder = 1;
+    return m;
+  }
+
   // ---------- small lights that mark edges, brighter as night falls ----------
   const markers = [];
   let markerMat = null, markerHalo = null;
+  // Each marker is a post (kit, merged) and a bulb. The bulbs are one instanced mesh and their halos
+  // one set of points on the soft glow texture (issue #156, round 2: was a sphere each, 2 draw calls a marker).
   function addMarker(s, l, h, post) {
     const g = new THREE.Group();
     if (post) add(g, cyl(0.07, 0.09, post, 6, 0x5a4030), 0, post / 2, 0);
-    add(g, new THREE.Mesh(markerGeo, markerMat), 0, (post || 0) + 0.12, 0);
-    add(g, new THREE.Mesh(haloGeo, markerHalo), 0, (post || 0) + 0.12, 0);
     group.add(put(g, s, l, h));
-    markers.push(g);
+    markers.push(localPos(s, l, (h || 0) + (post || 0) + 0.12));
+    if (post) markerGround.push([s, l, terrainH(s, l)]);
   }
-  let markerGeo = null, haloGeo = null;
+  const markerGround = [];
+  let markerPools = null;
+  let markerGeo = null;
   function buildMarkers() {
     markerGeo = new THREE.SphereGeometry(0.2, 10, 8);
-    haloGeo = new THREE.SphereGeometry(0.8, 10, 8);
     markerMat = new THREE.MeshStandardMaterial({ color: 0xffe6a8, emissive: 0xffb848, emissiveIntensity: 0.4, roughness: 0.4 });
-    markerHalo = new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+    markerHalo = new THREE.PointsMaterial({ color: 0xffc870, map: glowTexture(), size: 4.5, sizeAttenuation: true, transparent: true, opacity: 0,
+      blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
     const bh = bridgeHalf + 0.05;
     // the two edges of each gap, at the plank's own lateral centre on that side, and both ends of the bridge
     for (const g of gaps) for (const sx of [-1, 1]) {
@@ -768,6 +835,17 @@ const WindGardens = (() => {
     addMarker(bal.s0 + 0.2, bal.l1 - 0.2, bal.top + 1.2, 0);
     addMarker(bal.s0 + 0.2, bal.l0 + 0.2, bal.top + 1.2, 0);
     addMarker(LAYOUT.lever.s, LAYOUT.lever.l + 1.2, 0, 1.0);
+    const bulbs = new THREE.InstancedMesh(markerGeo, markerMat, markers.length);
+    const m4 = new THREE.Matrix4();
+    markers.forEach((p, i) => bulbs.setMatrixAt(i, m4.makeTranslation(p.x, p.y, p.z)));
+    bulbs.instanceMatrix.needsUpdate = true;
+    bulbs.castShadow = false;
+    group.add(bulbs);
+    const halos = new THREE.Points(new THREE.BufferGeometry().setFromPoints(markers), markerHalo);
+    halos.frustumCulled = false;
+    group.add(halos);
+    // the light each lamp on a post throws on the grass around it
+    if (FX.lampLight && markerGround.length) group.add(markerPools = lightPools(markerGround, 0xffb860, 5.5));
   }
 
   // ---------- light-coloured stones along the path edges: the route reads in greyscale too ----------
@@ -1187,15 +1265,24 @@ const WindGardens = (() => {
     group.add(put(lv, LAYOUT.lever.s, LAYOUT.lever.l, 0));
     lever = { g: lv, stick, knob, angle: -0.5 };
 
-    // Luigi on the balcony + lantern beam
+    // Luigi on the balcony with his lantern
     luigi = makeLuigi();
     luigi.model = withModel("luigi", luigi.g, [luigi.lantern], { height: Models.REGISTRY.luigi.height / 1.15 });
     group.add(put(luigi.g, LUIGI_SPOT.s, LUIGI_SPOT.l, bal.top));
     luigi.base = luigi.g.quaternion.clone();
-    beam = H.makeBeam(0xfff0b0, 90);
-    beam.material.opacity = 0;
-    beam.scale.set(2.5, 1, 2.5);
-    group.add(put(beam, LUIGI_SPOT.s, LUIGI_SPOT.l, bal.top));
+    // From the landing the lantern is just under the curve of the star (it stands 23 high, 140
+    // away), so what shows there is its light in the night air over the hill: a wide faint warm
+    // glow above the balcony that blinks with the signal. It fades as the hero comes near.
+    skyGlow = glowSprite(0xffa860, 50, { map: hazeTexture() });
+    group.add(put(skyGlow, LUIGI_SPOT.s, LUIGI_SPOT.l, bal.top + 12));
+    // the lantern's warm pool on the deck, as large as the deck allows (it is drawn over whatever
+    // is behind it, so it must not hang past the planks)
+    if (FX.lampLight) {
+      lampPool = new THREE.Mesh(new THREE.PlaneGeometry(bal.l1 - bal.l0 - 3, bal.s1 - bal.s0 - 0.3).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ map: glowTexture(), color: 0xffb860, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+      lampPool.userData.noCast = true;
+      group.add(put(lampPool, (bal.s0 + bal.s1) / 2, (bal.l0 + bal.l1) / 2 + 1.5, bal.top + 0.04));
+    }
 
     cart = makeCart();
     group.add(put(cart, LAYOUT.cart.s + 25, LAYOUT.cart.l, 0));
@@ -1207,7 +1294,7 @@ const WindGardens = (() => {
     koopa = makeKoopa(); group.add(koopa.g); group.add(koopa.shadow);
     koopa.model = withModel("paratroopa", koopa.body, [koopa.dazed]);
 
-    if (FX.merge) S.mergeInfo = mergeStatic([crateMesh, dummy, bladeRoot, lever.g, luigi.g, cart, goomba.g, koopa.g, koopa.shadow, tower, roof, balG, pedMesh, beam]);
+    if (FX.merge) S.mergeInfo = mergeStatic([crateMesh, dummy, bladeRoot, lever.g, luigi.g, cart, goomba.g, koopa.g, koopa.shadow, tower, roof, balG, pedMesh]);
 
     if (FX.clouds) buildClouds(p, rand);
 
@@ -1300,6 +1387,7 @@ const WindGardens = (() => {
     S.blades = { angle: 0.5, w: TUNE.mill.bladeSpeed, state: "spin", heldT: 0 };
     S.rescued = false; S.rescueT = 0; S.locked = false; S.climb = null;
     S.hints = {};
+    S.talks = {}; S.lampT = 0; S.lampSteady = false;
     S.fade = 0;
     S.climbReady = false;
     S.puncherT = 0;
@@ -1719,7 +1807,7 @@ const WindGardens = (() => {
     hooks.toast("לואיג׳י!", 2400);
     hooks.hint("מצאתם את לואיג׳י! למטה התגלגלה עגלה ועליה האותיות DK.", 7000);
     if (!hooks.scene("brother-found", {
-      score: "reunion", heading: "מעל תחנת הרוח", text: "הפנס הוביל אתכם לכאן",
+      score: "reunion", heading: "מעל תחנת הרוח", text: "העששית הובילה אתכם לכאן",
       duration: 1.55, frame: () => cameraShot(P)
     })) env.Audio.victory();
     else Characters.cheer();
@@ -1738,6 +1826,10 @@ const WindGardens = (() => {
     if (!S.rescued) return;
     S.rescueT += dt;
     const t = S.rescueT;
+    // the brothers' two lines over the reunion (issue #148): bubbles that do not stop the play
+    const at = k => t >= k && t - dt < k;
+    if (at(0.5) && ctx.say) ctx.say("brother", "ידעתי שתראה את העששית בלילה!", luigi.g);
+    if (at(5.0) && ctx.say) ctx.say("hero", "אמרתי לך שאמצא אותך. קטן עליי!", ctx.hero);
     // Luigi turns to face Mario, waves, then joins him at the cart
     const lw = luigi.g.getWorldPosition(new V3());
     const up = lw.clone().sub(center).normalize();
@@ -1767,16 +1859,30 @@ const WindGardens = (() => {
   }
 
   // ---- lantern: one long flash, then two short ones ----
-  function updateLantern(t) {
+  function updateLantern(t) {      // t: the level's own lamp clock (S.lampT), which also runs in the talks
     const ph = (t % 6);
-    const on = ph < 1.0 || (ph > 1.5 && ph < 1.8) || (ph > 2.2 && ph < 2.5);
-    const lit = S.rescued ? 0.25 : (on ? 1 : 0);
+    // once he has seen Mario (the mill talk) Luigi stops signalling and holds the lantern low
+    const on = !S.lampSteady && (ph < 1.0 || (ph > 1.5 && ph < 1.8) || (ph > 2.2 && ph < 2.5));
+    const lit = S.rescued || S.lampSteady ? 0.25 : (on ? 1 : 0);
     const night = (GameShared.sky && GameShared.sky.night) || 0;   // the signal is at its best in the dark
-    beam.material.opacity += ((on && !S.rescued ? 0.55 + 0.35 * night : (S.rescued ? 0.08 : 0)) - beam.material.opacity) * 0.35;
-    lanternGlow.material.opacity += (lit * (0.7 + 0.3 * night) - lanternGlow.material.opacity) * 0.4;
-    lanternGlow.scale.setScalar(1 + 0.8 * night);
+    const ease = (m, goal, k) => { m.opacity += (goal - m.opacity) * k; };
+    // a flame: never quite still (two slow waves and a quick one)
+    const flicker = 0.9 + 0.06 * Math.sin(t * 7.3) + 0.04 * Math.sin(t * 13.1 + 1.7) + 0.03 * Math.sin(t * 23.7);
+    // between the flashes the flame still burns low, so the lamp never goes black
+    const glow = Math.max(lit, S.rescued ? 0 : 0.18) * flicker;
+    const held = S.lampSteady && !S.rescued;
+    ease(lanternGlow.material, Math.min(1, glow * (0.8 + 0.2 * night)), 0.5);
+    const halo = lanternHalo.userData.size * (held ? 0.7 : 0.8 + 0.4 * night) * (0.96 + 0.04 * flicker);
+    lanternHalo.scale.set(halo, halo, 1);
+    ease(lanternHalo.material, Math.min(1, glow * (0.35 + 0.5 * night) * (held ? 1.4 : 1)), 0.5);
+    ease(lanternGlint.material, S.rescued ? 0 : Math.min(1, glow * night * 1.1), 0.5);
+    const far = smooth(45, 100, S.heroDist || 0);                  // only seen from far away
+    ease(skyGlow.material, S.rescued ? 0 : lit * night * far * 0.7, 0.5);
+    if (lampLight) lampLight.intensity = (S.rescued && S.rescueT > 3 ? 0 : glow) * (0.6 + 2.4 * night);
+    if (lampPool) ease(lampPool.material, S.rescued && S.rescueT > 3 ? 0 : glow * (0.25 + 0.45 * night), 0.5);
     luigi.bulb.material.opacity = 0.35 + lit * 0.65;
   }
+
 
   // A flag on the bridge shows its passage's gust: it points where the gust blows and hangs limp in
   // the calm. The other flags show the meadow wind.
@@ -1806,6 +1912,118 @@ const WindGardens = (() => {
       }
       a.needsUpdate = true;
     }
+  }
+
+  // ---- the story talks (issue #156): Mario thinks aloud at the landing, Luigi calls from the mill ----
+  // The journey starts at night (TUNE.day.startAngle), so from the landing the lantern is
+  // the brightest thing on the horizon. At the landing Mario asks where his brother is, guesses
+  // (Luigi is afraid of the dark, so he lights the lantern), sees the signal (long, short, short,
+  // the brothers' sign from the Home Star) and guesses why it is up on the windmill. Near the
+  // lever Luigi answers him: he climbed the ladder blade to look for Mario from up high, the wind
+  // turned the blades and took the ladder up with them. That is the lever puzzle, in their words.
+  // Each talk plays once per run, through ctx.talk (index.html, talkScene), with gestures.
+  function updateTalks(P, ctx, s, l) {
+    if (!ctx.talk || S.rescued || S.climb || (window.__dbg && window.__dbg.noLevelTalks)) return;   // the mechanics checks skip the story
+    if (!S.talks.landing && S.t > 0.5 && ctx.grounded && s > -20 && s < 12) { S.talks.landing = true; landingTalk(ctx); }
+    else if (!S.talks.mill && ctx.grounded && s > 123 && s < 129 && Math.abs(l) < 14) { S.talks.mill = true; millTalk(ctx); }
+  }
+  // lines: { who: "hero" | "brother", text, hero: gesture, luigi: gesture, shot: name }
+  function talk(ctx, id, o) {
+    let cur = null, last = {};
+    const layer = (now, before, k) => (before && before !== now ? [[before, 1 - k]] : []).concat(now ? [[now, before === now ? 1 : k]] : []).filter(([, w]) => w > 0.001);
+    const clear = () => Characters.gesture(luigi.g, []);
+    const played = ctx.talk(id, {
+      heading: o.heading, text: o.text, color: "blue",
+      start: o.start,
+      lines: o.lines.map(L => ({ who: L.who, text: L.text, obj: () => L.who === "hero" ? ctx.hero : luigi.g })),
+      act(i, t, dt) {
+        const L = o.lines[i], k = smooth(0, 0.35, t);
+        if (L !== cur) { last = cur || {}; cur = L; }
+        Characters.gesture(luigi.g, layer(L.luigi, last.luigi, k));
+        ctx.heroGesture(layer(L.hero, last.hero, k).map(([name, w]) => ({ name, k: w })));
+        S.lampT += dt; updateLantern(S.lampT);           // the signal goes on blinking while they talk
+        if (o.act) o.act(i, t, dt);
+      },
+      finish() { clear(); },
+      frame: (i, t) => o.frame(o.lines[Math.max(0, i)], t)
+    });
+    if (!played) clear();
+    return played;
+  }
+  const lampPos = () => luigi.lantern.getWorldPosition(new V3());
+  const heroHead = P => P.pos.clone().addScaledVector(P.up, 1.3);
+  // the hero's face, from the side he looks to (toward: a world point he faces)
+  function faceShot(P, toward, back, height, side) {
+    const head = heroHead(P), dir = GameShared.projectTangent(toward.clone().sub(head), P.up).normalize();
+    const across = new V3().crossVectors(P.up, dir);
+    return { pos: head.clone().addScaledVector(dir, back).addScaledVector(P.up, height).addScaledVector(across, side), look: head };
+  }
+  // over the hero's shoulder toward a far point (the lantern), aimed a little above it
+  function overShoulder(P, at, back, height, side, aimUp) {
+    const head = heroHead(P), dir = GameShared.projectTangent(at.clone().sub(head), P.up).normalize();
+    const across = new V3().crossVectors(P.up, dir);
+    const pos = head.clone().addScaledVector(dir, -back).addScaledVector(P.up, height).addScaledVector(across, side);
+    const look = at.clone().addScaledVector(at.clone().sub(center).normalize(), aimUp || 0);
+    return { pos, look };
+  }
+  function faceHeroToward(P, at) {
+    const f = GameShared.projectTangent(at.clone().sub(P.pos), P.up);
+    if (f.lengthSq() > 1e-4) P.face.copy(f.normalize());
+  }
+
+  function landingTalk(ctx) {
+    const P = ctx.P;
+    return talk(ctx, "landing-talk", {
+      heading: "גני הרוח", text: "איפה לואיג׳י?",
+      start() { faceHeroToward(P, lampPos()); },
+      lines: [
+        { who: "hero", hero: "think", shot: "face", text: "איפה לואיג׳י? הוא היה ממש לידי!" },
+        { who: "hero", hero: "shade", shot: "around", text: "נפלנו יחד, אז הוא בטח קרוב. אבל חושך פה!" },
+        { who: "hero", hero: "think", shot: "face", text: "רגע, לואיג׳י מפחד מחושך..." },
+        { who: "hero", hero: "think", shot: "face", text: "אז בטח הדליק את העששית שלו!" },
+        { who: "hero", hero: "point", shot: "lamp", text: "הנה! שם, רחוק, אור מהבהב!" },
+        { who: "hero", hero: "point", shot: "lamp", text: "ארוך, קצר, קצר. זה הסימן הסודי שלנו!" },
+        { who: "hero", hero: "think", shot: "mill", text: "אבל מה הוא עושה למעלה, על תחנת הרוח?" },
+        { who: "hero", hero: "think", shot: "mill", text: "אולי טיפס גבוה כדי לחפש אותי." },
+        { who: "hero", hero: "fist", shot: "face", text: "ואם הוא לא יורד, סימן שהוא תקוע. אני בא!" }
+      ],
+      frame(L, t) {
+        const lamp = lampPos();
+        if (L.shot === "face") return faceShot(P, lamp, 3.4, 0.35, 1.1);
+        if (L.shot === "around") return faceShot(P, lamp, 3.0 + 0.6 * smooth(0, 4, t), 0.6, -1.6);
+        if (L.shot === "lamp") return overShoulder(P, lamp, 3.2, 1.1, 0.9, 3);
+        return overShoulder(P, lamp, 4.5, 2.0, -1.2, 8);           // the mill: the tower, the blades and the lantern
+      }
+    });
+  }
+
+  function millTalk(ctx) {
+    const P = ctx.P;
+    const toHero = () => {                                // Luigi turns to the hero while they talk
+      const lw = luigi.g.getWorldPosition(new V3()), up = lw.clone().sub(center).normalize();
+      faceObj(luigi.g, up, GameShared.projectTangent(P.pos.clone().sub(lw), up));
+    };
+    return talk(ctx, "mill-talk", {
+      heading: "תחנת הרוח", text: "לואיג׳י למעלה",
+      start() { faceHeroToward(P, lampPos()); toHero(); S.lampSteady = true; },
+      lines: [
+        { who: "brother", luigi: "wave", shot: "luigi", text: "מריו! אני פה למעלה! ראית את העששית?" },
+        { who: "hero", hero: "wave", shot: "hero", text: "ראיתי אותה מיד כשנחתתי! איך נתקעת שם?" },
+        { who: "brother", luigi: "talk", shot: "luigi", text: "טיפסתי בסולם שעל הלהב כדי לחפש אותך." },
+        { who: "brother", luigi: "show", shot: "luigi", text: "ואז הרוח סובבה את הלהב, והסולם עלה איתו." },
+        { who: "hero", hero: "think", shot: "hero", text: "אז הסולם בסדר. הלהבים פשוט לא עוצרים..." },
+        { who: "hero", hero: "fist", shot: "hero", text: "אני אעצור אותם בדיוק כשהסולם למטה!" },
+        { who: "brother", luigi: "point", shot: "luigi", text: "שם, הידית האדומה! היא עוצרת את הלהבים." }
+      ],
+      act() { toHero(); },
+      frame(L) {
+        const lamp = lampPos();
+        if (L.shot === "hero") return faceShot(P, lamp, 3.4, 0.6, 1.3);
+        // Luigi, from the open end of the balcony (as the rescue shot), clear of the tower and the blades
+        const head = luigi.g.getWorldPosition(new V3()).addScaledVector(dirAt(LUIGI_SPOT.s, LUIGI_SPOT.l), 1.6);
+        return { pos: worldPos(LUIGI_SPOT.s - 3.5, bal.l1 + 5.5, bal.top + 2.6), look: head };
+      }
+    });
   }
 
   // ---- hints: shown once, when Mario first gets near ----
@@ -1851,7 +2069,7 @@ const WindGardens = (() => {
   // night: markers, tower windows, the koopa's ring and the ladder brighten as the light goes
   function updateNight() {
     const night = (GameShared.sky && GameShared.sky.night) || 0;
-    if (markerMat) { markerMat.emissiveIntensity = 0.4 + 1.6 * night; markerHalo.opacity = 0.04 + 0.4 * night; }
+    if (markerMat) { markerMat.emissiveIntensity = 0.4 + 1.6 * night; markerHalo.opacity = 0.08 + 0.8 * night; if (markerPools) markerPools.material.opacity = 0.08 + 0.92 * night; }
     if (windowMat) windowMat.emissiveIntensity = 0.1 + 1.3 * night;
     if (pathMat) pathMat.emissiveIntensity = 0.16 * night;      // the route stays a lighter band in the dark
     if (koopa && koopa.ring) koopa.ring.material.opacity = Math.min(1, koopa.shadow.material.opacity * (0.25 + 1.8 * night));
@@ -1866,7 +2084,9 @@ const WindGardens = (() => {
     updateSails(ctx.t);
     updateNight();
     grassU.uTime.value = ctx.t; grassU.uWind.value = Math.min(1.6, wind.strength);
-    updateLantern(ctx.t);
+    S.lampT += dt;
+    S.heroDist = P.pos.distanceTo(luigi.g.getWorldPosition(tmpV));
+    updateLantern(S.lampT);
     if (!S.locked) { updateGoomba(dt, P, ctx); updateKoopa(dt, P, ctx); }
     updateDummy(dt);
     updateMill(dt, P, ctx);
@@ -1874,6 +2094,7 @@ const WindGardens = (() => {
     const u = tmpV.copy(P.pos).sub(center).normalize();
     const c = coordsOf(u);
     updateHints(P, ctx, c.s, c.l);
+    updateTalks(P, ctx, c.s, c.l);
     gustSound(P, ctx, c);
     checkpointUpdate(P, ctx, c.s, c.l);
     checkBalcony(P, ctx);
@@ -1996,7 +2217,7 @@ const WindGardens = (() => {
   function objective() {
     if (S.rescued) return S.rescueT > 5.4 ? "לואיג׳י ניצל! היכנסו לשער" : "לואיג׳י ניצל!";
     if (S.climbReady) return "טפסו בסולם אל לואיג׳י";
-    return "מצאו את הפנס של לואיג׳י";
+    return "מצאו את העששית של לואיג׳י";
   }
 
   // ---- debug / test access ----

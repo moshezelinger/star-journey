@@ -89,8 +89,8 @@ const shots = process.argv.includes("--shots");
       m.state.stones.length = 0;
       d.place(105, 2, 9); d.step(1);
       const coord = m.layout.luigi;
-      m.state.luigi.state = "switch";
-      d.place(coord.s - 1.8, coord.l, 9.1); d.step(12);
+      m.state.luigi.state = "switch"; m.state.talked.switch = true;   // the talk at the lever is tested in mines-check
+      d.place(coord.s - 1.8, coord.l, 9.1); d.step(30);   // he steps to the lever, then pulls it
       m.state.cart.state = "rolling"; m.state.cart.v = 2;
       d.place(103.5, 2.3, 9.2); d.step(5);
       return { trail, low, high, faded, visible, baseline, cleared: Footprints.count === 0,

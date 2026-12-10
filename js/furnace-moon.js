@@ -1256,7 +1256,7 @@ const FurnaceMoon = (() => {
       } else jr.brush.rotation.x = 0;
       if (hs > L.slope.s1 + 0.5) {
         J.phase = "fly"; J.state = "fly"; J.t = 0; J.fs = J.s; J.fl = J.l; J.fh = J.h;
-        ctx.toast("באוזר ג׳וניור: ״נראה אם תצליחו לתפוס אותי!״", 2400);
+        ctx.toast("באוזר ג׳וניור: ״ציירתי לכם גשרים. נו, תבחרו!״", 2400);
         ctx.cue("danger");
         once("bridges", ctx, "הוא צייר שלושה גשרים מעל הלבה…\nאיזה מהם אמיתי? הסתכלו על הלבה.", 8000);
       }
@@ -1282,10 +1282,10 @@ const FurnaceMoon = (() => {
             score: "danger", heading: "ירח הכבשן", text: "באוזר ג׳וניור", color: "violet",
             start() { faceHero(ctx, jrHead()); },
             lines: [
-              { who: "jr", text: "הצלחת לעבור את הגשרים שלי?!", jr: "fist" },
-              { who: "hero", text: "תחזיר לי את החברים שלי!", hero: "point" },
-              { who: "bowser", voice: true, text: "ג׳וניור! תכסה אותו בצבע!", jr: "up" },
-              { who: "jr", text: "תראה איך אני עושה את זה, אבא!", jr: "wave" }
+              { who: "jr", text: "עברת?! הגשרים שלי היו יצירת אמנות!", jr: "fist" },
+              { who: "hero", text: "שכחת לצייר להם רצפה! איפה החברים?", hero: "point" },
+              { who: "bowser", voice: true, text: "ג׳וניור! פחות דיבורים, יותר צבע!", jr: "up" },
+              { who: "jr", text: "אבא מסתכל! הפעם זה יהיה מושלם!", jr: "wave" }
             ],
             frame(i, t) {
               if (i === 1) return faceShot(heroHead(ctx), jrHead(), 4.2, 0.9, 1.4);
@@ -1294,7 +1294,7 @@ const FurnaceMoon = (() => {
             },
             finish() { ctx.hint("חכו שהוא יניף את המכחול.\nתנו אגרוף לכדור הצבע רגע לפני שהוא פוגע בכם, כדי להדוף אותו בחזרה!", 9000); }
           }); }
-        else if (hs > 58 && !S.hasDeflect) once("needDeflect", ctx, "באוזר ג׳וניור: ״הא! מכאן לא תצליחו להגיע אליי!״\nבמזבח שליד החוף אפשר לקנות משהו שיעזור לכם.", 6000);
+        else if (hs > 58 && !S.hasDeflect) once("needDeflect", ctx, "באוזר ג׳וניור: ״הא! אגרופים לא עפים עד לכאן!״\nבמזבח שליד החוף אפשר לקנות משהו שיעזור לכם.", 6000);
         return;
       }
       if (J.state === "idle") {
@@ -1347,7 +1347,7 @@ const FurnaceMoon = (() => {
       S.balls.length = 0;
       wallSolid.gone = true; S.wall.visible = false;
       split("jr");
-      ctx.toast("באוזר ג׳וניור: ״אבא! אבאאא!״", 2600);
+      ctx.toast("באוזר ג׳וניור: ״זה לא הוגן! אבאאא!״", 2600);
       ctx.hint("קיר הצבע נעלם. משהו גדול מתקרב...", 5000);
       S.introT = 0;   // his father arrives at the other side of the crater
       const C = LAYOUT.citadel;
@@ -1417,9 +1417,9 @@ const FurnaceMoon = (() => {
           score: "boss", heading: "באוזר", text: "אבא של באוזר ג׳וניור", color: "warm",
           start() { faceHero(ctx, bowserHead()); },
           lines: [
-            { who: "bowser", text: "מי גרם לילד שלי לבכות?!", bowser: "point", friends: "cower" },
-            { who: "hero", text: "הוא פיזר את כל החברים שלי!", hero: "fist", bowser: "talk" },
-            { who: "bowser", text: "אז אני בעצמי אכניס אותם לכלובים! מו־הא־הא!", bowser: "laugh", friends: "cower" }
+            { who: "bowser", text: "מי הבריון שהרגיז את הילד שלי?!", bowser: "point", friends: "cower" },
+            { who: "hero", text: "בריון? הבן שלך פיזר את החברים שלי!", hero: "fist", bowser: "talk" },
+            { who: "bowser", text: "חברים? אני אוהב חברים. בכלובים! מו־הא־הא!", bowser: "laugh", friends: "cower" }
           ],
           frame(i, t) {
             const chest = bowserHead().addScaledVector(dirAt(Bw.s, Bw.l), -0.8);
@@ -2036,10 +2036,10 @@ const FurnaceMoon = (() => {
     Dust.impact(worldPos(c.s, c.l, 1.5), up, fwd, 1.5, 0xc8b8b2);
     split("free-" + c.who);
     const lines = {
-      luigi: "לואיג׳י: ״תודה, אחי! חשוך שם… אני אדליק אור.״",
-      toad: "טואד: ״אני חופשי! אני מכיר פטריות. אמצא את זו שמגינה מאש.״",
-      yoshi: "יושי: ״יושי!״ (הלשון שלו מגיעה רחוק, אפילו מעבר ללבה)",
-      dk: "דונקי קונג: ״אוּ־אוּ!״ הוא מסתכל על לוחות האבן הכבדים..."
+      luigi: "לואיג׳י: ״ידעתי שתבוא! רגע, רגע… שם חשוך. אני אדליק אור.״",
+      toad: "טואד: ״חופשי! תנו למומחה לעבוד. אחת הפטריות פה מגינה מאש.״",
+      yoshi: "יושי: ״יוש־יוש־יושי!״ (הלשון שלו מגיעה רחוק, אפילו מעבר ללבה)",
+      dk: "דונקי קונג: ״אוּ־אוּ! עכשיו אני רעב וכועס!״ הוא מסתכל על לוחות האבן הכבדים..."
     };
     ctx.hint(lines[c.who] + (Object.keys(S.freed).length < 4 ? "\nבאוזר כועס עוד יותר. שחררו את החבר הבא!" : ""), 7000);
     if (Object.keys(S.freed).length === 4) startFinal(ctx);
@@ -2056,8 +2056,8 @@ const FurnaceMoon = (() => {
       score: "boss", heading: "הסיבוב האחרון", text: "טבעת האש סוגרת עליכם", color: "warm",
       start() { Characters.startle(); faceHero(ctx, bowserHead()); },
       lines: [
-        { who: "bowser", text: "מספיק! אף אחד לא פוגע במשפחה שלי!", bowser: "up" },
-        { who: "hero", text: "בוא נסיים את זה, באוזר!", hero: "fist", bowser: "fist" }
+        { who: "bowser", text: "מספיק! בגללך הבן שלי בוכה!", bowser: "up" },
+        { who: "hero", text: "ובגללו כמעט שכחתי את אחי. עכשיו תורך!", hero: "fist", bowser: "fist" }
       ],
       frame(i, t) {
         if (i === 1) return clearShot([[4.5, 0.8, -1.4], [4.5, 0.8, 1.4], [5, 2.2, -2.5], [4, 4, 0]].map(([b, hh, sd]) => faceShot(heroHead(ctx), bowserHead(), b, hh, sd)));
@@ -2088,9 +2088,9 @@ const FurnaceMoon = (() => {
         if (walkFriend(k, b.s - 2.2, b.l + 0.5, dt, 5, L.shade.s, L.shade.l) && !S.marked) {
           if (S.lit) {
             S.marked = true; ctx.Audio.collect(); split("marked");
-            ctx.toast("טואד: ״זאת! הכתומה מגינה מאש.״", 2800);
+            ctx.toast("טואד: ״הכתומה! סמכו עליי, אני מומחה.״", 2800);
             if (!S.freed.yoshi) ctx.hint("הפטרייה צומחת מעל הלבה. מי יכול להגיע כל כך רחוק?", 6000);
-          } else once("toadDark", ctx, "טואד: ״חשוך מדי שם. אני לא רואה את הפטריות.״", 5000);
+          } else once("toadDark", ctx, "טואד: ״חושך?! גם מומחה לפטריות צריך אור!״", 5000);
         }
       } else if (k === "yoshi") {
         if (walkFriend(k, b.s + 2.2, b.l + 0.5, dt, 5, L.shade.s, L.shade.l) && !S.delivered) {
