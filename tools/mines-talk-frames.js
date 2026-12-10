@@ -25,7 +25,7 @@ const LABEL = args[0] || "now";
     for (let n = 0; n < 14; n++) {
       const on = await h.page.evaluate(() => {
         const d = window.__dbg;
-        for (let i = 0; i < 60 * 8 && !Drama.talking; i++) d.step(1);
+        for (let i = 0; i < 60 * 12 && !Drama.talking; i++) d.step(1);
         if (!Drama.talking) return false;
         d.step(45); Dialogue.finish(); d.step(2);   // the scene cuts to its own shot after its first moments
         return true;
@@ -41,8 +41,10 @@ const LABEL = args[0] || "now";
     await scene("landing", () => { const d = window.__dbg; d.goTo(1); d.step(20); d.BasaltMines.reset(); d.place(0, 0, 0.05); });
     await scene("wall", () => { const d = window.__dbg, bm = d.BasaltMines.debug; d.P.hasPower = true; d.place(bm.layout.spur.wallS - 7, 0, 0.05); });
     await scene("junction", () => { const d = window.__dbg, bm = d.BasaltMines.debug; bm.luigiReady(); d.place(103, 0, 9.05, true); });
+    await scene("switch", () => { const d = window.__dbg, bm = d.BasaltMines.debug, L = bm.layout; d.place(L.luigi.s - 0.8, L.luigi.l + 0.6, 9.05); });
     await scene("freed", () => {
       const d = window.__dbg, bm = d.BasaltMines.debug;
+      for (let i = 0; i < 60 * 4 && Drama.locked; i++) d.step(1);       // the pull after the talk at the lever
       bm.state.switchStraight = true;
       d.place(109.9, 0, 9.05, true); d.step(10); d.powerPunch(); d.step(24);
       d.place(104, 7, 9.05);

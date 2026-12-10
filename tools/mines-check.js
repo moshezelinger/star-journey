@@ -62,7 +62,33 @@ const H = require("./harness");
   who = await lines("mine-junction");
   c.ok("junction: the big ape answers from the tunnel and says what he needs",
     r.talked && who.length === 10 && who.filter(w => w === "ape").length === 3, { r, who });
-  // the other checks below test the route itself: the three talks count as heard
+  // at the lever: the first time the brother explains the arrow, then throws the switch in a short scene
+  r = await ev(() => {
+    const d = window.__dbg, bm = d.BasaltMines.debug, L = bm.layout;
+    const pin = bm.boulder;
+    d.place(L.luigi.s - 0.8, L.luigi.l + 0.6, 9.05);
+    for (let i = 0; i < 60 * 2 && !bm.talked.switch; i++) d.step(1);
+    const turning = [];
+    for (let i = 0; i < 60 * 6 && Drama.locked; i++) {
+      d.step(1);
+      const p = bm.switchParts;
+      if (Drama.id === "mine-switch") turning.push([+p.pullT.toFixed(2), p.arrow, p.tongue]);
+    }
+    return { talked: bm.talked.switch, straight: bm.switchStraight, parts: bm.switchParts, turning, pin };
+  });
+  who = await lines("mine-switch-talk");
+  const pull = await lines("mine-switch");
+  const begin = r.turning.find(x => x[1] > -Math.PI / 2 + 0.05), reach = r.turning.find(x => x[1] > -0.05);
+  const turnTime = begin && reach ? +(reach[0] - begin[0]).toFixed(2) : 0;
+  const peak = Math.max(...r.turning.map(x => x[1]));
+  c.ok("lever: the brother says what the arrow means, then pulls it and says where the cart goes",
+    r.talked && who.length === 4 && who.includes("hero") && pull.join() === "brother" && r.straight, { r: { talked: r.talked, straight: r.straight }, who, pull });
+  c.ok("switch: the arrow turns slowly, a little past straight and back, and the tongue moves onto the straight line",
+    turnTime >= 0.4 && peak > 0.05 && Math.abs(r.parts.arrow) < 0.01 && Math.abs(r.parts.tongue) < 0.7,
+    { turnTime, peak, parts: r.parts });
+  c.ok("before the cart: the boulder lies on the ape's legs and reaches over the track",
+    r.pin.state === "pinning" && r.pin.legs < 0.6 && r.pin.track > -1, r.pin);
+  // the other checks below test the route itself: the four talks count as heard
   await ev(() => { const bm = window.__dbg.BasaltMines.debug; bm.heard = true; window.__dbg.BasaltMines.reset(); });
 
   // ---------- power glove and cracked rock ----------
@@ -258,6 +284,7 @@ const H = require("./harness");
     d.place(110, -1, 9.05); d.step(20);
     d.place(L.luigi.s - 0.8, L.luigi.l + 0.6, 9.05); d.step(20);
     const first = bm.switchStraight;
+    for (let i = 0; i < 60 * 4 && Drama.locked; i++) d.step(1);       // the short scene of the pull
     d.place(110, 2, 9.05); d.step(20);
     return { first };
   });
@@ -279,10 +306,18 @@ const H = require("./harness");
     d.place(109.9, 0, 9.05, true); d.step(10); d.powerPunch(); d.step(24);
     d.place(104, 7, 9.05); d.step(1);
     let arrived = false;
-    for (let i = 0; i < 60 * 12; i++) { d.step(1); if (bm.rescued) { arrived = true; break; } }
+    const scenes = new Set(), cartAtHit = [];
+    for (let i = 0; i < 60 * 12; i++) {
+      d.step(1); if (Drama.id) scenes.add(Drama.id);
+      if (bm.rescued) { arrived = true; cartAtHit.push(bm.cart.s, bm.cart.state); break; }
+    }
     const shot = d.BasaltMines.cameraShot(d.P);
-    d.step(100);
-    return { arrived, count: bm.rescueCount, shot: shot && shot.kind };
+    const run = bm.cartRun;
+    for (let i = 0; i < 60 * 6 && bm.boulder.state !== "rest"; i++) { d.step(1); if (Drama.id) scenes.add(Drama.id); }
+    d.step(40);
+    const hero = bm.coordsOf(d.P.pos);
+    return { arrived, count: bm.rescueCount, shot: shot && shot.kind, scenes: [...scenes], run, cartAtHit, boulder: bm.boulder, cart: bm.cart.state,
+      hero: [+hero.s.toFixed(1), +hero.l.toFixed(1)] };
   });
   await shot("rescue");
   r = Object.assign(r, await ev(() => {
@@ -291,6 +326,7 @@ const H = require("./harness");
   }));
   // Measure actual posed GLB triangles, not only the stand-in driver angles.
   const skinSamples = [];
+  const bm_cartStop = 127.2;
   const skinProbe = async () => ev(() => {
     const dk = window.__dbg.BasaltMines.debug.models().dk;
     dk.updateMatrixWorld(true);
@@ -338,6 +374,11 @@ const H = require("./harness");
     return { rubbleGone: !bm.rubble.blocked && bm.rubble.rocks === 0, dk: bm.state.dk.state, beams: bm.beams };
   }));
   c.ok("right switch: the cart reaches DK and the rescue starts", r.arrived && r.count === 1, r);
+  c.ok("the cart's run: the camera rides with it, cuts to the chamber, the hero is there, the crash is slowed",
+    ["mine-cart-run", "mine-boulder"].every(x => r.scenes.includes(x)) && r.run.cut && r.run.heroIn && r.hero[0] > 123 && r.hero[0] < 126, { scenes: r.scenes, run: r.run, hero: r.hero });
+  c.ok("the cart hits the boulder before its stop and knocks it to the wall, clear of the post and of his way out",
+    r.cartAtHit[0] < bm_cartStop && r.cartAtHit[1] === "rolling" && r.boulder.state === "rest" && r.boulder.post > 0.8 && r.boulder.l < -4.5 && r.cart === "arrived",
+    { cartAtHit: r.cartAtHit, boulder: r.boulder, cart: r.cart });
   c.ok("rescue uses the chamber framing", r.shot === "rescue", r);
   c.ok("DK clears exactly three rock columns on separate hits",
     r.strikes.map(x => x.hits).join() === "0,1,2,3" &&
