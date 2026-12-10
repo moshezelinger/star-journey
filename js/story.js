@@ -197,7 +197,8 @@ const Story = (() => {
     dino:     { pitch: 2.0,  rate: 1.25 },
     ape:      { pitch: 0.3,  rate: 0.8 },
     jr:       { pitch: 1.45, rate: 1.1 },
-    bowser:   { pitch: 0.1,  rate: 0.78 }      // star 4's talking scenes (issue #117), through index.html's talkScene
+    bowser:   { pitch: 0.1,  rate: 0.78 },     // star 4's talking scenes (issue #117), through index.html's talkScene
+    bowserSmall: { pitch: 1.2, rate: 1.05 }    // the same Bowser shrunk by the lava (issue #149)
   };
   const Voices = (() => {
     const synth = () => (typeof window !== "undefined" && window.speechSynthesis) || null;   // looked up each time (the checks put in a fake)

@@ -191,6 +191,7 @@ const Drama = (() => {
 
   function timeScale() {
     if (!current?.slow) return 1;
+    if (typeof current.slow === "function") return current.slow(current.time);   // a scene with more than one slow part
     const [hold, scale] = current.slow;
     const enter = THREE.MathUtils.smoothstep(current.time, 0, 0.08);
     const leave = THREE.MathUtils.smoothstep(current.time, hold, hold + 0.25);
