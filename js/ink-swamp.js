@@ -57,7 +57,7 @@ const InkSwamp = (() => {
   };
 
   const MARIO_HEIGHT = Models.REGISTRY.mario.height;
-  const GIANT_HEIGHT = 5;
+  const GIANT_HEIGHT = 3;
   const GIANT_SCALE = GIANT_HEIGHT / MARIO_HEIGHT;
   const FALL_TIME = 0.65, DOWN_TIME = 10, RISE_TIME = 2.2, SHRINK_TIME = 0.9;
   // the charge runs at half its first speed (Moshe, 9.12.2026: easier, Mario twice as slow)
