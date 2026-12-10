@@ -1977,15 +1977,15 @@ const WindGardens = (() => {
       heading: "גני הרוח", text: "איפה לואיג׳י?",
       start() { faceHeroToward(P, lampPos()); },
       lines: [
-        { who: "hero", hero: "think", shot: "face", text: "איפה לואיג׳י? הוא עף ממש לידי!" },
-        { who: "hero", hero: "shade", shot: "around", text: "אם נפלנו יחד, הוא לא רחוק. אבל חושך פה." },
-        { who: "hero", hero: "think", shot: "face", text: "רגע. לואיג׳י הרי מפחד מהחושך..." },
-        { who: "hero", hero: "think", shot: "face", text: "אז הוא בטח הדליק את העששית שלו!" },
-        { who: "hero", hero: "point", shot: "lamp", text: "הנה! אור מהבהב שם, רחוק." },
-        { who: "hero", hero: "point", shot: "lamp", text: "ארוך, קצר, קצר. זה הסימן שלנו מהבית!" },
-        { who: "hero", hero: "think", shot: "mill", text: "אבל למה למעלה, על תחנת הרוח?" },
-        { who: "hero", hero: "think", shot: "mill", text: "אולי טיפס כדי לחפש אותי מלמעלה." },
-        { who: "hero", hero: "fist", shot: "face", text: "ואם הוא לא יורד, הוא תקוע. אני בא!" }
+        { who: "hero", hero: "think", shot: "face", text: "איפה לואיג׳י? הוא היה ממש לידי!" },
+        { who: "hero", hero: "shade", shot: "around", text: "נפלנו יחד, אז הוא בטח קרוב. אבל חושך פה!" },
+        { who: "hero", hero: "think", shot: "face", text: "רגע, לואיג׳י מפחד מחושך..." },
+        { who: "hero", hero: "think", shot: "face", text: "אז בטח הדליק את העששית שלו!" },
+        { who: "hero", hero: "point", shot: "lamp", text: "הנה! שם, רחוק, אור מהבהב!" },
+        { who: "hero", hero: "point", shot: "lamp", text: "ארוך, קצר, קצר. זה הסימן הסודי שלנו!" },
+        { who: "hero", hero: "think", shot: "mill", text: "אבל מה הוא עושה למעלה, על תחנת הרוח?" },
+        { who: "hero", hero: "think", shot: "mill", text: "אולי טיפס גבוה כדי לחפש אותי." },
+        { who: "hero", hero: "fist", shot: "face", text: "ואם הוא לא יורד, סימן שהוא תקוע. אני בא!" }
       ],
       frame(L, t) {
         const lamp = lampPos();
@@ -2007,13 +2007,13 @@ const WindGardens = (() => {
       heading: "תחנת הרוח", text: "לואיג׳י למעלה",
       start() { faceHeroToward(P, lampPos()); toHero(); S.lampSteady = true; },
       lines: [
-        { who: "brother", luigi: "wave", shot: "luigi", text: "מריו! כאן למעלה! ראית את העששית?" },
-        { who: "hero", hero: "wave", shot: "hero", text: "ראיתי מהנחיתה! איך נתקעת שם?" },
-        { who: "brother", luigi: "talk", shot: "luigi", text: "טיפסתי בסולם שעל הכנף, לחפש אותך." },
-        { who: "brother", luigi: "show", shot: "luigi", text: "ואז הרוח סובבה, והסולם עלה עם הכנף." },
-        { who: "hero", hero: "think", shot: "hero", text: "אז הסולם שם, הוא רק לא נעצר..." },
-        { who: "hero", hero: "fist", shot: "hero", text: "אעצור את הכנפיים כשהסולם למטה!" },
-        { who: "brother", luigi: "point", shot: "luigi", text: "הידית האדומה! היא בולמת את התחנה." }
+        { who: "brother", luigi: "wave", shot: "luigi", text: "מריו! אני פה למעלה! ראית את העששית?" },
+        { who: "hero", hero: "wave", shot: "hero", text: "ראיתי אותה מיד כשנחתתי! איך נתקעת שם?" },
+        { who: "brother", luigi: "talk", shot: "luigi", text: "טיפסתי בסולם שעל הלהב כדי לחפש אותך." },
+        { who: "brother", luigi: "show", shot: "luigi", text: "ואז הרוח סובבה את הלהב, והסולם עלה איתו." },
+        { who: "hero", hero: "think", shot: "hero", text: "אז הסולם בסדר. הלהבים פשוט לא עוצרים..." },
+        { who: "hero", hero: "fist", shot: "hero", text: "אני אעצור אותם בדיוק כשהסולם למטה!" },
+        { who: "brother", luigi: "point", shot: "luigi", text: "שם, הידית האדומה! היא עוצרת את הלהבים." }
       ],
       act() { toHero(); },
       frame(L) {
