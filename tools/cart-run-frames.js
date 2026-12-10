@@ -51,7 +51,7 @@ const MOMENTS = [["pull", 0.5], ["pull", 1.05], ["pull", 1.4], ["pull", 1.9], ["
         if (what === "rescue") for (let i = 0; i < 900 && S.rescueT < until; i++) d.step(1);
         hint("", 1);
         const f = bm.floorH(L.dk.s);
-        const shot = what === "pin" ? { pos: bm.worldPos(128.2, 6.4, f + 3.4), look: bm.worldPos(126.6, -1.6, f + 1.5), kind: "pin" }
+        const shot = what === "pin" ? { pos: bm.worldPos(122.8, 3.0, f + 4.3), look: bm.worldPos(128.6, -2.6, f + 0.9), kind: "pin" }
           : Drama.shot || d.BasaltMines.cameraShot(d.P);
         if (shot) {
           d.camera.position.copy(shot.pos);

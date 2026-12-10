@@ -2883,6 +2883,7 @@ const HERO_GESTURES = {
   wide:  () => ({ R: [-0.88, 0.32, 0.36], L: [0.88, 0.32, 0.36], eR: 0.2, eL: 0.2 }),
   fly:   () => ({ R: [-0.12, 0.3, 1], eR: 0.05, fistR: 1, L: [0.3, -0.85, -0.45], eL: 0.15, fistL: 0.6, lay: 1.05 }),
   brace: t => ({ R: [-0.78, -0.15, 0.6], L: [0.78, -0.15, 0.6], eR: 0.35, eL: 0.35, knees: 0.75 }),
+  lift:  t => ({ R: [-0.28, 0.88, 0.38 + 0.04 * Math.sin(t * 9)], L: [0.28, 0.88, 0.38 + 0.04 * Math.sin(t * 9)], eR: 0.4, eL: 0.4, knees: 0.25 }),   // a rock over his head (star 2, issue #155)
   cower: () => ({ R: [-0.32, -0.08, 0.95], L: [0.32, -0.08, 0.95], eR: 1.75, eL: 1.75, fistR: 0.8, fistL: 0.8, back: 0.22 })
 };
 const _gDir = new THREE.Vector3(), _gQ = new THREE.Quaternion();

@@ -65,7 +65,7 @@ const H = require("./harness");
   // at the lever: the first time the brother explains the arrow, then throws the switch in a short scene
   r = await ev(() => {
     const d = window.__dbg, bm = d.BasaltMines.debug, L = bm.layout;
-    const pin = bm.boulder;
+    const pin = Object.assign(bm.boulder, { rocks: bm.pile.filter(k => k.state === "pin").length });
     d.place(L.luigi.s - 0.8, L.luigi.l + 0.6, 9.05);
     for (let i = 0; i < 60 * 2 && !bm.talked.switch; i++) d.step(1);
     const turning = [];
@@ -86,8 +86,8 @@ const H = require("./harness");
   c.ok("switch: the arrow turns slowly, a little past straight and back, and the tongue moves onto the straight line",
     turnTime >= 0.4 && peak > 0.05 && Math.abs(r.parts.arrow) < 0.01 && Math.abs(r.parts.tongue) < 0.7,
     { turnTime, peak, parts: r.parts });
-  c.ok("before the cart: the boulder lies on the ape's legs and reaches over the track",
-    r.pin.state === "pinning" && r.pin.legs < 0.6 && r.pin.track > -1, r.pin);
+  c.ok("before the cart: the giant boulder leans on the buried ape and reaches over the track",
+    r.pin.state === "pinning" && r.pin.dk < 0.7 && r.pin.track > -1, r.pin);
   // the other checks below test the route itself: the four talks count as heard
   await ev(() => { const bm = window.__dbg.BasaltMines.debug; bm.heard = true; window.__dbg.BasaltMines.reset(); });
 
@@ -290,15 +290,15 @@ const H = require("./harness");
   });
   c.ok("walking up to Luigi throws the switch", r.first === true, r);
 
-  // DK's beam: a punch warns, it never breaks
+  // the pile: a punch shakes what is left of the roof and he warns; nothing moves
   r = await ev(() => {
     const d = window.__dbg, bm = d.BasaltMines.debug;
     d.health = 3; d.setInvuln(0);
     const D = bm.layout.dk;                           // in front of him, by the track
-    d.place(D.s - 1, D.l + 2.3, bm.floorH(D.s - 1) + 0.05); d.step(10); d.powerPunch(); d.step(30);
-    return { warns: bm.beamWarns, rescued: bm.rescued, health: d.health };
+    d.place(D.s - 1.6, D.l + 2.2, bm.floorH(D.s - 1.6) + 0.05); d.step(10); d.powerPunch(); d.step(30);
+    return { warns: bm.beamWarns, rescued: bm.rescued, health: d.health, boulder: bm.boulder.state, rocks: bm.pile.filter(k => k.state === "pin").length };
   });
-  c.ok("punching DK's beam shakes the roof and warns, nothing breaks", r.warns >= 1 && !r.rescued && r.health === 3, r);
+  c.ok("punching the pile shakes the roof and warns, nothing moves", r.warns >= 1 && !r.rescued && r.health === 3 && r.boulder === "pinning" && r.rocks === 13, r);
 
   r = await ev(() => {
     const d = window.__dbg, bm = d.BasaltMines.debug;
@@ -356,7 +356,7 @@ const H = require("./harness");
     await ev(target => {
       const d=window.__dbg, bm=d.BasaltMines.debug;
       const T=bm.times, wind=T.strike+(target-1+0.34)*T.strikePeriod;
-      for(let i=0;i<720 && bm.state.rescueT<wind;i++) d.step(1);
+      for(let i=0;i<1500 && bm.state.rescueT<wind;i++) d.step(1);
     },hit);
     skinSamples.push(await skinProbe());
     await shot("dk-windup-" + hit);
@@ -371,13 +371,13 @@ const H = require("./harness");
   r = Object.assign(r, await ev(() => {
     const d = window.__dbg, bm = d.BasaltMines.debug;
     for (let i = 0; i < 60 * 5 && (bm.state.dk.state === "holding" || Drama.locked); i++) d.step(1);
-    return { rubbleGone: !bm.rubble.blocked && bm.rubble.rocks === 0, dk: bm.state.dk.state, beams: bm.beams };
+    return { rubbleGone: !bm.rubble.blocked && bm.rubble.rocks === 0, dk: bm.state.dk.state, beams: bm.beams, pile: bm.pile };
   }));
   c.ok("right switch: the cart reaches DK and the rescue starts", r.arrived && r.count === 1, r);
   c.ok("the cart's run: the camera rides with it, cuts to the chamber, the hero is there, the crash is slowed",
     ["mine-cart-run", "mine-boulder"].every(x => r.scenes.includes(x)) && r.run.cut && r.run.heroIn && r.hero[0] > 123 && r.hero[0] < 126, { scenes: r.scenes, run: r.run, hero: r.hero });
-  c.ok("the cart hits the boulder before its stop and knocks it to the wall, clear of the post and of his way out",
-    r.cartAtHit[0] < bm_cartStop && r.cartAtHit[1] === "rolling" && r.boulder.state === "rest" && r.boulder.post > 0.8 && r.boulder.l < -4.5 && r.cart === "arrived",
+  c.ok("the cart hits the boulder before its stop and knocks it to the wall, clear of the frame and of his way out",
+    r.cartAtHit[0] < bm_cartStop && r.cartAtHit[1] === "rolling" && r.boulder.state === "rest" && r.boulder.frame > 0.8 && r.boulder.l < -4.5 && r.boulder.wall > 2 && r.cart === "arrived",
     { cartAtHit: r.cartAtHit, boulder: r.boulder, cart: r.cart });
   c.ok("rescue uses the chamber framing", r.shot === "rescue", r);
   c.ok("DK clears exactly three rock columns on separate hits",
@@ -393,9 +393,23 @@ const H = require("./harness");
   c.ok("DK clears the rubble and walks out", r.rubbleGone && (r.dk === "walk" || r.dk === "waiting"), r);
   who = await lines("mine-freed");
   c.ok("after the release the three of them talk", who.length === 6 && ["ape", "hero", "brother"].every(w => who.includes(w)), who);
-  c.ok("release: the post stands from floor to roof, his old beam lies on the floor, the cart is one beam short",
-    r.beams.post && r.beams.post.every(e => Math.abs(e.overFloor) < 0.05 || Math.abs(e.underRoof) < 0.05) &&
-    r.beams.old.every(e => Math.abs(e.overFloor - 0.23) < 0.08) && r.beams.cargo.filter(Boolean).length === 2 && r.beams.postSolid, r.beams);
+  who = await lines("mine-dig");
+  c.ok("the dig: the brother, the hero and the ape take the rocks off his elbow together",
+    who.length === 5 && ["ape", "hero", "brother"].every(w => who.includes(w)), who);
+  const moved = r.pile.filter(k => k.kind !== "stay");
+  const overlaps = [];
+  moved.forEach((a, i) => r.pile.forEach((b, j) => {
+    if (j <= r.pile.indexOf(a) || Math.abs(a.bottom - b.bottom) > 0.6) return;
+    const d = Math.hypot(a.s - b.s, a.l - b.l);
+    if (d < 0.8 * (a.r + b.r)) overlaps.push([i, j, +d.toFixed(2)]);
+  }));
+  c.ok("the pile: every rock that moved lies on the floor (or on the pile), none on another, none in the way under the frame",
+    moved.every(k => k.state === "rest" && (k.to[2] !== undefined || Math.abs(k.bottom) < 0.05)) && !overlaps.length &&
+    !moved.some(k => k.s > 125.5 && k.s < 131 && k.l > -2.4), { moved: moved.map(k => [k.kind, k.state, k.s, k.l, k.bottom]), overlaps });
+  const B = r.beams, post = e => e && Math.abs(e[0].overFloor) < 0.05 && Math.abs(e[1].underCap) < 0.05;
+  c.ok("the frame: both posts stand from floor to cap, the cap lies on them against the roof, the cart is empty",
+    post(B.a) && post(B.b) && B.cap && Math.abs(B.cap.underRoof) < 0.06 && B.cargo.every(v => !v) && B.posts.every(Boolean), B);
+  c.ok("under the frame the way is open, and the posts are in the way", B.passage.join() === "false,true,true", B.passage);
 
   r = await ev(() => {
     const d = window.__dbg, bm = d.BasaltMines.debug;
