@@ -39,8 +39,18 @@ const BasaltMines = (() => {
     cart: { s: 103.5 }, block: { s0: 106.2, s1: 108 },
     switchS: 112, luigi: { s: 113.6, l: -5.2 }, lever: { s: 112, l: -3.6 },
     branchEnd: { s: 124, l: 17 },
-    chamber: { s0: 124, s1: 136, half: 7 }, dk: { s: 131, l: 0 }, cartStop: 127.2,
-    slab: { s0: 124.6, s1: 136.6, half: 7.6, bottom: 12.9, top: 15 },
+    chamber: { s0: 124, s1: 136, half: 7 }, dk: { s: 127.6, l: -4.0 }, cartStop: 127.2,
+    // the release (issue #155): where the hero and the brother watch, and where they help him dig
+    luigiWall: { s: 27.6, l: 2.4 }, watch: { s: 125.4, l: 4.6 }, brotherWatch: { s: 124.6, l: 5.6 },
+    dig: { hero: { s: 125.3, l: -2.0 }, brother: { s: 124.9, l: -4.6 } },
+    // the giant boulder at the foot of the pile, against his hip and over the near rail; the cart
+    // knocks it off along the floor to the chamber's wall
+    boulder: { s: 129.4, l: -1.9, r: 2.1, rest: { s: 134.2, l: -4.8 } }, cartCut: 116,
+    // the roof: most of it fell on him (the pile); the part left over the track (A) sags toward
+    // the hole, the part over the way out (B) holds
+    slab: { s0: 124.6, s1: 136.6, split: 131.5, edge: -1.9, half: 7.6, bottom: 12.9, sag: 1.65, top: 15 },
+    // the frame he sets under the sagging edge from the cart's beams: two posts and a cap
+    frame: { l: -1.6, a: 126.5, b: 130.3, cap: 4.4, w: 0.35 },
     rubble: { s0: 136.6, s1: 138.2 },
     pad: { s: 165.5, l: 0 }, jr: { s: 167.5, l: 3.5 }, gate: { s: 169, l: 0 },
     edgeL: 46,
@@ -174,8 +184,21 @@ const BasaltMines = (() => {
   const shrineSolid = addSolid({ cs: LAYOUT.shrine.s, cl: LAYOUT.shrine.l, r: 0.9, bottom: 0, top: 0.5 });
   const cartSolid = addSolid({ cs: LAYOUT.cart.s, cl: 0, r: 1.45, bottom: LAYOUT.floorTop - 1, top: LAYOUT.floorTop + 2.1 });
   const dkSolid = addSolid({ cs: LAYOUT.dk.s, cl: LAYOUT.dk.l, r: 1.5, bottom: 5, top: floorH(LAYOUT.dk.s) + 3.2 });
-  const sl = LAYOUT.slab;
-  const slabSolid = addSolid({ s0: sl.s0, s1: sl.s1, l0: -sl.half, l1: sl.half, bottom: sl.bottom, top: sl.top });
+  const boulderSolid = addSolid({ cs: LAYOUT.boulder.s, cl: LAYOUT.boulder.l, r: 1.9, bottom: 5, top: floorH(LAYOUT.boulder.s) + 3.4 });
+  // the pile around him: a wall until it is cleared, then only its back half stays (issue #155)
+  const pileSolid = addSolid({ s0: 125.2, s1: 130.0, l0: -7.2, l1: -2.6, bottom: 5, top: 13 });
+  const sl = LAYOUT.slab, FR = LAYOUT.frame;
+  // the bottom of the roof over (s, l), or null under the hole the fallen part left
+  function roofAt(s, l) {
+    if (s < sl.s0 || s > sl.s1 || Math.abs(l) > sl.half) return null;
+    if (s < sl.split) return l < sl.edge ? null : sl.bottom - sl.sag * (sl.half - l) / (sl.half - sl.edge);
+    return sl.bottom;
+  }
+  const capBottom = () => roofAt(FR.a, FR.l) - FR.w;                     // the cap's underside: the posts' tops
+  const postLen = s => +(capBottom() - floorH(s)).toFixed(3);
+  const slabSolidA = addSolid({ s0: sl.s0, s1: sl.split, l0: sl.edge, l1: sl.half, bottom: roofAt(sl.s0, sl.edge), top: sl.top });
+  const slabSolidB = addSolid({ s0: sl.split, s1: sl.s1, l0: -sl.half, l1: sl.half, bottom: sl.bottom, top: sl.top });
+  const postSolids = [FR.a, FR.b].map(s => addSolid({ cs: s, cl: FR.l, r: 0.3, bottom: 5, top: capBottom(), gone: true }));
   const rubbleSolid = addSolid({ s0: LAYOUT.rubble.s0, s1: LAYOUT.rubble.s1, l0: -5, l1: 5, bottom: 0, top: 13 });
   addSolid({ cs: LAYOUT.lever.s, cl: LAYOUT.lever.l, r: 0.45, bottom: 0, top: LAYOUT.floorTop + 1.0 });
 
@@ -532,10 +555,16 @@ const BasaltMines = (() => {
     const sleepers = railLine(main, 0.9).concat(railLine(branch, 0.9));
     placeInstanced(new THREE.BoxGeometry(0.34, 0.12, 2.0), kitMaterial(0x5a3e26), sleepers.map(p => Object.assign(p, { rot: p.rot + Math.PI / 2 })));
     // bumpers at both track ends
-    for (const p of [{ s: 128.8, l: 0, rot: 0 }, { s: LAYOUT.branchEnd.s + 0.5, l: LAYOUT.branchEnd.l, rot: 0 }]) {
+    for (const p of [{ s: 128.8, l: 0, crushed: true }, { s: LAYOUT.branchEnd.s + 0.5, l: LAYOUT.branchEnd.l }]) {
       const b = new THREE.Group();
-      add(b, box(2.2, 1.1, 0.5, 0x8a2a20), 0, 0.8, 0);
-      add(b, box(0.3, 1.2, 0.3, darkWood), -0.9, 0.6, -0.4); add(b, box(0.3, 1.2, 0.3, darkWood), 0.9, 0.6, -0.4);
+      if (p.crushed) {                                 // the boulder fell on the main line's end: its bumper lies flat
+        add(b, box(2.2, 0.3, 0.5, 0x8a2a20), 0.2, 0.2, 0.1).rotation.z = 0.08;
+        add(b, box(0.3, 0.3, 1.2, darkWood), -0.9, 0.15, -0.3).rotation.y = 0.3;
+        add(b, box(0.3, 0.3, 1.2, darkWood), 0.9, 0.15, -0.5).rotation.y = -0.2;
+      } else {
+        add(b, box(2.2, 1.1, 0.5, 0x8a2a20), 0, 0.8, 0);
+        add(b, box(0.3, 1.2, 0.3, darkWood), -0.9, 0.6, -0.4); add(b, box(0.3, 1.2, 0.3, darkWood), 0.9, 0.6, -0.4);
+      }
       group.add(put(b, p.s, p.l, floorH(p.s)));
     }
     // the alcoves: a crate and a lantern post in each, so they read as places to stand
@@ -552,15 +581,30 @@ const BasaltMines = (() => {
     const x1 = add(sign, box(1.2, 0.22, 0.1, 0xc8302a), 0, 2.2, 0); x1.rotation.z = 0.7;
     const x2 = add(sign, box(1.2, 0.22, 0.1, 0xc8302a), 0, 2.2, 0); x2.rotation.z = -0.7;
     group.add(put(sign, 119.5, 11.5, floorH(119.5)));
-    // DK's chamber: the sagging roof slab with a crack line
-    const slab = new THREE.Group();
-    const sl = LAYOUT.slab;
-    const sm = add(slab, box(sl.s1 - sl.s0, sl.top - sl.bottom, 2 * sl.half, 0x433e4c), 0, (sl.top - sl.bottom) / 2, 0);
-    sm.rotation.y = Math.PI / 2;
-    for (let k = 0; k < 4; k++) add(slab, box(0.1, 0.12, 2.4, crackMat), -1.5 + k, 0.02, (k - 1.5) * 0.8).rotation.y = 0.4 * k;
-    group.add(put(slab, (sl.s0 + sl.s1) / 2, 0, sl.bottom));
-    colliders.push(slab);
-    S.slabMesh = slab;
+    // DK's chamber (issue #155): most of the roof lies on him; what is left is two slabs. A, over the
+    // track, is hinged on the far wall and sags toward the hole, cracked along its broken edge, with
+    // chunks hanging off it; B, over the way out, is whole.
+    // (put: local +X is -l, +Z is -s; each part is put at its own middle, so it follows the sphere)
+    const sl = LAYOUT.slab, roofCol = 0x433e4c, th = sl.top - sl.bottom;
+    const wA = sl.half - sl.edge, tilt = Math.atan2(sl.sag, wA), wT = wA / Math.cos(tilt), lenA = sl.split - sl.s0;
+    const slabA = new THREE.Group(), A = new THREE.Group();
+    A.position.set(-sl.half, 0, 0); A.rotation.z = -tilt;     // hinged on the far (+l) wall, the -l edge (local +x) lower
+    slabA.add(A);
+    add(A, box(wT, th, lenA, roofCol), wT / 2, th / 2, 0);
+    for (let k = 0; k < 5; k++) add(A, box(0.1, 0.12, 1.5 + 0.5 * (k % 2), crackMat), wT - 0.7 - 0.25 * (k % 2), -0.02, -2.6 + 1.3 * k).rotation.y = 0.35 * (k % 2 ? 1 : -1);
+    for (let k = 0; k < 3; k++) add(A, box(2.0, 0.12, 0.1, crackMat), wT - 2.2 - 1.6 * k, -0.02, -1.8 + 1.8 * k).rotation.y = 0.3 * k - 0.3;
+    const hang = kitGeometry("stone", () => new THREE.DodecahedronGeometry(1.5, 1)), hangMat = kitMaterial(0x4a4553);
+    for (const [z, r] of [[-2.7, 0.26], [-0.4, 0.2], [2.4, 0.24]]) {         // chunks hanging off the broken edge, over the hole
+      const m = add(A, new THREE.Mesh(hang, hangMat), wT + 0.05, -r * 0.3, z);
+      m.scale.set(r / 1.5 * 1.2, r / 1.5, r / 1.5 * 1.6);
+    }
+    group.add(put(slabA, (sl.s0 + sl.split) / 2, 0, sl.bottom));
+    const slabB = new THREE.Group();
+    add(slabB, box(2 * sl.half, th, sl.s1 - sl.split, roofCol), 0, th / 2, 0);
+    for (let k = 0; k < 3; k++) add(slabB, box(0.1, 0.12, 2.0, crackMat), (k - 1) * 1.8, -0.02, -1 + 0.9 * k).rotation.y = 0.4 * k;
+    group.add(put(slabB, (sl.split + sl.s1) / 2, 0, sl.bottom));
+    colliders.push(slabA, slabB);
+    S.slabMesh = slabA;                                   // the part that trembles when he is punched at
     // rubble that closes the exit until DK clears it
     const rub = new THREE.Group();
     for (let k = 0; k < 9; k++) {
@@ -667,7 +711,7 @@ const BasaltMines = (() => {
     return { meshes: victims.length, into: byMat.size };
   }
 
-  let luigi = null, dk = null, beetle = null, monkeys = [], jr = null, cart = null, lever = null, arrow = null, spareBeam = null, dkBeam = null;
+  let luigi = null, dk = null, beetle = null, monkeys = [], jr = null, cart = null, lever = null, arrow = null;
   function build(p, grp, helpers) {
     planet = p; group = grp; H = helpers;
     makeMaterials();
@@ -700,16 +744,21 @@ const BasaltMines = (() => {
     add(cart, box(2.0, 1.1, 3.0, 0x6a3f24), 0, 0.95, 0);
     add(cart, box(2.2, 0.15, 3.2, 0x3a2416), 0, 1.55, 0);
     for (const x of [-0.75, 0.75]) for (const z of [-1.0, 1.0]) { const w = add(cart, cyl(0.38, 0.38, 0.25, 12, 0x2a2a30), x, 0.4, z); w.rotation.z = Math.PI / 2; }
-    for (let k = 0; k < 3; k++) add(cart, box(0.35, 0.35, 3.6, 0xc8955a), (k - 1) * 0.45, 1.85 + (k === 1 ? 0.3 : 0), 0);
+    // the load (issue #155): the frame for the sagging roof, cut to fit. The cap lies in the middle
+    // of the deck, the two posts on top of it, the post for the near end on his side.
+    const FR = LAYOUT.frame;
+    S.frameParts = [{ name: "a", len: postLen(FR.a), x: 0.42, y: 2.17 }, { name: "b", len: postLen(FR.b), x: -0.02, y: 2.17 },
+      { name: "cap", len: FR.cap, x: 0.2, y: 1.82 }].map(f => {
+      f.cargo = add(cart, box(FR.w, FR.w, f.len, 0xc8955a), f.x, f.y, 0);
+      f.m = box(FR.w, f.len, FR.w, 0xc8955a); f.m.visible = false; group.add(f.m);     // the same beam once he takes it
+      return f;
+    });
+    S.cargo = S.frameParts.map(f => f.cargo);
     group.add(cart);
     colliders.push(cart);
-    spareBeam = box(0.4, 3.0, 0.4, 0xc8955a); spareBeam.visible = false; group.add(spareBeam);
 
     luigi = makeLuigi(); luigi.model = withModel("luigi", luigi.g, [luigi.lantern]); group.add(luigi.g);
     dk = makeDK(); dk.model = withModel("dk", dk.g, []); group.add(dk.g);
-    dkBeam = box(0.45, 2.6, 0.45, 0xc8955a);
-    group.add(put(dkBeam, LAYOUT.dk.s, LAYOUT.dk.l, LAYOUT.slab.bottom - 1.3));
-    dkBeam.translateY(0);
     beetle = makeBeetle(); beetle.model = withModel("buzzy", beetle.body, [beetle.back, beetle.dazed]); group.add(beetle.g);
     monkeys = LAYOUT.monkeys.map(m => { const k = makeMonkey(); k.model = withModel("ukiki", k.body, []); group.add(k.g); return Object.assign(k, { def: m }); });
     jr = makeJr(); jr.model = withModel("bowserjr", jr.g, [jr.brush]); group.add(jr.g);
@@ -721,8 +770,27 @@ const BasaltMines = (() => {
       const m = new THREE.Mesh(kitGeometry("stone", () => new THREE.DodecahedronGeometry(1.5, 1)), rollingStone);
       m.visible = false; group.add(m); S.stoneMeshes.push(m);
     }
+    // the giant boulder at the foot of the pile (issue #155): a little flat and long, so it reads as a rock that rolls
+    const br = LAYOUT.boulder.r / 1.5;
+    S.boulderMesh = new THREE.Mesh(kitGeometry("stone", () => new THREE.DodecahedronGeometry(1.5, 1)), rollingStone);
+    S.boulderMesh.scale.set(br * 1.06, br * 0.86, br);
+    group.add(S.boulderMesh);
+    // the pile on him, and the stone in his stuck arm's hand: one instanced mesh (they move one by one)
+    S.pileMesh = new THREE.InstancedMesh(kitGeometry("stone", () => new THREE.DodecahedronGeometry(1.5, 1)), rollingStone, PILE.length + 1);
+    S.pileMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    S.pileMesh.frustumCulled = false;
+    group.add(S.pileMesh);
+    dk.hands = dk.elbows.map(e => add(e, new THREE.Object3D(), 0, 0.97, 0.05));
+    // the switch's tongue: two short bright rails at the junction that swing to the line Luigi sets
+    S.tongue = new THREE.Group();
+    const tp = branchPoint(0.2), tlen = Math.hypot(tp.s - LAYOUT.switchS, tp.l);
+    for (const x of [-0.62, 0.62]) add(S.tongue, box(0.14, 0.15, tlen, 0xe0d8c4), x, 0.33, tlen / 2);
+    add(S.tongue, box(1.6, 0.1, 0.24, 0x8a8a96), 0, 0.3, 0.2);             // the tie bar at its tip
+    group.add(S.tongue);
+    S.tongueRight = Math.atan2(tp.l, tp.s - LAYOUT.switchS);
 
-    const keep = [S.shrine, cart, lever.g, arrow, luigi.g, dk.g, dkBeam, spareBeam, beetle.g, jr.g, S.rubbleMesh]
+    const keep = [S.shrine, cart, lever.g, arrow, luigi.g, dk.g, beetle.g, jr.g, S.rubbleMesh, S.boulderMesh, S.pileMesh, S.tongue, S.slabMesh]
+      .concat(S.frameParts.map(f => f.m))
       .concat(monkeys.map(m => m.g), breakables.map(b => b.mesh), coins.map(c => c.holder), S.stoneMeshes);
     if (FX.merge) S.mergeInfo = mergeStatic(keep);
     // characters cast shadows; the big strip does not
@@ -756,11 +824,21 @@ const BasaltMines = (() => {
   function reset() {
     S.t = 0; S.splits = []; S.cp = 0; S.hints = {}; S.coins = 0;
     S.hasPower = false; S.thudT = 2.5; S.thudN = 0;
-    S.switchStraight = false; S.luigiLatch = false; S.switchCount = 0;
+    S.switchStraight = false; S.luigiLatch = false; S.switchCount = 0; S.pullT = 9; S.arrowFrom = -Math.PI / 2;
     S.cart = { state: "parked", s: LAYOUT.cart.s, l: 0, u: 0, v: 0, t: 0 };
-    S.rescued = false; S.rescueT = 0; S.rescueCount = 0; S.beamWarnT = 0; S.beamWarns = 0;
+    S.cartRun = false; S.cartCut = false; S.heroIn = false; S.dkLook = 0;
+    S.boulder = { state: "pinning", t: 0, s: LAYOUT.boulder.s, l: LAYOUT.boulder.l, h: 0, roll: 0 };
+    boulderSolid.cs = LAYOUT.boulder.s; boulderSolid.cl = LAYOUT.boulder.l;
+    S.rescued = false; S.rescueT = 0; S.rescueCount = 0; S.beamWarnT = 0; S.beamWarns = 0; S.knockT = 9;
+    S.freedTalk = null; S.digTalk = null; S.digLine = -1;
+    for (const p of postSolids) p.gone = true;
+    pileSolid.s0 = 125.2; pileSolid.l1 = -2.6;
+    S.rocks = PILE.map((p, i) => ({ s: p.pin[0], l: p.pin[1], h: floorH(p.pin[0]) + p.pin[2], spin: 1.7 * i, roll: 0, state: "pin", fly: null }));
+    S.rocks.push({ s: 0, l: 0, h: 0, spin: 0, roll: 0, state: "hand", fly: null });        // the stone in his stuck hand
+    // the checks that test something else mark the three talks on the way as heard (debug.heard)
+    S.talked = debug.heard ? { landing: true, wall: true, junction: true, switch: true } : {};
     S.jr = { state: "off", t: 0 }; S.gateOpen = false;
-    S.luigi = { state: "landing", t: 0 };
+    S.luigi = { state: "landing", t: 0, go: !!debug.heard };
     S.dk = { state: "holding", s: LAYOUT.dk.s, l: LAYOUT.dk.l, hits: 0 };
     S.stones = []; S.monkeys = LAYOUT.monkeys.map(() => ({ t: 1.0, fled: false, fleeT: 0 }));
     for (const b of breakables) { b.solid.gone = false; if (b.mesh) b.mesh.visible = true; }
@@ -771,14 +849,18 @@ const BasaltMines = (() => {
       S.rubbleMesh.children.forEach(rock => { rock.visible = true; rock.position.copy(rock.userData.home); rock.rotation.set(0,0,0); rock.userData.flight = null; });
     }
     cartSolid.cs = LAYOUT.cart.s; cartSolid.cl = 0;
-    dkSolid.cs = LAYOUT.dk.s; dkSolid.cl = 0; dkSolid.gone = false;
+    dkSolid.cs = LAYOUT.dk.s; dkSolid.cl = LAYOUT.dk.l; dkSolid.gone = false;
     for (const c of coins) { c.taken = false; c.holder.visible = !c.hidden; if (c.hidden) c.revealed = false; }
     if (S.glove) { S.shrine.visible = true; }
     if (group) {
       placeAt(luigi.g, 1.5, 2.6, 0, 6, 2.6); luigi.g.visible = true;
-      placeAt(dk.g, LAYOUT.dk.s, LAYOUT.dk.l, floorH(LAYOUT.dk.s), LAYOUT.dk.s - 5, 0);
-      dk.arms.forEach((a, i) => { a.rotation.x = 0; a.rotation.z = (i ? -1 : 1) * 0.35; a.userData.rescuePose = false; dk.elbows[i].rotation.x = 0; });
-      dkBeam.visible = true; spareBeam.visible = false;
+      placeAt(dk.g, LAYOUT.dk.s, LAYOUT.dk.l, floorH(LAYOUT.dk.s) - PINNED, LAYOUT.dk.s, LAYOUT.dk.l + 5);   // he faces the track, buried to the chest
+      placeBoulder();
+      poseSwitchParts(1, false);
+      pinArms();
+      for (const f of S.frameParts) { f.cargo.visible = true; f.m.visible = false; f.from = null; }
+      placeRocks();
+      Characters.gesture(luigi.g, []); Characters.gesture(dk.g, []);
       jr.g.visible = false;
       for (const m of S.stoneMeshes) m.visible = false;
       monkeys.forEach(m => { m.g.visible = true; });
@@ -912,7 +994,8 @@ const BasaltMines = (() => {
     const c = S.cart;
     c.t += dt;
     if (c.state === "rolling") {
-      c.v = Math.min(6.5, c.v + 3.2 * dt);
+      if (c.hit) c.v = Math.max(0.7, c.v - 1.9 * dt);   // the boulder took its speed: it creeps on to its stop
+      else c.v = Math.min(6.5, c.v + 3.2 * dt);
       if (c.u > 0 || (!S.switchStraight && c.s >= LAYOUT.switchS)) {
         if (c.u === 0) c.u = 0.0001;
         c.u += c.v * dt / 20;                             // the branch is about 20 units long
@@ -927,7 +1010,13 @@ const BasaltMines = (() => {
         }
       } else {
         c.s += c.v * dt;
-        if (c.s >= LAYOUT.cartStop) { c.s = LAYOUT.cartStop; c.state = "arrived"; c.t = 0; startRescue(ctx); }
+        if (S.cartRun && !S.cartCut && c.s >= LAYOUT.cartCut) cartCut(ctx);
+        if (!c.hit && c.s + 1.5 >= boulderFace()) { c.hit = true; c.v = 3.0; crashBoulder(ctx); }
+        if (c.s >= LAYOUT.cartStop) {
+          c.s = LAYOUT.cartStop; c.state = "arrived"; c.t = 0;
+          ctx.Audio.tone(70, 0.2, "square", 0.12, 50); ctx.Audio.noise(0.08, 0.1);      // it bumps to a stop beside him
+          if (!S.rescued) startRescue(ctx);
+        }
       }
       // a rolling cart knocks the hero aside
       const p = cartPos(c);
@@ -948,41 +1037,207 @@ const BasaltMines = (() => {
     cartSolid.cs = p.s; cartSolid.cl = p.l; cartSolid.top = f + 2.1; cartSolid.bottom = f - 1;
     cartSolid.gone = c.state === "crashed";
   }
+  // The cart's run (issue #155): the camera rides behind it down the straight tunnel while the
+  // brother shouts after it, then cuts to the chamber, where the ape turns to it and shouts; the
+  // crash into the boulder is a moment of slow motion (crashBoulder).
+  function cartRunScene(ctx) {
+    S.cartRun = !!ctx.scene("mine-cart-run", {
+      score: "tension", heading: "עגלת הקורות", text: "ישר אל דונקי קונג", color: "warm", duration: 12,
+      complete: () => S.rescued,
+      start() { if (ctx.say) ctx.say("brother", "סעי, עגלה! ישר אליו!", luigi.g); },
+      frame: () => {
+        const c = S.cart, f = floorH(c.s);
+        if (!S.cartCut) return { pos: worldPos(c.s - 4.6, 0.9, f + 2.7), look: worldPos(c.s + 5, 0, f + 1.1) };
+        return chamberShot();
+      }
+    });
+  }
+  // the chamber from across the track: the tunnel mouth, the ape in the pile, the boulder on the rails
+  function chamberShot() {
+    const f = floorH(LAYOUT.dk.s);
+    return { pos: worldPos(122.8, 3.0, f + 4.3), look: worldPos(128.6, -2.6, f + 0.9) };
+  }
+  // where the cart's front meets the boulder: its near (-l) side, at the boulder's surface
+  function boulderFace() {
+    const B = LAYOUT.boulder, dl = B.l + 1.0;
+    return B.s - Math.sqrt(Math.max(0, B.r * B.r - dl * dl));
+  }
+  function heroToWatch(ctx, fade) {                   // the hero runs in after the cart: he watches from the mouth
+    if (S.heroIn || !ctx.teleport) return;
+    S.heroIn = true;
+    const at = LAYOUT.watch, pos = worldPos(at.s, at.l, terrainH(at.s, at.l) + 0.05);
+    ctx.teleport(pos, worldPos(LAYOUT.dk.s, LAYOUT.dk.l, 0).sub(worldPos(at.s, at.l, 0)));
+    if (fade && ctx.fade) ctx.fade();
+  }
+  function cartCut(ctx) {
+    S.cartCut = true;
+    heroToWatch(ctx, false);
+    if (ctx.say) ctx.say("ape", "קרון?! הוא ידחוף את הסלע הגדול!", dk.g);
+  }
+  function crashBoulder(ctx) {
+    const B = LAYOUT.boulder, at = worldPos(boulderFace() + 0.2, -0.8, floorH(B.s) + 1.0);
+    S.boulder.state = "flying"; S.boulder.t = 0;
+    heroToWatch(ctx, !S.cartRun);
+    ctx.Audio.effect("metalCrash", { pos: at }); ctx.Audio.effect("shatter", { pos: at, force: 1.4, mass: 3 });
+    ctx.shake(0.45); Characters.startle();
+    const up = at.clone().sub(center).normalize();
+    Dust.impact(at, up, GameShared.projectTangent(T, up), 1.6, 0xa89a88);
+    GameFx.debris(at, 0x57525f, 10, 6, 0.9);
+    ctx.Particles.spawn(at, 0xa89a88, 30, 4.5);
+    ctx.scene("mine-boulder", {
+      score: "win", heading: "בום!", text: "העגלה דוחפת את הסלע מתחת לערמה", color: "warm", duration: 2.2, slow: [0.55, 0.3],
+      frame: () => {                                   // the same shot, turning a little after the boulder
+        const sh = chamberShot(), b = S.boulder, B = LAYOUT.boulder, f = floorH(b.s);
+        const k = smooth(0, 1, Math.hypot(b.s - B.s, b.l - B.l) / Math.hypot(B.rest.s - B.s, B.rest.l - B.l));
+        sh.look.lerp(worldPos(b.s, b.l, f + 1.2), 0.4 * k);
+        sh.pos.lerp(worldPos(124.0, 3.4, f + 3.6), k);
+        return sh;
+      }
+    });
+    startRescue(ctx);
+  }
+  // the boulder: knocked out from under the pile along the floor, a little hop off the crushed
+  // bumper, and a roll to the chamber's wall (the cart hits its near side: it goes on and away)
+  const BOULDER_FLY = 1.7;
+  function placeBoulder() {
+    const b = S.boulder, B = LAYOUT.boulder, f = floorH(b.s);
+    const ds = B.rest.s - B.s, dl = B.rest.l - B.l;
+    placeAt(S.boulderMesh, b.s, b.l, f + B.r * 0.8 + b.h, b.s + ds, b.l + dl);
+    S.boulderMesh.rotateX(b.roll);
+  }
+  function updateBoulder(dt, ctx) {
+    const b = S.boulder;
+    if (b.state !== "flying") return;
+    const B = LAYOUT.boulder, k0 = clamp(b.t / BOULDER_FLY, 0, 1);
+    b.t += dt;
+    const k = clamp(b.t / BOULDER_FLY, 0, 1), e = 1 - Math.pow(1 - k, 2.2);   // fast at the hit, slower to the wall
+    const s = B.s + (B.rest.s - B.s) * e, l = B.l + (B.rest.l - B.l) * e;
+    b.roll += Math.hypot(s - b.s, l - b.l) / (B.r * 0.9);
+    b.s = s; b.l = l;
+    b.h = k < 0.3 ? Math.sin(Math.PI * k / 0.3) * 0.35 : 0;
+    for (const at of [0.3, 1]) if (k >= at && k0 < at) {                     // it lands, and at last hits the wall
+      const p = worldPos(s, l, floorH(s) + 0.3);
+      ctx.Particles.spawn(p, 0xa89a88, at === 1 ? 12 : 18, 2.8);
+      ctx.Audio.tone(at === 1 ? 50 : 58, 0.34, "sine", 0.28, 34); ctx.Audio.noise(0.12, 0.14);
+      ctx.shake(at === 1 ? 0.2 : 0.16);
+    }
+    if (k >= 1) b.state = "rest";
+    boulderSolid.cs = s; boulderSolid.cl = l; boulderSolid.top = floorH(s) + 3.4;
+    placeBoulder();
+  }
+  // before the cart: buried to the chest, his near arm under the rocks, the far one stuck at the
+  // elbow; its hand knocks a stone on the rock in front of him (the knocks heard all over the star)
+  function pinArms() {
+    dk.g.updateMatrixWorld(true);
+    const sh = dk.arms.map(a => coordsOf(group.worldToLocal(a.getWorldPosition(new V3())).normalize()).s);
+    S.pin = { near: sh[0] > sh[1] ? 0 : 1, stuck: sh[0] > sh[1] ? 1 : 0 };
+    buriedArm(S.pin.near, 0);
+    stuckArm(0);
+  }
+  function buriedArm(i, w) { armPose(i, -0.35 - 0.1 * w, 2.55 - 0.1 * w, 0.25); }
+  function stuckArm(knock) { armPose(S.pin.stuck, -0.95, 2.45, 1.25 - 0.6 * knock); }
+  const KNOCK = 0.42;
+  function knockLift() { return S.knockT < KNOCK ? Math.sin(Math.PI * S.knockT / KNOCK) : 0; }
+  function updatePinned(dt) {
+    if (S.rescued) return;
+    const D = LAYOUT.dk;
+    S.dkLook += ((S.cartCut ? 1 : 0) - S.dkLook) * Math.min(1, dt * 5);
+    S.knockT += dt;
+    placeAt(dk.g, D.s, D.l, floorH(D.s) - PINNED, D.s - 1.2 * S.dkLook, D.l + 5);
+    buriedArm(S.pin.near, 0);
+    stuckArm(knockLift());
+    placeRocks();
+  }
+
+  // The switch (issue #155): Luigi steps to the lever and pulls it with both hands; the tongue swings
+  // across with a clack, the arrow turns to the new line, goes a little past it and settles; then he
+  // says where the cart will go. Times on S.pullT, from the throw.
+  const SW_STEP = 0.3, SW_PULL = 0.75, SW_CLACK = 0.85, SW_TURN0 = 0.75, SW_TURN1 = 1.85, SW_SAY = 1.45, SW_BACK = 1.95;
+  const SW_STAND = { s: 112.6, l: -4.25 }, SW_HERO = { s: 114.2, l: -2.2 };
+  const arrowAngle = straight => straight ? 0 : -Math.PI / 2;
+  function throwSwitch(ctx) {
+    S.arrowFrom = arrowAngle(S.switchStraight);
+    S.switchStraight = !S.switchStraight; S.switchCount++; S.pullT = 0;
+    const ft = LAYOUT.floorTop;
+    const played = ctx.scene("mine-switch", {
+      score: "none", heading: "הידית", text: S.switchStraight ? "ישר אל החבטות" : "ימינה, אל האיקס האדום", color: "warm", duration: 2.4,
+      frame: () => ({ pos: worldPos(108.2, -4.6, ft + 3.0), look: worldPos(112.6, -2.6, ft + 1.9) })
+    });
+    if (played && ctx.teleport) {                       // the hero beside the brother, looking at the lever
+      const H0 = SW_HERO, L = LAYOUT.lever;
+      ctx.teleport(worldPos(H0.s, H0.l, ft + 0.05), worldPos(L.s, L.l, 0).sub(worldPos(H0.s, H0.l, 0)));
+    }
+  }
+  function poseSwitchParts() {
+    const pt = S.pullT, st = S.switchStraight;
+    const pull = smooth(SW_STEP, SW_PULL, pt), slide = smooth(SW_PULL - 0.1, SW_CLACK, pt);
+    const lv = st ? 0.6 : -0.6;
+    lever.stick.rotation.x = -lv + 2 * lv * pull;
+    const to = st ? 0 : S.tongueRight, from = st ? S.tongueRight : 0;
+    const a = from + (to - from) * slide;
+    placeAt(S.tongue, LAYOUT.switchS, 0, floorH(LAYOUT.switchS), LAYOUT.switchS + Math.cos(a), Math.sin(a));
+    const k = clamp((pt - SW_TURN0) / (SW_TURN1 - SW_TURN0), 0, 1);
+    const u = clamp((k - 0.55) / 0.45, 0, 1);
+    const back = smooth(0, 0.65, k) + 0.12 * Math.sin(2 * Math.PI * u) * (1 - u);   // slowly over, a little past the mark and back
+    arrow.rotation.y = S.arrowFrom + (arrowAngle(st) - S.arrowFrom) * back;
+  }
+  function poseLuigiSwitch(hs, hl) {
+    const L = LAYOUT.luigi, pt = S.pullT, lv = LAYOUT.lever;
+    const go = smooth(0, SW_STEP, pt) * (1 - smooth(SW_BACK - 0.35, SW_BACK, pt));
+    const s = L.s + (SW_STAND.s - L.s) * go, l = L.l + (SW_STAND.l - L.l) * go;
+    const turn = smooth(SW_PULL + 0.2, SW_SAY, pt);            // from the lever to the hero
+    placeAt(luigi.g, s, l, LAYOUT.floorTop, lv.s + (hs - lv.s) * turn, lv.l + (hl - lv.l) * turn);
+    const reach = smooth(0.05, SW_STEP, pt) * (1 - smooth(SW_PULL + 0.15, SW_PULL + 0.45, pt));
+    const pull = smooth(SW_STEP, SW_PULL, pt);
+    for (const a of [luigi.armL, luigi.armR]) a.rotation.x = (-1.3 + 0.6 * pull) * reach;
+  }
   function updateSwitch(dt, P, ctx, hs, hl, hh) {
-    // Luigi throws the switch when the hero walks up to him
-    const L = LAYOUT.luigi;
+    const t0 = S.pullT;
+    S.pullT += dt;
+    const at = k => S.pullT >= k && t0 < k, L = LAYOUT.luigi, ft = LAYOUT.floorTop;
+    if (at(SW_STEP + 0.05)) ctx.Audio.effect("lever", { pos: worldPos(LAYOUT.lever.s, LAYOUT.lever.l, ft + 0.7) });
+    if (at(SW_CLACK)) { ctx.Audio.tone(240, 0.07, "square", 0.14, 150); ctx.Audio.noise(0.05, 0.1); ctx.Particles.spawn(worldPos(LAYOUT.switchS + 0.4, 0, ft + 0.4), 0xa89a88, 6, 1.2); }
+    if (at(SW_SAY) && ctx.say) ctx.say("brother", S.switchStraight ? "ישר אל החבטות!" : "ימינה... אבל שם אין חבטות.", luigi.g);
+    poseSwitchParts();
+    // Luigi throws the switch when the hero walks up to him; the first time he says what the arrow means
     if (S.luigi.state !== "switch") return;
     const d = Math.hypot(hs - L.s, hl - L.l);
-    if (d < 2.3 && Math.abs(hh - LAYOUT.floorTop) < 2 && !S.luigiLatch && S.cart.state !== "rolling") {
-      S.luigiLatch = true; S.switchStraight = !S.switchStraight; S.switchCount++; S.pullT = 0;
-      const lever = LAYOUT.lever;
-      ctx.Audio.effect("lever", { pos: worldPos(lever.s, lever.l, LAYOUT.floorTop + 0.7) });
-      ctx.toast(S.switchStraight ? "לואיג׳י: ישר קדימה, לכיוון החבטות!" : "לואיג׳י: המסילה פונה ימינה.", 1800);
+    if (d < 2.3 && Math.abs(hh - ft) < 2 && !S.luigiLatch && S.cart.state !== "rolling" && S.pullT > SW_BACK) {
+      S.luigiLatch = true;
+      if (!S.talked.switch) talkSwitch(ctx); else throwSwitch(ctx);
     }
     if (d > 3.6) S.luigiLatch = false;
-    S.pullT = (S.pullT || 0) + dt;
-    const target = S.switchStraight ? 0.6 : -0.6;
-    lever.stick.rotation.x += (target - lever.stick.rotation.x) * Math.min(1, dt * 8);
-    arrow.rotation.y += ((S.switchStraight ? 0 : -Math.PI / 2) - arrow.rotation.y) * Math.min(1, dt * 8);
-    luigi.armR.rotation.x = S.pullT < 0.6 ? -1.2 * Math.sin(S.pullT / 0.6 * Math.PI) : 0;
   }
   function updateLuigi(dt, P, ctx, hs, hl) {
     const st = S.luigi; st.t += dt;
     if (S.rescued && S.dk.state === "holding") {
-      const k = smooth(0, 3.4, S.rescueT);
-      const retreat = S.rescueT >= DK_STRIKE_START && S.rescueT < DK_STRIKE_END ? 0.65 * Math.sin(Math.PI * clamp(((S.rescueT - DK_STRIKE_START) % DK_STRIKE_PERIOD) / DK_STRIKE_PERIOD, 0, 1)) : 0;
-      const s = LAYOUT.luigi.s + (128.3 - LAYOUT.luigi.s) * k - retreat, l = LAYOUT.luigi.l + 2.6 * k;
+      // he runs in after the cart and watches from beside the hero, out of the chamber's shots; the
+      // dig talk puts him by the pile and its end back here (a cut, so he never walks across a shot)
+      const t = S.rescueT, W = LAYOUT.brotherWatch, L0 = LAYOUT.luigi;
+      const k1 = smooth(0, 3.0, t);
+      const retreat = t >= DK_STRIKE_START && t < DK_STRIKE_END ? 0.65 * Math.sin(Math.PI * clamp(((t - DK_STRIKE_START) % DK_STRIKE_PERIOD) / DK_STRIKE_PERIOD, 0, 1)) : 0;
+      let s = L0.s + (W.s - L0.s) * k1, l = L0.l + (W.l - L0.l) * k1;
+      s -= retreat;
       placeAt(luigi.g, s, l, floorH(s), S.dk.s, S.dk.l);
-    } else if (st.state === "landing") {
-      placeAt(luigi.g, 1.5, 2.6, 0, hs, hl);
-      if (st.t > 4.5) { st.state = "run"; st.t = 0; st.s = 1.5; }
-    } else if (st.state === "run") {                  // he runs ahead along the route and on into the mine
+      // he holds his lantern out over the work while the frame goes up
+      if (t < R_TALK) Characters.gesture(luigi.g, "show", smooth(R_DIG + 2.2, R_DIG + 2.6, t) * (1 - smooth(R_TALK - 0.6, R_TALK, t)));
+    } else if (st.state === "landing") {             // he waits for the talk at the landing (issue #155)
+      const a = st.at || { s: 1.5, l: 2.6 };
+      placeAt(luigi.g, a.s, a.l, terrainH(a.s, a.l), hs, hl);
+      if (st.go) { st.state = "run"; st.t = 0; st.s = a.s; }
+    } else if (st.state === "run") {                  // he runs ahead to the spur wall, and on into the mine once it is open
+      const W = LAYOUT.luigiWall, open = spurWall.solid.gone;
       st.s += 7 * dt;
-      placeAt(luigi.g, st.s, 2.6, terrainH(st.s, 2.6), st.s + 2, 2.6);
-      if (st.s > 28) { st.state = "switch"; st.t = 0; }
+      if (!open && st.s >= W.s) { st.state = "wall"; st.s = W.s; }
+      const l = open ? 2.6 : 2.6 + (W.l - 2.6) * smooth(W.s - 4, W.s, st.s);
+      placeAt(luigi.g, st.s, l, terrainH(st.s, l), st.s + 2, l);
+      if (open && (st.s > 56 || st.s > hs + 18)) { st.state = "switch"; st.t = 0; }
+    } else if (st.state === "wall") {                 // by the wall: he listens to it, and turns to the hero to talk
+      const W = LAYOUT.luigiWall;
+      placeAt(luigi.g, W.s, W.l, terrainH(W.s, W.l), hs < W.s - 6 ? W.s + 3 : hs, hs < W.s - 6 ? 0 : hl);
+      if (spurWall.solid.gone) { st.state = "run"; st.s = W.s; }
     } else if (st.state === "switch") {
-      const L = LAYOUT.luigi;
-      placeAt(luigi.g, L.s, L.l, LAYOUT.floorTop, hs, hl);
+      poseLuigiSwitch(hs, hl);
       luigi.g.visible = true;
     } else if (st.state === "exit") {
       placeAt(luigi.g, LAYOUT.pad.s - 2, -3.5, 0, hs, hl);
@@ -998,7 +1253,7 @@ const BasaltMines = (() => {
     ctx.shake(0.06 + 0.16 * k);
     ctx.Particles.spawn(worldPos(119.5, 0, floorH(119.5) + 6.5), 0xa89a88, 10, 2.2);       // dust from DK's tunnel mouth
     if (d > 60) ctx.Particles.spawn(worldPos(110, 0, 30), 0xb8ac9a, 14, 5);                  // and from the mountain top, seen from afar
-    if (dk && S.dk.state === "holding") dk.arms.forEach((a, i) => { a.rotation.x = -0.25; });
+    S.knockT = 0;                                          // his stuck hand lifts the stone for the next knock
   }
   function updateThuds(dt, ctx, hs, hl) {
     if (S.rescued) return;
@@ -1013,23 +1268,427 @@ const BasaltMines = (() => {
         S.thudT = 3.5 + 5 * clamp(d / 140, 0, 1);       // he answers faster as the hero comes closer
       }
     }
-    if (dk && S.dk.state === "holding") dk.arms.forEach(a => { a.rotation.x *= 0.9; });
   }
+  // The release (issue #155, round 3). Most of the roof lies on him: a pile buries him to the chest,
+  // and the giant boulder at its foot, against his hip, holds up the rocks that press on his near
+  // side. The cart knocks the boulder away along the floor; those rocks slide into the gap it
+  // leaves, and his near arm and leg come free. He throws the rocks off his lap with that arm; the
+  // hero and the brother lift the rocks off his far elbow, and he pulls the arm out himself. Then
+  // the roof that is left creaks, and he sets a frame under its sagging edge from the cart's beams:
+  // a post at each end, and the cap slid over them, so the way out under it is safe. Every rock and
+  // beam lies on something, is held by a hand or flies: none hangs in the air. Times on the rescue
+  // clock (S.rescueT), from the crash.
+  const PINNED = 0.45;                                   // how deep he sits in the pile
+  // pin: where each rock lies (s, l, its middle's height over the floor); to: where it comes to rest
+  const PILE = [
+    // slide: between the boulder and his near side; when it goes they slide down into its place
+    { kind: "slide", r: 0.75, pin: [128.3, -3.3, 2.7], to: [130.4, -3.4] },
+    { kind: "slide", r: 0.7, pin: [128.6, -4.5, 1.3], to: [131.4, -4.4] },
+    { kind: "slide", r: 0.55, pin: [128.4, -3.8, 0.55], to: [130.2, -4.8] },
+    // lap: on his lap and chest; he throws them to the back of the chamber with his free arm
+    { kind: "lap", r: 0.6, pin: [127.3, -3.0, 1.05], to: [131.3, -6.0] },
+    { kind: "lap", r: 0.55, pin: [127.95, -2.95, 0.6], to: [130.3, -6.2] },
+    { kind: "lap", r: 0.5, pin: [127.65, -3.25, 1.6], to: [132.1, -3.0] },
+    // help: on his far elbow; the hero, the brother, and last he himself take them off
+    { kind: "help", r: 0.5, pin: [126.5, -3.45, 1.35], to: [124.2, -1.0], by: "hero" },
+    { kind: "help", r: 0.5, pin: [126.0, -3.95, 0.8], to: [124.1, -5.8], by: "brother" },
+    { kind: "help", r: 0.42, pin: [126.35, -3.0, 0.45], to: [126.5, -6.5, 2.1], by: "ape" },
+    // stay: the bulk of the fallen roof behind him
+    { kind: "stay", r: 1.0, pin: [127.2, -5.7, 0.8] },
+    { kind: "stay", r: 1.1, pin: [128.7, -5.9, 1.0] },
+    { kind: "stay", r: 0.85, pin: [126.1, -5.5, 0.6] },
+    { kind: "stay", r: 0.9, pin: [127.9, -6.6, 1.9] }
+  ];
+  const HAND_STONE = PILE.length, STONE_R = 0.2;
+  const rockR = i => i < PILE.length ? PILE[i].r : STONE_R;
+  const rockSolids = PILE.map(p => addSolid({ cs: p.pin[0], cl: p.pin[1], r: p.r * 0.85, bottom: 5, top: 0, gone: true }));
+  const _rk = new THREE.Object3D();
+  function placeRocks() {
+    if (!S.pileMesh || !S.rocks) return;
+    S.rocks.forEach((k, i) => {
+      if (k.state === "hand") setRockAt(k, handAt(S.pin.stuck));
+      const r = rockR(i), sc = k.state === "gone" ? 1e-4 : r / 1.5;
+      placeAt(_rk, k.s, k.l, k.h, k.s + Math.cos(k.spin), k.l + Math.sin(k.spin));
+      _rk.rotateX(k.roll);
+      _rk.scale.set(sc, sc * 0.88, sc);
+      _rk.updateMatrix();
+      S.pileMesh.setMatrixAt(i, _rk.matrix);
+      if (i < PILE.length) {                            // a rock that came to rest is in the way
+        const o = rockSolids[i];
+        o.gone = k.state !== "rest"; o.cs = k.s; o.cl = k.l; o.top = k.h + r * 0.7;
+      }
+    });
+    S.pileMesh.instanceMatrix.needsUpdate = true;
+  }
+  function handAt(i) { dk.g.updateMatrixWorld(true); return group.worldToLocal(dk.hands[i].getWorldPosition(new V3())); }
+  function setRockAt(k, p) { const c = coordsOf(p.clone().normalize()); k.s = c.s; k.l = c.l; k.h = p.length() - R; }
+  // a rock's way from where it is to where it lands: an arc over u in 0..1, rolling as it goes
+  function launch(i, to, lift, spin) {
+    const k = S.rocks[i];
+    k.state = "fly";
+    k.fly = { s0: k.s, l0: k.l, h0: k.h, r0: k.roll, s1: to[0], l1: to[1], h1: floorH(to[0]) + (to[2] !== undefined ? to[2] : rockR(i) * 0.8), lift, spin: spin || 5 };
+  }
+  function flyRock(i, u, ease) {
+    const k = S.rocks[i], F = k.fly;
+    if (!F || k.state !== "fly") return false;
+    const e = clamp(u, 0, 1), m = ease ? e * e : e;      // ease: it slides off slowly, then faster
+    k.s = F.s0 + (F.s1 - F.s0) * m; k.l = F.l0 + (F.l1 - F.l0) * m;
+    k.h = F.h0 + (F.h1 - F.h0) * m + F.lift * 4 * m * (1 - m);
+    k.roll = F.r0 + F.spin * m;
+    if (e >= 1) { k.state = "rest"; return true; }       // it has just landed
+    return false;
+  }
+  function landDust(ctx, i, big) {
+    const k = S.rocks[i], p = worldPos(k.s, k.l, floorH(k.s) + 0.2);
+    ctx.Particles.spawn(p, 0xa89a88, big ? 14 : 8, big ? 2.4 : 1.6);
+    ctx.Audio.tone(big ? 64 : 82, 0.22, "sine", big ? 0.22 : 0.14, 44); ctx.Audio.noise(0.08, big ? 0.12 : 0.08);
+    if (big) ctx.shake(0.08);
+  }
+  // the times: the slide and the free arm, the creak, three throws, the dig talk, then the frame
+  const R_SLIDE = 0.2, R_FREE = 0.95, R_CREAK = 1.3;
+  const R_THROW = 1.9, THROW = 0.8, R_DIG = R_THROW + 3 * THROW + 0.3;
+  // after the dig (u = t - R_DIG): he stands, sets post A, post B and the cap
+  const U_STAND = 1.0;
+  const WORK = [
+    { part: 0, start: 1.0, grab: [127.1, -2.0], stand: [127.1, -2.7], foot: () => [LAYOUT.frame.a, LAYOUT.frame.l], lower: -1 },
+    { part: 1, start: 3.9, grab: [128.0, -2.0], stand: [129.6, -2.7], foot: () => [LAYOUT.frame.b, LAYOUT.frame.l], lower: 1 }
+  ];
+  const W_REACH = 0.3, W_LIFT = 0.8, W_BACK = 1.3, W_SWING = 2.0, W_TAPS = [2.15, 2.35], W_END = 2.5;
+  const U_CAP = 6.8, C_REACH = 0.3, C_PULL = 0.7, C_LIFT = 1.2, C_SLIDE = 1.6, C_STEP = 1.9, C_TAPS = [2.05, 2.25], C_END = 2.4;
+  const CAP_SPOT = [128.4, -2.0], CAP_OUT = [128.4, -2.8];
+  const R_TALK = R_DIG + U_CAP + C_END + 0.4;
+  const DK_WALK = 2.8;                                    // from the frame, through it, to the rubble
+  const DK_STRIKE_START = R_TALK + DK_WALK, DK_STRIKE_PERIOD = 1.15, DK_CONTACT = 0.60;
+  const DK_STRIKE_END = DK_STRIKE_START + 3 * DK_STRIKE_PERIOD;
+  const DK_CALL_END = DK_STRIKE_END + 1.15;
+  const DK_COLUMNS = [2, 0, 1]; // side, opposite side, centre (the passage stays blocked)
+  const WALK_VIA = [129.5, -0.9];                         // between the posts, past the cart's end
   function startRescue(ctx) {
     if (S.rescued) return;
     S.rescued = true; S.rescueT = 0; S.rescueCount++;
     split("rescue");
-    ctx.Audio.gate(); // no dialogue overlay over the physical performance
+    heroToWatch(ctx, true);
+    ctx.Audio.gate();
   }
-  // The existing arm drivers feed both the code ape and the installed model.
-  // Each swing winds back, makes contact, then recoils; only contact removes rocks.
-  const DK_STRIKE_START = 5.7, DK_STRIKE_PERIOD = 1.15, DK_CONTACT = 0.60;
-  const DK_STRIKE_END = DK_STRIKE_START + 3 * DK_STRIKE_PERIOD;
-  const DK_CALL_END = DK_STRIKE_END + 1.15;
-  const DK_COLUMNS = [2, 0, 1]; // side, opposite side, centre (the passage stays blocked)
+  // a beam (its long axis is the mesh's +Y) along dir, through the local point `at`
+  const _bx = new V3(), _bm = new THREE.Matrix4();
+  function orientBeam(mesh, at, dir, side) {
+    _bx.copy(side).addScaledVector(dir, -side.dot(dir)).normalize();
+    _bm.makeBasis(_bx, dir, new V3().crossVectors(_bx, dir));
+    mesh.quaternion.setFromRotationMatrix(_bm);
+    mesh.position.copy(at);
+  }
+  // the route's directions at (s, l): along it (+s), across it (+l) and up
+  function routeAxes(s, l) {
+    const up = dirAt(s, l), p = localPos(s, l, 0);
+    const along = GameShared.projectTangent(localPos(s + 0.05, l, 0).sub(p), up).normalize();
+    const across = GameShared.projectTangent(localPos(s, l + 0.05, 0).sub(p), up).normalize();
+    return { up, along, across };
+  }
+  // turn one of his shoulders so the arm points at a local point (w: how much, from its pose now)
+  const _ap = new V3();
+  function aimArm(i, local, w) {
+    const a = dk.arms[i];
+    a.userData.rescuePose = true;
+    dk.g.updateMatrixWorld(true);
+    _ap.copy(local); group.localToWorld(_ap); dk.g.worldToLocal(_ap);
+    _ap.sub(a.position).normalize();
+    const z = -Math.asin(clamp(_ap.x, -1, 1)), x = Math.atan2(_ap.z, _ap.y);
+    a.rotation.x += (x - a.rotation.x) * w;
+    a.rotation.z += (z - a.rotation.z) * w;
+    dk.elbows[i].rotation.x *= 1 - w;
+  }
+  function armPose(i, x, z, e) {
+    const a = dk.arms[i];
+    a.userData.rescuePose = true;
+    a.rotation.x = x; a.rotation.z = (i ? -1 : 1) * z; dk.elbows[i].rotation.x = e || 0;
+  }
   function dkRestArms() {
     dk.arms.forEach((a, i) => { a.rotation.x = 0; a.rotation.z = (i ? -1 : 1) * 2.8; a.userData.rescuePose = false; dk.elbows[i].rotation.x = 0; });
   }
+  // his two arms on two points (the one whose shoulder is further along s takes the further point)
+  function twoHands(p, q, w) {
+    dk.g.updateMatrixWorld(true);
+    const sh = dk.arms.map(a => coordsOf(group.worldToLocal(a.getWorldPosition(new V3())).normalize()).s);
+    const cp = coordsOf(p.clone().normalize()).s, cq = coordsOf(q.clone().normalize()).s;
+    const hi = sh[0] > sh[1] ? 0 : 1;
+    aimArm(hi, cp > cq ? p : q, w); aimArm(1 - hi, cp > cq ? q : p, w);
+  }
+  function placeDK(s, l, sink) {
+    S.dk.s = s; S.dk.l = l;
+    placeAt(dk.g, s, l, floorH(s) - (sink || 0), s, l + 5);
+    dkSolid.cs = s; dkSolid.cl = l;
+  }
+  function roofDust(ctx, s, l, n) { ctx.Particles.spawn(worldPos(s, l, (roofAt(s, l) || LAYOUT.slab.bottom) - 0.15), 0xa89a88, n, 1.6); }
+  function creak(ctx, s, l, n) { roofDust(ctx, s, l, n); ctx.shake(0.12); ctx.Audio.tone(46, 0.6, "sawtooth", 0.08, 34); }
+
+  // -- 1. the boulder goes: the rocks on his near side slide off, and the arm and the leg come free
+  function poseSlide(t, at, ctx) {
+    const D = LAYOUT.dk;
+    placeDK(D.s, D.l, PINNED);
+    const free = smooth(R_FREE, R_FREE + 0.45, t), wave = smooth(R_FREE + 0.45, R_FREE + 0.6, t) * (1 - smooth(R_THROW - 0.3, R_THROW, t));
+    armPose(S.pin.near, -0.35 + 0.15 * free, 2.55 - 1.7 * free + 0.25 * Math.sin((t - R_FREE) * 12) * wave, 0.25);
+    stuckArm(0);
+    for (let i = 0; i < 3; i++) {                        // the three slide rocks, one after another
+      const t0 = R_SLIDE + 0.12 * i, dur = 0.65;
+      if (at(t0)) launch(i, PILE[i].to, 0.15, 4);
+      if (t >= t0 && flyRock(i, (t - t0) / dur, true)) landDust(ctx, i, i < 2);
+    }
+    if (at(R_FREE + 0.05) && ctx.say) ctx.say("ape", "הסלע זז! יד אחת ורגל אחת חופשיות!", dk.g);
+    if (at(R_FREE + 0.2)) {                              // his near foot comes out of the gravel
+      const p = worldPos(D.s + 0.9, D.l + 0.6, floorH(D.s) + 0.2);
+      ctx.Particles.spawn(p, 0xa89a88, 10, 1.8); ctx.Audio.noise(0.08, 0.1);
+    }
+    if (at(R_CREAK)) creak(ctx, D.s + 0.5, LAYOUT.slab.edge + 0.2, 12);
+  }
+  // -- 2. three rocks off his lap: reach, lift over the shoulder, toss to the back of the chamber
+  function poseThrow(t, at, ctx) {
+    const D = LAYOUT.dk, n = S.pin.near;
+    placeDK(D.s, D.l, PINNED);
+    stuckArm(0);
+    const j = Math.floor((t - R_THROW) / THROW), p = (t - R_THROW) / THROW - j, i = 3 + j;
+    if (j > 2) { armPose(n, -0.2, 2.2, 0.3); return; }
+    if (p < 0.3) { armPose(n, -0.2, 1.6, 0.3); aimArm(n, localPos(S.rocks[i].s, S.rocks[i].l, S.rocks[i].h + 0.2), smooth(0, 0.3, p)); }
+    else if (p < 0.55) {                                 // lifted, up past his shoulder
+      const k = smooth(0.3, 0.55, p);
+      armPose(n, -0.6 + 0.8 * k, 1.5 - 1.0 * k, 0.4 * (1 - k));
+      S.rocks[i].state = "held"; setRockAt(S.rocks[i], handAt(n));
+    } else {                                             // and out to the side, behind him
+      const k = smooth(0.55, 0.8, p), back = smooth(0.8, 1, p);
+      armPose(n, 0.2 - 0.3 * k, 0.5 + 1.2 * k + 0.4 * back, 0);
+    }
+    if (at(R_THROW + (j + 0.55) * THROW)) { setRockAt(S.rocks[i], handAt(n)); launch(i, PILE[i].to, 1.3, 7); ctx.Audio.noise(0.06, 0.06); }
+    if (p >= 0.55 && flyRock(i, (p - 0.55) / 0.4)) landDust(ctx, i, true);
+    if (at(R_THROW + 0.1) && ctx.say) ctx.say("ape", "אוּ! אחת... שתיים...", dk.g);
+  }
+  // -- 3. the dig: a talk; the hero and the brother lift a rock each off his elbow, he pulls it out
+  function digHold(i, who) {                             // the rock over the lifter's head
+    if (who === "hero") return S.heroAt.clone().addScaledVector(S.heroAt.clone().normalize(), 2.1);
+    const p = group.worldToLocal(luigi.g.getWorldPosition(new V3()));
+    return p.addScaledVector(p.clone().normalize(), 2.3);
+  }
+  function digAct(line, t, L, ctx) {
+    const D = LAYOUT.dk, n = S.pin.near;
+    if (line !== S.digLine) {                             // a new line: the rocks of the lines before it are down
+      for (let i = 6; i < 9; i++) if (S.rocks[i].state !== "rest" && S.digDone(i, line)) restRock(i);
+      S.digLine = line;
+    }
+    placeDK(D.s, D.l, PINNED);
+    if (L.rock === undefined) {                           // he talks with his free arm, the stuck one knocks
+      armPose(n, -0.55 - 0.28 * Math.sin(t * 5.2), 2.0, 0.35 + 0.2 * Math.sin(t * 3.4));
+      stuckArm(L.who === "ape" ? 0.5 + 0.5 * Math.sin(t * 9) : 0);
+    } else if (L.by !== "ape") {
+      armPose(n, -0.3, 2.1, 0.3);
+      stuckArm(0.2);
+      const i = L.rock, k = S.rocks[i];
+      if (k.state === "pin" && t > 0.15) { launch(i, [0, 0, 0], 0, 2); k.lift0 = { s: k.s, l: k.l, h: k.h }; }
+      if (k.state === "fly" && k.lift0) {                  // up into the lifter's hands, held, then tossed
+        const hold = digHold(i, L.by), c = coordsOf(hold.clone().normalize());
+        if (t < 0.85) {
+          const e = smooth(0.15, 0.85, t), F = k.fly;
+          F.s0 = k.lift0.s; F.l0 = k.lift0.l; F.h0 = k.lift0.h; F.s1 = c.s; F.l1 = c.l; F.h1 = hold.length() - R; F.lift = 0.5;
+          flyRock(i, e);
+          k.state = "fly";
+        } else if (t < 1.2) { k.s = c.s; k.l = c.l; k.h = hold.length() - R + 0.06 * Math.sin((t - 0.85) * 20); }
+        else {
+          if (!k.tossed) { k.tossed = true; launch(i, PILE[i].to, 0.9, 6); ctx.Audio.noise(0.06, 0.06); }
+          if (flyRock(i, (t - 1.2) / 0.55)) { landDust(ctx, i, true); k.lift0 = null; }
+        }
+      }
+    } else {                                              // he heaves: the elbow strains, then comes out
+      const i = L.rock, k = S.rocks[i], out = smooth(0.9, 1.3, t);
+      armPose(n, -0.4, 1.9 - 0.4 * Math.sin(t * 7) * (1 - out), 0.4);
+      if (t < 0.9) stuckArm(0.3 + 0.3 * Math.sin(t * 16));
+      else armPose(S.pin.stuck, -0.95 + 0.7 * out, 2.45 - 1.6 * out + 0.15 * Math.sin((t - 1.3) * 11) * smooth(1.3, 1.5, t), 0.3);
+      dk.g.position.addScaledVector(routeAxes(D.s, D.l).across, -0.06 * Math.sin(t * 16) * (1 - out));
+      if (k.state === "pin" && t >= 0.9) {
+        launch(i, PILE[i].to, 1.0, 6);
+        const st = S.rocks[HAND_STONE]; setRockAt(st, handAt(S.pin.stuck)); st.state = "pin"; launch(HAND_STONE, [D.s - 1.3, D.l + 1.3], 0.3, 4);
+        ctx.Audio.noise(0.1, 0.12); ctx.shake(0.1);
+        ctx.Particles.spawn(worldPos(k.s, k.l, k.h), 0xa89a88, 12, 2);
+      }
+      if (flyRock(i, (t - 0.9) / 0.6)) landDust(ctx, i, true);
+      flyRock(HAND_STONE, (t - 0.9) / 0.45);
+    }
+    placeRocks();
+  }
+  function restRock(i) {
+    const k = S.rocks[i], to = PILE[i].to;
+    k.state = "rest"; k.fly = null; k.lift0 = null; k.tossed = true;
+    k.s = to[0]; k.l = to[1]; k.h = floorH(to[0]) + (to[2] !== undefined ? to[2] : PILE[i].r * 0.8);
+  }
+  function finishDig(ctx) {
+    for (let i = 6; i < 9; i++) restRock(i);
+    const st = S.rocks[HAND_STONE], D = LAYOUT.dk;
+    st.state = "rest"; st.fly = null; st.s = D.s - 1.3; st.l = D.l + 1.3; st.h = floorH(st.s) + STONE_R * 0.8;
+    S.digTalk = "done";
+    pileSolid.l1 = -5.0;                                  // only the back of the pile stays
+    S.heroIn = false; heroToWatch(ctx, true);
+    placeRocks();
+  }
+  function talkDig(ctx) {
+    S.digTalk = "on"; S.digLine = -1;
+    const H = LAYOUT.dig.hero, D = LAYOUT.dk, f = floorH(H.s);
+    if (ctx.teleport) ctx.teleport(worldPos(H.s, H.l, f + 0.05), worldPos(126.4, -3.4, 0).sub(worldPos(H.s, H.l, 0)));
+    S.heroAt = localPos(H.s, H.l, f + 0.05).add(localPos(126.4, -3.4, f).sub(localPos(H.s, H.l, f)).setLength(0.3));
+    const lines = [
+      { who: "brother", text: "מריו, היד השנייה שלו עוד תקועה! המרפק מתחת לסלעים האלה.", brother: "point", hero: "brace" },
+      { who: "ape", text: "כף היד זזה, אבל המרפק לא. תרימו את הסלעים מלמעלה. לא במכות, הכול ייפול!", hero: "talk", brother: "show" },
+      { who: "hero", text: "אחת, שתיים... הופ!", hero: "lift", rock: 6, by: "hero" },
+      { who: "brother", text: "ועוד אחד! אוף, הוא כבד!", brother: "up", rock: 7, by: "brother", hero: "up" },
+      { who: "ape", text: "עכשיו אני מושך... יצאה!", rock: 8, by: "ape", hero: "up", brother: "up" }
+    ];
+    S.digDone = (i, line) => lines.findIndex(L => L.rock === i) < line;
+    const fo = floorH(126);
+    return talk(ctx, "mine-dig", {
+      score: "tension", heading: "היד השנייה", text: "המרפק שלו תקוע מתחת לסלעים", color: "warm",
+      start() { placeAt(luigi.g, LAYOUT.dig.brother.s, LAYOUT.dig.brother.l, floorH(LAYOUT.dig.brother.s), 126.3, -3.4); },
+      lines,
+      act(i, t, L) { digAct(i, t, L, ctx); },
+      frame(i) {
+        if (i === 1) return { pos: worldPos(124.8, -0.3, fo + 2.5), look: worldPos(127.4, -3.9, fo + 1.7) };
+        if (i === 2) return { pos: worldPos(123.2, 0.0, fo + 2.2), look: worldPos(125.6, -2.4, fo + 1.9) };
+        if (i === 3) return { pos: worldPos(123.0, -2.9, fo + 2.4), look: worldPos(125.3, -4.4, fo + 1.8) };
+        return { pos: worldPos(123.4, -0.8, fo + 2.8), look: worldPos(126.4, -3.6, fo + 1.2) };
+      },
+      finish() { finishDig(ctx); }
+    }) || say(ctx, "מריו ולואיג׳י מרימים את הסלעים מהמרפק של דונקי קונג, והוא מושך את היד החוצה.");
+  }
+  // -- 4. the frame: he stands, sets a post at each end of the sagging edge, and slides the cap over
+  function cargoAt(f) {                                   // a beam on the cart, where it lies now (local, and s, l, h)
+    cart.updateMatrixWorld(true);
+    const p = group.worldToLocal(f.cargo.getWorldPosition(new V3())), c = coordsOf(p.clone().normalize());
+    return { s: c.s, l: c.l, h: p.length() - R };
+  }
+  function beamPose(f, s, l, h, a) {                      // its middle at (s, l, h); a: 0 lying toward +s, pi/2 standing, pi toward -s
+    const F = routeAxes(s, l);
+    const dir = F.along.clone().multiplyScalar(Math.cos(a)).addScaledVector(F.up, Math.sin(a)).normalize();
+    orientBeam(f.m, localPos(s, l, h), dir, F.across);
+    return dir;
+  }
+  function takeBeam(f) { if (!f.from) { f.from = cargoAt(f); f.cargo.visible = false; f.m.visible = true; } }
+  function postWork(w, v, at, ctx) {
+    const f = S.frameParts[w.part], len = f.len, [fs, fl] = w.foot(), a0 = w.lower < 0 ? 0 : Math.PI;
+    // where he stands: at the cart to take it, a step back to stand it up
+    const back = smooth(W_LIFT, W_BACK, v);
+    placeDK(w.grab[0] + (w.stand[0] - w.grab[0]) * back, w.grab[1] + (w.stand[1] - w.grab[1]) * back, 0);
+    if (v < W_REACH) {
+      const C = cargoAt(f);
+      twoHands(localPos(C.s - 0.55, C.l, C.h), localPos(C.s + 0.55, C.l, C.h), smooth(0, W_REACH, v));
+      return;
+    }
+    takeBeam(f);
+    const carry = { s: S.dk.s, l: S.dk.l + 0.75, h: floorH(S.dk.s) + 2.3 };
+    let s, l, h, a = a0, dir;
+    if (v < W_LIFT) {                                     // off the cart, to in front of him
+      const k = smooth(W_REACH, W_LIFT, v), F = f.from;
+      s = F.s + (carry.s - F.s) * k; l = F.l + (carry.l - F.l) * k; h = F.h + (carry.h - F.h) * k + 0.4 * Math.sin(Math.PI * k);
+    } else if (v < W_BACK) { s = carry.s; l = carry.l; h = carry.h; }
+    if (v < W_BACK) {
+      dir = beamPose(f, s, l, h, a0);
+      const c = localPos(s, l, h);
+      twoHands(c.clone().addScaledVector(dir, -0.55), c.clone().addScaledVector(dir, 0.55), 1);
+      return;
+    }
+    // stood up on its lower end: the end goes down to the foot, the beam turns up to stand
+    const k = smooth(W_BACK, W_SWING, v), Fa = routeAxes(fs, fl);
+    const e0s = carry.s + (w.lower < 0 ? -len / 2 : len / 2);
+    const es = e0s + (fs - e0s) * k, el = carry.l + (fl - carry.l) * k;
+    const eh = floorH(es) + (carry.h - floorH(es)) * (1 - k) * (1 - k);
+    a = a0 + (Math.PI / 2 - a0) * k;
+    const E = localPos(es, el, eh), up = routeAxes(es, el);
+    dir = up.along.clone().multiplyScalar(Math.cos(a)).addScaledVector(up.up, Math.sin(a)).normalize();
+    let wob = 0;
+    if (v > W_SWING && v < W_END) wob = 0.03 * Math.sin((v - W_SWING) * 40) * Math.exp(-(v - W_SWING) * 4);
+    if (wob) dir.addScaledVector(Fa.across, wob).normalize();
+    const mid = E.clone().addScaledVector(dir, len / 2);
+    orientBeam(f.m, mid, dir, up.across);
+    if (v < W_SWING) twoHands(E.clone().addScaledVector(dir, len * 0.45), E.clone().addScaledVector(dir, len * 0.8), 1);
+    else {                                                // two taps at its middle, then the arms come down
+      const tap = W_TAPS.reduce((m, t0) => Math.max(m, Math.exp(-Math.pow((v - t0) / 0.06, 2))), 0);
+      const hit = localPos(fs, fl, floorH(fs) + 1.6).addScaledVector(Fa.across, -0.45 * (1 - tap));
+      const n = S.pin.near;
+      aimArm(n, hit, 1 - smooth(W_TAPS[1] + 0.05, W_END, v));
+      if (v > W_TAPS[1] + 0.05) armPose(n, 0, 2.8 * smooth(W_TAPS[1] + 0.05, W_END, v), 0);
+      armPose(1 - n, 0, 2.6, 0);
+    }
+    if (at(W_SWING)) {                                    // it stands: floor to roof
+      postSolids[w.part].gone = false;
+      ctx.Particles.spawn(worldPos(fs, fl, floorH(fs) + 0.15), 0xa89a88, 12, 1.8);
+      ctx.Audio.tone(88, 0.22, "square", 0.14, 50); ctx.Audio.noise(0.1, 0.12); ctx.shake(0.12);
+    }
+    for (const t0 of W_TAPS) if (at(t0)) { ctx.Audio.tone(122, 0.12, "square", 0.12, 70); ctx.Audio.noise(0.05, 0.08); }
+  }
+  function capWork(v, at, ctx) {
+    const f = S.frameParts[2], FR = LAYOUT.frame, sMid = (FR.a + FR.b) / 2;
+    const capH = capBottom() + FR.w / 2;
+    const stepOut = smooth(C_SLIDE, C_STEP, v);
+    placeDK(CAP_SPOT[0], CAP_SPOT[1] + (CAP_OUT[1] - CAP_SPOT[1]) * stepOut, 0);
+    if (v < C_REACH) {
+      const C = cargoAt(f);
+      twoHands(localPos(C.s - 0.6, C.l, C.h), localPos(C.s + 0.6, C.l, C.h), smooth(0, C_REACH, v));
+      return;
+    }
+    takeBeam(f);
+    const F = f.from, pullL = -0.95;
+    let s = F.s, l = F.l, h = F.h;
+    if (v < C_PULL) { l = F.l + (pullL - F.l) * smooth(C_REACH, C_PULL, v); }          // along the deck toward him
+    else if (v < C_LIFT) {                                                               // up over the post tops, beside them
+      const k = smooth(C_PULL, C_LIFT, v);
+      l = pullL; s = F.s + (sMid - F.s) * k; h = F.h + (capH - F.h) * k;
+    } else {                                                                             // slid over the posts, under the roof
+      const k = smooth(C_LIFT, C_SLIDE, v);
+      s = sMid; l = pullL + (FR.l - pullL) * k; h = capH;
+    }
+    const dir = beamPose(f, s, l, h, 0), c = localPos(s, l, h);
+    if (v < C_SLIDE + 0.05) twoHands(c.clone().addScaledVector(dir, -0.6), c.clone().addScaledVector(dir, 0.6), 1);
+    else {                                                 // a step back, then a knock on each post's top
+      const tap = C_TAPS.reduce((m, t0) => Math.max(m, Math.exp(-Math.pow((v - t0) / 0.06, 2))), 0);
+      const n = S.pin.near, A = routeAxes(sMid, FR.l);
+      aimArm(n, localPos(v < C_TAPS[0] + 0.1 ? FR.a + 0.3 : FR.b - 0.3, FR.l, capH - 0.4).addScaledVector(A.across, -0.4 * (1 - tap)), 1 - smooth(C_TAPS[1] + 0.05, C_END, v));
+      armPose(1 - n, 0, 2.7, 0);
+    }
+    if (at(C_SLIDE)) { roofDust(ctx, sMid, FR.l, 14); ctx.Audio.tone(96, 0.26, "square", 0.14, 50); ctx.Audio.noise(0.1, 0.12); ctx.shake(0.14); }
+    for (const t0 of C_TAPS) if (at(t0)) { ctx.Audio.tone(118, 0.12, "square", 0.12, 70); ctx.Audio.noise(0.05, 0.08); roofDust(ctx, sMid, FR.l, 4); }
+    if (at(C_TAPS[1] + 0.1) && ctx.say) ctx.say("ape", "המסגרת מחזיקה. עכשיו יש מעבר בטוח!", dk.g);
+  }
+  function poseBuild(u, at, ctx) {
+    const D = LAYOUT.dk;
+    if (u < U_STAND) {                                     // out of the pile: up, and a step to the cart
+      const up = smooth(0, 0.5, u), step = smooth(0.45, U_STAND, u), G = WORK[0].grab;
+      placeDK(D.s + (G[0] - D.s) * step, D.l + (G[1] - D.l) * step, PINNED * (1 - up));
+      armPose(S.pin.near, -0.3 * (1 - step), 2.2 + 0.5 * step, 0.2);
+      armPose(S.pin.stuck, -0.3 * (1 - step), 1.6 + 1.1 * step, 0.2);
+      if (at(0.2)) for (const ds of [-0.5, 0.5]) ctx.Particles.spawn(worldPos(D.s + ds, D.l, floorH(D.s) + 0.2), 0xa89a88, 10, 1.8);
+      if (at(0.7)) { creak(ctx, 127.6, LAYOUT.slab.edge + 0.3, 16); if (ctx.say) ctx.say("ape", "התקרה זזה! צריך מסגרת מהקורות, מהר!", dk.g); }
+      return;
+    }
+    for (const w of WORK) {
+      if (u >= w.start && u < w.start + W_END) { postWork(w, u - w.start, k => at(w.start + k), ctx); return; }
+    }
+    if (u < WORK[1].start) {                              // from post A to post B's beam
+      const k = smooth(WORK[0].start + W_END, WORK[1].start, u), A = WORK[0].stand, G = WORK[1].grab;
+      placeDK(A[0] + (G[0] - A[0]) * k, A[1] + (G[1] - A[1]) * k, 0); dkRestArms(); return;
+    }
+    if (u < U_CAP) {
+      const k = smooth(WORK[1].start + W_END, U_CAP, u), A = WORK[1].stand;
+      placeDK(A[0] + (CAP_SPOT[0] - A[0]) * k, A[1] + (CAP_SPOT[1] - A[1]) * k, 0); dkRestArms(); return;
+    }
+    if (u < U_CAP + C_END) { capWork(u - U_CAP, k => at(U_CAP + k), ctx); return; }
+    placeDK(CAP_OUT[0], CAP_OUT[1], 0); dkRestArms();
+  }
+  // the posts and the cap where they ended up (a check that read past the build, a reset)
+  function frameDone() {
+    const FR = LAYOUT.frame, capH = capBottom() + FR.w / 2;
+    WORK.forEach(w => {
+      const f = S.frameParts[w.part], [fs, fl] = w.foot();
+      takeBeam(f);
+      beamPose(f, fs, fl, floorH(fs) + f.len / 2, Math.PI / 2);
+      postSolids[w.part].gone = false;
+    });
+    const c = S.frameParts[2]; takeBeam(c); beamPose(c, (FR.a + FR.b) / 2, FR.l, capH, 0);
+  }
+
   function dkRubbleHit(ctx, n) {
     const rocks = S.rubbleMesh.children;
     for (let row = 0; row < 3; row++) {
@@ -1103,27 +1762,45 @@ const BasaltMines = (() => {
     placeAt(dk.g, S.dk.s, lateral, floorH(S.dk.s) - 0.16 * wind * (1 - thrust), S.dk.s + 5, lateral + (n === 0 ? -0.5 : n === 1 ? 0.5 : 0) * wind * (1 - thrust));
     dkSolid.cs = S.dk.s; dkSolid.cl = lateral;
   }
+  // the rocks of the phases already over are where they end up (a frame that ran late, a check)
+  function settleRocks(t) {
+    for (let i = 0; i < 6; i++) {
+      const end = i < 3 ? R_FREE + 0.3 : R_THROW + (i - 3 + 1) * THROW;
+      if (t >= end && S.rocks[i].state !== "rest") restRock(i);
+    }
+  }
   function updateRescue(dt, P, ctx, hs, hl) {
     if (!S.rescued) return;
+    const t0 = S.rescueT;
+    if (S.freedTalk === "on" || S.digTalk === "on") return;   // a talk was queued behind another scene
     S.rescueT += dt;
     updateRubble(dt);
-    const t = S.rescueT, f = floorH(LAYOUT.dk.s);
-    if (t < 2.4) {
-      // A cart-mounted screw prop takes the roof load. Its foot stays bolted
-      // to the cart deck throughout extension, so no timber floats through air.
-      const height = (LAYOUT.slab.bottom - floorH(LAYOUT.cartStop) - 1.6);
-      const length = 0.45 + (height - 0.45) * smooth(0.4, 2.2, t);
-      spareBeam.visible = true;
-      spareBeam.scale.y = length / 3;
-      put(spareBeam, LAYOUT.cartStop, 0, floorH(LAYOUT.cartStop) + 1.6 + length / 2);
-    } else if (t < 3.4) {
-      dk.arms.forEach((a, i) => { a.rotation.z = (i ? -1 : 1) * (0.35 + 2.45 * smooth(2.4, 3.4, t)); });
-    } else if (t < 4.55) {
-      dkCall(t - 3.4, hs, hl, false);
-    } else if (t < DK_STRIKE_START) {
-      S.dk.s = LAYOUT.dk.s + (LAYOUT.rubble.s0 - 1.65 - LAYOUT.dk.s) * smooth(4.55, DK_STRIKE_START, t);
-      placeAt(dk.g, S.dk.s, 0, floorH(S.dk.s), S.dk.s + 5, 0);
-      dkSolid.cs = S.dk.s;
+    const t = S.rescueT;
+    const at = k => t >= k && t0 < k;
+    if (t >= R_THROW && S.cart.state !== "arrived") { S.rescueT = R_THROW; return; }   // the cart still creeps in
+    settleRocks(t);
+    if (t < R_THROW) { poseSlide(t, at, ctx); placeRocks(); return; }
+    if (t < R_DIG) { poseThrow(t, at, ctx); placeRocks(); return; }
+    if (S.digTalk !== "done") {                           // his far arm: the hero and the brother help
+      S.rescueT = R_DIG;
+      if (!S.digTalk) talkDig(ctx);
+      return;
+    }
+    if (t < R_TALK) { poseBuild(t - R_DIG, k => at(R_DIG + k), ctx); return; }
+    if (S.freedTalk !== "done") {                         // free at last: the three of them talk
+      S.rescueT = R_TALK;
+      frameDone(); placeDK(CAP_OUT[0], CAP_OUT[1], 0);
+      if (!S.freedTalk) talkFreed(ctx);
+      return;
+    }
+    if (t < DK_STRIKE_START) {                            // he walks out under the frame, past the cart, to the rubble
+      const k = smooth(R_TALK, DK_STRIKE_START, t), s1 = LAYOUT.rubble.s0 - 1.65, m = 0.35;
+      let s, l;
+      if (k < m) { const e = k / m; s = CAP_OUT[0] + (WALK_VIA[0] - CAP_OUT[0]) * e; l = CAP_OUT[1] + (WALK_VIA[1] - CAP_OUT[1]) * e; }
+      else { const e = (k - m) / (1 - m); s = WALK_VIA[0] + (s1 - WALK_VIA[0]) * e; l = WALK_VIA[1] * (1 - e); }
+      S.dk.s = s; S.dk.l = l;
+      placeAt(dk.g, s, l, floorH(s), s + 5, l + (k < m ? 3 : 0));
+      dkSolid.cs = s; dkSolid.cl = l;
       dkRestArms();
     } else if (t < DK_STRIKE_END || S.dk.state === "holding") {
       // Count crossed contact thresholds even if a frame runs late.
@@ -1133,13 +1810,15 @@ const BasaltMines = (() => {
       }
       if (t < DK_STRIKE_END) return;
       dkRestArms();
+      if (at(DK_STRIKE_END) && ctx.say) ctx.say("ape", "אוּ־אוּ! אור יום! אחריי!", dk.g);
       if (t < DK_CALL_END) { dkCall(t - DK_STRIKE_END, hs, hl, true); return; }
       S.dk.l = 0;
       S.dk.state = "walk";
       ctx.Audio.gate();
       Characters.cheer();
       ctx.toast("דונקי קונג מצטרף למסע!", 2600);
-      ctx.hint("צאו בעקבות דונקי קונג אל אור היום.", 6000);
+      if (ctx.say) ctx.say("brother", "מהר, לפני שהנבל הקטן בורח!", luigi.g);
+      else ctx.hint("צאו בעקבות דונקי קונג אל אור היום.", 6000);
     }
     if (S.dk.state === "walk") {                     // DK walks out ahead and waits by the launch pad
       S.dk.s = Math.min(LAYOUT.pad.s - 2.5, S.dk.s + 5 * dt);
@@ -1147,6 +1826,197 @@ const BasaltMines = (() => {
       dkSolid.gone = true;
       if (S.dk.s >= LAYOUT.pad.s - 2.5) { S.dk.state = "waiting"; S.luigi.state = "exit"; }
     }
+  }
+
+  // ---- the story told in talks (issue #155) ----
+  // Four scenes: at the landing the brother guesses who knocks (a friend calling for help from the
+  // mountain); at the spur wall he hears that the knocks come from behind it; at the junction the
+  // big ape answers from the tunnel and says why he cannot leave and what he needs; after the
+  // release the three of them talk and he tells who shut him in and where the villain went.
+  // Each line: who says it, the text, the gestures (brother, hero: js/characters.js and index.html's
+  // HERO_GESTURES; ape: his own, below); voice: a voice from out of sight. index.html's talkScene
+  // shows the bubbles, says the lines and waits for Next.
+  const speakerOf = (who, ctx) => who === "brother" ? luigi.g : who === "ape" ? dk.g : who === "hero" ? ctx.hero : null;
+  function talk(ctx, id, o) {
+    let cur = null, last = {};
+    const layer = (now, before, k) => (before && before !== now ? [[before, 1 - k]] : []).concat(now ? [[now, before === now ? 1 : k]] : []).filter(([, w]) => w > 0.001);
+    const clear = () => { Characters.gesture(luigi.g, []); ctx.heroGesture([]); };
+    const played = ctx.talk(id, {
+      score: o.score, heading: o.heading, text: o.text, color: o.color,
+      start() { if (o.start) o.start(); },
+      lines: o.lines.map(L => ({ who: L.who, text: L.text, start: L.start, obj: L.voice ? null : () => speakerOf(L.who, ctx) })),
+      act(i, t, dt) {
+        const L = o.lines[i], k = smooth(0, 0.35, t);
+        if (L !== cur) { last = cur || {}; cur = L; }
+        Characters.gesture(luigi.g, layer(L.brother, last.brother, k));
+        ctx.heroGesture(layer(L.hero, last.hero, k).map(([name, w]) => ({ name, k: w })));
+        if (o.act) o.act(i, t, L);
+      },
+      finish() { clear(); if (o.finish) o.finish(); },
+      frame: o.frame
+    });
+    if (!played) { clear(); if (o.finish) o.finish(); }   // no scenes (?fx=-drama): a hint says the gist
+    return played;
+  }
+  // a shot of the speaker's head from the side of whoever he talks to
+  const headOf = (obj, h) => obj.getWorldPosition(new V3()).addScaledVector(obj.getWorldPosition(new V3()).sub(center).normalize(), h);
+  function faceShot(at, toward, back, height, side) {
+    const up = at.clone().sub(center).normalize();
+    const dir = GameShared.projectTangent(toward.clone().sub(at), up).normalize();
+    const across = new V3().crossVectors(up, dir);
+    return { pos: at.clone().addScaledVector(dir, back).addScaledVector(up, height).addScaledVector(across, side), look: at.clone() };
+  }
+  // two of them in one frame, from one side of the line between them (a, b in a fixed order, so
+  // the camera never jumps across it), the one who speaks (first: a) a little nearer the middle
+  function twoShot(a, b, first, dist) {
+    const ha = headOf(a, 1.3), hb = headOf(b, 1.3), mid = ha.clone().lerp(hb, first ? 0.42 : 0.58);
+    const up = mid.clone().sub(center).normalize();
+    const ab = GameShared.projectTangent(hb.clone().sub(ha), up).normalize();
+    const side = new V3().crossVectors(up, ab);
+    return { pos: mid.clone().addScaledVector(side, dist || 5.2).addScaledVector(up, 1.1).addScaledVector(ab, first ? -0.8 : 0.8), look: mid };
+  }
+  const say = (ctx, text, ms) => ctx.hint(text, ms || 8000);
+  function talkLanding(ctx, hs, hl) {
+    S.talked.landing = true;
+    // a player who ran ahead: the brother catches up with him for the talk
+    const st = S.luigi;
+    if (Math.hypot(hs - 1.5, hl - 2.6) > 5) st.at = { s: hs + 0.6, l: hl + (hl > 0 ? -2.4 : 2.4) };
+    talk(ctx, "mine-landing", {
+      score: "tension", heading: "מכרות הבזלת", text: "מי דופק בתוך ההר?", color: "warm",
+      start() { if (ctx.facePlayer) ctx.facePlayer(luigi.g.getWorldPosition(new V3())); },
+      lines: [
+        { who: "brother", text: "שמעת? בום, בום, בום. ושוב שלוש פעמים.", brother: "show", hero: "brace" },
+        { who: "hero", text: "סלע שנופל לא דופק בקצב. מישהו עושה את זה בכוונה.", hero: "talk", brother: "show" },
+        { who: "brother", text: "כמו שאני הבהבתי לך בעששית מהטחנה. ככה קוראים לעזרה.", brother: "talk" },
+        { who: "hero", text: "אבל מאיפה? מסביב יש רק ג׳ונגל.", hero: "wide" },
+        { who: "brother", text: "החבטות באות מתוך ההר. יש לי השערה: הנבל הצעיר העיף לכאן אחד מהחברים שלנו.", brother: "point", hero: "talk" },
+        { who: "hero", text: "אז הולכים אחרי החבטות, עד ההר.", hero: "fist", brother: "up" }
+      ],
+      frame(i) { return twoShot(ctx.hero, luigi.g, i % 2 === 1); },
+      finish() { S.luigi.go = true; }
+    }) || say(ctx, "בום, בום, בום... שלוש חבטות מתוך ההר.\nלואיג׳י חושב שמישהו קורא לעזרה. לכו אחרי החבטות!");
+  }
+  function talkWall(ctx, P) {
+    S.talked.wall = true;
+    const W = LAYOUT.luigiWall;
+    if (S.luigi.state !== "wall") { S.luigi.state = "wall"; S.luigi.s = W.s; }
+    placeAt(luigi.g, W.s, W.l, terrainH(W.s, W.l), W.s - 3, 0);
+    const glove = P.hasPower;
+    const wallAt = worldPos(sp.wallS, 0, 3);
+    talk(ctx, "mine-wall", {
+      score: "tension", heading: "קיר של בזלת", text: "למה לשבור אותו?", color: "warm",
+      start() { if (ctx.facePlayer) ctx.facePlayer(wallAt); },
+      lines: [
+        { who: "hero", text: "קיר סלע. הדרך להר חסומה.", hero: "wide" },
+        { who: "brother", text: "תקשיב… החבטות באות בדיוק מאחוריו.", brother: "point" },
+        { who: "hero", text: "אולי נעקוף אותו?", hero: "talk", brother: "point" },
+        { who: "brother", text: "הצדדים תלולים מדי, ניסיתי. הדרך היחידה להר עוברת דרך הקיר.", brother: "talk" },
+        glove ? { who: "brother", text: "בשביל זה מצאנו את הכפפה! החזק את האגרוף עד שהוא זוהר, ושחרר. שכבה אחרי שכבה.", brother: "show", hero: "fist" }
+              : { who: "brother", text: "ראיתי כפפה זוהרת על המזבח בדרך. אולי היא חזקה מספיק.", brother: "point" },
+        glove ? { who: "hero", text: "שלוש שכבות, שלושה אגרופים. מתחילים.", hero: "fist" }
+              : { who: "hero", text: "אני חוזר להביא אותה.", hero: "talk" }
+      ],
+      frame(i) {
+        if (i === 1) return faceShot(headOf(luigi.g, 1.5), wallAt, -4.5, 1.6, 2.2);       // over his shoulder: the wall
+        // from behind the two of them, up the middle of the spur: they and the wall in one frame
+        // (a side shot would sit in the boulders of the yard)
+        const W = LAYOUT.luigiWall, mid = worldPos(W.s + 1.5, 0.6, 1.6);
+        return { pos: worldPos(W.s - 8.5, -1.2, 6.5), look: mid };           // high: over the yard's boulders
+      }
+    }) || say(ctx, "לואיג׳י: ״החבטות באות מאחורי הקיר, ואין דרך לעקוף.\nאגרוף עוצמה שובר אותו, שכבה אחרי שכבה.״");
+  }
+  function talkJunction(ctx) {
+    S.talked.junction = true;
+    const tunnel = worldPos(LAYOUT.chamber.s0, 0, LAYOUT.floorTop + 1.5);
+    talk(ctx, "mine-junction", {
+      score: "tension", heading: "הצומת", text: "מי שם, בסוף המנהרה?", color: "warm",
+      start() { if (ctx.facePlayer) ctx.facePlayer(luigi.g.getWorldPosition(new V3())); },
+      lines: [
+        { who: "brother", text: "המסילה מתפצלת. והחבטות פה חזקות מתמיד.", brother: "point" },
+        { who: "hero", text: "הלו! מי שם?", hero: "wave" },
+        { who: "ape", voice: true, text: "אוּ־אוּ! אני פה, בסוף המנהרה הישרה!", hero: "brace", brother: "show" },
+        { who: "brother", text: "זה דונקי קונג! מכוכב הבית!", brother: "up", hero: "wide" },
+        { who: "ape", voice: true, text: "התקרה קרסה עליי! ערמת סלעים קוברת אותי עד החזה, וסלע ענק נשען עליי מהצד.", brother: "show" },
+        { who: "hero", text: "אז תשבור אותם!", hero: "fist" },
+        { who: "ape", voice: true, text: "אני לא יכול להזיז את הידיים. רק כף יד אחת, עם אבן קטנה שאני דופק בה. ואם תכו בערמה, מה שנשאר מהתקרה ייפול.", hero: "brace" },
+        { who: "brother", text: "אז צריך דחיפה כבדה מלמטה. העגלה! היא כבדה ומלאה קורות. אבל גוש בזלת תוקע לה את הגלגלים.", brother: "point" },
+        { who: "hero", text: "את הגוש אני שובר. ואתה תכוון את המסילה ישר אליו.", hero: "fist" },
+        { who: "brother", text: "ישר אל החבטות. בוא אליי לידית, ואראה לך איך מכוונים.", brother: "show", hero: "up" }
+      ],
+      frame(i, t) {
+        if ([2, 4, 6].includes(i)) {                              // the voice from the tunnel: down the straight track
+          const from = worldPos(105 - 0.3 * t, 1.5, LAYOUT.floorTop + 2.6);
+          return { pos: from, look: tunnel };
+        }
+        // the junction from the climb: the hero, the cart and its block, the brother at the switch
+        return { pos: worldPos(97.4, 3.4, LAYOUT.floorTop + 4.0), look: worldPos(108.2, -1.8, LAYOUT.floorTop + 0.6) };
+      }
+    }) || say(ctx, "דונקי קונג עונה מסוף המנהרה הישרה: ערמת סלעים קוברת אותו, וסלע ענק נשען עליו.\nשברו את הגוש שתוקע את עגלת הקורות, ולואיג׳י יכוון את המסילה אליו.", 10000);
+  }
+  // the first time at the lever: what the arrow means (issue #155); then he throws the switch
+  function talkSwitch(ctx) {
+    S.talked.switch = true;
+    const ft = LAYOUT.floorTop;
+    talk(ctx, "mine-switch-talk", {
+      score: "tension", heading: "הידית והחץ", text: "לאן תיסע העגלה?", color: "warm",
+      start() { if (ctx.facePlayer) ctx.facePlayer(luigi.g.getWorldPosition(new V3())); },
+      lines: [
+        { who: "brother", text: "רואה את החץ הצהוב? הוא מראה לאן העגלה תיסע.", brother: "point", hero: "talk" },
+        { who: "brother", text: "עכשיו הוא פונה ימינה, אל המנהרה עם האיקס האדום. שם המסילה נגמרת בקיר.", brother: "point" },
+        { who: "hero", text: "והחבטות באות מהמנהרה הישרה.", hero: "point", brother: "show" },
+        { who: "brother", text: "אז אני מושך את הידית, והמסילה זזה. תסתכל על החץ!", brother: "show", hero: "up" }
+      ],
+      frame(i) {
+        if (i === 0) return { pos: worldPos(107.2, -0.6, ft + 2.6), look: worldPos(111.6, -3.0, ft + 2.8) };                       // the arrow on its post
+        if (i === 1) return { pos: worldPos(109.0, 1.0, ft + 3.2), look: worldPos(119.5, 11.5, ft + 1.6) };  // the right tunnel and its cross
+        if (i === 2) return { pos: worldPos(109.4, 1.6, ft + 2.6), look: worldPos(124, 0, ft + 1.6) };       // down the straight one
+        return twoShot(ctx.hero, luigi.g, false);
+      },
+      finish() { throwSwitch(ctx); }
+    }) || say(ctx, "לואיג׳י: ״החץ הצהוב מראה לאן העגלה תיסע.\nעכשיו הוא פונה ימינה, אל המבוי הסתום. אני מעביר את הידית.״");
+  }
+  // the big ape's own gestures while he talks: his arms are the level's (the shoulders turn)
+  function apeTalkPose(kind, t) {
+    const f = S.pin.near, o = S.pin.stuck;
+    if (kind === "up") { armPose(0, 0.25 * Math.sin(t * 11), 0.5, 0.2); armPose(1, 0.25 * Math.sin(t * 11 + 1), 0.5, 0.2); return; }
+    if (kind === "point") {                         // toward the rubble and the daylight past it
+      armPose(o, 0, 2.8);
+      aimArm(f, localPos(LAYOUT.rubble.s0, 0, floorH(LAYOUT.rubble.s0) + 2.6), 1);
+      return;
+    }
+    if (kind === "roof") {                          // up at the frame over his head
+      armPose(o, 0, 2.8);
+      aimArm(f, localPos((LAYOUT.frame.a + LAYOUT.frame.b) / 2, LAYOUT.frame.l, capBottom() + 0.2), 1);
+      return;
+    }
+    armPose(o, 0, 2.8);
+    armPose(f, -0.55 - 0.28 * Math.sin(t * 5.2), 2.5, 0.35 + 0.2 * Math.sin(t * 3.4));
+  }
+  function talkFreed(ctx) {
+    S.freedTalk = "on";
+    const dkHead = () => headOf(dk.g, 2.6);
+    talk(ctx, "mine-freed", {
+      score: "home", heading: "דונקי קונג חופשי", text: "מסגרת מהקורות מחזיקה את התקרה", color: "gold",
+      start() {
+        Characters.cheer();
+        if (ctx.facePlayer) ctx.facePlayer(dk.g.getWorldPosition(new V3()));
+      },
+      lines: [
+        { who: "ape", text: "אוּ־אוּ… אני על הרגליים! והמסגרת מחזיקה את מה שנשאר מהתקרה.", ape: "roof", hero: "up", brother: "up" },
+        { who: "hero", text: "שמענו כל דפיקה של האבן שלך, כל הדרך מהג׳ונגל.", hero: "talk" },
+        { who: "brother", text: "ניחשתי שמי שדופק שלוש פעמים קורא לעזרה. לא ניחשתי שזה אתה, ענק!", brother: "show" },
+        { who: "ape", text: "הנבל הקטן עם המכחול צייר סדק בתקרה, והיא קרסה עליי. אחר כך הוא סתם את היציאה באבנים.", ape: "talk", hero: "brace" },
+        { who: "hero", text: "ראית לאן הוא הלך?", hero: "talk" },
+        { who: "ape", text: "למשטח השיגור, למעלה באור. עברו מתחת למסגרת ותתרחקו, אני מפרק את האבנים!", ape: "point", hero: "fist", brother: "up" }
+      ],
+      act(i, t, L) { apeTalkPose(L.ape || "talk", t); },
+      frame(i, t) {
+        if (i === 0) return faceShot(dkHead(), ctx.P.pos, 5.2, 0.2, 1.8);
+        if ([3, 5].includes(i)) return faceShot(dkHead(), ctx.P.pos, 5.6, 0.4, -1.6);
+        return twoShot(ctx.hero, dk.g, true, 6.5);
+      },
+      finish() { S.freedTalk = "done"; }
+    }) || say(ctx, "דונקי קונג חופשי, והמסגרת מחזיקה את התקרה. הנבל הצעיר סתם את היציאה בסלעים וברח למשטח השיגור.");
   }
 
   // ---- the young villain at the launch pad ----
@@ -1227,7 +2097,10 @@ const BasaltMines = (() => {
         if (b.gold) GameFx.debris(wp, 0xffc23a, 5, 5, 0.8);
         if (b.gold) { for (const c of S.veinCoins) { c.holder.visible = true; c.revealed = true; } ctx.toast("עורק זהב! מטבעות!", 1600); ctx.Audio.collect(); }
         if (b.kind === "grotto") ctx.toast("מערה נסתרת!", 1600);
-        if (b.kind === "block") { S.cart.state = "rolling"; S.cart.v = 0.5; S.cart.t = 0; ctx.toast("העגלה מתגלגלת!", 1400); }
+        if (b.kind === "block") {
+          S.cart.state = "rolling"; S.cart.v = 0.5; S.cart.t = 0;
+          if (S.switchStraight) cartRunScene(ctx); else ctx.toast("העגלה מתגלגלת!", 1400);
+        }
       } else {
         ctx.Audio.effect("wall", { pos: wp, force: 0.95 });
         Dust.impact(wp, up, fwd, 0.78);
@@ -1261,15 +2134,18 @@ const BasaltMines = (() => {
     if (power) for (const st of S.stones) {
       if (localPos(st.s, st.l, floorH(st.s) + st.r).distanceTo(origin) < st.r + 1.4) { st.gone = true; hit++; Dust.impact(localPos(st.s, st.l, floorH(st.s) + 1).add(center), up, fwd, 1.3, 0xc0b9ba); GameFx.debris(localPos(st.s, st.l, floorH(st.s) + 1).add(center), 0x6a6470, 10, 6, 1.1); ctx.Audio.boom(); }
     }
-    // DK's beam: never break it
+    // the pile and the boulder on him: a punch would bring the rest of the roof down (issue #155)
     if (!S.rescued) {
-      const dp = localPos(LAYOUT.dk.s, LAYOUT.dk.l, floorH(LAYOUT.dk.s) + 1.6);
-      if (dp.distanceTo(origin) < 3.0) {
+      const b = S.boulder, D = LAYOUT.dk;
+      const near = [localPos(D.s, D.l, floorH(D.s) + 1.2), localPos(b.s, b.l, floorH(b.s) + 1.6), localPos(D.s + 0.6, D.l + 0.9, floorH(D.s) + 1.0)]
+        .some(q => q.distanceTo(origin) < 3.0);
+      if (near) {
         hit++; S.beamWarns++; S.beamWarnT = 1.2;
         ctx.Audio.boom(); ctx.shake(0.45);
-        Dust.impact(dp.clone().add(center), up, fwd, 0.94, 0xc9bcb4);
+        roofDust(ctx, D.s, LAYOUT.slab.edge + 0.4, 18);
         ctx.toast("זהירות! התקרה רועדת.", 1800);
-        ctx.hint("הקורה של דונקי קונג מחזיקה את התקרה.\nמצאו לו קורה אחרת בלי לשבור אותה.", 7000);
+        if (ctx.say) ctx.say("ape", "לא במכות! הכול ייפול!", dk.g);
+        ctx.hint("הערמה מחזיקה את מה שנשאר מהתקרה. אגרוף יפיל אותה.\nשלחו לו את עגלת הקורות מהצומת: היא תדחוף את הסלע הגדול.", 7000);
       }
     }
     return hit;
@@ -1316,16 +2192,19 @@ const BasaltMines = (() => {
   // ---- hints, checkpoints, splits ----
   function updateHints(P, ctx, s, l) {
     const h = (k, cond, text, ms) => { if (cond) once(k, ctx, text, ms); };
-    h("land", s < 6 && S.t > 1, "בום, בום, בום... שלוש חבטות מתוך ההר!\nלואיג׳י: ״מישהו דופק. אני אמצא דרך להיכנס!״", 7000);
+    // the talks (issue #155): each once, the first after the first three knocks
+    if (!S.talked.landing && s < wallFront - 3 && S.t > 4.0) talkLanding(ctx, s, l);
+    if (!S.talked.wall && S.luigi.go && s > 24.5 && s < wallFront && !spurWall.solid.gone) talkWall(ctx, P);
+    if (!S.talked.junction && s > 101.5 && s < 112 && !S.rescued && S.luigi.state === "switch") talkJunction(ctx);
     h("glove", s > 5 && s < 12 && !P.hasPower, "כפפה זוהרת על המזבח. אספו אותה!");
     h("spurWall", s > 27 && s < wallFront + 0.4 && P.hasPower && !spurWall.solid.gone,
       "שלוש שכבות של סלע סדוק.\nלכל שכבה צריך אגרוף עוצמה אחד: החזיקו את כפתור האגרוף ואז שחררו.");
     h("valley", s > 35 && s < 40, "חיפושית בזלת! השריון מגן עליה מלפנים.\nכשהיא מסתערת, זוזו הצידה כדי שתפספס.", 7000);
     h("grotto", s > 47 && s < 56 && l < -4, "משהו זהוב מנצנץ בקיר הסדוק משמאל...");
     h("mine", s > 57 && s < 62, "הקופים שעל הקורות מגלגלים אבנים במורד המסילה.\nחכו בגומחה עם עששית ואז רוצו לבאה.", 8000);
-    h("junction", s > 101 && s < 106, "העגלה מלאה קורות וגוש בזלת חוסם אותה.\nהקשיבו: מאיזו מנהרה מגיעות החבטות?", 8000);
-    h("luigi", s > 106 && s < 116 && !S.switchCount, "גשו ללואיג׳י כדי להחליף מסילה.", 6000);
-    h("dk", s > 124 && !S.rescued, "דונקי קונג מחזיק את הקורה האחרונה מתחת לתקרה הסדוקה.\nהביאו לו את הקורות מהעגלה ושמרו על הקורה שלו.", 8000);
+    h("junction", s > 101 && s < 106 && S.talked.junction, "שברו את הגוש שתוקע את העגלה באגרוף עוצמה.\nהחבטות מגיעות מהמנהרה הישרה.", 8000);
+    h("luigi", s > 106 && s < 116 && !S.switchCount, "גשו ללואיג׳י כדי להחליף מסילה.\nהחץ הצהוב מראה לאן העגלה תיסע.", 6000);
+    h("dk", s > 124 && !S.rescued && S.cart.state !== "rolling", "דונקי קונג קבור בערמה, וסלע ענק נשען עליו. אל תכו בערמה: מה שנשאר מהתקרה ייפול.\nשלחו לו את עגלת הקורות מהצומת.", 8000);
   }
   function split(name) {
     if (S.splits.some(x => x.name === name)) return;
@@ -1371,11 +2250,14 @@ const BasaltMines = (() => {
     updateMonkeys(dt, P, ctx, c.s, c.l, hh);
     updateSwitch(dt, P, ctx, c.s, c.l, hh);
     updateCart(dt, P, ctx, c.s, c.l, hh);
+    updateBoulder(dt, ctx);
+    updatePinned(dt);
     updateRescue(dt, P, ctx, c.s, c.l);
     updateJr(dt, P, ctx, c.s, c.l);
-    if (S.beamWarnT > 0) {                       // the roof trembles after a punch at DK's beam
+    if (S.beamWarnT > 0) {                       // what is left of the roof trembles after a punch at the pile
       S.beamWarnT -= dt;
-      if (S.slabMesh) S.slabMesh.position.copy(localPos((LAYOUT.slab.s0 + LAYOUT.slab.s1) / 2, 0, LAYOUT.slab.bottom - Math.max(0, S.beamWarnT) * 0.25 * Math.abs(Math.sin(S.t * 40))));
+      const sl = LAYOUT.slab;
+      if (S.slabMesh) put(S.slabMesh, (sl.s0 + sl.split) / 2, 0, sl.bottom - Math.max(0, S.beamWarnT) * 0.25 * Math.abs(Math.sin(S.t * 40)));
     }
     updateHints(P, ctx, c.s, c.l);
     checkpointUpdate(P, ctx, c.s, c.l, hh);
@@ -1399,9 +2281,9 @@ const BasaltMines = (() => {
       P.pos.copy(worldPos(c.s, l, curH));
       P.vel.addScaledVector(B, -P.vel.dot(B));
     }
-    const sb = LAYOUT.slab;
-    if (c.s > sb.s0 && c.s < sb.s1 && Math.abs(c.l) < sb.half && curH < sb.bottom && curH > sb.bottom - 1.75) {
-      P.pos.copy(worldPos(c.s, c.l, sb.bottom - 1.75));
+    const roof = roofAt(c.s, c.l);
+    if (roof !== null && curH < roof && curH > roof - 1.75) {
+      P.pos.copy(worldPos(c.s, c.l, roof - 1.75));
       const up = P.pos.clone().sub(center).normalize(), vu = P.vel.dot(up);
       if (vu > 0) P.vel.addScaledVector(up, -vu);
     }
@@ -1430,13 +2312,13 @@ const BasaltMines = (() => {
   }
   function cameraShot(P) {
     if (S.rescued && S.rescueT < DK_CALL_END) {
-      const f = floorH(LAYOUT.dk.s);
-      const k = smooth(4.55, DK_STRIKE_START, S.rescueT);
-      const pos = worldPos(LAYOUT.cartStop - 3.5, -6.3, f + 3.6)
-        .lerp(worldPos(132.0, -6.4, f + 3.5), k);
-      const look = worldPos(LAYOUT.dk.s - 1.5, -0.8, f + 1.8)
-        .lerp(worldPos(LAYOUT.rubble.s0 - 0.7, 0, f + 2.0), k);
-      return { pos, look, kind: "rescue" };
+      // the chamber from across the track: the pile, the boulder going and the rocks off him; then
+      // high over the cart at the frame going up; then a cut to the rubble's blows
+      const t = S.rescueT, f = floorH(LAYOUT.dk.s), fr = floorH(LAYOUT.rubble.s0);
+      if (t < R_DIG) return { pos: worldPos(122.8, 3.0, f + 4.3), look: worldPos(129.2, -3.0, f + 0.9), kind: "rescue" };
+      if (t < R_DIG + 0.9) return { pos: worldPos(122.8, 3.0, f + 4.3), look: worldPos(128.4, -2.6, f + 1.2), kind: "rescue" };
+      if (t < R_TALK + DK_WALK * 0.45) return { pos: worldPos(123.9, -4.4, f + 3.3), look: worldPos(128.8, -1.2, f + 1.5), kind: "rescue" };
+      return { pos: worldPos(131.4, 5.4, fr + 3.4), look: worldPos(LAYOUT.rubble.s0 - 0.7, 0, fr + 2.0), kind: "rescue" };
     }
     if (S.jr.state === "aim") {
       const c = coordsAt(P.pos);
@@ -1466,9 +2348,34 @@ const BasaltMines = (() => {
     },
     get breakables() { return breakables.map(b => ({ kind: b.kind, gone: !!b.solid.gone, s: b.s, l: b.l })); },
     get cart() { return Object.assign({}, S.cart); },
+    get boulder() {
+      const b = S.boulder, D = LAYOUT.dk, r = LAYOUT.boulder.r, FR = LAYOUT.frame;
+      return { state: b.state, s: +b.s.toFixed(2), l: +b.l.toFixed(2),
+        dk: +(Math.hypot(b.s - D.s, b.l - D.l) - r).toFixed(2),             // from his middle to its surface
+        track: +(b.l + r).toFixed(2),                                          // how far it reaches over the track (l > -1: in the cart's way)
+        frame: +Math.min(...[FR.a, FR.b].map(s => Math.hypot(b.s - s, b.l - FR.l) - r)).toFixed(2),
+        wall: +(terrainH(b.s, b.l - r - 0.3) - floorH(b.s)).toFixed(2),        // the ground just past its far side: high means a wall
+        solid: [+boulderSolid.cs.toFixed(2), +boulderSolid.cl.toFixed(2)] };
+    },
+    // the pile (issue #155): each rock, where it is and how high over the floor its bottom is
+    get pile() {
+      return S.rocks.slice(0, PILE.length).map((k, i) => ({ kind: PILE[i].kind, state: k.state, s: +k.s.toFixed(2), l: +k.l.toFixed(2), r: PILE[i].r,
+        bottom: +(k.h - PILE[i].r * 0.8 - floorH(k.s)).toFixed(2), to: PILE[i].to }));
+    },
+    get switchParts() {
+      const st = S.switchStraight;
+      return { pullT: S.pullT, arrow: +arrow.rotation.y.toFixed(3), arrowTo: arrowAngle(st), lever: +lever.stick.rotation.x.toFixed(3),
+        tongue: +coordsOf(group.worldToLocal(S.tongue.children[0].getWorldPosition(new V3())).normalize()).l.toFixed(2),
+        head: (() => {                                   // where the arrow's head points, in route terms
+          const c = q => coordsOf(group.worldToLocal(q.getWorldPosition(new V3())).normalize());
+          const a = c(arrow.children[0]), b = c(arrow.children[1]);
+          return { ds: +(b.s - a.s).toFixed(2), dl: +(b.l - a.l).toFixed(2) };
+        })() };
+    },
     get coins() { return S.coins; },
     get rescueCount() { return S.rescueCount; },
     get rescued() { return S.rescued; },
+    get cartRun() { return { run: S.cartRun, cut: S.cartCut, heroIn: S.heroIn }; },
     get rubble() { return { hits: S.dk.hits, blocked: !rubbleSolid.gone,
       rocks: S.rubbleMesh.children.filter(rock => !rock.userData.flight).length,
       moving: S.rubbleMesh.children.filter(rock => rock.userData.flight && !rock.userData.flight.settled).length,
@@ -1480,6 +2387,31 @@ const BasaltMines = (() => {
     get switchStraight() { return S.switchStraight; },
     get jr() { return S.jr.state; },
     get beamWarns() { return S.beamWarns; },
+    // the release and the talks (issue #155)
+    times: { free: R_FREE, throw: R_THROW, dig: R_DIG, build: R_DIG + U_STAND, cap: R_DIG + U_CAP, talk: R_TALK, strike: DK_STRIKE_START, strikePeriod: DK_STRIKE_PERIOD },
+    get talked() { return Object.assign({ freed: S.freedTalk === "done" }, S.talked); },
+    get beams() {
+      // the frame: each beam's two ends as heights over the floor below them and under the roof over them
+      const ends = (m, len) => {
+        m.updateMatrixWorld(true);
+        const dir = new V3(0, 1, 0).applyQuaternion(m.quaternion);
+        return [-1, 1].map(k => {
+          const p = m.position.clone().addScaledVector(dir, k * len / 2), c = coordsOf(p.clone().normalize()), h = p.length() - R;
+          return { s: +c.s.toFixed(2), l: +c.l.toFixed(2), overFloor: +(h - floorH(c.s)).toFixed(2), underCap: +(capBottom() - h).toFixed(2) };
+        });
+      };
+      const [a, b, cap] = S.frameParts, FR = LAYOUT.frame;
+      const capMid = cap.m.position.length() - R;
+      return { a: a.m.visible ? ends(a.m, a.len) : null, b: b.m.visible ? ends(b.m, b.len) : null,
+        cap: cap.m.visible ? { ends: ends(cap.m, cap.len), underRoof: +(roofAt((FR.a + FR.b) / 2, FR.l) - (capMid + FR.w / 2)).toFixed(2) } : null,
+        cargo: S.cargo.map(m => m.visible), posts: postSolids.map(o => !o.gone),
+        // under the frame the way is open; the posts themselves are in the way
+        passage: [query(worldPos(128.4, -0.9, floorH(128.4) + 0.05), floorH(128.4) + 0.05).blocked,
+          query(worldPos(FR.a, FR.l, floorH(FR.a) + 0.05), floorH(FR.a) + 0.05).blocked,
+          query(worldPos(FR.b, FR.l, floorH(FR.b) + 0.05), floorH(FR.b) + 0.05).blocked] };
+    },
+    get luigiState() { return S.luigi.state; },
+    heard: false,
     setSwitch(v) { S.switchStraight = !!v; },
     luigiReady() { S.luigi.state = "switch"; },
     models: () => ({ luigi: luigi && luigi.g, dk: dk && dk.g, beetle: beetle && beetle.g, jr: jr && jr.g, monkey: monkeys[0] && monkeys[0].g })

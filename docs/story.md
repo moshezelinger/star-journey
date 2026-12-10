@@ -100,6 +100,17 @@ The narrator's voice changes from one device to another (the voices the browser 
 
 Each scene has its lines in `LINES` in `js/story.js`: the time, the speaker and a short line (most of five words or fewer, the longest eight, so a child can read it as it is typed). `js/dialogue.js` shows them: one comic bubble over the speaker's head, with his name on a coloured tag, the line typed letter by letter (short stops at punctuation), and a sound in his voice for each letter. A new line replaces the last one; skipping a scene removes the bubble. The schedule leaves every line typed in full and time to read it before the next one starts (see the pace above).
 
+**How the characters talk** (issue #148). The lines are a conversation, not announcements: each one answers the one before, teases or argues, and none describes what the player already sees. Each star has one moment of feeling: the brothers torn apart in the opening, "you saw the lantern" on star 1, the ape who thought nobody heard his knocking on star 2, the brother the hero forgot on star 3, two fathers' and brothers' families on star 4, the young villain asking to stay at home. Each character keeps his own voice:
+- **the hero**: short, loud, acts first; teases his brother; afraid of losing his friends. His phrase: "קטן עליי!".
+- **the brother**: careful, polite, "רגע, רגע…"; proud of his lantern; afraid of the dark and of being left behind, and brave when it counts.
+- **the mushroom friend**: fast, dramatic, a know-it-all about mushrooms: "סמכו עליי, אני מומחה".
+- **the dinosaur**: only his name, with all the feeling in the tone.
+- **the ape**: few words, a soft heart, bananas at the wrong moment; "אוּ־אוּ".
+- **the young villain**: a spoilt artist who calls every mess "יצירת אמנות", wants his father to see him.
+- **Bowser** (star 4): loud and theatrical, "מו־הא־הא!", and under it a father who talks about "הילד שלי".
+
+The level lines live where the level says them: `talk()` scenes and the speaker toasts and hints in `js/furnace-moon.js`, the captions and toasts in `js/ink-swamp.js`, the switch toasts and two bubbles at the rescue in `js/basalt-mines.js`, two bubbles at the rescue in `js/wind-gardens.js` (through `ctx.say`, which does not stop the play). A line stays within 42 letters so its bubble fits a phone.
+
 ![The speech bubbles](frames/speech-bubbles.jpg)
 
 | Opening | Who | Line |

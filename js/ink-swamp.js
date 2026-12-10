@@ -826,10 +826,10 @@ const InkSwamp = (() => {
   const _fistAt = new THREE.Vector3();
 
   const INTRO = { inspect: 2.6, turn: 5.2, run: 7.65, duration: 10.2 };
-  const introCaption = t => t < INTRO.inspect ? "לואיג׳י: מריו! הצבע של באוזר ג׳וניור פגע בך!"
-    : t < INTRO.turn ? "מריו: הצבע לא יורד… לואיג׳י, תתרחק!"
-    : t < INTRO.run ? "מריו: מי אתה? אל תתקרב!"
-    : "לואיג׳י: הוא לא זיהה אותי. אעקוב אחרי העקבות שלו.";
+  const introCaption = t => t < INTRO.inspect ? "לואיג׳י: מריו! אתה בסדר? תגיד משהו!"
+    : t < INTRO.turn ? "מריו: היד שלי לא מקשיבה לי… תתרחק!"
+    : t < INTRO.run ? "מריו: אני לא מכיר אותך! אל תתקרב!"
+    : "לואיג׳י: הוא שכח אותי… אבל אני לא אשכח אותו.";
 
   function resetIntroPose() {
     luigiFoot.rotation.x = 0;
@@ -1106,7 +1106,7 @@ const InkSwamp = (() => {
       }
     })) ctx.Audio.victory();
     else Characters.cheer();
-    ctx.toast("מריו: ״לואיג׳י?! זה אתה!״", 3000);
+    ctx.toast("מריו: ״לואיג׳י! ולמה אתה רוכב על דינוזאור?״", 3000);
     ctx.hint("מריו מזהה את אחיו ולוקח את ידו.\nהשער פתוח!", 7000);
     ctx.revealGate(false);
   }
@@ -1293,8 +1293,8 @@ const InkSwamp = (() => {
     if (S.toadT < 2.5) { toad.visible = true; const k = smooth(0, 2.5, S.toadT); const s = LAYOUT.hutS - 0.6 - 2.4 * k; placeAt(toad, s, rh.l, terrainH(s, rh.l), hs, hl); }
     else if (!S.toadSpoke) {
       S.toadSpoke = true;
-      ctx.toast("טואד: ״מצאתם אותי!״", 2400);
-      ctx.hint("טואד: ״שמרתי פטרייה זוהרת אחת הרחק מהדיו.\nהיא מסירה צבע! מריו צריך אותה, אבל הוא מהיר מדי.\nהרפסודה הישנה מגיעה לערוגת הפטריות. ההפלגה עולה 10 מטבעות.״", 10000);
+      ctx.toast("טואד: ״סוף סוף! כמעט נהייתי פטרייה סגולה!״", 2400);
+      ctx.hint("טואד: ״סמכו עליי, אני מומחה: פטרייה זוהרת מורידה צבע!\nמריו צריך אחת, אבל הוא רץ מהר מדי.\nהרפסודה הישנה שטה לערוגת הפטריות. כרטיס עולה 10 מטבעות.״", 10000);
     } else if (S.toadT > 3 && S.ferry.state === "dock") { placeAt(toad, fe.s0 - 3, 3, 0.3, hs, hl); }   // he waits for you at the ferry dock
   }
   function placeRaft() {

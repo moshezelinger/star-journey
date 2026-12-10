@@ -62,6 +62,9 @@ async function open(opts) {
   // the talking scenes in a level (issue #117) wait for Next: by default the checks read every line
   // at once (a reader who taps as soon as a line starts); tools/furnace-talk-check.js reads at the real pace
   if (opts.autoTalk !== false) await page.evaluate(() => { if (window.__dbg) window.__dbg.autoTalk = true; });
+  // the story talks that start by themselves as the hero walks (star 1, issue #156) stop him where
+  // he stands: the mechanics checks skip them; tools/wind-talk-frames.js opens with levelTalks: true
+  if (!opts.levelTalks) await page.evaluate(() => { if (window.__dbg) window.__dbg.noLevelTalks = true; });
   if (opts.play !== false) {
     await page.click("#playBtn");
     await skipIntro(page);
