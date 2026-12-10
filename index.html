@@ -335,6 +335,7 @@ body.story-scene #storyCueCard { padding-left: 160px; padding-right: 160px; }   
 <script src="js/dust.js"></script>
 <script src="js/effects.js"></script>
 <script src="js/characters.js"></script>
+<script src="js/companion-hints.js"></script>
 <script src="js/wind-gardens.js"></script>
 <script src="js/basalt-mines.js"></script>
 <script src="js/ink-swamp.js"></script>
@@ -2132,7 +2133,8 @@ const wgEnv = {
   // a scene where the characters talk, and the hero's gestures in it (issue #117)
   talk: talkScene, heroGesture(g) { talkGesture = g; }, get hero() { return player; },
   // a line said over the play, without stopping it (Bowser's cry as the kick sends him flying)
-  say(who, text, obj) { Dialogue.say(who, text, obj && obj.visible ? obj : null); },
+  say(who, text, obj, o) { Dialogue.say(who, text, obj && obj.visible ? obj : null, o); },
+  unsay(text, now) { Dialogue.release(text, now); },   // a kept line goes (only if it is still the one shown)
   hurt: hurtWind, die: hazardDeath, teleport: teleportPlayer, restoreHealth() { P.health = 3; updateHud(); }, fade: fadeFlash,
   shake(v) { camShake = Math.max(camShake, v); }, refreshHud() { updateHud(); },
   // the hero's blow landed on an opponent at `at` (world); knockout: it is down (js/slowmo.js, issue #90)
@@ -3496,6 +3498,7 @@ function updateTransition(dt) {
     landOnPlanet(tr.next, tr.endDir);
     state = S.PLAYING;
     hintOff();                                    // a hint from the last star does not follow the hero
+    Dialogue.clear();                             // nor a friend's line (issue #154)
     if (!levelOf(active)?.arrival?.(wgEnv) && !playScene("arrival", {
       score: active.def.theme, heading: "כוכב " + (tr.next + 1), text: active.label, color: "blue",
       duration: 1.45, pauseWorld: true, frame: k => heroFrame(7, 4 - 2.4 * k, 3 - 2.5 * k)

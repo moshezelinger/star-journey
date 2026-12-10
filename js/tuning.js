@@ -86,6 +86,14 @@ const TUNE_DEFAULTS = {
     morningHold: 0.35, // 0..0.9: how much the cycle lingers in daylight (0 = constant speed)
     nightDarkness: 0.78, // 0..1: how dark the night gets (1 = darkest allowed)
     minAmbient: 0.34   // lowest hemisphere light intensity, keeps the route readable at night
+  },
+  companion: {
+    // The friends' hints at a puzzle (issue #154, js/companion-hints.js). The clock runs only while the
+    // player stands in the puzzle's area and it is not solved yet.
+    nudge: 15,         // seconds to think alone before the friend asks a question or points at a detail
+    point: 30,         // seconds before he says it more plainly
+    tell: 48,          // seconds before the full instruction comes in the hint box
+    gap: 5             // seconds to try again after any of them, also after a failed try
   }
 };
 

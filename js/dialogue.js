@@ -155,8 +155,13 @@ const Dialogue = (() => {
     c.i = c.text.length; c.typed.textContent = c.text; c.rest.textContent = "";
     c.done = true; c.hold = c.keep ? Infinity : holdFor(c.text);
   }
-  // a kept bubble may go now: it stays a moment, or until the next line takes its place
-  function release() { if (cur && cur.keep) { cur.keep = false; cur.hold = 1.2; } }
+  // a kept bubble may go now: it stays a moment, or until the next line takes its place.
+  // With text: only if that line is still the one shown (a friend's hint, issue #154); now: it goes at once
+  function release(text, now) {
+    if (!cur || !cur.keep || (text != null && cur.text !== text)) return;
+    if (now) { clear(); return; }
+    cur.keep = false; cur.hold = cur.done ? 1.2 : holdFor(cur.text);
+  }
 
   function type(c, dt) {
     if (c.done) { c.hold -= dt; if (c.hold <= 0) { drop(c); cur = null; } return; }

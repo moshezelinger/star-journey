@@ -822,7 +822,7 @@ const BasaltMines = (() => {
   }
 
   function reset() {
-    S.t = 0; S.splits = []; S.cp = 0; S.hints = {}; S.coins = 0;
+    S.t = 0; S.splits = []; S.cp = 0; S.hints = {}; S.coins = 0; junctionHelp.reset();
     S.hasPower = false; S.thudT = 2.5; S.thudN = 0;
     S.switchStraight = false; S.luigiLatch = false; S.switchCount = 0; S.pullT = 9; S.arrowFrom = -Math.PI / 2;
     S.cart = { state: "parked", s: LAYOUT.cart.s, l: 0, u: 0, v: 0, t: 0 };
@@ -1006,7 +1006,7 @@ const BasaltMines = (() => {
           ctx.Particles.spawn(worldPos(p.s, p.l, floorH(p.s) + 1.5), 0xc8955a, 26, 5);
           ctx.cue("wrong");
           ctx.toast("בום! זו המנהרה הלא נכונה.", 1800);
-          ctx.hint("החבטות מגיעות מהמנהרה הישרה.\nגשו ללואיג׳י כדי להחליף מסילה, ואז שחררו שוב את העגלה.", 7000);
+          junctionHelp.miss(ctx);                         // Luigi saw it (issue #154)
         }
       } else {
         c.s += c.v * dt;
@@ -2190,6 +2190,21 @@ const BasaltMines = (() => {
   }
 
   // ---- hints, checkpoints, splits ----
+  // The junction (issue #154): the player works out the tunnel; Luigi, at the switch, helps only
+  // when he is stuck there or after the cart crashes (js/companion-hints.js)
+  const atLuigi = () => luigi && luigi.g;
+  const junctionHelp = CompanionHints.ladder("junction", {
+    steps: [
+      { who: "brother", obj: atLuigi, text: () => S.switchStraight
+          ? "המסילה כבר ישרה אל החבטות. אבל משהו עוד מחזיק את העגלה, נכון?"
+          : "שמעת? החבטות באות מקדימה. ולאן המסילה פונה עכשיו?" },
+      { who: "brother", obj: atLuigi, text: () => S.switchStraight
+          ? "גוש הבזלת הסדוק מחזיק את העגלה. אתה יודע מה שובר סלע סדוק!"
+          : "אני ליד הידית של המסילה. בוא אליי ונכוון אותה ישר אל החבטות!" },
+      { hint: "גשו ללואיג׳י כדי לכוון את המסילה ישר.\nאחר כך שברו את גוש הבזלת באגרוף עוצמה כדי לשחרר את העגלה." }
+    ],
+    praise: { who: "brother", obj: atLuigi, text: "ישר אל החבטות! ידעתי שתקשיב טוב." }
+  });
   function updateHints(P, ctx, s, l) {
     const h = (k, cond, text, ms) => { if (cond) once(k, ctx, text, ms); };
     // the talks (issue #155): each once, the first after the first three knocks
@@ -2260,6 +2275,7 @@ const BasaltMines = (() => {
       if (S.slabMesh) put(S.slabMesh, (sl.s0 + sl.split) / 2, 0, sl.bottom - Math.max(0, S.beamWarnT) * 0.25 * Math.abs(Math.sin(S.t * 40)));
     }
     updateHints(P, ctx, c.s, c.l);
+    junctionHelp.update(dt, ctx, c.s > 101 && c.s < 126 && hh > LAYOUT.floorTop - 2, S.cart.state === "arrived" || S.rescued);
     checkpointUpdate(P, ctx, c.s, c.l, hh);
   }
 
