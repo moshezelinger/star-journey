@@ -2289,7 +2289,7 @@ function resetGame() {
   P.hasPower = false; P.charge = 0; P.coins = 0; P.painted = false;
   villain.g.visible = false; villainPaint.visible = false;
   for (const k in LEVELS) LEVELS[k].reset({ newJourney: true });
-  DayCycle.reset();                       // restart begins in the morning again
+  DayCycle.reset();                       // restart begins at night again (TUNE.day.startAngle, issue #156)
   camZoom = CAM_DEFAULT.zoom; camPitch = CAM_DEFAULT.pitch;
   P.health = 3;
   P.invuln = 0;
@@ -2883,7 +2883,11 @@ const HERO_GESTURES = {
   wide:  () => ({ R: [-0.88, 0.32, 0.36], L: [0.88, 0.32, 0.36], eR: 0.2, eL: 0.2 }),
   fly:   () => ({ R: [-0.12, 0.3, 1], eR: 0.05, fistR: 1, L: [0.3, -0.85, -0.45], eL: 0.15, fistL: 0.6, lay: 1.05 }),
   brace: t => ({ R: [-0.78, -0.15, 0.6], L: [0.78, -0.15, 0.6], eR: 0.35, eL: 0.35, knees: 0.75 }),
-  cower: () => ({ R: [-0.32, -0.08, 0.95], L: [0.32, -0.08, 0.95], eR: 1.75, eL: 1.75, fistR: 0.8, fistL: 0.8, back: 0.22 })
+  cower: () => ({ R: [-0.32, -0.08, 0.95], L: [0.32, -0.08, 0.95], eR: 1.75, eL: 1.75, fistR: 0.8, fistL: 0.8, back: 0.22 }),
+  // thinking aloud (star 1, the landing): a hand at the chin, the other arm across the belly
+  think: t => ({ R: [-0.18, -0.35, 0.92], eR: 2.05 + 0.08 * Math.sin(t * 2.2), fistR: 0.5, L: [0.1, -0.7, 0.7], eL: 1.5 }),
+  // looking far: a hand over the eyes, like a visor
+  shade: t => ({ R: [-0.2, 0.55, 0.8], eR: 2.15, L: [0.25, -0.95, 0.1], eL: 0.3 })
 };
 const _gDir = new THREE.Vector3(), _gQ = new THREE.Quaternion();
 function aimHeroArm(A, E, dir, w) {
