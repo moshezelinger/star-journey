@@ -39,7 +39,9 @@ const BasaltMines = (() => {
     cart: { s: 103.5 }, block: { s0: 106.2, s1: 108 },
     switchS: 112, luigi: { s: 113.6, l: -5.2 }, lever: { s: 112, l: -3.6 },
     branchEnd: { s: 124, l: 17 },
-    chamber: { s0: 124, s1: 136, half: 7 }, dk: { s: 131, l: 0 }, cartStop: 127.2,
+    chamber: { s0: 124, s1: 136, half: 7 }, dk: { s: 126.8, l: -2.0 }, cartStop: 127.2,
+    // the release (issue #155): the post he stands under the crack, where the hero and the brother watch
+    luigiWall: { s: 27.6, l: 2.4 }, post: { s: 129.0, l: -1.3 }, watch: { s: 124.6, l: 3.4 }, brotherWatch: { s: 124.2, l: 1.2 },
     slab: { s0: 124.6, s1: 136.6, half: 7.6, bottom: 12.9, top: 15 },
     rubble: { s0: 136.6, s1: 138.2 },
     pad: { s: 165.5, l: 0 }, jr: { s: 167.5, l: 3.5 }, gate: { s: 169, l: 0 },
@@ -174,6 +176,7 @@ const BasaltMines = (() => {
   const shrineSolid = addSolid({ cs: LAYOUT.shrine.s, cl: LAYOUT.shrine.l, r: 0.9, bottom: 0, top: 0.5 });
   const cartSolid = addSolid({ cs: LAYOUT.cart.s, cl: 0, r: 1.45, bottom: LAYOUT.floorTop - 1, top: LAYOUT.floorTop + 2.1 });
   const dkSolid = addSolid({ cs: LAYOUT.dk.s, cl: LAYOUT.dk.l, r: 1.5, bottom: 5, top: floorH(LAYOUT.dk.s) + 3.2 });
+  const postSolid = addSolid({ cs: LAYOUT.post.s, cl: LAYOUT.post.l, r: 0.35, bottom: 5, top: LAYOUT.slab.bottom, gone: true });
   const sl = LAYOUT.slab;
   const slabSolid = addSolid({ s0: sl.s0, s1: sl.s1, l0: -sl.half, l1: sl.half, bottom: sl.bottom, top: sl.top });
   const rubbleSolid = addSolid({ s0: LAYOUT.rubble.s0, s1: LAYOUT.rubble.s1, l0: -5, l1: 5, bottom: 0, top: 13 });
@@ -700,16 +703,17 @@ const BasaltMines = (() => {
     add(cart, box(2.0, 1.1, 3.0, 0x6a3f24), 0, 0.95, 0);
     add(cart, box(2.2, 0.15, 3.2, 0x3a2416), 0, 1.55, 0);
     for (const x of [-0.75, 0.75]) for (const z of [-1.0, 1.0]) { const w = add(cart, cyl(0.38, 0.38, 0.25, 12, 0x2a2a30), x, 0.4, z); w.rotation.z = Math.PI / 2; }
-    for (let k = 0; k < 3; k++) add(cart, box(0.35, 0.35, 3.6, 0xc8955a), (k - 1) * 0.45, 1.85 + (k === 1 ? 0.3 : 0), 0);
+    // the load: three beams as long as the chamber is high at the post's spot (issue #155)
+    const beamLen = +(LAYOUT.slab.bottom - floorH(LAYOUT.post.s)).toFixed(2);
+    S.cargo = [0, 1, 2].map(k => add(cart, box(0.35, 0.35, beamLen, 0xc8955a), (k - 1) * 0.45, 1.85 + (k === 1 ? 0.3 : 0), 0));
     group.add(cart);
     colliders.push(cart);
-    spareBeam = box(0.4, 3.0, 0.4, 0xc8955a); spareBeam.visible = false; group.add(spareBeam);
+    spareBeam = box(0.35, beamLen, 0.35, 0xc8955a); spareBeam.visible = false; group.add(spareBeam);   // the cargo beam he takes
 
     luigi = makeLuigi(); luigi.model = withModel("luigi", luigi.g, [luigi.lantern]); group.add(luigi.g);
     dk = makeDK(); dk.model = withModel("dk", dk.g, []); group.add(dk.g);
-    dkBeam = box(0.45, 2.6, 0.45, 0xc8955a);
-    group.add(put(dkBeam, LAYOUT.dk.s, LAYOUT.dk.l, LAYOUT.slab.bottom - 1.3));
-    dkBeam.translateY(0);
+    dkBeam = box(0.45, OLD_BEAM, 0.45, 0xc8955a);
+    group.add(dkBeam); placeOldBeam(0);
     beetle = makeBeetle(); beetle.model = withModel("buzzy", beetle.body, [beetle.back, beetle.dazed]); group.add(beetle.g);
     monkeys = LAYOUT.monkeys.map(m => { const k = makeMonkey(); k.model = withModel("ukiki", k.body, []); group.add(k.g); return Object.assign(k, { def: m }); });
     jr = makeJr(); jr.model = withModel("bowserjr", jr.g, [jr.brush]); group.add(jr.g);
@@ -759,8 +763,11 @@ const BasaltMines = (() => {
     S.switchStraight = false; S.luigiLatch = false; S.switchCount = 0;
     S.cart = { state: "parked", s: LAYOUT.cart.s, l: 0, u: 0, v: 0, t: 0 };
     S.rescued = false; S.rescueT = 0; S.rescueCount = 0; S.beamWarnT = 0; S.beamWarns = 0;
+    S.release = null; S.freedTalk = null; postSolid.gone = true;
+    // the checks that test something else mark the three talks on the way as heard (debug.heard)
+    S.talked = debug.heard ? { landing: true, wall: true, junction: true } : {};
     S.jr = { state: "off", t: 0 }; S.gateOpen = false;
-    S.luigi = { state: "landing", t: 0 };
+    S.luigi = { state: "landing", t: 0, go: !!debug.heard };
     S.dk = { state: "holding", s: LAYOUT.dk.s, l: LAYOUT.dk.l, hits: 0 };
     S.stones = []; S.monkeys = LAYOUT.monkeys.map(() => ({ t: 1.0, fled: false, fleeT: 0 }));
     for (const b of breakables) { b.solid.gone = false; if (b.mesh) b.mesh.visible = true; }
@@ -771,14 +778,16 @@ const BasaltMines = (() => {
       S.rubbleMesh.children.forEach(rock => { rock.visible = true; rock.position.copy(rock.userData.home); rock.rotation.set(0,0,0); rock.userData.flight = null; });
     }
     cartSolid.cs = LAYOUT.cart.s; cartSolid.cl = 0;
-    dkSolid.cs = LAYOUT.dk.s; dkSolid.cl = 0; dkSolid.gone = false;
+    dkSolid.cs = LAYOUT.dk.s; dkSolid.cl = LAYOUT.dk.l; dkSolid.gone = false;
     for (const c of coins) { c.taken = false; c.holder.visible = !c.hidden; if (c.hidden) c.revealed = false; }
     if (S.glove) { S.shrine.visible = true; }
     if (group) {
       placeAt(luigi.g, 1.5, 2.6, 0, 6, 2.6); luigi.g.visible = true;
-      placeAt(dk.g, LAYOUT.dk.s, LAYOUT.dk.l, floorH(LAYOUT.dk.s), LAYOUT.dk.s - 5, 0);
+      placeAt(dk.g, LAYOUT.dk.s, LAYOUT.dk.l, floorH(LAYOUT.dk.s), LAYOUT.dk.s, LAYOUT.dk.l + 5);   // he faces the track
       dk.arms.forEach((a, i) => { a.rotation.x = 0; a.rotation.z = (i ? -1 : 1) * 0.35; a.userData.rescuePose = false; dk.elbows[i].rotation.x = 0; });
-      dkBeam.visible = true; spareBeam.visible = false;
+      dkBeam.visible = true; spareBeam.visible = false; placeOldBeam(0);
+      for (const m of S.cargo) m.visible = true;
+      Characters.gesture(luigi.g, []); Characters.gesture(dk.g, []);
       jr.g.visible = false;
       for (const m of S.stoneMeshes) m.visible = false;
       monkeys.forEach(m => { m.g.visible = true; });
@@ -971,15 +980,26 @@ const BasaltMines = (() => {
     if (S.rescued && S.dk.state === "holding") {
       const k = smooth(0, 3.4, S.rescueT);
       const retreat = S.rescueT >= DK_STRIKE_START && S.rescueT < DK_STRIKE_END ? 0.65 * Math.sin(Math.PI * clamp(((S.rescueT - DK_STRIKE_START) % DK_STRIKE_PERIOD) / DK_STRIKE_PERIOD, 0, 1)) : 0;
-      const s = LAYOUT.luigi.s + (128.3 - LAYOUT.luigi.s) * k - retreat, l = LAYOUT.luigi.l + 2.6 * k;
+      const W = LAYOUT.brotherWatch;
+      const s = LAYOUT.luigi.s + (W.s - LAYOUT.luigi.s) * k - retreat, l = LAYOUT.luigi.l + (W.l - LAYOUT.luigi.l) * k;
       placeAt(luigi.g, s, l, floorH(s), S.dk.s, S.dk.l);
-    } else if (st.state === "landing") {
-      placeAt(luigi.g, 1.5, 2.6, 0, hs, hl);
-      if (st.t > 4.5) { st.state = "run"; st.t = 0; st.s = 1.5; }
-    } else if (st.state === "run") {                  // he runs ahead along the route and on into the mine
+      // he holds his lantern out over the work while the beam goes up
+      if (S.rescueT < R_TALK) Characters.gesture(luigi.g, "show", smooth(R_GRAB, R_GRAB + 0.4, S.rescueT) * (1 - smooth(R_LOWER, R_DROP, S.rescueT)));
+    } else if (st.state === "landing") {             // he waits for the talk at the landing (issue #155)
+      const a = st.at || { s: 1.5, l: 2.6 };
+      placeAt(luigi.g, a.s, a.l, terrainH(a.s, a.l), hs, hl);
+      if (st.go) { st.state = "run"; st.t = 0; st.s = a.s; }
+    } else if (st.state === "run") {                  // he runs ahead to the spur wall, and on into the mine once it is open
+      const W = LAYOUT.luigiWall, open = spurWall.solid.gone;
       st.s += 7 * dt;
-      placeAt(luigi.g, st.s, 2.6, terrainH(st.s, 2.6), st.s + 2, 2.6);
-      if (st.s > 28) { st.state = "switch"; st.t = 0; }
+      if (!open && st.s >= W.s) { st.state = "wall"; st.s = W.s; }
+      const l = open ? 2.6 : 2.6 + (W.l - 2.6) * smooth(W.s - 4, W.s, st.s);
+      placeAt(luigi.g, st.s, l, terrainH(st.s, l), st.s + 2, l);
+      if (open && (st.s > 56 || st.s > hs + 18)) { st.state = "switch"; st.t = 0; }
+    } else if (st.state === "wall") {                 // by the wall: he listens to it, and turns to the hero to talk
+      const W = LAYOUT.luigiWall;
+      placeAt(luigi.g, W.s, W.l, terrainH(W.s, W.l), hs < W.s - 6 ? W.s + 3 : hs, hs < W.s - 6 ? 0 : hl);
+      if (spurWall.solid.gone) { st.state = "run"; st.s = W.s; }
     } else if (st.state === "switch") {
       const L = LAYOUT.luigi;
       placeAt(luigi.g, L.s, L.l, LAYOUT.floorTop, hs, hl);
@@ -1015,20 +1035,164 @@ const BasaltMines = (() => {
     }
     if (dk && S.dk.state === "holding") dk.arms.forEach(a => { a.rotation.x *= 0.9; });
   }
+  // The release (issue #155). The cart rolls in beside him; he keeps the roof up with one arm,
+  // takes a beam off the cart with the other, stands it under the crack and taps it tight; then he
+  // lowers his own beam and lets it fall to the floor. Every beam is held by a hand, rests on the
+  // cart or stands from floor to roof: none hangs in the air. Times on the rescue clock (S.rescueT).
+  const R_REACH = 0.7, R_GRAB = 1.5, R_SLIDE = 2.1, R_RAISE = 3.0, R_TAP = 3.8, R_LOWER = 4.6, R_DROP = 5.3, R_TALK = 5.9;
+  const DK_WALK = 2.4;                                    // from his spot to the rubble
+  const DK_STRIKE_START = R_TALK + DK_WALK, DK_STRIKE_PERIOD = 1.15, DK_CONTACT = 0.60;
+  const DK_STRIKE_END = DK_STRIKE_START + 3 * DK_STRIKE_PERIOD;
+  const DK_CALL_END = DK_STRIKE_END + 1.15;
+  const DK_COLUMNS = [2, 0, 1]; // side, opposite side, centre (the passage stays blocked)
+  const OLD_BEAM = 2.6;                                   // the beam he holds over his head
   function startRescue(ctx) {
     if (S.rescued) return;
     S.rescued = true; S.rescueT = 0; S.rescueCount++;
     split("rescue");
-    ctx.Audio.gate(); // no dialogue overlay over the physical performance
+    // the arm nearer the post's spot lets go of the roof; the other keeps holding it
+    const sh = dk.arms.map(a => coordsOf(group.worldToLocal(a.getWorldPosition(new V3())).normalize()));
+    const free = Math.abs(sh[0].s - LAYOUT.post.s) < Math.abs(sh[1].s - LAYOUT.post.s) ? 0 : 1;
+    // the beam on the cart on his side: lying along the track, on the cart's deck
+    let cargo = null, best = 1e9;
+    for (const m of S.cargo) {
+      const c = coordsOf(group.worldToLocal(m.getWorldPosition(new V3())).normalize());
+      if (Math.abs(c.l - LAYOUT.dk.l) < best) { best = Math.abs(c.l - LAYOUT.dk.l); cargo = { m, c }; }
+    }
+    const cargoH = group.worldToLocal(cargo.m.getWorldPosition(new V3())).length() - R;
+    const gripS = sh[free].s;
+    S.release = { free, hold: 1 - free, cargo: cargo.m, s0: gripS, l0: cargo.c.l, h0: cargoH, off: gripS - cargo.c.s, beamDrop: 0 };
+    // the hero runs in after the cart: he watches from the chamber's mouth
+    if (ctx.teleport) {
+      const at = LAYOUT.watch, pos = worldPos(at.s, at.l, terrainH(at.s, at.l) + 0.05);
+      ctx.teleport(pos, worldPos(LAYOUT.dk.s, LAYOUT.dk.l, 0).sub(worldPos(at.s, at.l, 0)));
+      if (ctx.fade) ctx.fade();
+    }
+    ctx.Audio.gate();
   }
-  // The existing arm drivers feed both the code ape and the installed model.
-  // Each swing winds back, makes contact, then recoils; only contact removes rocks.
-  const DK_STRIKE_START = 5.7, DK_STRIKE_PERIOD = 1.15, DK_CONTACT = 0.60;
-  const DK_STRIKE_END = DK_STRIKE_START + 3 * DK_STRIKE_PERIOD;
-  const DK_CALL_END = DK_STRIKE_END + 1.15;
-  const DK_COLUMNS = [2, 0, 1]; // side, opposite side, centre (the passage stays blocked)
+  // a beam (its long axis is the mesh's +Y) along dir, through the local point `at`
+  const _bx = new V3(), _bm = new THREE.Matrix4();
+  function orientBeam(mesh, at, dir, side) {
+    _bx.copy(side).addScaledVector(dir, -side.dot(dir)).normalize();
+    _bm.makeBasis(_bx, dir, new V3().crossVectors(_bx, dir));
+    mesh.quaternion.setFromRotationMatrix(_bm);
+    mesh.position.copy(at);
+  }
+  // the route's directions at (s, l): along it (+s), across it (+l) and up
+  function routeAxes(s, l) {
+    const up = dirAt(s, l), p = localPos(s, l, 0);
+    const along = GameShared.projectTangent(localPos(s + 0.05, l, 0).sub(p), up).normalize();
+    const across = GameShared.projectTangent(localPos(s, l + 0.05, 0).sub(p), up).normalize();
+    return { up, along, across };
+  }
+  // turn one of his shoulders so the arm points at a local point (w: how much, from its pose now)
+  const _ap = new V3();
+  function aimArm(i, local, w) {
+    const a = dk.arms[i];
+    a.userData.rescuePose = true;
+    dk.g.updateMatrixWorld(true);
+    _ap.copy(local); group.localToWorld(_ap); dk.g.worldToLocal(_ap);
+    _ap.sub(a.position).normalize();
+    const z = -Math.asin(clamp(_ap.x, -1, 1)), x = Math.atan2(_ap.z, _ap.y);
+    a.rotation.x += (x - a.rotation.x) * w;
+    a.rotation.z += (z - a.rotation.z) * w;
+    dk.elbows[i].rotation.x *= 1 - w;
+  }
+  function armPose(i, x, z, e) {
+    const a = dk.arms[i];
+    a.userData.rescuePose = true;
+    a.rotation.x = x; a.rotation.z = (i ? -1 : 1) * z; dk.elbows[i].rotation.x = e || 0;
+  }
   function dkRestArms() {
     dk.arms.forEach((a, i) => { a.rotation.x = 0; a.rotation.z = (i ? -1 : 1) * 2.8; a.userData.rescuePose = false; dk.elbows[i].rotation.x = 0; });
+  }
+  const postLen = () => LAYOUT.slab.bottom - floorH(LAYOUT.post.s);
+  // where the post is at rescue time t: the grip (his hand) and the angle from lying (0) to standing (pi/2)
+  function postPose(t) {
+    const Rl = S.release, P = LAYOUT.post, len = postLen();
+    // it stands up on the end nearer the post's spot (+s): the far end rises over the cart
+    const off = -Rl.off;                                   // the grip from the middle, along the beam toward its top
+    const down = len / 2 + off, upto = len / 2 - off;      // grip to the lower end, and to the upper end
+    let s = Rl.s0, l = Rl.l0, h = Rl.h0, a = 0;
+    if (t >= R_GRAB) {                                     // off the cart's deck, sideways, still lying
+      const k = smooth(R_GRAB, R_SLIDE, t);
+      l = Rl.l0 + (P.l - Rl.l0) * k; h = Rl.h0 + 0.25 * k;
+    }
+    if (t >= R_SLIDE) {                                    // swung up to stand on its lower end
+      const k = smooth(R_SLIDE, R_RAISE, t);
+      s = Rl.s0 + (P.s - Rl.s0) * k; a = k * Math.PI / 2;
+      h = Rl.h0 + 0.25 + (floorH(P.s) + down - Rl.h0 - 0.25) * k;
+      h = Math.min(h, LAYOUT.slab.bottom - upto * Math.sin(a) - 0.01);   // the top end stays under the roof
+      h = Math.max(h, floorH(s) + down * Math.sin(a));                    // and the lower end over the floor
+    }
+    if (t >= R_RAISE) { s = P.s; l = P.l; h = floorH(P.s) + down; a = Math.PI / 2; }
+    return { s, l, h, a, down, upto, len, off };
+  }
+  function placePost(t) {
+    const q = postPose(t), F = routeAxes(q.s, q.l);
+    const dir = F.along.clone().multiplyScalar(-Math.cos(q.a)).addScaledVector(F.up, Math.sin(q.a)).normalize();
+    const grip = localPos(q.s, q.l, q.h);
+    let wob = 0;
+    if (t > R_RAISE && t < R_TAP) wob = 0.035 * Math.sin((t - R_RAISE) * 40) * Math.exp(-(t - R_RAISE) * 3);
+    if (wob) dir.addScaledVector(F.across, wob).normalize();
+    orientBeam(spareBeam, grip.clone().addScaledVector(dir, -q.off), dir, F.across);
+    return grip;
+  }
+  // his own beam: over his head (drop 0), lowered with his hands, then tipped over to lie on the floor
+  function placeOldBeam(t) {
+    const D = LAYOUT.dk, F = routeAxes(D.s, D.l), top = LAYOUT.slab.bottom;
+    const lower = smooth(R_TAP, R_LOWER, t) * 0.8;
+    if (t < R_LOWER) {
+      orientBeam(dkBeam, localPos(D.s, D.l, top - OLD_BEAM / 2 - lower), F.up, F.across);
+      return localPos(D.s, D.l, top - OLD_BEAM - lower + 0.35);          // where his hands hold it
+    }
+    const k = clamp((t - R_LOWER) / (R_DROP - R_LOWER), 0, 1), fall = k * k;   // it topples faster and faster
+    const f = floorH(D.s), h0 = top - OLD_BEAM - 0.8, lie = 0.23;
+    const foot = localPos(D.s, D.l - 0.6 * fall, h0 + (f + lie - h0) * fall);
+    const th = fall * Math.PI / 2;
+    const dir = F.up.clone().multiplyScalar(Math.cos(th)).addScaledVector(F.across, -Math.sin(th)).normalize();
+    orientBeam(dkBeam, foot.clone().addScaledVector(dir, OLD_BEAM / 2), dir, F.along);
+    return null;
+  }
+  function roofDust(ctx, s, l, n) { ctx.Particles.spawn(worldPos(s, l, LAYOUT.slab.bottom - 0.15), 0xa89a88, n, 1.6); }
+  function poseRelease(t, t0, ctx) {
+    const Rl = S.release, at = k => t >= k && t0 < k, P = LAYOUT.post;
+    if (at(0.25) && ctx.say) ctx.say("ape", "קורות! בדיוק בזמן!", dk.g);
+    // the post: on the cart until his hand takes it
+    if (t >= R_GRAB) { Rl.cargo.visible = false; spareBeam.visible = true; }
+    const grip = t >= R_GRAB ? placePost(t) : null;
+    postSolid.gone = t < R_RAISE;
+    // the holding arm: up under his beam, then down with it, then hanging
+    const hands = placeOldBeam(t);
+    if (t < R_TAP) armPose(Rl.hold, 0, 0.35);
+    else if (hands) aimArm(Rl.hold, hands, 1);
+    else armPose(Rl.hold, 0.35 * Math.sin((t - R_LOWER) * 9) * (1 - smooth(R_DROP, R_TALK, t)), 0.6 + 2.2 * smooth(R_LOWER, R_DROP, t));
+    // the free arm: down to the cart, with the beam up to its place, two taps, then rest
+    if (t < R_REACH) armPose(Rl.free, 0, 0.35);
+    else if (t < R_GRAB) {
+      armPose(Rl.free, 0, 0.35 + 0.3 * smooth(R_REACH, R_GRAB, t));
+      aimArm(Rl.free, localPos(Rl.s0, Rl.l0, Rl.h0), smooth(R_REACH, R_GRAB, t));
+    } else if (t < R_RAISE) aimArm(Rl.free, grip, 1);
+    else if (t < R_TAP) {
+      const tap = Math.abs(Math.sin((t - R_RAISE) / (R_TAP - R_RAISE) * 2 * Math.PI));
+      const F = routeAxes(P.s, P.l);
+      aimArm(Rl.free, localPos(P.s, P.l, floorH(P.s) + 2.2).addScaledVector(F.across, -0.5 * (1 - tap)), 1);
+    } else armPose(Rl.free, 0.3 * Math.sin((t - R_TAP) * 9) * (1 - smooth(R_DROP, R_TALK, t)), 0.35 + 2.45 * smooth(R_TAP, R_TAP + 0.6, t));
+    // sounds and dust: the cart's bump, the roof's creak as he lets go with one arm, the post set
+    // and tapped tight, the creak as his beam comes off the roof, and the thud on the floor
+    if (at(0.05)) { ctx.Audio.effect("metalCrash", { pos: worldPos(LAYOUT.cartStop, 0, floorH(LAYOUT.cartStop) + 1) }); ctx.shake(0.18); }
+    if (at(R_REACH + 0.1)) { roofDust(ctx, LAYOUT.dk.s, LAYOUT.dk.l, 10); ctx.shake(0.1); ctx.Audio.tone(48, 0.5, "sawtooth", 0.08, 36); }
+    if (at(R_RAISE)) { roofDust(ctx, P.s, P.l, 14); ctx.shake(0.16); ctx.Audio.tone(90, 0.22, "square", 0.14, 50); ctx.Audio.noise(0.1, 0.12); }
+    for (const k of [R_RAISE + 0.2, R_RAISE + 0.6]) if (at(k)) {
+      roofDust(ctx, P.s, P.l, 8); ctx.shake(0.1); ctx.Audio.tone(120, 0.14, "square", 0.12, 70); ctx.Audio.noise(0.06, 0.1);
+    }
+    if (at(R_TAP + 0.2)) { roofDust(ctx, LAYOUT.dk.s, LAYOUT.dk.l, 16); ctx.shake(0.08); ctx.Audio.tone(44, 0.6, "sawtooth", 0.07, 34); }
+    if (at(R_DROP)) {
+      const p = worldPos(LAYOUT.dk.s, LAYOUT.dk.l - 1.9, floorH(LAYOUT.dk.s) + 0.2);
+      ctx.Particles.spawn(p, 0xa89a88, 18, 2.4); ctx.shake(0.26);
+      ctx.Audio.tone(66, 0.35, "sine", 0.3, 40); ctx.Audio.noise(0.14, 0.16);
+    }
+    placeAt(dk.g, LAYOUT.dk.s, LAYOUT.dk.l, floorH(LAYOUT.dk.s), LAYOUT.dk.s, LAYOUT.dk.l + 5);
   }
   function dkRubbleHit(ctx, n) {
     const rocks = S.rubbleMesh.children;
@@ -1105,29 +1269,25 @@ const BasaltMines = (() => {
   }
   function updateRescue(dt, P, ctx, hs, hl) {
     if (!S.rescued) return;
+    const t0 = S.rescueT;
+    if (S.freedTalk === "on") return;                    // the talk was queued behind another scene
     S.rescueT += dt;
     updateRubble(dt);
-    const t = S.rescueT, f = floorH(LAYOUT.dk.s);
-    // the knocking was his call for help (issue #148): his line as he joins, and the brother's answer
-    const at = k => t >= k && t - dt < k;
-    if (at(DK_CALL_END) && ctx.say) ctx.say("ape", "אוּ־אוּ… חשבתי שאף אחד לא שומע אותי.", dk.g);
-    if (at(DK_CALL_END + 4.5) && ctx.say) ctx.say("brother", "שמענו כל דפיקה, ענק. כל אחת.", luigi.g);
-    if (t < 2.4) {
-      // A cart-mounted screw prop takes the roof load. Its foot stays bolted
-      // to the cart deck throughout extension, so no timber floats through air.
-      const height = (LAYOUT.slab.bottom - floorH(LAYOUT.cartStop) - 1.6);
-      const length = 0.45 + (height - 0.45) * smooth(0.4, 2.2, t);
-      spareBeam.visible = true;
-      spareBeam.scale.y = length / 3;
-      put(spareBeam, LAYOUT.cartStop, 0, floorH(LAYOUT.cartStop) + 1.6 + length / 2);
-    } else if (t < 3.4) {
-      dk.arms.forEach((a, i) => { a.rotation.z = (i ? -1 : 1) * (0.35 + 2.45 * smooth(2.4, 3.4, t)); });
-    } else if (t < 4.55) {
-      dkCall(t - 3.4, hs, hl, false);
-    } else if (t < DK_STRIKE_START) {
-      S.dk.s = LAYOUT.dk.s + (LAYOUT.rubble.s0 - 1.65 - LAYOUT.dk.s) * smooth(4.55, DK_STRIKE_START, t);
-      placeAt(dk.g, S.dk.s, 0, floorH(S.dk.s), S.dk.s + 5, 0);
-      dkSolid.cs = S.dk.s;
+    const t = S.rescueT;
+    const at = k => t >= k && t0 < k;
+    if (t < R_TALK) { poseRelease(t, t0, ctx); return; }
+    if (S.freedTalk !== "done") {                         // free at last: the three of them talk
+      S.rescueT = R_TALK;
+      poseRelease(R_TALK, R_TALK, ctx);
+      if (!S.freedTalk) talkFreed(ctx);
+      return;
+    }
+    if (t < DK_STRIKE_START) {                            // he walks to the rubble, around the post
+      const k = smooth(R_TALK, DK_STRIKE_START, t), D = LAYOUT.dk, s1 = LAYOUT.rubble.s0 - 1.65;
+      S.dk.s = D.s + (s1 - D.s) * k;
+      S.dk.l = D.l * (1 - smooth(0.45, 1, k));
+      placeAt(dk.g, S.dk.s, S.dk.l, floorH(S.dk.s), S.dk.s + 5, S.dk.l * 0.5);
+      dkSolid.cs = S.dk.s; dkSolid.cl = S.dk.l;
       dkRestArms();
     } else if (t < DK_STRIKE_END || S.dk.state === "holding") {
       // Count crossed contact thresholds even if a frame runs late.
@@ -1137,13 +1297,15 @@ const BasaltMines = (() => {
       }
       if (t < DK_STRIKE_END) return;
       dkRestArms();
+      if (at(DK_STRIKE_END) && ctx.say) ctx.say("ape", "אוּ־אוּ! אור יום! אחריי!", dk.g);
       if (t < DK_CALL_END) { dkCall(t - DK_STRIKE_END, hs, hl, true); return; }
       S.dk.l = 0;
       S.dk.state = "walk";
       ctx.Audio.gate();
       Characters.cheer();
       ctx.toast("דונקי קונג מצטרף למסע!", 2600);
-      ctx.hint("צאו בעקבות דונקי קונג אל אור היום.", 6000);
+      if (ctx.say) ctx.say("brother", "מהר, לפני שהנבל הקטן בורח!", luigi.g);
+      else ctx.hint("צאו בעקבות דונקי קונג אל אור היום.", 6000);
     }
     if (S.dk.state === "walk") {                     // DK walks out ahead and waits by the launch pad
       S.dk.s = Math.min(LAYOUT.pad.s - 2.5, S.dk.s + 5 * dt);
@@ -1151,6 +1313,170 @@ const BasaltMines = (() => {
       dkSolid.gone = true;
       if (S.dk.s >= LAYOUT.pad.s - 2.5) { S.dk.state = "waiting"; S.luigi.state = "exit"; }
     }
+  }
+
+  // ---- the story told in talks (issue #155) ----
+  // Four scenes: at the landing the brother guesses who knocks (a friend calling for help from the
+  // mountain); at the spur wall he hears that the knocks come from behind it; at the junction the
+  // big ape answers from the tunnel and says why he cannot leave and what he needs; after the
+  // release the three of them talk and he tells who shut him in and where the villain went.
+  // Each line: who says it, the text, the gestures (brother, hero: js/characters.js and index.html's
+  // HERO_GESTURES; ape: his own, below); voice: a voice from out of sight. index.html's talkScene
+  // shows the bubbles, says the lines and waits for Next.
+  const speakerOf = (who, ctx) => who === "brother" ? luigi.g : who === "ape" ? dk.g : who === "hero" ? ctx.hero : null;
+  function talk(ctx, id, o) {
+    let cur = null, last = {};
+    const layer = (now, before, k) => (before && before !== now ? [[before, 1 - k]] : []).concat(now ? [[now, before === now ? 1 : k]] : []).filter(([, w]) => w > 0.001);
+    const clear = () => { Characters.gesture(luigi.g, []); ctx.heroGesture([]); };
+    const played = ctx.talk(id, {
+      score: o.score, heading: o.heading, text: o.text, color: o.color,
+      start() { if (o.start) o.start(); },
+      lines: o.lines.map(L => ({ who: L.who, text: L.text, start: L.start, obj: L.voice ? null : () => speakerOf(L.who, ctx) })),
+      act(i, t, dt) {
+        const L = o.lines[i], k = smooth(0, 0.35, t);
+        if (L !== cur) { last = cur || {}; cur = L; }
+        Characters.gesture(luigi.g, layer(L.brother, last.brother, k));
+        ctx.heroGesture(layer(L.hero, last.hero, k).map(([name, w]) => ({ name, k: w })));
+        if (o.act) o.act(i, t, L);
+      },
+      finish() { clear(); if (o.finish) o.finish(); },
+      frame: o.frame
+    });
+    if (!played) { clear(); if (o.finish) o.finish(); }   // no scenes (?fx=-drama): a hint says the gist
+    return played;
+  }
+  // a shot of the speaker's head from the side of whoever he talks to
+  const headOf = (obj, h) => obj.getWorldPosition(new V3()).addScaledVector(obj.getWorldPosition(new V3()).sub(center).normalize(), h);
+  function faceShot(at, toward, back, height, side) {
+    const up = at.clone().sub(center).normalize();
+    const dir = GameShared.projectTangent(toward.clone().sub(at), up).normalize();
+    const across = new V3().crossVectors(up, dir);
+    return { pos: at.clone().addScaledVector(dir, back).addScaledVector(up, height).addScaledVector(across, side), look: at.clone() };
+  }
+  // two of them in one frame, from one side of the line between them (a, b in a fixed order, so
+  // the camera never jumps across it), the one who speaks (first: a) a little nearer the middle
+  function twoShot(a, b, first, dist) {
+    const ha = headOf(a, 1.3), hb = headOf(b, 1.3), mid = ha.clone().lerp(hb, first ? 0.42 : 0.58);
+    const up = mid.clone().sub(center).normalize();
+    const ab = GameShared.projectTangent(hb.clone().sub(ha), up).normalize();
+    const side = new V3().crossVectors(up, ab);
+    return { pos: mid.clone().addScaledVector(side, dist || 5.2).addScaledVector(up, 1.1).addScaledVector(ab, first ? -0.8 : 0.8), look: mid };
+  }
+  const say = (ctx, text, ms) => ctx.hint(text, ms || 8000);
+  function talkLanding(ctx, hs, hl) {
+    S.talked.landing = true;
+    // a player who ran ahead: the brother catches up with him for the talk
+    const st = S.luigi;
+    if (Math.hypot(hs - 1.5, hl - 2.6) > 5) st.at = { s: hs + 0.6, l: hl + (hl > 0 ? -2.4 : 2.4) };
+    talk(ctx, "mine-landing", {
+      score: "tension", heading: "מכרות הבזלת", text: "מי דופק בתוך ההר?", color: "warm",
+      start() { if (ctx.facePlayer) ctx.facePlayer(luigi.g.getWorldPosition(new V3())); },
+      lines: [
+        { who: "brother", text: "שמעת? בום, בום, בום. ושוב שלוש פעמים.", brother: "show", hero: "brace" },
+        { who: "hero", text: "סלע שנופל לא דופק בקצב. מישהו עושה את זה בכוונה.", hero: "talk", brother: "show" },
+        { who: "brother", text: "כמו שאני הבהבתי לך בעששית מהטחנה. ככה קוראים לעזרה.", brother: "talk" },
+        { who: "hero", text: "אבל מאיפה? מסביב יש רק ג׳ונגל.", hero: "wide" },
+        { who: "brother", text: "החבטות באות מתוך ההר. יש לי השערה: הנבל הצעיר העיף לכאן אחד מהחברים שלנו.", brother: "point", hero: "talk" },
+        { who: "hero", text: "אז הולכים אחרי החבטות, עד ההר.", hero: "fist", brother: "up" }
+      ],
+      frame(i) { return twoShot(ctx.hero, luigi.g, i % 2 === 1); },
+      finish() { S.luigi.go = true; }
+    }) || say(ctx, "בום, בום, בום... שלוש חבטות מתוך ההר.\nלואיג׳י חושב שמישהו קורא לעזרה. לכו אחרי החבטות!");
+  }
+  function talkWall(ctx, P) {
+    S.talked.wall = true;
+    const W = LAYOUT.luigiWall;
+    if (S.luigi.state !== "wall") { S.luigi.state = "wall"; S.luigi.s = W.s; }
+    placeAt(luigi.g, W.s, W.l, terrainH(W.s, W.l), W.s - 3, 0);
+    const glove = P.hasPower;
+    const wallAt = worldPos(sp.wallS, 0, 3);
+    talk(ctx, "mine-wall", {
+      score: "tension", heading: "קיר של בזלת", text: "למה לשבור אותו?", color: "warm",
+      start() { if (ctx.facePlayer) ctx.facePlayer(wallAt); },
+      lines: [
+        { who: "hero", text: "קיר סלע. הדרך להר חסומה.", hero: "wide" },
+        { who: "brother", text: "תקשיב… החבטות באות בדיוק מאחוריו.", brother: "point" },
+        { who: "hero", text: "אולי נעקוף אותו?", hero: "talk", brother: "point" },
+        { who: "brother", text: "הצדדים תלולים מדי, ניסיתי. הדרך היחידה להר עוברת דרך הקיר.", brother: "talk" },
+        glove ? { who: "brother", text: "בשביל זה מצאנו את הכפפה! החזק את האגרוף עד שהוא זוהר, ושחרר. שכבה אחרי שכבה.", brother: "show", hero: "fist" }
+              : { who: "brother", text: "ראיתי כפפה זוהרת על המזבח בדרך. אולי היא חזקה מספיק.", brother: "point" },
+        glove ? { who: "hero", text: "שלוש שכבות, שלושה אגרופים. מתחילים.", hero: "fist" }
+              : { who: "hero", text: "אני חוזר להביא אותה.", hero: "talk" }
+      ],
+      frame(i) {
+        if (i === 1) return faceShot(headOf(luigi.g, 1.5), wallAt, -4.5, 1.6, 2.2);       // over his shoulder: the wall
+        // from behind the two of them, up the middle of the spur: they and the wall in one frame
+        // (a side shot would sit in the boulders of the yard)
+        const W = LAYOUT.luigiWall, mid = worldPos(W.s + 1.5, 0.6, 1.6);
+        return { pos: worldPos(W.s - 8.5, -1.2, 6.5), look: mid };           // high: over the yard's boulders
+      }
+    }) || say(ctx, "לואיג׳י: ״החבטות באות מאחורי הקיר, ואין דרך לעקוף.\nאגרוף עוצמה שובר אותו, שכבה אחרי שכבה.״");
+  }
+  function talkJunction(ctx) {
+    S.talked.junction = true;
+    const tunnel = worldPos(LAYOUT.chamber.s0, 0, LAYOUT.floorTop + 1.5);
+    talk(ctx, "mine-junction", {
+      score: "tension", heading: "הצומת", text: "מי שם, בסוף המנהרה?", color: "warm",
+      start() { if (ctx.facePlayer) ctx.facePlayer(luigi.g.getWorldPosition(new V3())); },
+      lines: [
+        { who: "brother", text: "המסילה מתפצלת. והחבטות פה חזקות מתמיד.", brother: "point" },
+        { who: "hero", text: "הלו! מי שם?", hero: "wave" },
+        { who: "ape", voice: true, text: "אוּ־אוּ! אני פה, בסוף המנהרה הישרה!", hero: "brace", brother: "show" },
+        { who: "brother", text: "זה דונקי קונג! מכוכב הבית!", brother: "up", hero: "wide" },
+        { who: "ape", voice: true, text: "התקרה פה נסדקה. אני מחזיק את הקורה האחרונה בידיים.", brother: "show" },
+        { who: "hero", text: "אז תעזוב אותה ותברח!", hero: "talk" },
+        { who: "ape", voice: true, text: "אם אעזוב, הכול יקרוס עליי. אני צריך קורה חדשה שתחזיק במקומי.", hero: "brace" },
+        { who: "brother", text: "תראה, עגלה מלאה קורות! אבל גוש בזלת תוקע לה את הגלגלים.", brother: "point" },
+        { who: "hero", text: "את הגוש אני שובר. ואתה תכוון את המסילה ישר אליו.", hero: "fist" },
+        { who: "brother", text: "ישר אל החבטות. כשתהיה מוכן, בוא אליי ואעביר את הידית.", brother: "show", hero: "up" }
+      ],
+      frame(i, t) {
+        if ([2, 4, 6].includes(i)) {                              // the voice from the tunnel: down the straight track
+          const from = worldPos(105 - 0.3 * t, 1.5, LAYOUT.floorTop + 2.6);
+          return { pos: from, look: tunnel };
+        }
+        // the junction from the climb: the hero, the cart and its block, the brother at the switch
+        return { pos: worldPos(97.4, 3.4, LAYOUT.floorTop + 4.0), look: worldPos(108.2, -1.8, LAYOUT.floorTop + 0.6) };
+      }
+    }) || say(ctx, "דונקי קונג עונה מסוף המנהרה הישרה: הוא מחזיק את התקרה ואסור לו לעזוב.\nשברו את הגוש שתוקע את עגלת הקורות, ולואיג׳י יכוון את המסילה אליו.", 10000);
+  }
+  // the big ape's own gestures while he talks: his arms are the level's (the shoulders turn)
+  function apeTalkPose(kind, t) {
+    const R = S.release, f = R ? R.free : 1, o = R ? R.hold : 0;
+    if (kind === "up") { armPose(0, 0.25 * Math.sin(t * 11), 0.5, 0.2); armPose(1, 0.25 * Math.sin(t * 11 + 1), 0.5, 0.2); return; }
+    if (kind === "point") {                         // toward the rubble and the daylight past it
+      armPose(o, 0, 2.8);
+      aimArm(f, localPos(LAYOUT.rubble.s0, 0, floorH(LAYOUT.rubble.s0) + 2.6), 1);
+      return;
+    }
+    armPose(o, 0, 2.8);
+    armPose(f, -0.55 - 0.28 * Math.sin(t * 5.2), 2.5, 0.35 + 0.2 * Math.sin(t * 3.4));
+  }
+  function talkFreed(ctx) {
+    S.freedTalk = "on";
+    const dkHead = () => headOf(dk.g, 2.6);
+    talk(ctx, "mine-freed", {
+      score: "home", heading: "דונקי קונג חופשי", text: "קורה חדשה מחזיקה את התקרה", color: "gold",
+      start() {
+        Characters.cheer();
+        if (ctx.facePlayer) ctx.facePlayer(dk.g.getWorldPosition(new V3()));
+      },
+      lines: [
+        { who: "ape", text: "אוּ־אוּ… הקורה מחזיקה! הידיים שלי כבר לא הרגישו כלום.", ape: "up", hero: "up", brother: "up" },
+        { who: "hero", text: "שמענו כל דפיקה שלך, כל הדרך מהג׳ונגל.", hero: "talk" },
+        { who: "brother", text: "ניחשתי שמי שדופק שלוש פעמים קורא לעזרה. לא ניחשתי שזה אתה, ענק!", brother: "show" },
+        { who: "ape", text: "הנבל הקטן עם המכחול העיף אותי לכאן. הוא צייר סדק בתקרה וסתם את היציאה בסלעים.", ape: "talk", hero: "brace" },
+        { who: "hero", text: "ראית לאן הוא הלך?", hero: "talk" },
+        { who: "ape", text: "למשטח השיגור, למעלה באור. תתרחקו, אני פותח לנו דרך!", ape: "point", hero: "fist", brother: "up" }
+      ],
+      act(i, t, L) { apeTalkPose(L.ape || "talk", t); },
+      frame(i, t) {
+        if (i === 0) return faceShot(dkHead(), ctx.P.pos, 5.2, 0.2, 1.8);
+        if ([3, 5].includes(i)) return faceShot(dkHead(), ctx.P.pos, 5.6, 0.4, -1.6);
+        return twoShot(ctx.hero, dk.g, true, 6.5);
+      },
+      finish() { S.freedTalk = "done"; }
+    }) || say(ctx, "דונקי קונג חופשי! הנבל הצעיר סתם את היציאה בסלעים וברח למשטח השיגור.");
   }
 
   // ---- the young villain at the launch pad ----
@@ -1320,16 +1646,19 @@ const BasaltMines = (() => {
   // ---- hints, checkpoints, splits ----
   function updateHints(P, ctx, s, l) {
     const h = (k, cond, text, ms) => { if (cond) once(k, ctx, text, ms); };
-    h("land", s < 6 && S.t > 1, "בום, בום, בום... שלוש חבטות מתוך ההר!\nלואיג׳י: ״מישהו דופק שם. אני מקווה שזה מישהו נחמד…״", 7000);
+    // the talks (issue #155): each once, the first after the first three knocks
+    if (!S.talked.landing && s < wallFront - 3 && S.t > 4.0) talkLanding(ctx, s, l);
+    if (!S.talked.wall && S.luigi.go && s > 24.5 && s < wallFront && !spurWall.solid.gone) talkWall(ctx, P);
+    if (!S.talked.junction && s > 101.5 && s < 112 && !S.rescued && S.luigi.state === "switch") talkJunction(ctx);
     h("glove", s > 5 && s < 12 && !P.hasPower, "כפפה זוהרת על המזבח. אספו אותה!");
     h("spurWall", s > 27 && s < wallFront + 0.4 && P.hasPower && !spurWall.solid.gone,
       "שלוש שכבות של סלע סדוק.\nלכל שכבה צריך אגרוף עוצמה אחד: החזיקו את כפתור האגרוף ואז שחררו.");
     h("valley", s > 35 && s < 40, "חיפושית בזלת! השריון מגן עליה מלפנים.\nכשהיא מסתערת, זוזו הצידה כדי שתפספס.", 7000);
     h("grotto", s > 47 && s < 56 && l < -4, "משהו זהוב מנצנץ בקיר הסדוק משמאל...");
     h("mine", s > 57 && s < 62, "הקופים שעל הקורות מגלגלים אבנים במורד המסילה.\nחכו בגומחה עם עששית ואז רוצו לבאה.", 8000);
-    h("junction", s > 101 && s < 106, "העגלה מלאה קורות וגוש בזלת חוסם אותה.\nהקשיבו: מאיזו מנהרה מגיעות החבטות?", 8000);
+    h("junction", s > 101 && s < 106 && S.talked.junction, "שברו את הגוש שתוקע את העגלה באגרוף עוצמה.\nהחבטות מגיעות מהמנהרה הישרה.", 8000);
     h("luigi", s > 106 && s < 116 && !S.switchCount, "גשו ללואיג׳י כדי להחליף מסילה.", 6000);
-    h("dk", s > 124 && !S.rescued, "דונקי קונג מחזיק את הקורה האחרונה מתחת לתקרה הסדוקה.\nהביאו לו את הקורות מהעגלה ושמרו על הקורה שלו.", 8000);
+    h("dk", s > 124 && !S.rescued, "דונקי קונג מחזיק את התקרה הסדוקה. אם יעזוב, היא תקרוס.\nשלחו לו את עגלת הקורות מהצומת, ואל תשברו את הקורה שלו.", 8000);
   }
   function split(name) {
     if (S.splits.some(x => x.name === name)) return;
@@ -1434,12 +1763,12 @@ const BasaltMines = (() => {
   }
   function cameraShot(P) {
     if (S.rescued && S.rescueT < DK_CALL_END) {
-      const f = floorH(LAYOUT.dk.s);
-      const k = smooth(4.55, DK_STRIKE_START, S.rescueT);
-      const pos = worldPos(LAYOUT.cartStop - 3.5, -6.3, f + 3.6)
-        .lerp(worldPos(132.0, -6.4, f + 3.5), k);
-      const look = worldPos(LAYOUT.dk.s - 1.5, -0.8, f + 1.8)
-        .lerp(worldPos(LAYOUT.rubble.s0 - 0.7, 0, f + 2.0), k);
+      // the release from the exit's side, down the gap between the ape and the cart: the post in
+      // front, he and the beam going up, the two watching behind; then a cut to the rubble's blows
+      const f = floorH(LAYOUT.dk.s), fr = floorH(LAYOUT.rubble.s0);
+      const k = S.rescueT >= R_TALK ? 1 : 0;              // a cut, not a pan: a pan would cross his walk
+      const pos = worldPos(133.6, -4.6, f + 3.4).lerp(worldPos(132.0, -6.4, fr + 3.5), k);
+      const look = worldPos(127.2, -0.9, f + 2.2).lerp(worldPos(LAYOUT.rubble.s0 - 0.7, 0, fr + 2.0), k);
       return { pos, look, kind: "rescue" };
     }
     if (S.jr.state === "aim") {
@@ -1484,6 +1813,24 @@ const BasaltMines = (() => {
     get switchStraight() { return S.switchStraight; },
     get jr() { return S.jr.state; },
     get beamWarns() { return S.beamWarns; },
+    // the release and the talks (issue #155)
+    times: { grab: R_GRAB, raise: R_RAISE, tap: R_TAP, lower: R_LOWER, drop: R_DROP, talk: R_TALK, strike: DK_STRIKE_START, strikePeriod: DK_STRIKE_PERIOD },
+    get talked() { return Object.assign({ freed: S.freedTalk === "done" }, S.talked); },
+    get beams() {
+      // each beam's two ends as heights over the floor below them, and the roof there
+      const ends = (m, len) => {
+        m.updateMatrixWorld(true);
+        const dir = new V3(0, 1, 0).applyQuaternion(m.quaternion);
+        return [-1, 1].map(k => {
+          const p = m.position.clone().addScaledVector(dir, k * len / 2), c = coordsOf(p.clone().normalize());
+          return { s: +c.s.toFixed(2), l: +c.l.toFixed(2), overFloor: +(p.length() - R - floorH(c.s)).toFixed(2), underRoof: +(LAYOUT.slab.bottom - (p.length() - R)).toFixed(2) };
+        });
+      };
+      return { post: spareBeam.visible ? ends(spareBeam, spareBeam.geometry.parameters.height) : null,
+        old: ends(dkBeam, OLD_BEAM), cargo: S.cargo.map(m => m.visible), postSolid: !postSolid.gone };
+    },
+    get luigiState() { return S.luigi.state; },
+    heard: false,
     setSwitch(v) { S.switchStraight = !!v; },
     luigiReady() { S.luigi.state = "switch"; },
     models: () => ({ luigi: luigi && luigi.g, dk: dk && dk.g, beetle: beetle && beetle.g, jr: jr && jr.g, monkey: monkeys[0] && monkeys[0].g })

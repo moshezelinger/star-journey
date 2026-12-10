@@ -6,16 +6,17 @@ Basalt Mines replaces the old "Crystal Planet" as the second of four stars. Stor
 
 | s | What | Teaches |
 |---|---|---|
-| 0 | Jungle landing with Luigi. Three thuds from inside the mountain, with dust and a small shake | Someone is knocking: follow the sound |
+| 0 | Jungle landing with Luigi. Three thuds from inside the mountain, with dust and a small shake; after the first three, Luigi and the hero talk (below) | Someone is calling for help: follow the knocks to the mountain |
 | 10 | Power glove shrine | Hold Punch to charge, release to smash |
 | 18..28 | Training yard: three cracked basalt boulders, one with a gold vein (5 coins) | A quick punch bounces off, a power punch breaks |
+| 27.6 | Luigi waits in front of the spur wall and talks with the hero (below), then runs on once it is open | Why break it |
 | 30..35 | Rock spur; three 1.2-unit-deep cracked slabs fill the 8-unit-high gap; one Power Punch each | What to break |
 | 37..52 | Beetle valley: one basalt beetle, armoured in front | Make it miss; hit the cracked back when it is stuck |
 | 50..56, l -10..-19 | Side grotto behind a cracked wall with gold (8 coins) | Leaving the path pays |
 | 57..100 | Mine track climbing 9 units. Monkeys on the beams at s 82 and 99 roll waves of three stones; four alcoves with lanterns | Move from cover to cover |
-| 100..118 | Junction: the beam cart held by a basalt block, Luigi at the switch, two tunnels | Listen where the thuds come from |
+| 100..118 | Junction: the beam cart held by a basalt block, Luigi at the switch, two tunnels; the big ape answers from the straight tunnel (below) | Why he cannot leave, and what he needs |
 | 112 | Switch: straight to DK, right to a dead end (red cross sign) | Walk up to Luigi to switch it |
-| 124..136 | DK's chamber under a cracked, sagging roof; DK holds the last beam | Do not break the beam |
+| 124..136 | DK's chamber under a cracked, sagging roof; DK (s 126.8, l -2, beside the track, facing it) holds the last beam | Do not break the beam |
 | 137 | Rubble that DK clears after the rescue | |
 | 138..162 | Exit tunnel down to daylight | |
 | 165..169 | The young villain at the launch pad aims his brush, laughs and flies off; the gate opens | |
@@ -30,9 +31,30 @@ Checkpoints: `landing` 0, `training` 15, `valley` 37, `mine` 57.5, `junction` 10
 - **Basalt beetle** (`TUNE.beetle`): sees the hero within 14, warns for 0.8 s, charges straight for 1.5 s. If it touches the hero it costs a heart. If it misses, or hits the valley side, it stays stuck for 2.6 s with its cracked back glowing; only a power punch then defeats it (3 coins).
 - **Rolling stones** (`TUNE.rocks`): each monkey throws a wave of three stones across the whole track every 3 s while the hero is in its stretch. Only the alcoves are safe (a double jump also clears one stone). A power punch shatters a stone. A monkey runs off when the hero reaches its beam.
 - **Cart and switch**: a power punch on the block lets the cart roll. Walking up to Luigi throws the switch (a yellow arrow shows the way). On the dead-end branch the cart crashes, then comes back with a new block after 2.6 s. On the straight track it reaches DK and the rescue starts once. A rolling cart knocks the hero aside.
+- **The release** (issue #155, `poseRelease` in `js/basalt-mines.js`, times `R_*` on the rescue clock `S.rescueT`): the cart stops beside DK and the hero runs in to watch from the chamber's mouth, beside Luigi, who holds his lantern out. DK keeps the roof up with one arm and takes the cart's beam on his side with the other (0.7 to 1.5 s), lifts it off the deck and swings it up to stand from floor to roof at `LAYOUT.post` (to 3.0 s; dust falls where it meets the roof), taps it tight twice (to 3.8 s), lowers his own beam (to 4.6 s) and lets it topple onto the floor (5.3 s). The cart's three beams are as long as the chamber is high at the post (`beamLen`), so the post fits exactly; every beam is held by a hand, lies on the cart or the floor, or stands from floor to roof. The post becomes a column the hero cannot walk through (`postSolid`). Then they talk, DK walks to the rubble (2.4 s) and clears it with three blows (issue #100). The rescue shot looks from the exit side down the gap between DK and the cart, then cuts to the rubble (a pan would cross his walk).
 - **Walls**: ground steeper than 1.25 cannot be walked up and is slid down, so the mine walls and the spur cannot be climbed, even slowly. A hidden belt edge at |l| = 46 keeps the hero near the route. The chamber roof is a ceiling.
 - **Camera**: the same follow camera as star 1, with this level's terrain and solids as the floor and the roof, block, rubble and cart as ray colliders. At the junction it backs off so Luigi, the switch, the cart and both tunnels fit in one frame. The rescue and the villain have fixed shots.
 - **Day and night**: the same cycle, aimed over the middle of this route (`dayAxis`). Cracks, gold and lamps glow brighter at night.
+
+## The story in talks (issue #155)
+
+Four scenes through `ctx.talk` (index.html's `talkScene`: bubbles, voices, Next; the world waits), each played once, with the gestures of the brother and the hero (`talk()` in `js/basalt-mines.js`) and the big ape's own arm poses (`apeTalkPose`):
+
+| Where | When | What the player learns |
+|---|---|---|
+| The landing (`mine-landing`) | after the first three knocks (4 s), anywhere before the spur wall (Luigi catches up if the hero ran ahead) | Knocks in threes are someone calling for help, as Luigi signalled with his lantern on star 1; his guess: one of their friends, flung here by the young villain, inside the mountain. Luigi only runs ahead after it |
+| The spur wall (`mine-wall`) | the hero comes within 6 of the wall while it stands | The knocks come from right behind it; the sides are too steep; the glove breaks it, one layer per charged punch (or: go back for the glove) |
+| The junction (`mine-junction`) | s 101.5..112 while Luigi is at the switch | DK answers from the straight tunnel (a voice, no tail on the bubble): the roof cracked, he holds the last beam, if he lets go it falls; he needs a new beam. Luigi sees the cart of beams and the block; the hero breaks the block, Luigi sets the switch |
+| After the release (`mine-freed`) | once his beam lies on the floor | DK thanks them; Luigi's guess was right; the young villain flung him here, cracked the roof and blocked the exit; he went to the launch pad. DK opens the way |
+
+After the three blows DK says "Daylight! Follow me!" and Luigi "Quick, before the little villain runs off!" over the play (`ctx.say`), which leads to the villain at the pad. With `?fx=-drama` each talk becomes one hint with its gist. Frames: `node tools/mines-talk-frames.js <label>` (every line) and `node tools/rescue-frames.js <label>` (the release).
+
+![Every line of the four talks](frames/mines-talk/after.jpg)
+
+The release, before (left column: the rescue shot; right: a high side view) and after:
+
+![The release before](frames/rescue/before.jpg)
+![The release after](frames/rescue/after.jpg)
 
 ## Coins (decision)
 
@@ -68,13 +90,15 @@ Measured in headless Chromium with software rendering (draw calls and triangles;
 | Star 2 junction | 76 | 189 thousand | 179 thousand |
 | Star 2 chamber | 50 | 189 thousand | 178 thousand |
 
+The release (issue #155, `node tools/rescue-frames.js`, same high side view of the chamber on `main` and on the branch): 63 draw calls and 207,860 triangles before, 66 to 67 and 207,874 after (the post he stands, and the brother in view). The release's own shot, which looks down the chamber to the junction: 158 to 159 calls and 253 thousand triangles, inside the budget (350 and 350 thousand). Nothing new is merged or instanced: the post is the cart beam he takes (one box, the kit's geometry), and his old beam is the same mesh as before.
+
 The ground is one fine strip (0.6 units along the route, finer near it across) shaped by the same `terrainH` as the physics; trees, ferns, basalt columns and rail sleepers are instanced; every static part with a shared material is merged (`mergeStatic`). `?fx=-jungle` turns off the trees and ferns. Trees within reach of the walkable belt have a round trunk collider (in buckets along `s`); trees right next to a coin get none.
 
 ## Test hooks and scripts
 
-`window.__dbg.goTo(1)` lands on star 2, `__dbg.powerPunch()` throws a charged punch, `__dbg.BasaltMines.debug` exposes the layout, terrain, breakables, beetle, stones, cart, switch, coins, rescue and villain state.
+`window.__dbg.goTo(1)` lands on star 2, `__dbg.powerPunch()` throws a charged punch, `__dbg.BasaltMines.debug` exposes the talks heard (`talked`; set `heard = true` to count them as heard after a reset), the release times (`times`) and the beams' ends (`beams`), the layout, terrain, breakables, beetle, stones, cart, switch, coins, rescue and villain state.
 
-- `node tools/mines-check.js`: glove, quick and power punch on cracked rock, gold coins, the three-layer spur wall (one slab per charged release, progress message and visual change, blocked until the third hit, restoration on reset), walls that cannot be climbed, beetle armour and the stuck back, beetle charge and sidestep, stones on the track and safety in an alcove, the monkey running off, the cart block, wrong switch and retry, Luigi's switch, the warning at DK's beam, the rescue (once), DK clearing the rubble, the exit tunnel, the villain at the pad, the gate, the paint hit during the flight, and the camera at 32 spot and angle combinations. `--shots` writes `tools/out/mines-wall.png`, `mines-rescue.png` and `mines-gate.png`.
+- `node tools/mines-check.js`: the three talks on the way (each once, with its lines; Luigi waits for the first and at the wall), glove, quick and power punch on cracked rock, gold coins, the three-layer spur wall (one slab per charged release, progress message and visual change, blocked until the third hit, restoration on reset), walls that cannot be climbed, beetle armour and the stuck back, beetle charge and sidestep, stones on the track and safety in an alcove, the monkey running off, the cart block, wrong switch and retry, Luigi's switch, the warning at DK's beam, the rescue (once), the release (the post from floor to roof, the old beam on the floor, one beam gone from the cart) and the talk after it, DK clearing the rubble, the exit tunnel, the villain at the pad, the gate, the paint hit during the flight, and the camera at 32 spot and angle combinations. `--shots` writes `tools/out/mines-wall.png`, `mines-rescue.png` and `mines-gate.png`.
 
 ## What was verified, and how
 

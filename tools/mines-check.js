@@ -21,6 +21,50 @@ const H = require("./harness");
   });
   c.ok("lands on Basalt Mines without the power punch", r.planet === "Basalt Mines" && r.hasPower === false && Math.abs(r.h) < 0.1, r);
 
+  // ---------- the story told in talks (issue #155) ----------
+  // every line said in a bubble is recorded; the checks read each line at once (__dbg.autoTalk)
+  await ev(() => {
+    window.__said = [];
+    const say = Dialogue.say;
+    Dialogue.say = function (who, text) { window.__said.push({ who, text, scene: Drama.id }); return say.apply(this, arguments); };
+  });
+  const lines = id => ev(id => window.__said.filter(x => x.scene === id).map(x => x.who), id);
+  r = await ev(() => {
+    const d = window.__dbg, bm = d.BasaltMines.debug;
+    d.BasaltMines.reset(); d.place(0, 0, 0.05);
+    const before = [];
+    for (let i = 0; i < 60 * 6 && !bm.talked.landing; i++) { d.step(1); before.push(bm.luigiState); }
+    for (let i = 0; i < 60 * 3 && Drama.locked; i++) d.step(1);
+    d.step(30);
+    return { talked: bm.talked.landing, waited: before.every(x => x === "landing"), after: bm.luigiState };
+  });
+  let who = await lines("mine-landing");
+  c.ok("landing: the brother and the hero talk about the knocks before he runs ahead",
+    r.talked && r.waited && r.after === "run" && who.length === 6 && who.includes("brother") && who.includes("hero"), { r, who });
+  r = await ev(() => {
+    const d = window.__dbg, bm = d.BasaltMines.debug;
+    d.P.hasPower = true;
+    d.place(bm.layout.spur.wallS - 7, 0, 0.05);
+    for (let i = 0; i < 60 * 2 && !bm.talked.wall; i++) d.step(1);
+    for (let i = 0; i < 60 * 3 && Drama.locked; i++) d.step(1);
+    return { talked: bm.talked.wall, luigi: bm.luigiState };
+  });
+  who = await lines("mine-wall");
+  c.ok("spur wall: the brother waits there and says why it must be broken", r.talked && r.luigi === "wall" && who.length === 6, { r, who });
+  r = await ev(() => {
+    const d = window.__dbg, bm = d.BasaltMines.debug;
+    bm.luigiReady();
+    d.place(103, 0, 9.05, true);
+    for (let i = 0; i < 60 * 2 && !bm.talked.junction; i++) d.step(1);
+    for (let i = 0; i < 60 * 3 && Drama.locked; i++) d.step(1);
+    return { talked: bm.talked.junction };
+  });
+  who = await lines("mine-junction");
+  c.ok("junction: the big ape answers from the tunnel and says what he needs",
+    r.talked && who.length === 10 && who.filter(w => w === "ape").length === 3, { r, who });
+  // the other checks below test the route itself: the three talks count as heard
+  await ev(() => { const bm = window.__dbg.BasaltMines.debug; bm.heard = true; window.__dbg.BasaltMines.reset(); });
+
   // ---------- power glove and cracked rock ----------
   r = await ev(() => {
     const d = window.__dbg, bm = d.BasaltMines.debug;
@@ -223,7 +267,8 @@ const H = require("./harness");
   r = await ev(() => {
     const d = window.__dbg, bm = d.BasaltMines.debug;
     d.health = 3; d.setInvuln(0);
-    d.place(128.6, 0, bm.floorH(128.6) + 0.05); d.step(10); d.powerPunch(); d.step(30);
+    const D = bm.layout.dk;                           // in front of him, by the track
+    d.place(D.s - 1, D.l + 2.3, bm.floorH(D.s - 1) + 0.05); d.step(10); d.powerPunch(); d.step(30);
     return { warns: bm.beamWarns, rescued: bm.rescued, health: d.health };
   });
   c.ok("punching DK's beam shakes the roof and warns, nothing breaks", r.warns >= 1 && !r.rescued && r.health === 3, r);
@@ -274,7 +319,7 @@ const H = require("./harness");
   for (let hit = 1; hit <= 3; hit++) {
     await ev(target => {
       const d=window.__dbg, bm=d.BasaltMines.debug;
-      const wind=5.7+(target-1+0.34)*1.15;
+      const T=bm.times, wind=T.strike+(target-1+0.34)*T.strikePeriod;
       for(let i=0;i<720 && bm.state.rescueT<wind;i++) d.step(1);
     },hit);
     skinSamples.push(await skinProbe());
@@ -290,7 +335,7 @@ const H = require("./harness");
   r = Object.assign(r, await ev(() => {
     const d = window.__dbg, bm = d.BasaltMines.debug;
     for (let i = 0; i < 60 * 5 && (bm.state.dk.state === "holding" || Drama.locked); i++) d.step(1);
-    return { rubbleGone: !bm.rubble.blocked && bm.rubble.rocks === 0, dk: bm.state.dk.state };
+    return { rubbleGone: !bm.rubble.blocked && bm.rubble.rocks === 0, dk: bm.state.dk.state, beams: bm.beams };
   }));
   c.ok("right switch: the cart reaches DK and the rescue starts", r.arrived && r.count === 1, r);
   c.ok("rescue uses the chamber framing", r.shot === "rescue", r);
@@ -305,6 +350,11 @@ const H = require("./harness");
   c.ok("Detached rocks remain moving at impact and elbows extend", r.strikes.slice(1).every(x => x.moving >= 3 && x.elbows.some(a => a < 0.25)), r.strikes);
   if (!process.argv.includes("--code-models")) c.ok("DK GLB has finite posed geometry and no extreme triangle stretching", skinSamples.every(x => x.meshes > 0 && x.edges > 0 && x.invalid === 0 && x.maxRatio < 5), skinSamples);
   c.ok("DK clears the rubble and walks out", r.rubbleGone && (r.dk === "walk" || r.dk === "waiting"), r);
+  who = await lines("mine-freed");
+  c.ok("after the release the three of them talk", who.length === 6 && ["ape", "hero", "brother"].every(w => who.includes(w)), who);
+  c.ok("release: the post stands from floor to roof, his old beam lies on the floor, the cart is one beam short",
+    r.beams.post && r.beams.post.every(e => Math.abs(e.overFloor) < 0.05 || Math.abs(e.underRoof) < 0.05) &&
+    r.beams.old.every(e => Math.abs(e.overFloor - 0.23) < 0.08) && r.beams.cargo.filter(Boolean).length === 2 && r.beams.postSolid, r.beams);
 
   r = await ev(() => {
     const d = window.__dbg, bm = d.BasaltMines.debug;
