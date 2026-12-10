@@ -324,7 +324,7 @@ const WindGardens = (() => {
   const S = {}; // runtime state, rebuilt by reset()
   const colliders = [];  // meshes the camera must not hide Mario behind
   let group = null, planet = null, H = null, env = null;
-  let flags = [], blades = [], ladderRungMaterial = null, lever = null, luigi = null, cart = null, beam = null, lanternGlow = null;
+  let flags = [], blades = [], ladderRungMaterial = null, lever = null, luigi = null, cart = null, beam = null, lanternGlow = null, lanternHalo = null, lampPool = null;
   let crateMesh = null, goomba = null, koopa = null, punchHint = null, dummy = null, dummyBase = null;
 
   // Shared kit (issue #5): identical parts share one geometry, and parts of one plain colour share
@@ -444,10 +444,11 @@ const WindGardens = (() => {
   // level's, it grows at night and flashes with the signal
   function makeLuigi() {
     const b = Characters.brother({ height: 2.1, lantern: true });
-    lanternGlow = new THREE.Mesh(new THREE.SphereGeometry(1.6, 14, 10),
-      new THREE.MeshBasicMaterial({ color: 0xfff0b0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
-    b.lantern.add(lanternGlow);
-    lanternGlow.position.copy(b.bulb.position);
+    // the light of the lantern (issue #156, round 2): a hot core and a wide warm halo, soft
+    // sprites on the shared glow texture (no extra light: docs/performance-rules.md, rule 5)
+    lanternGlow = glowSprite(0xfff2c0, 1.1);
+    lanternHalo = glowSprite(0xffb050, 7);
+    for (const sp of [lanternGlow, lanternHalo]) { b.lantern.add(sp); sp.position.copy(b.bulb.position); }
     b.g.scale.setScalar(1.15);
     return b;
   }
@@ -733,23 +734,73 @@ const WindGardens = (() => {
     group.add(m);
   }
 
+  // ---------- soft light (issue #156, round 2) ----------
+  // One small canvas texture, a round falloff with a hot centre, shared by every glow on the star:
+  // the marker halos, the lantern and the pool of light on the balcony. Additive, no depth write,
+  // no fog (a light seen from far keeps its colour), so it reads as light and not as a ball.
+  let glowTex = null;
+  function glowTexture() {
+    if (glowTex) return glowTex;
+    const c = document.createElement("canvas"); c.width = c.height = 64;
+    const x = c.getContext("2d"), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    [[0, 1], [0.12, 0.75], [0.3, 0.32], [0.55, 0.1], [0.8, 0.025], [1, 0]].forEach(([k, a]) => g.addColorStop(k, "rgba(255,255,255," + a + ")"));
+    x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+    glowTex = new THREE.CanvasTexture(c);
+    return glowTex;
+  }
+  const glowMat = (color, o) => Object.assign(new THREE.SpriteMaterial({ map: glowTexture(), color, transparent: true, opacity: 0,
+    blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), o || {});
+  function glowSprite(color, size) { const sp = new THREE.Sprite(glowMat(color)); sp.scale.set(size, size, 1); sp.userData.size = size; sp.userData.noCast = true; return sp; }
+  // the signal beam: a cone, narrow at the lantern, that fades as it climbs and is soft at its
+  // edges (brightest where the view crosses the middle of the cone)
+  function makeSoftBeam(color, height) {
+    const geo = new THREE.CylinderGeometry(3.2, 0.3, height, 16, 1, true);
+    geo.translate(0, height / 2, 0);
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { uColor: { value: new THREE.Color(color) }, uOpacity: { value: 0 }, uHeight: { value: height } },
+      vertexShader: [
+        "varying float vY; varying float vEdge;",
+        "uniform float uHeight;",
+        "void main(){",
+        "  vY = position.y / uHeight;",
+        "  vec4 mv = modelViewMatrix * vec4(position, 1.0);",
+        "  vec3 n = normalize(normalMatrix * normal);",
+        "  vEdge = abs(dot(n, normalize(-mv.xyz)));",
+        "  gl_Position = projectionMatrix * mv;",
+        "}"].join("\n"),
+      fragmentShader: [
+        "varying float vY; varying float vEdge;",
+        "uniform vec3 uColor; uniform float uOpacity;",
+        "void main(){",
+        "  float fade = pow(1.0 - clamp(vY, 0.0, 1.0), 1.1);",
+        "  float base = 1.0 + 1.6 * exp(-vY * 30.0);",
+        "  float a = uOpacity * fade * base * mix(0.25, 1.0, vEdge * vEdge);",
+        "  gl_FragColor = vec4(uColor * a, a);",
+        "}"].join("\n"),
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+    });
+    const m = new THREE.Mesh(geo, mat);
+    m.userData.noCast = true;
+    return m;
+  }
+
   // ---------- small lights that mark edges, brighter as night falls ----------
   const markers = [];
   let markerMat = null, markerHalo = null;
+  // Each marker is a post (kit, merged) and a bulb. The bulbs are one instanced mesh and their halos
+  // one set of points on the soft glow texture (issue #156, round 2: was a sphere each, 2 draw calls a marker).
   function addMarker(s, l, h, post) {
     const g = new THREE.Group();
     if (post) add(g, cyl(0.07, 0.09, post, 6, 0x5a4030), 0, post / 2, 0);
-    add(g, new THREE.Mesh(markerGeo, markerMat), 0, (post || 0) + 0.12, 0);
-    add(g, new THREE.Mesh(haloGeo, markerHalo), 0, (post || 0) + 0.12, 0);
     group.add(put(g, s, l, h));
-    markers.push(g);
+    markers.push(localPos(s, l, (h || 0) + (post || 0) + 0.12));
   }
-  let markerGeo = null, haloGeo = null;
+  let markerGeo = null;
   function buildMarkers() {
     markerGeo = new THREE.SphereGeometry(0.2, 10, 8);
-    haloGeo = new THREE.SphereGeometry(0.8, 10, 8);
     markerMat = new THREE.MeshStandardMaterial({ color: 0xffe6a8, emissive: 0xffb848, emissiveIntensity: 0.4, roughness: 0.4 });
-    markerHalo = new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+    markerHalo = new THREE.PointsMaterial({ color: 0xffc870, map: glowTexture(), size: 3.4, sizeAttenuation: true, transparent: true, opacity: 0,
+      blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
     const bh = bridgeHalf + 0.05;
     // the two edges of each gap, at the plank's own lateral centre on that side, and both ends of the bridge
     for (const g of gaps) for (const sx of [-1, 1]) {
@@ -768,6 +819,15 @@ const WindGardens = (() => {
     addMarker(bal.s0 + 0.2, bal.l1 - 0.2, bal.top + 1.2, 0);
     addMarker(bal.s0 + 0.2, bal.l0 + 0.2, bal.top + 1.2, 0);
     addMarker(LAYOUT.lever.s, LAYOUT.lever.l + 1.2, 0, 1.0);
+    const bulbs = new THREE.InstancedMesh(markerGeo, markerMat, markers.length);
+    const m4 = new THREE.Matrix4();
+    markers.forEach((p, i) => bulbs.setMatrixAt(i, m4.makeTranslation(p.x, p.y, p.z)));
+    bulbs.instanceMatrix.needsUpdate = true;
+    bulbs.castShadow = false;
+    group.add(bulbs);
+    const halos = new THREE.Points(new THREE.BufferGeometry().setFromPoints(markers), markerHalo);
+    halos.frustumCulled = false;
+    group.add(halos);
   }
 
   // ---------- light-coloured stones along the path edges: the route reads in greyscale too ----------
@@ -1192,10 +1252,16 @@ const WindGardens = (() => {
     luigi.model = withModel("luigi", luigi.g, [luigi.lantern], { height: Models.REGISTRY.luigi.height / 1.15 });
     group.add(put(luigi.g, LUIGI_SPOT.s, LUIGI_SPOT.l, bal.top));
     luigi.base = luigi.g.quaternion.clone();
-    beam = H.makeBeam(0xfff0b0, 90);
-    beam.material.opacity = 0;
-    beam.scale.set(2.5, 1, 2.5);
-    group.add(put(beam, LUIGI_SPOT.s, LUIGI_SPOT.l, bal.top));
+    beam = makeSoftBeam(0xffe8a8, 90);
+    group.add(put(beam, LUIGI_SPOT.s, LUIGI_SPOT.l, bal.top + 1.6));
+    // the lantern's warm pool on the deck, as large as the deck allows (it is drawn over whatever
+    // is behind it, so it must not hang past the planks)
+    if (FX.lampLight) {
+      lampPool = new THREE.Mesh(new THREE.PlaneGeometry(bal.l1 - bal.l0 - 3, bal.s1 - bal.s0 - 0.3).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ map: glowTexture(), color: 0xffb860, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+      lampPool.userData.noCast = true;
+      group.add(put(lampPool, (bal.s0 + bal.s1) / 2, (bal.l0 + bal.l1) / 2 + 1.5, bal.top + 0.04));
+    }
 
     cart = makeCart();
     group.add(put(cart, LAYOUT.cart.s + 25, LAYOUT.cart.l, 0));
@@ -1778,9 +1844,17 @@ const WindGardens = (() => {
     const on = !S.lampSteady && (ph < 1.0 || (ph > 1.5 && ph < 1.8) || (ph > 2.2 && ph < 2.5));
     const lit = S.rescued || S.lampSteady ? 0.25 : (on ? 1 : 0);
     const night = (GameShared.sky && GameShared.sky.night) || 0;   // the signal is at its best in the dark
-    beam.material.opacity += ((on && !S.rescued ? 0.55 + 0.35 * night : (S.rescued ? 0.08 : 0)) - beam.material.opacity) * 0.35;
-    lanternGlow.material.opacity += (lit * (0.7 + 0.3 * night) - lanternGlow.material.opacity) * 0.4;
-    lanternGlow.scale.setScalar(S.lampSteady && !S.rescued ? 0.45 : 1 + 0.8 * night);   // held low: a small glow round the hand
+    const ease = (m, goal, k) => { m.opacity += (goal - m.opacity) * k; };
+    const bu = beam.material.uniforms.uOpacity;
+    bu.value += ((on && !S.rescued ? 0.55 + 0.45 * night : (S.rescued ? 0.05 : 0)) - bu.value) * 0.35;
+    // between the flashes the flame still burns: a faint glow stays (0.12), so the lamp never goes black
+    const glow = Math.max(lit, S.rescued ? 0 : 0.12);
+    ease(lanternGlow.material, glow * (0.75 + 0.25 * night), 0.4);
+    const held = S.lampSteady && !S.rescued;
+    const halo = lanternHalo.userData.size * (held ? 0.55 : 0.7 + 0.5 * night);
+    lanternHalo.scale.set(halo, halo, 1);
+    ease(lanternHalo.material, Math.min(1, glow * (0.45 + 0.55 * night) * (held ? 1.8 : 1)), 0.4);
+    if (lampPool) ease(lampPool.material, S.rescued && S.rescueT > 3 ? 0 : glow * (0.4 + 0.6 * night), 0.4);
     luigi.bulb.material.opacity = 0.35 + lit * 0.65;
   }
 
@@ -1969,7 +2043,7 @@ const WindGardens = (() => {
   // night: markers, tower windows, the koopa's ring and the ladder brighten as the light goes
   function updateNight() {
     const night = (GameShared.sky && GameShared.sky.night) || 0;
-    if (markerMat) { markerMat.emissiveIntensity = 0.4 + 1.6 * night; markerHalo.opacity = 0.04 + 0.4 * night; }
+    if (markerMat) { markerMat.emissiveIntensity = 0.4 + 1.6 * night; markerHalo.opacity = 0.08 + 0.8 * night; }
     if (windowMat) windowMat.emissiveIntensity = 0.1 + 1.3 * night;
     if (pathMat) pathMat.emissiveIntensity = 0.16 * night;      // the route stays a lighter band in the dark
     if (koopa && koopa.ring) koopa.ring.material.opacity = Math.min(1, koopa.shadow.material.opacity * (0.25 + 1.8 * night));

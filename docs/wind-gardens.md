@@ -54,6 +54,17 @@ A journey now starts at night (`TUNE.day.startAngle`, -175: just past midnight),
 - The lantern keeps its own clock (`S.lampT`) so it goes on blinking during the talks.
 - The mechanics checks skip the talks (`__dbg.noLevelTalks`, set by `tools/harness.js` unless `levelTalks: true`). `node tools/wind-talk-frames.js <label>` reads both talks line by line and writes `docs/frames/wind-talk/<label>.jpg`.
 
+## Night lights (issue #156, round 2)
+
+No extra light source (`docs/performance-rules.md`, rule 5): every light here is a soft additive glow on one shared 64×64 canvas texture (`glowTexture()` in `js/wind-gardens.js`), with no depth write and no fog.
+
+- **The lantern:** a hot core and a wide warm halo (two sprites on the lantern, `lanternGlow`, `lanternHalo`) instead of a faceted sphere. Between the flashes a faint glow stays, so the flame never goes black. Once Luigi has seen Mario the halo stays small and steady.
+- **The signal beam:** `makeSoftBeam`, a cone narrow at the lantern and wide at the top, that fades as it climbs, is brighter right over the lantern and soft at its edges (a small shader), instead of the flat white pillar.
+- **A pool of light** on the balcony deck around Luigi that blinks with the signal (`lampPool`, `?fx=-lampLight`), as large as the deck allows so it never hangs in the air.
+- **The edge markers:** the bulbs are one instanced mesh and the halos one set of points on the glow texture (were two spheres a marker, 54 draw calls). The halos were hard, see-through discs at night.
+
+Measured with `node tools/night-light-frames.js <label>` (fixed cameras at night, `docs/frames/night-light/before.jpg` and `after.jpg`): draw calls at the landing 265 → 215, on the bridge 193 → 163, at the mill and the balcony unchanged (146 to 148); triangles within 4 thousand either way.
+
 ## Mechanics (#4)
 
 - Double jump: one extra jump in the air, restored on landing, with a 0.1 s coyote window after walking off an edge.

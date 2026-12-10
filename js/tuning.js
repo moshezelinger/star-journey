@@ -108,7 +108,7 @@ const TUNE = (() => {
    biomes (deserts, mountains and plains off the route on the three green stars, js/biomes.js), water (their streams and lakes) and volcano (the Furnace Moon volcano).
    Existing flags: clouds (Wind Gardens), bossSky (Furnace Moon battle sky), footprints, dust (soft dust under the feet, js/dust.js), day, cosmos, canyon, windmill, markers, islands, stones, path, shadows, sky, merge, grain, sceneryGrain, relief (the grain catches light and shade, js/grain.js), jungle (star 2 trees and ferns, star 3 trees, star 4 rocks), islands (star 1 islands, star 4 volcanoes and citadel). */
 const FX = (() => {
-  const fx = { clouds: true, footprints: true, dust: true, day: true, cosmos: true, canyon: true, windmill: true, markers: true, islands: true, stones: true, path: true, shadows: true, sky: true, merge: true, grain: true, sceneryGrain: true, relief: true, jungle: true, drama: true, reactions: true,
+  const fx = { clouds: true, footprints: true, dust: true, day: true, cosmos: true, canyon: true, windmill: true, markers: true, lampLight: true, islands: true, stones: true, path: true, shadows: true, sky: true, merge: true, grain: true, sceneryGrain: true, relief: true, jungle: true, drama: true, reactions: true,
     ripples: true, embers: true, debris: true, streaks: true, fireflies: true, trail: true, punchStreaks: true, punchFlash: true, bossSky: true, slowmo: true, flame: true, asteroidTexture: true,
     biomes: true, water: true, volcano: true, swampMist: true };
   try {
