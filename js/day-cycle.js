@@ -17,7 +17,7 @@
    over the middle of the route, interpolated between the key frames below.
    The length, the speed curve and the night darkness live in js/tuning.js.
    Time only advances in updatePlaying, so a paused game pauses the cycle;
-   reset() returns to morning.
+   reset() returns to the start moment (TUNE.day.startAngle: night, for the landing on star 1).
    ============================================================ */
 const DayCycle = (() => {
   const V3 = THREE.Vector3;
@@ -41,8 +41,12 @@ const DayCycle = (() => {
   // the speed curve: x is the sun angle from noon on a uniform clock, f(x) the shown angle.
   // f'(x) = 1 - k cos x: slow around noon, fast around midnight. k = TUNE.day.morningHold.
   const warp = (x, k) => x - k * Math.sin(x);
-  function startX(k) {                       // uniform-clock angle that shows the start elevation
-    const target = -(90 - START_ELEV) * Math.PI / 180;
+  // A journey starts at TUNE.day.startAngle (degrees from noon, -180 to 180): -175, just past midnight, so the hero lands
+  // on star 1 in the dark and sees his brother's lantern from far away (the landing talk); the
+  // night passes quickly (morningHold) and the sun comes up about a minute into the play.
+  function startX(k) {                       // uniform-clock angle that shows the start moment
+    const a = TUNE.day.startAngle !== undefined ? TUNE.day.startAngle : -(90 - START_ELEV);
+    const target = a * Math.PI / 180;
     let x = target;
     for (let i = 0; i < 20; i++) x -= (warp(x, k) - target) / (1 - k * Math.cos(x));
     return x;
