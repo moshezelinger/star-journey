@@ -81,7 +81,8 @@ const TUNE_DEFAULTS = {
   },
   day: {
     length: 300,       // seconds for a full day and night (5 minutes)
-    startPhase: 0.0,   // fraction of a full cycle to skip at the start (0 = morning)
+    startPhase: 0.0,   // fraction of a full cycle to skip at the start (0 = startAngle below)
+    startAngle: -175,  // where a new journey starts, sun degrees from noon (-60 morning, 0 noon, 92 dusk, ±180 midnight): night, so the lantern shows from the landing
     morningHold: 0.35, // 0..0.9: how much the cycle lingers in daylight (0 = constant speed)
     nightDarkness: 0.78, // 0..1: how dark the night gets (1 = darkest allowed)
     minAmbient: 0.34   // lowest hemisphere light intensity, keeps the route readable at night
@@ -115,7 +116,7 @@ const TUNE = (() => {
    biomes (deserts, mountains and plains off the route on the three green stars, js/biomes.js), water (their streams and lakes) and volcano (the Furnace Moon volcano).
    Existing flags: clouds (Wind Gardens), bossSky (Furnace Moon battle sky), footprints, dust (soft dust under the feet, js/dust.js), day, cosmos, canyon, windmill, markers, islands, stones, path, shadows, sky, merge, grain, sceneryGrain, relief (the grain catches light and shade, js/grain.js), jungle (star 2 trees and ferns, star 3 trees, star 4 rocks), islands (star 1 islands, star 4 volcanoes and citadel). */
 const FX = (() => {
-  const fx = { clouds: true, footprints: true, dust: true, day: true, cosmos: true, canyon: true, windmill: true, markers: true, islands: true, stones: true, path: true, shadows: true, sky: true, merge: true, grain: true, sceneryGrain: true, relief: true, jungle: true, drama: true, reactions: true,
+  const fx = { clouds: true, footprints: true, dust: true, day: true, cosmos: true, canyon: true, windmill: true, markers: true, lampLight: true, islands: true, stones: true, path: true, shadows: true, sky: true, merge: true, grain: true, sceneryGrain: true, relief: true, jungle: true, drama: true, reactions: true,
     ripples: true, embers: true, debris: true, streaks: true, fireflies: true, trail: true, punchStreaks: true, punchFlash: true, bossSky: true, slowmo: true, flame: true, asteroidTexture: true,
     biomes: true, water: true, volcano: true, swampMist: true };
   try {
