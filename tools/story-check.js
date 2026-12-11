@@ -255,12 +255,12 @@ const H = require("./harness");
   });
   const plan = kind => ev(kind => { const S = window.__dbg.Story.debug;
     const beats = S.LINES[kind].map(l => ({ at: l[0], who: l[1], text: l[2] })).concat(S.NARRATION[kind].map(n => ({ at: n[0], who: "narrator", heading: n[1], text: n[2] }))).sort((x, y) => x.at - y.at);
-    return { beats, VOICE: S.VOICE }; }, kind);
+    return { beats, VOICE: S.VOICE, tone: beats.map(b => S.tone(b.who, b.text)) }; }, kind);
   const judge = (kind, w, p) => {
     c.ok(kind + ": every text comes, in order (" + p.beats.length + ")", w.seen.map(x => x.text).join("|") === p.beats.map(b => b.text).join("|"), w.seen.map(x => x.text));
     const loose = w.seen.filter(x => !x.held || !x.button || x.buttonStays);
     c.ok(kind + ": at each text the scene waits for Next, with the Next button showing", loose.length === 0, loose);
-    const wrong = p.beats.filter((b, i) => { const x = w.said[i], v = p.VOICE[b.who]; return !x || x.text !== b.text || x.lang !== "he-IL" || Math.abs(x.pitch - v.pitch) > 1e-3 || Math.abs(x.rate - v.rate) > 1e-3; });   // the browser keeps them as 32-bit numbers
+    const wrong = p.beats.filter((b, i) => { const x = w.said[i], v = p.tone[i]; return !x || x.text !== b.text || x.lang !== "he-IL" || Math.abs(x.pitch - v.pitch) > 1e-3 || Math.abs(x.rate - v.rate) > 1e-3; });   // the browser keeps them as 32-bit numbers
     c.ok(kind + ": each text is said aloud in Hebrew in its speaker's voice", wrong.length === 0 && w.said.length === p.beats.length, { wrong, said: w.said.length });
     const narr = p.beats.filter(b => b.who === "narrator");
     c.ok(kind + ": each narrator sentence shows in the story card", narr.every(b => w.cards.some(k => k.heading === b.heading && k.text === b.text)), w.cards);
@@ -273,6 +273,26 @@ const H = require("./harness");
   judge("homecoming", await gates(), await plan("ending"));
   r = await ev(() => { const V = window.__dbg.Story.debug.VOICE; const k = Object.values(V).map(v => v.pitch + "/" + v.rate); return { n: k.length, distinct: new Set(k).size, V }; });
   c.ok("each speaker has his own voice (pitch and speed)", r.n === r.distinct && r.n === 9, r);   // with Bowser's for star 4's talks (issue #117) and his small voice (issue #149)
+  // human, not robotic (Moshe 11.12): pitch in the range where speech engines still sound like people,
+  // a natural voice first and a man's voice for the men, and each line its own tone
+  r = await ev(() => { const S = window.__dbg.Story.debug, V = S.VOICE;
+    const lines = S.LINES.intro.concat(S.LINES.ending).map(l => S.tone(l[1], l[2]).pitch);
+    const sy = window.speechSynthesis, keep = sy.getVoices;
+    sy.getVoices = () => [{ name: "Microsoft Asaf - Hebrew (Israel)", lang: "he-IL", localService: true }, { name: "Microsoft Avri Online (Natural) - Hebrew (Israel)", lang: "he-IL", localService: false },
+      { name: "Microsoft Hila Online (Natural) - Hebrew (Israel)", lang: "he-IL", localService: false }, { name: "Google US English", lang: "en-US", localService: false }];
+    const pickOf = who => S.Voices.voiceFor(who);
+    const picked = { hero: pickOf("hero"), bowser: pickOf("bowser"), toad: pickOf("toad"), dino: pickOf("dino") };
+    sy.getVoices = keep; S.Voices.forget();                 // back to the fake's empty list: real utterances refuse a made-up voice
+    return { range: Object.values(V).every(v => v.pitch >= 0.6 && v.pitch <= 1.5) && lines.every(p => p >= 0.5 && p <= 1.6), picked,
+      shout: S.tone("hero", "קדימה!").pitch > S.tone("hero", "קדימה").pitch, same: S.tone("hero", "שלום") .pitch === S.tone("hero", "שלום").pitch,
+      varied: new Set(S.LINES.intro.filter(l => l[1] === "hero").map(l => S.tone("hero", l[2]).pitch.toFixed(3))).size > 1 }; });
+  c.ok("every speaker's pitch stays between 0.6 and 1.5 (no stretched robot voice)", r.range, r);
+  c.ok("a natural voice first, a man's for the hero and Bowser, a woman's raised for Toad and Yoshi", /Avri/.test(r.picked.hero) && /Avri/.test(r.picked.bowser) && /Hila/.test(r.picked.toad) && /Hila/.test(r.picked.dino), r.picked);
+  c.ok("each line gets its own tone: a shout higher, the same line always alike, lines of one speaker differ", r.shout && r.same && r.varied, r);
+  r = await ev(() => { const D = window.__dbg.Dialogue.debug, line = "אחי, אני כאן! שמעת אותי?";
+    const k = [...line].filter(ch => /\p{L}/u.test(ch)).map((ch, n) => JSON.stringify(D.soundOf(ch, n)));
+    return { letters: k.length, kinds: new Set(k).size, hiss: k.filter(x => x.includes("hiss")).length }; });
+  c.ok("the typing sounds of a Hebrew line vary letter by letter, with hisses for ש and the like", r.kinds >= 5 && r.hiss >= 2, r);
 
   // Next while a line is still typing shows it in full; a tap is Next, not a skip; the Next button
   r = await ev(() => { const d = window.__dbg; goToMenu(); startGame(); for (let i = 0; i < 60 * 12 && !(d.Story.debug.gate && d.Story.debug.gate.who === "brother"); i++) { if (d.Story.waiting) d.Story.next(); d.step(1); }
