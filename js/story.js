@@ -189,26 +189,58 @@ const Story = (() => {
   // line is said aloud by the browser's built-in speech (speechSynthesis, no files), each speaker at
   // his own pitch and speed. Silent with the game's Sound off; stopped by Next or a skip. Where the
   // browser cannot speak, the bubbles keep their typing beeps in each voice (js/dialogue.js).
+  // Human, not robotic (Moshe 11.12): each speaker takes the best voice the browser has for him
+  // (a natural, neural voice first; a man's voice for the men, a woman's, raised, for the small
+  // ones), pitch stays in the range where speech engines still sound like people (0.6 to 1.5:
+  // the deep ones get depth from a man's voice and a slow pace, not from a stretched pitch), and
+  // each line gets its own tone: a shout a bit higher and quicker, a question a bit higher.
+  // sex: "m" a man's voice, "f" a woman's (raised by pitch: a child or a small creature)
   const VOICE = {
-    narrator: { pitch: 1.0,  rate: 0.85 },
-    hero:     { pitch: 1.15, rate: 1.0 },
-    brother:  { pitch: 0.85, rate: 0.92 },
-    toad:     { pitch: 1.85, rate: 1.15 },
-    dino:     { pitch: 2.0,  rate: 1.25 },
-    ape:      { pitch: 0.3,  rate: 0.8 },
-    jr:       { pitch: 1.45, rate: 1.1 },
-    bowser:   { pitch: 0.1,  rate: 0.78 },     // star 4's talking scenes (issue #117), through index.html's talkScene
-    bowserSmall: { pitch: 1.2, rate: 1.05 }    // the same Bowser shrunk by the lava (issue #149)
+    narrator: { pitch: 1.0,  rate: 0.9,  sex: "m" },
+    hero:     { pitch: 1.1,  rate: 1.02, sex: "m" },
+    brother:  { pitch: 0.92, rate: 0.95, sex: "m" },
+    toad:     { pitch: 1.35, rate: 1.08, sex: "f" },
+    dino:     { pitch: 1.5,  rate: 1.12, sex: "f" },
+    ape:      { pitch: 0.7,  rate: 0.86, sex: "m" },
+    jr:       { pitch: 1.25, rate: 1.05, sex: "f" },
+    bowser:   { pitch: 0.6,  rate: 0.82, sex: "m" },     // star 4's talking scenes (issue #117), through index.html's talkScene
+    bowserSmall: { pitch: 1.2, rate: 1.0, sex: "m" }     // the same Bowser shrunk by the lava (issue #149)
   };
+  // the Hebrew voices that browsers ship, by name: men and women
+  const MEN = /asaf|avri|david|male|גבר/i, WOMEN = /hila|carmit|female|אישה/i, NATURAL = /natural|neural|online|premium|enhanced|wavenet/i;
+  // how well voice v suits a speaker of sex: a natural voice counts most, then the right sex, then a local one (no network)
+  function voiceScore(v, sex) {
+    let s = NATURAL.test(v.name) ? 4 : 0;
+    const m = MEN.test(v.name), w = WOMEN.test(v.name);
+    if ((sex === "m" && m) || (sex === "f" && w)) s += 2; else if (m || w) s -= 1;
+    if (v.localService) s += 0.5;
+    return s;
+  }
+  // the pitch and speed of one line: a shout a bit higher and quicker, a question a bit higher at the
+  // same pace, a trailing "..." slower; and a small fixed drift from the text itself, so no two lines
+  // of a speaker sound copied. The same line always gets the same tone (the checks compare it).
+  function tone(who, text) {
+    const o = VOICE[who] || VOICE.narrator;
+    let h = 0;
+    for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) >>> 0;
+    const drift = ((h % 1000) / 1000 - 0.5) * 0.06;            // -3% to +3%
+    let pitch = o.pitch * (1 + drift), rate = o.rate * (1 - drift * 0.5);
+    if (/!\W*$/.test(text)) { pitch *= 1.06; rate *= 1.05; }
+    else if (/\?\W*$/.test(text)) pitch *= 1.04;
+    else if (/(\.\.\.|…)\s*$/.test(text)) rate *= 0.92;
+    return { pitch: Math.max(0.5, Math.min(1.6, pitch)), rate };
+  }
   const Voices = (() => {
     const synth = () => (typeof window !== "undefined" && window.speechSynthesis) || null;   // looked up each time (the checks put in a fake)
-    let voice = null, utter = null, listening = false, endsBy = 0;
-    function pick(sy) {
-      if (!listening && sy.addEventListener) { listening = true; sy.addEventListener("voiceschanged", () => { voice = null; }); }
-      if (voice) return voice;
+    let chosen = {}, utter = null, listening = false, endsBy = 0;
+    function pick(sy, sex) {
+      if (!listening && sy.addEventListener) { listening = true; sy.addEventListener("voiceschanged", () => { chosen = {}; }); }
+      if (sex in chosen) return chosen[sex];
       const hebrew = (sy.getVoices ? sy.getVoices() : []).filter(v => /^(he|iw)([-_]|$)/i.test(v.lang));
-      voice = hebrew.find(v => v.localService) || hebrew[0] || null;
-      return voice;
+      let best = null, bs = -Infinity;
+      for (const v of hebrew) { const s = voiceScore(v, sex); if (s > bs) { bs = s; best = v; } }
+      if (best || hebrew.length) chosen[sex] = best;            // nothing listed yet: ask again next time
+      return best;
     }
     return {
       get available() { return !!synth() && typeof SpeechSynthesisUtterance !== "undefined"; },
@@ -216,17 +248,20 @@ const Story = (() => {
       say(who, text, now) {
         const sy = synth();
         if (!sy || typeof SpeechSynthesisUtterance === "undefined") return false;
-        const o = VOICE[who] || VOICE.narrator;
+        const o = VOICE[who] || VOICE.narrator, t = tone(who, text);
         sy.cancel();
         const u = new SpeechSynthesisUtterance(typeof SpeechHe !== "undefined" ? SpeechHe.spoken(text) : text);   // with niqqud (js/speech-he.js)
-        u.lang = "he-IL"; u.rate = o.rate; u.pitch = o.pitch;
-        const v = pick(sy); if (v) u.voice = v;
+        u.lang = "he-IL"; u.rate = t.rate; u.pitch = t.pitch;
+        const v = pick(sy, o.sex); if (v) u.voice = v;
         u.onend = u.onerror = () => { if (utter === u) utter = null; };
         utter = u;
-        endsBy = now + speakTime(text, o.rate) * 1.6 + 1;
+        endsBy = now + speakTime(text, t.rate) * 1.6 + 1;
         sy.speak(u);
         return true;
       },
+      // the voice each speaker gets in this browser, and forgetting the choices (for the checks)
+      forget() { chosen = {}; },
+      voiceFor(who) { const sy = synth(); const v = sy && pick(sy, (VOICE[who] || VOICE.narrator).sex); return v ? v.name : null; },
       // still speaking (a voice that never reports its end counts as done after a generous estimate)
       speaking(now) { if (utter && now > endsBy) utter = null; return !!utter; },
       stop() { const sy = synth(); if (sy && (utter || sy.speaking || sy.pending)) sy.cancel(); utter = null; },
@@ -1234,7 +1269,7 @@ const Story = (() => {
     // the speaker himself keeps his own head (he talks to everyone, not to a point inside him)
     get lookSkip() { const who = attention(); return who && who !== "hero" ? cast[who] : null; },
     get kind() { return run ? run.kind : null; },
-    debug: { get t() { return run ? run.t : -1; }, get real() { return run ? run.real : -1; }, get gate() { return run && run.gate ? { who: run.gate.b.who, text: run.gate.b.text, ready: run.gate.ready, acked: run.gate.acked } : null; }, LINES, NARRATION, PACE, VOICE, speakTime, scriptAt, get done() { return !!run && run.done; }, cast, C, R, UP, surf, INTRO_END, ENDING_END,
+    debug: { get t() { return run ? run.t : -1; }, get real() { return run ? run.real : -1; }, get gate() { return run && run.gate ? { who: run.gate.b.who, text: run.gate.b.text, ready: run.gate.ready, acked: run.gate.acked } : null; }, LINES, NARRATION, PACE, VOICE, tone, Voices, speakTime, scriptAt, get done() { return !!run && run.done; }, cast, C, R, UP, surf, INTRO_END, ENDING_END,
       ACTS, WAVE_AT, bodies, get plan() { return run && run.plan; }, get attention() { return attention(); } }
   };
 })();
