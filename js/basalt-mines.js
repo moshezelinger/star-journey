@@ -1044,7 +1044,7 @@ const BasaltMines = (() => {
     S.cartRun = !!ctx.scene("mine-cart-run", {
       score: "tension", heading: "עגלת הקורות", text: "ישר אל דונקי קונג", color: "warm", duration: 12,
       complete: () => S.rescued,
-      start() { if (ctx.say) ctx.say("brother", "סעי, עגלה! ישר אליו!", luigi.g); },
+      start() { if (ctx.say) ctx.say("brother", "סעי, קרונית! ישר אליו!", luigi.g); },
       frame: () => {
         const c = S.cart, f = floorH(c.s);
         if (!S.cartCut) return { pos: worldPos(c.s - 4.6, 0.9, f + 2.7), look: worldPos(c.s + 5, 0, f + 1.1) };
@@ -1072,7 +1072,7 @@ const BasaltMines = (() => {
   function cartCut(ctx) {
     S.cartCut = true;
     heroToWatch(ctx, false);
-    if (ctx.say) ctx.say("ape", "קרון?! הוא ידחוף את הסלע הגדול!", dk.g);
+    if (ctx.say) ctx.say("ape", "קרונית?! היא תדחוף את הסלע הגדול!", dk.g);
   }
   function crashBoulder(ctx) {
     const B = LAYOUT.boulder, at = worldPos(boulderFace() + 0.2, -0.8, floorH(B.s) + 1.0);
@@ -1533,7 +1533,7 @@ const BasaltMines = (() => {
     S.heroAt = localPos(H.s, H.l, f + 0.05).add(localPos(126.4, -3.4, f).sub(localPos(H.s, H.l, f)).setLength(0.3));
     const lines = [
       { who: "brother", text: "מריו, היד השנייה שלו עוד תקועה! המרפק מתחת לסלעים האלה.", brother: "point", hero: "brace" },
-      { who: "ape", text: "כף היד זזה, אבל המרפק לא. תרימו את הסלעים מלמעלה. לא במכות, הכול ייפול!", hero: "talk", brother: "show" },
+      { who: "ape", text: "כף היד זזה, אבל המרפק לא. תרימו את הסלעים מלמעלה, ולא במכות. הכול ייפול!", hero: "talk", brother: "show" },
       { who: "hero", text: "אחת, שתיים... הופ!", hero: "lift", rock: 6, by: "hero" },
       { who: "brother", text: "ועוד אחד! אוף, הוא כבד!", brother: "up", rock: 7, by: "brother", hero: "up" },
       { who: "ape", text: "עכשיו אני מושך... יצאה!", rock: 8, by: "ape", hero: "up", brother: "up" }
@@ -1660,7 +1660,7 @@ const BasaltMines = (() => {
       armPose(S.pin.near, -0.3 * (1 - step), 2.2 + 0.5 * step, 0.2);
       armPose(S.pin.stuck, -0.3 * (1 - step), 1.6 + 1.1 * step, 0.2);
       if (at(0.2)) for (const ds of [-0.5, 0.5]) ctx.Particles.spawn(worldPos(D.s + ds, D.l, floorH(D.s) + 0.2), 0xa89a88, 10, 1.8);
-      if (at(0.7)) { creak(ctx, 127.6, LAYOUT.slab.edge + 0.3, 16); if (ctx.say) ctx.say("ape", "התקרה זזה! צריך מסגרת מהקורות, מהר!", dk.g); }
+      if (at(0.7)) { creak(ctx, 127.6, LAYOUT.slab.edge + 0.3, 16); if (ctx.say) ctx.say("ape", "התקרה זזה! צריך לבנות מסגרת מהקורות, מהר!", dk.g); }
       return;
     }
     for (const w of WORK) {
@@ -1817,7 +1817,7 @@ const BasaltMines = (() => {
       ctx.Audio.gate();
       Characters.cheer();
       ctx.toast("דונקי קונג מצטרף למסע!", 2600);
-      if (ctx.say) ctx.say("brother", "מהר, לפני שהנבל הקטן בורח!", luigi.g);
+      if (ctx.say) ctx.say("brother", "מהרו, לפני שהנבל הקטן בורח!", luigi.g);
       else ctx.hint("צאו בעקבות דונקי קונג אל אור היום.", 6000);
     }
     if (S.dk.state === "walk") {                     // DK walks out ahead and waits by the launch pad
@@ -1887,9 +1887,9 @@ const BasaltMines = (() => {
       lines: [
         { who: "brother", text: "שמעת? בום, בום, בום. ושוב שלוש פעמים.", brother: "show", hero: "brace" },
         { who: "hero", text: "סלע שנופל לא דופק בקצב. מישהו עושה את זה בכוונה.", hero: "talk", brother: "show" },
-        { who: "brother", text: "כמו שאני הבהבתי לך בעששית מהטחנה. ככה קוראים לעזרה.", brother: "talk" },
+        { who: "brother", text: "כמו שהבהבתי לך בעששית מהטחנה. ככה קוראים לעזרה.", brother: "talk" },
         { who: "hero", text: "אבל מאיפה? מסביב יש רק ג׳ונגל.", hero: "wide" },
-        { who: "brother", text: "החבטות באות מתוך ההר. יש לי השערה: הנבל הצעיר העיף לכאן אחד מהחברים שלנו.", brother: "point", hero: "talk" },
+        { who: "brother", text: "החבטות באות מתוך ההר. יש לי ניחוש: הנבל הצעיר העיף לכאן אחד מהחברים שלנו.", brother: "point", hero: "talk" },
         { who: "hero", text: "אז הולכים אחרי החבטות, עד ההר.", hero: "fist", brother: "up" }
       ],
       frame(i) { return twoShot(ctx.hero, luigi.g, i % 2 === 1); },
@@ -1911,8 +1911,8 @@ const BasaltMines = (() => {
         { who: "brother", text: "תקשיב… החבטות באות בדיוק מאחוריו.", brother: "point" },
         { who: "hero", text: "אולי נעקוף אותו?", hero: "talk", brother: "point" },
         { who: "brother", text: "הצדדים תלולים מדי, ניסיתי. הדרך היחידה להר עוברת דרך הקיר.", brother: "talk" },
-        glove ? { who: "brother", text: "בשביל זה מצאנו את הכפפה! החזק את האגרוף עד שהוא זוהר, ושחרר. שכבה אחרי שכבה.", brother: "show", hero: "fist" }
-              : { who: "brother", text: "ראיתי כפפה זוהרת על המזבח בדרך. אולי היא חזקה מספיק.", brother: "point" },
+        glove ? { who: "brother", text: "בשביל זה מצאנו את הכפפה! החזק את האגרוף עד שהוא זוהר, ואז שחרר. שכבה אחרי שכבה.", brother: "show", hero: "fist" }
+              : { who: "brother", text: "ראיתי בדרך כפפה זוהרת על המזבח. אולי היא חזקה מספיק.", brother: "point" },
         glove ? { who: "hero", text: "שלוש שכבות, שלושה אגרופים. מתחילים.", hero: "fist" }
               : { who: "hero", text: "אני חוזר להביא אותה.", hero: "talk" }
       ],
@@ -1932,14 +1932,14 @@ const BasaltMines = (() => {
       score: "tension", heading: "הצומת", text: "מי שם, בסוף המנהרה?", color: "warm",
       start() { if (ctx.facePlayer) ctx.facePlayer(luigi.g.getWorldPosition(new V3())); },
       lines: [
-        { who: "brother", text: "המסילה מתפצלת. והחבטות פה חזקות מתמיד.", brother: "point" },
+        { who: "brother", text: "המסילה מתפצלת. והחבטות פה חזקות יותר מאי פעם.", brother: "point" },
         { who: "hero", text: "הלו! מי שם?", hero: "wave" },
         { who: "ape", voice: true, text: "אוּ־אוּ! אני פה, בסוף המנהרה הישרה!", hero: "brace", brother: "show" },
         { who: "brother", text: "זה דונקי קונג! מכוכב הבית!", brother: "up", hero: "wide" },
-        { who: "ape", voice: true, text: "התקרה קרסה עליי! ערמת סלעים קוברת אותי עד החזה, וסלע ענק נשען עליי מהצד.", brother: "show" },
+        { who: "ape", voice: true, text: "התקרה קרסה עליי! ערמת סלעים קברה אותי עד החזה, וסלע ענק נשען עליי מהצד.", brother: "show" },
         { who: "hero", text: "אז תשבור אותם!", hero: "fist" },
-        { who: "ape", voice: true, text: "אני לא יכול להזיז את הידיים. רק כף יד אחת, עם אבן קטנה שאני דופק בה. ואם תכו בערמה, מה שנשאר מהתקרה ייפול.", hero: "brace" },
-        { who: "brother", text: "אז צריך דחיפה כבדה מלמטה. העגלה! היא כבדה ומלאה קורות. אבל גוש בזלת תוקע לה את הגלגלים.", brother: "point" },
+        { who: "ape", voice: true, text: "אני לא יכול להזיז את הידיים. רק כף יד אחת, ובה אבן קטנה שאני דופק בה. ואם תכו בערמה, מה שנשאר מהתקרה ייפול.", hero: "brace" },
+        { who: "brother", text: "אז צריך דחיפה חזקה מלמטה. הקרונית! היא כבדה ומלאה קורות. אבל גוש בזלת תוקע לה את הגלגלים.", brother: "point" },
         { who: "hero", text: "את הגוש אני שובר. ואתה תכוון את המסילה ישר אליו.", hero: "fist" },
         { who: "brother", text: "ישר אל החבטות. בוא אליי לידית, ואראה לך איך מכוונים.", brother: "show", hero: "up" }
       ],
@@ -1961,10 +1961,10 @@ const BasaltMines = (() => {
       score: "tension", heading: "הידית והחץ", text: "לאן תיסע העגלה?", color: "warm",
       start() { if (ctx.facePlayer) ctx.facePlayer(luigi.g.getWorldPosition(new V3())); },
       lines: [
-        { who: "brother", text: "רואה את החץ הצהוב? הוא מראה לאן העגלה תיסע.", brother: "point", hero: "talk" },
+        { who: "brother", text: "רואה את החץ הצהוב? הוא מראה לאן הקרונית תיסע.", brother: "point", hero: "talk" },
         { who: "brother", text: "עכשיו הוא פונה ימינה, אל המנהרה עם האיקס האדום. שם המסילה נגמרת בקיר.", brother: "point" },
         { who: "hero", text: "והחבטות באות מהמנהרה הישרה.", hero: "point", brother: "show" },
-        { who: "brother", text: "אז אני מושך את הידית, והמסילה זזה. תסתכל על החץ!", brother: "show", hero: "up" }
+        { who: "brother", text: "אז אני מושך את הידית והמסילה זזה. תסתכל על החץ!", brother: "show", hero: "up" }
       ],
       frame(i) {
         if (i === 0) return { pos: worldPos(107.2, -0.6, ft + 2.6), look: worldPos(111.6, -3.0, ft + 2.8) };                       // the arrow on its post
@@ -2007,7 +2007,7 @@ const BasaltMines = (() => {
         { who: "brother", text: "ניחשתי שמי שדופק שלוש פעמים קורא לעזרה. לא ניחשתי שזה אתה, ענק!", brother: "show" },
         { who: "ape", text: "הנבל הקטן עם המכחול צייר סדק בתקרה, והיא קרסה עליי. אחר כך הוא סתם את היציאה באבנים.", ape: "talk", hero: "brace" },
         { who: "hero", text: "ראית לאן הוא הלך?", hero: "talk" },
-        { who: "ape", text: "למשטח השיגור, למעלה באור. עברו מתחת למסגרת ותתרחקו, אני מפרק את האבנים!", ape: "point", hero: "fist", brother: "up" }
+        { who: "ape", text: "למשטח השיגור, למעלה באור. עברו מתחת למסגרת והתרחקו, אני מפרק את האבנים!", ape: "point", hero: "fist", brother: "up" }
       ],
       act(i, t, L) { apeTalkPose(L.ape || "talk", t); },
       frame(i, t) {
@@ -2196,10 +2196,10 @@ const BasaltMines = (() => {
   const junctionHelp = CompanionHints.ladder("junction", {
     steps: [
       { who: "brother", obj: atLuigi, text: () => S.switchStraight
-          ? "המסילה כבר ישרה אל החבטות. אבל משהו עוד מחזיק את העגלה, נכון?"
+          ? "המסילה כבר ישרה אל החבטות. אבל משהו עוד מחזיק את הקרונית, נכון?"
           : "שמעת? החבטות באות מקדימה. ולאן המסילה פונה עכשיו?" },
       { who: "brother", obj: atLuigi, text: () => S.switchStraight
-          ? "גוש הבזלת הסדוק מחזיק את העגלה. אתה יודע מה שובר סלע סדוק!"
+          ? "גוש הבזלת הסדוק מחזיק את הקרונית. אתה יודע מה שובר סלע סדוק?"
           : "אני ליד הידית של המסילה. בוא אליי ונכוון אותה ישר אל החבטות!" },
       { hint: "גשו ללואיג׳י כדי לכוון את המסילה ישר.\nאחר כך שברו את גוש הבזלת באגרוף עוצמה כדי לשחרר את העגלה." }
     ],

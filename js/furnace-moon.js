@@ -1282,7 +1282,7 @@ const FurnaceMoon = (() => {
             score: "danger", heading: "ירח הכבשן", text: "באוזר ג׳וניור", color: "violet",
             start() { faceHero(ctx, jrHead()); },
             lines: [
-              { who: "jr", text: "עברת?! הגשרים שלי היו יצירת אמנות!", jr: "fist" },
+              { who: "jr", text: "עברת?! הגשרים שלי היו יצירות אמנות!", jr: "fist" },
               { who: "hero", text: "שכחת לצייר להם רצפה! איפה החברים?", hero: "point" },
               { who: "bowser", voice: true, text: "ג׳וניור! פחות דיבורים, יותר צבע!", jr: "up" },
               { who: "jr", text: "אבא מסתכל! הפעם זה יהיה מושלם!", jr: "wave" }
@@ -2732,7 +2732,7 @@ const FurnaceMoon = (() => {
   const atLuigi = () => friends.luigi;
   const bridgeHelp = CompanionHints.ladder("bridges", {
     steps: [
-      { who: "brother", obj: atLuigi, text: "מריו! בביצה הוא צייר לי בקתות מזויפות. אתה יודע איך גיליתי איזו אמיתית?" },
+      { who: "brother", obj: atLuigi, text: "מריו! בביצה הוא צייר לי בקתות מזויפות. אתה יודע איך גיליתי איזו מהן אמיתית?" },
       { who: "brother", obj: atLuigi, text: "רק האור של הבקתה האמיתית השתקף במים. אולי גם הלבה עובדת ככה?" },
       { hint: "הסתכלו על הלבה: רק הגשר האמיתי משתקף בה." }
     ],
