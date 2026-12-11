@@ -1978,13 +1978,13 @@ const WindGardens = (() => {
       start() { faceHeroToward(P, lampPos()); },
       lines: [
         { who: "hero", hero: "think", shot: "face", text: "איפה לואיג׳י? הוא היה ממש לידי!" },
-        { who: "hero", hero: "shade", shot: "around", text: "נפלנו יחד, אז הוא בטח קרוב. אבל חושך פה!" },
-        { who: "hero", hero: "think", shot: "face", text: "רגע, לואיג׳י מפחד מחושך..." },
-        { who: "hero", hero: "think", shot: "face", text: "אז בטח הדליק את העששית שלו!" },
-        { who: "hero", hero: "point", shot: "lamp", text: "הנה! שם, רחוק, אור מהבהב!" },
+        { who: "hero", hero: "shade", shot: "around", text: "נפלנו ביחד, אז הוא בטח קרוב. אבל איזה חושך פה!" },
+        { who: "hero", hero: "think", shot: "face", text: "רגע, לואיג׳י מפחד מהחושך..." },
+        { who: "hero", hero: "think", shot: "face", text: "אז הוא בטח הדליק את העששית שלו!" },
+        { who: "hero", hero: "point", shot: "lamp", text: "הנה! שם, רחוק, יש אור מהבהב!" },
         { who: "hero", hero: "point", shot: "lamp", text: "ארוך, קצר, קצר. זה הסימן הסודי שלנו!" },
-        { who: "hero", hero: "think", shot: "mill", text: "אבל מה הוא עושה למעלה, על תחנת הרוח?" },
-        { who: "hero", hero: "think", shot: "mill", text: "אולי טיפס גבוה כדי לחפש אותי." },
+        { who: "hero", hero: "think", shot: "mill", text: "אבל מה הוא עושה שם למעלה, על טחנת הרוח?" },
+        { who: "hero", hero: "think", shot: "mill", text: "אולי הוא טיפס גבוה כדי לחפש אותי." },
         { who: "hero", hero: "fist", shot: "face", text: "ואם הוא לא יורד, סימן שהוא תקוע. אני בא!" }
       ],
       frame(L, t) {
@@ -2008,7 +2008,7 @@ const WindGardens = (() => {
       start() { faceHeroToward(P, lampPos()); toHero(); S.lampSteady = true; },
       lines: [
         { who: "brother", luigi: "wave", shot: "luigi", text: "מריו! אני פה למעלה! ראית את העששית?" },
-        { who: "hero", hero: "wave", shot: "hero", text: "ראיתי אותה מיד כשנחתתי! איך נתקעת שם?" },
+        { who: "hero", hero: "wave", shot: "hero", text: "ראיתי אותה ברגע שנחתתי! איך נתקעת שם?" },
         { who: "brother", luigi: "talk", shot: "luigi", text: "טיפסתי בסולם שעל הלהב כדי לחפש אותך." },
         { who: "brother", luigi: "show", shot: "luigi", text: "ואז הרוח סובבה את הלהב, והסולם עלה איתו." },
         { who: "hero", hero: "think", shot: "hero", text: "אז הסולם בסדר. הלהבים פשוט לא עוצרים..." },

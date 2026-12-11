@@ -96,23 +96,23 @@ const Story = (() => {
   const LINES = {
     intro: [
       [5.5,  "brother", "תראה, אחי! תיקנתי את העששית!"],
-      [10.5, "hero",    "יפה! עכשיו לא תפחד יותר מהחושך."],
+      [10.5, "hero",    "יפה! עכשיו כבר לא תפחד מהחושך."],
       [17.8, "dino",    "יושי?!"],
-      [20.3, "jr",      "איזה כוכב משעמם! חסר פה צבע."],
+      [20.3, "jr",      "איזה כוכב משעמם! אין פה שום צבע."],
       [24.7, "jr",      "משיכה אחת במכחול... יצירת אמנות!"],
-      [29.0, "toad",    "הכובע שלי! מישהו, הכובע!"],
+      [29.0, "toad",    "הכובע שלי! מישהו, תתפסו את הכובע!"],
       [32.9, "ape",     "אוּ־אוּ! הבננות שלי!"],
-      [35.4, "brother", "מריו! אל תעזוב את היד!"],
+      [35.4, "brother", "מריו! אל תעזוב לי את היד!"],
       [37.8, "hero",    "תדליק את העששית! אני אמצא אותך!"]
     ],
     ending: [
       [4.5,  "hero",    "אחריי! האחרון שוטף כלים!"],
       [9.3,  "brother", "ווייי! רגע, יש לזה מעקה?!"],
       [13.5, "dino",    "יוש־יוש־יושי!"],
-      [16.8, "toad",    "הבית! אני מריח את הפטריות שלי!"],
+      [16.8, "toad",    "הבית! אני כבר מריח את הפטריות שלי!"],
       [21.5, "ape",     "אוּ־אוּ! מסיבת בננות!"],
-      [24.6, "jr",      "ואם אצייר רק על דף... אפשר להישאר?"],
-      [27.7, "hero",    "בטח! ותצייר לנו את כולנו."]
+      [24.6, "jr",      "ואם אצייר רק על דף נייר... אפשר להישאר?"],
+      [27.7, "hero",    "בטח! ותצייר את כולנו ביחד."]
     ]
   };
   // the narrator: [real seconds, heading, text, colour]; the text shows in the story card
@@ -250,7 +250,7 @@ const Story = (() => {
         if (!sy || typeof SpeechSynthesisUtterance === "undefined") return false;
         const o = VOICE[who] || VOICE.narrator, t = tone(who, text);
         sy.cancel();
-        const u = new SpeechSynthesisUtterance(text);
+        const u = new SpeechSynthesisUtterance(typeof SpeechHe !== "undefined" ? SpeechHe.spoken(text) : text);   // with niqqud (js/speech-he.js)
         u.lang = "he-IL"; u.rate = t.rate; u.pitch = t.pitch;
         const v = pick(sy, o.sex); if (v) u.voice = v;
         u.onend = u.onerror = () => { if (utter === u) utter = null; };

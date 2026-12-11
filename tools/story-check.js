@@ -255,13 +255,14 @@ const H = require("./harness");
   });
   const plan = kind => ev(kind => { const S = window.__dbg.Story.debug;
     const beats = S.LINES[kind].map(l => ({ at: l[0], who: l[1], text: l[2] })).concat(S.NARRATION[kind].map(n => ({ at: n[0], who: "narrator", heading: n[1], text: n[2] }))).sort((x, y) => x.at - y.at);
+    for (const b of beats) { b.spoken = SpeechHe.spoken(b.text); b.vocal = b.who === "narrator" || b.spoken !== b.text; }   // the voices read the lines with niqqud (js/speech-he.js)
     return { beats, VOICE: S.VOICE, tone: beats.map(b => S.tone(b.who, b.text)) }; }, kind);
   const judge = (kind, w, p) => {
     c.ok(kind + ": every text comes, in order (" + p.beats.length + ")", w.seen.map(x => x.text).join("|") === p.beats.map(b => b.text).join("|"), w.seen.map(x => x.text));
     const loose = w.seen.filter(x => !x.held || !x.button || x.buttonStays);
     c.ok(kind + ": at each text the scene waits for Next, with the Next button showing", loose.length === 0, loose);
-    const wrong = p.beats.filter((b, i) => { const x = w.said[i], v = p.tone[i]; return !x || x.text !== b.text || x.lang !== "he-IL" || Math.abs(x.pitch - v.pitch) > 1e-3 || Math.abs(x.rate - v.rate) > 1e-3; });   // the browser keeps them as 32-bit numbers
-    c.ok(kind + ": each text is said aloud in Hebrew in its speaker's voice", wrong.length === 0 && w.said.length === p.beats.length, { wrong, said: w.said.length });
+    const wrong = p.beats.filter((b, i) => { const x = w.said[i], v = p.tone[i]; return !x || x.text !== b.spoken || !b.vocal || x.lang !== "he-IL" || Math.abs(x.pitch - v.pitch) > 1e-3 || Math.abs(x.rate - v.rate) > 1e-3; });   // the browser keeps them as 32-bit numbers
+    c.ok(kind + ": each text is said aloud in Hebrew, with niqqud, in its speaker's voice", wrong.length === 0 && w.said.length === p.beats.length, { wrong, said: w.said.length });
     const narr = p.beats.filter(b => b.who === "narrator");
     c.ok(kind + ": each narrator sentence shows in the story card", narr.every(b => w.cards.some(k => k.heading === b.heading && k.text === b.text)), w.cards);
     c.ok(kind + ": with a speaking voice the typing beeps stay quiet", w.blips === 0, w.blips);
