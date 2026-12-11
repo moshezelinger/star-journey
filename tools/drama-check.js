@@ -260,7 +260,7 @@ async function openPaused(query) {
     c.ok("the raised brush and paint throw lead straight into the transformation",
       trip.launch === "launch" && trip.seen.includes("danger") && trip.seen.includes("curse") && trip.brush && trip.blob && trip.arrival === "swamp-curse", trip);
     c.ok("four story beats play with Luigi held still, then hand control back",
-      trip.held && trip.stayed && trip.returned && ["אתה בסדר? תגיד משהו", "היד שלי לא מקשיבה לי", "אני לא מכיר אותך", "אבל אני לא אשכח אותו"].every((line, i) => trip.captions[i].includes(line)), trip);
+      trip.held && trip.stayed && trip.returned && ["אתה בסדר? תגיד משהו", "היד שלי לא שומעת בקולי", "אני לא מכיר אותך", "אבל אני לא אשכח אותו"].every((line, i) => trip.captions[i].includes(line)), trip);
     c.ok("the transformation can be skipped or cleared by selecting another star",
       trip.skipped && trip.reset && trip.planet === "Furnace Moon", trip);
 
