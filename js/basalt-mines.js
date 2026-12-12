@@ -1942,7 +1942,8 @@ const BasaltMines = (() => {
     const across = new V3().crossVectors(up, dir);
     const sign = typeof to === "string" && ORDER.indexOf(who) > ORDER.indexOf(to) ? -1 : 1;
     // over the listener's shoulder at most: never past him
-    const side = sign * (o.side === undefined ? 0.9 : o.side), dist = Math.min(o.dist || (who === "ape" ? 3.6 : 2.5), typeof to === "string" ? 0.75 * span.length() : 1e9);
+    // (wide: the big ape standing is taller than the camera's way allows: it may pass the listener)
+    const side = sign * (o.side === undefined ? 0.9 : o.side), dist = Math.min(o.dist || (who === "ape" ? 3.6 : 2.5), typeof to === "string" && !o.wide ? 0.75 * span.length() : 1e9);
     return {
       pos: at.clone().addScaledVector(dir, dist).addScaledVector(across, side).addScaledVector(up, o.up === undefined ? 0.05 : o.up),
       look: at.clone().addScaledVector(up, -0.12).addScaledVector(across, -side * 0.12),
@@ -2107,7 +2108,7 @@ const BasaltMines = (() => {
       ],
       act(i, t, L) { apeTalkPose(L.ape || "talk", t); },
       frame(i, t, L) {
-        if (L.who === "ape") return closeUp(ctx, "ape", "hero", { dist: 3.6, side: 1.2 });
+        if (L.who === "ape") return closeUp(ctx, "ape", "hero", { dist: 4.4, side: 1.4, up: -0.3, wide: true });
         return closeUp(ctx, L.who, "ape");
       },
       finish() { S.freedTalk = "done"; }
