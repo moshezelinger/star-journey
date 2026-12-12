@@ -400,6 +400,8 @@ const Characters = (() => {
     up:    (main, t, s) => ({ x: -2.7 + 0.15 * Math.sin(t * 12 + s), z: s * 0.32, e: -0.2 }),
     wide:  (main, t, s) => ({ x: -0.9, z: s * 1.05, e: -0.15 }),
     shy:   (main, t, s) => ({ x: -0.42, z: -s * 0.32, e: -0.75 }),
+    // both hands low and forward under a heavy rock, trembling (star 2, the dig)
+    heave: (main, t, s) => ({ x: -0.95 + 0.05 * Math.sin(t * 23 + s), z: -s * 0.12, e: -0.75 }),
     flail: (main, t, s) => ({ x: -1.3 + 1.2 * Math.sin(t * 9 + (s > 0 ? Math.PI : 0)), z: s * (1.0 + 0.45 * Math.sin(t * 7 + s * 2)), e: -0.5 })
   };
   // the head: x nods (down when positive), y turns, z tilts
@@ -410,6 +412,7 @@ const Characters = (() => {
     up:   (t) => ({ x: -0.22, y: 0, z: 0.06 * Math.sin(t * 7) }),
     wave: (t) => ({ x: -0.05, y: 0, z: 0.1 * Math.sin(t * 5.5) }),
     shy:  (t) => ({ x: 0.36, y: 0.22, z: 0.12 }),
+    heave: (t) => ({ x: -0.12, y: 0, z: 0.05 * Math.sin(t * 13) }),
     flail: (t) => ({ x: -0.15, y: 0.2 * Math.sin(t * 6), z: 0 })
   };
   const _g0 = { x: 0, y: 0, z: 0 };
@@ -880,6 +883,12 @@ const Characters = (() => {
       arms[0].sw.rotation.x = (-0.45 - 0.75 * e - 2.2 * ch) * (1 - show) - 1.65 * show - 0.75 * guard * (1 - show);
       arms[0].el.rotation.x = -1.1 * e * (1 - ch) * (1 - show) - 0.35 * show - 0.9 * guard;
       arms[0].sw.rotation.z = (-0.05 + 0.2 * e) * (1 - show) + 0.12 * show;
+      const hv = gestureK(c, "heave");                   // both hands under a heavy rock: the lantern hand too
+      if (hv > 0) {
+        arms[0].sw.rotation.x += (-0.95 + 0.05 * Math.sin(t * 23) - arms[0].sw.rotation.x) * hv;
+        arms[0].el.rotation.x += (-0.75 - arms[0].el.rotation.x) * hv;
+        arms[0].sw.rotation.z += (0.12 - arms[0].sw.rotation.z) * hv;
+      }
       arms[0].el.updateWorldMatrix(true, false); g.updateWorldMatrix(true, false);
       lantern.position.copy(g.worldToLocal(arms[0].el.localToWorld(_g.copy(grip))));
     };

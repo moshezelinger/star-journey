@@ -42,7 +42,8 @@ const BasaltMines = (() => {
     chamber: { s0: 124, s1: 136, half: 7 }, dk: { s: 127.6, l: -4.0 }, cartStop: 127.2,
     // the release (issue #155): where the hero and the brother watch, and where they help him dig
     luigiWall: { s: 27.6, l: 2.4 }, watch: { s: 125.4, l: 4.6 }, brotherWatch: { s: 124.6, l: 5.6 },
-    dig: { hero: { s: 125.3, l: -2.0 }, brother: { s: 124.9, l: -4.6 } },
+    junctionTalk: { s: 102.6, l: 3.0 },  // where the hero stands for the talk at the junction, clear of the cart
+    dig: { s: 125.9, l: -3.45 },        // the hero and the brother stand on either side of this line
     // the giant boulder at the foot of the pile, against his hip and over the near rail; the cart
     // knocks it off along the floor to the chamber's wall
     boulder: { s: 129.4, l: -1.9, r: 2.1, rest: { s: 134.2, l: -4.8 } }, cartCut: 116,
@@ -1289,9 +1290,10 @@ const BasaltMines = (() => {
     { kind: "lap", r: 0.6, pin: [127.3, -3.0, 1.05], to: [131.3, -6.0] },
     { kind: "lap", r: 0.55, pin: [127.95, -2.95, 0.6], to: [130.3, -6.2] },
     { kind: "lap", r: 0.5, pin: [127.65, -3.25, 1.6], to: [132.1, -3.0] },
-    // help: on his far elbow; the hero, the brother, and last he himself take them off
-    { kind: "help", r: 0.5, pin: [126.5, -3.45, 1.35], to: [124.2, -1.0], by: "hero" },
-    { kind: "help", r: 0.5, pin: [126.0, -3.95, 0.8], to: [124.1, -5.8], by: "brother" },
+    // help: on his far elbow; the hero and the brother carry the two big ones off together, one on
+    // each side, and set them down a few side steps away; last he pulls the arm out himself
+    { kind: "help", r: 0.62, pin: [126.1, -3.45, 1.0], to: [124.75, -3.45] },
+    { kind: "help", r: 0.45, pin: [126.15, -3.5, 0.4], to: [125.75, -3.45] },
     { kind: "help", r: 0.42, pin: [126.35, -3.0, 0.45], to: [126.5, -6.5, 2.1], by: "ape" },
     // stay: the bulk of the fallen roof behind him
     { kind: "stay", r: 1.0, pin: [127.2, -5.7, 0.8] },
@@ -1461,41 +1463,82 @@ const BasaltMines = (() => {
     if (p >= 0.55 && flyRock(i, (p - 0.55) / 0.4)) landDust(ctx, i, true);
     if (at(R_THROW + 0.1) && ctx.say) ctx.say("ape", "אוּ! אחת... שתיים...", dk.g);
   }
-  // -- 3. the dig: a talk; the hero and the brother lift a rock each off his elbow, he pulls it out
-  function digHold(i, who) {                             // the rock over the lifter's head
-    if (who === "hero") return S.heroAt.clone().addScaledVector(S.heroAt.clone().normalize(), 2.1);
-    const p = group.worldToLocal(luigi.g.getWorldPosition(new V3()));
-    return p.addScaledVector(p.clone().normalize(), 2.3);
+  // -- 3. the dig: a talk. The two big rocks on his elbow are too heavy for one: the hero and the
+  // brother stand one on each side, hands under it, knees bent; the big one first only rocks when
+  // they try, then on three it comes up, they side-step with it and set it down. The second one is
+  // smaller and goes quicker, but it is still heavy. Then he pulls the arm out himself.
+  // A carry on the line's clock t: the plan's s0 (where they stand to lift), s1 (where they set
+  // it down), the times of lift, step and set; from: where they come from (they walk over first)
+  const CARRY = {
+    try:  { rock: 6, s0: 125.9, s1: 125.9, from: 124.7, walk: 0.9, grip: 0.4, lift: 0, step: 0, set: 0, shake: 1 },
+    big:  { rock: 6, s0: 125.9, s1: 124.75, from: 125.9, grip: 0.3, lift: 1.9, step: 1.9, set: 0.8, shake: 1 },
+    next: { rock: 7, s0: 125.95, s1: 125.75, from: 124.75, walk: 0.9, grip: 0.3, lift: 1.0, step: 0.8, set: 0.5, shake: 0.55 }
+  };
+  const HOLD_H = 0.85;                                      // the middle of a carried rock over the floor
+  function digPair(s, r, bob, strain, t) {                  // the hero and the brother, one each side of the rock
+    const D = LAYOUT.dig, f = floorH(s), gap = r + 0.42;
+    const hl = D.l + gap, bl = D.l - gap;
+    if (ctx0.P && ctx0.hero) {
+      ctx0.P.pos.copy(worldPos(s, hl, f + 0.05 + bob));
+      ctx0.hero.position.copy(ctx0.P.pos);
+      ctx0.P.face.copy(GameShared.projectTangent(worldPos(s, bl, f).sub(ctx0.P.pos), ctx0.P.up)).normalize();
+    }
+    placeAt(luigi.g, s, bl, f - 0.07 * strain + bob + 0.015 * strain * Math.sin(t * 19), s, hl);
   }
+  function digCarry(C, t, ctx) {
+    const i = C.rock, k = S.rocks[i], P0 = PILE[i], r = P0.r, D = LAYOUT.dig;
+    const tw = C.walk || 0, tg = tw + C.grip, tl = tg + C.lift, ts = tl + C.step, td = ts + C.set;
+    let s = C.s0, bob = 0, strain = 0;
+    if (t < tw) { const e = smooth(0, tw, t); s = C.from + (C.s0 - C.from) * e; bob = 0.04 * Math.abs(Math.sin(e * Math.PI * 3)); }
+    else strain = C.shake * smooth(tw, tg, t) * (t > td ? 1 - 0.6 * smooth(td, td + 0.4, t) : 1);
+    const quake = 0.035 * strain * Math.sin(t * 27);       // the rock trembles in their hands
+    if (C.lift === 0) {                                     // the try: it rocks up a little and sinks back
+      const up = 0.12 * Math.sin(Math.PI * smooth(tg, tg + 1.4, t));
+      k.state = "held"; k.s = P0.pin[0]; k.l = P0.pin[1]; k.h = floorH(k.s) + P0.pin[2] + up + quake * (t > tg ? 1 : 0);
+      k.roll = 0.05 * Math.sin(t * 9) * strain;
+    } else if (t >= tw) {
+      const fh = floorH(C.s0) + HOLD_H;
+      if (t < tl) {                                         // up off his elbow and down into their arms, slowly
+        const e = smooth(tg, tl, t), pin = P0.pin;
+        k.s = pin[0] + (C.s0 - pin[0]) * e; k.l = pin[1] + (D.l - pin[1]) * e;
+        k.h = floorH(pin[0]) + pin[2] + (fh - floorH(pin[0]) - pin[2]) * e + 0.25 * Math.sin(Math.PI * e) + quake;
+      } else if (t < ts) {                                  // side steps, the rock low between them
+        const e = smooth(tl, ts, t);
+        s = C.s0 + (C.s1 - C.s0) * e; bob = 0.035 * Math.abs(Math.sin(e * Math.PI * 4));
+        k.s = s; k.l = D.l; k.h = floorH(s) + HOLD_H + bob - 0.05 + quake;
+      } else {                                              // and down, with a thud
+        s = C.s1;
+        const e = smooth(ts, td, t), rest = floorH(C.s1) + r * 0.8;
+        k.s = s; k.l = D.l; k.h = floorH(s) + HOLD_H + (rest - floorH(s) - HOLD_H) * e * e + quake * (1 - e);
+        if (t >= td && !k.landed) {
+          k.landed = true; restRock(i);
+          landDust(ctx, i, true); ctx.Audio.noise(0.12, 0.14); ctx.shake(0.12 * C.shake + 0.04);
+        }
+      }
+      if (!k.landed) { k.state = "held"; k.roll = 0.04 * Math.sin(t * 7); }
+    }
+    digPair(s, r, bob, strain, t);
+  }
+  let ctx0 = null;
   function digAct(line, t, L, ctx) {
+    ctx0 = ctx;
     const D = LAYOUT.dk, n = S.pin.near;
-    if (line !== S.digLine) {                             // a new line: the rocks of the lines before it are down
+    if (line !== S.digLine) {                             // a new line: the carries of the lines before it are done
       for (let i = 6; i < 9; i++) if (S.rocks[i].state !== "rest" && S.digDone(i, line)) restRock(i);
+      if (S.rocks[6].state === "held" && !S.digDone(6, line)) { const p = PILE[6].pin; S.rocks[6].s = p[0]; S.rocks[6].l = p[1]; S.rocks[6].h = floorH(p[0]) + p[2]; S.rocks[6].state = "pin"; }
       S.digLine = line;
     }
     placeDK(D.s, D.l, PINNED);
     if (L.rock === undefined) {                           // he talks with his free arm, the stuck one knocks
       armPose(n, -0.55 - 0.28 * Math.sin(t * 5.2), 2.0, 0.35 + 0.2 * Math.sin(t * 3.4));
       stuckArm(L.who === "ape" ? 0.5 + 0.5 * Math.sin(t * 9) : 0);
-    } else if (L.by !== "ape") {
+      digPair(CARRY.try.from, PILE[6].r, 0, 0, t);
+    } else if (L.by !== "ape") {                          // the two of them carry it; he holds still and watches
       armPose(n, -0.3, 2.1, 0.3);
       stuckArm(0.2);
-      const i = L.rock, k = S.rocks[i];
-      if (k.state === "pin" && t > 0.15) { launch(i, [0, 0, 0], 0, 2); k.lift0 = { s: k.s, l: k.l, h: k.h }; }
-      if (k.state === "fly" && k.lift0) {                  // up into the lifter's hands, held, then tossed
-        const hold = digHold(i, L.by), c = coordsOf(hold.clone().normalize());
-        if (t < 0.85) {
-          const e = smooth(0.15, 0.85, t), F = k.fly;
-          F.s0 = k.lift0.s; F.l0 = k.lift0.l; F.h0 = k.lift0.h; F.s1 = c.s; F.l1 = c.l; F.h1 = hold.length() - R; F.lift = 0.5;
-          flyRock(i, e);
-          k.state = "fly";
-        } else if (t < 1.2) { k.s = c.s; k.l = c.l; k.h = hold.length() - R + 0.06 * Math.sin((t - 0.85) * 20); }
-        else {
-          if (!k.tossed) { k.tossed = true; launch(i, PILE[i].to, 0.9, 6); ctx.Audio.noise(0.06, 0.06); }
-          if (flyRock(i, (t - 1.2) / 0.55)) { landDust(ctx, i, true); k.lift0 = null; }
-        }
-      }
+      digCarry(CARRY[L.carry], t, ctx);
     } else {                                              // he heaves: the elbow strains, then comes out
+      digPair(CARRY.next.s1, PILE[7].r, 0, 0, t);
       const i = L.rock, k = S.rocks[i], out = smooth(0.9, 1.3, t);
       armPose(n, -0.4, 1.9 - 0.4 * Math.sin(t * 7) * (1 - out), 0.4);
       if (t < 0.9) stuckArm(0.3 + 0.3 * Math.sin(t * 16));
@@ -1514,7 +1557,7 @@ const BasaltMines = (() => {
   }
   function restRock(i) {
     const k = S.rocks[i], to = PILE[i].to;
-    k.state = "rest"; k.fly = null; k.lift0 = null; k.tossed = true;
+    k.state = "rest"; k.fly = null; k.landed = true;
     k.s = to[0]; k.l = to[1]; k.h = floorH(to[0]) + (to[2] !== undefined ? to[2] : PILE[i].r * 0.8);
   }
   function finishDig(ctx) {
@@ -1527,32 +1570,40 @@ const BasaltMines = (() => {
     placeRocks();
   }
   function talkDig(ctx) {
-    S.digTalk = "on"; S.digLine = -1;
-    const H = LAYOUT.dig.hero, D = LAYOUT.dk, f = floorH(H.s);
-    if (ctx.teleport) ctx.teleport(worldPos(H.s, H.l, f + 0.05), worldPos(126.4, -3.4, 0).sub(worldPos(H.s, H.l, 0)));
-    S.heroAt = localPos(H.s, H.l, f + 0.05).add(localPos(126.4, -3.4, f).sub(localPos(H.s, H.l, f)).setLength(0.3));
+    S.digTalk = "on"; S.digLine = -1; ctx0 = ctx;
+    const G = LAYOUT.dig, f = floorH(G.s), hl = G.l + PILE[6].r + 0.42;
+    if (ctx.teleport) ctx.teleport(worldPos(CARRY.try.from, hl, f + 0.05), worldPos(G.s, G.l, 0).sub(worldPos(G.s, hl, 0)));
     const lines = [
       { who: "brother", text: "מריו, היד השנייה שלו עוד תקועה! המרפק מתחת לסלעים האלה.", brother: "point", hero: "brace" },
       { who: "ape", text: "כף היד זזה, אבל המרפק לא. תרימו את הסלעים מלמעלה, ולא במכות. הכול ייפול!", hero: "talk", brother: "show" },
-      { who: "hero", text: "אחת, שתיים... הופ!", hero: "lift", rock: 6, by: "hero" },
-      { who: "brother", text: "ועוד אחד! אוף, הוא כבד!", brother: "up", rock: 7, by: "brother", hero: "up" },
+      { who: "hero", text: "הסלע הזה ענק. לואיג׳י, תפוס מהצד השני!", hero: "heave", brother: "heave", rock: 6, carry: "try" },
+      { who: "brother", text: "ביחד, בשלוש. אחת, שתיים... הופ! אוף, כמה שהוא כבד!", hero: "heave", brother: "heave", rock: 6, carry: "big" },
+      { who: "hero", text: "עוד אחד. קטן יותר, אבל גם הוא כבד!", hero: "heave", brother: "heave", rock: 7, carry: "next" },
       { who: "ape", text: "עכשיו אני מושך... יצאה!", rock: 8, by: "ape", hero: "up", brother: "up" }
     ];
-    S.digDone = (i, line) => lines.findIndex(L => L.rock === i) < line;
-    const fo = floorH(126);
+    // a carry is done once a later line starts (the try is not: the next line lifts the same rock)
+    S.digDone = (i, line) => lines.some((L, j) => j < line && L.rock === i && L.carry !== "try");
     return talk(ctx, "mine-dig", {
       score: "tension", heading: "היד השנייה", text: "המרפק שלו תקוע מתחת לסלעים", color: "warm",
-      start() { placeAt(luigi.g, LAYOUT.dig.brother.s, LAYOUT.dig.brother.l, floorH(LAYOUT.dig.brother.s), 126.3, -3.4); },
+      start() { digPair(CARRY.try.from, PILE[6].r, 0, 0, 0); },
       lines,
       act(i, t, L) { digAct(i, t, L, ctx); },
-      frame(i) {
-        if (i === 1) return { pos: worldPos(124.8, -0.3, fo + 2.5), look: worldPos(127.4, -3.9, fo + 1.7) };
-        if (i === 2) return { pos: worldPos(123.2, 0.0, fo + 2.2), look: worldPos(125.6, -2.4, fo + 1.9) };
-        if (i === 3) return { pos: worldPos(123.0, -2.9, fo + 2.4), look: worldPos(125.3, -4.4, fo + 1.8) };
-        return { pos: worldPos(123.4, -0.8, fo + 2.8), look: worldPos(126.4, -3.6, fo + 1.2) };
+      frame(i, t, L) {
+        if (L.carry) return carryShot(L, t);                // the two of them and the rock, close
+        if (L.who === "ape") return pinnedShot();
+        return closeUp(ctx, L.who, L.who === "hero" ? "brother" : "hero", { side: 1.1 });
       },
       finish() { finishDig(ctx); }
-    }) || say(ctx, "מריו ולואיג׳י מרימים את הסלעים מהמרפק של דונקי קונג, והוא מושך את היד החוצה.");
+    }) || say(ctx, "מריו ולואיג׳י סוחבים ביחד את הסלעים הכבדים מהמרפק של דונקי קונג, והוא מושך את היד החוצה.");
+  }
+  // a carry, close: from the open side of the chamber, across the rock between the two of them,
+  // low, so the bent knees and the weight show; the one who speaks a little nearer
+  function carryShot(L, t) {
+    const k = S.rocks[L.rock], G = LAYOUT.dig, s = k.state === "rest" ? CARRY[L.carry].s1 : Math.max(k.s, CARRY[L.carry].s1);
+    // the second carry: higher, over the first rock lying where they set it down
+    const f = floorH(s), toward = L.who === "hero" ? 0.4 : -0.4, over = L.carry === "next" ? 0.9 : 0;
+    const pos = worldPos(Math.max(122.6, s - 3.2), G.l + toward, f + 1.75 + over), look = worldPos(s, G.l + toward * 0.5, f + 0.8);
+    return { pos, look, clearanceLook: pos.clone().lerp(look, 0.15), cut: true };
   }
   // -- 4. the frame: he stands, sets a post at each end of the sagging edge, and slides the cap over
   function cargoAt(f) {                                   // a beam on the cart, where it lies now (local, and s, l, h)
@@ -1853,10 +1904,50 @@ const BasaltMines = (() => {
         if (o.act) o.act(i, t, L);
       },
       finish() { clear(); if (o.finish) o.finish(); },
-      frame: o.frame
+      frame: o.frame ? (i, t) => o.frame(i, t, o.lines[i]) : null
     });
     if (!played) { clear(); if (o.finish) o.finish(); }   // no scenes (?fx=-drama): a hint says the gist
     return played;
+  }
+  // A close shot of whoever speaks (issue #155, round 4): his head and shoulders, the camera on the
+  // side of the one he talks to, a little off the line between them, at his eye level, so he looks
+  // past the camera at the other. The side is kept per pair (by the order hero, brother, ape), so
+  // a reply cuts to the reverse shot from the same side of the line and the two face each other
+  // across the cut. who: "hero", "brother", "ape"; to: one of them or a point (V3).
+  const EYE = { hero: 1.3, brother: 1.45, ape: 2.35 }, ORDER = ["hero", "brother", "ape"];
+  function eyeOf(ctx, who) {
+    const obj = speakerOf(who, ctx);
+    const h = who === "ape" && !S.freedTalk ? EYE.ape - PINNED : EYE[who];    // pinned in the pile until the talk after the release
+    return headOf(obj, h);
+  }
+  // the pinned ape: his face turns toward the open chamber, and the giant boulder stands in front
+  // of him until the cart comes. Close from above his near shoulder, on the tunnel's side: we look
+  // down at him, small under the pile, and see his eyes (probed from eight sides)
+  function pinnedShot() {
+    const D = LAYOUT.dk, f = floorH(D.s);
+    const pos = worldPos(D.s - 1.6, D.l + 1.7, f + 2.45), look = worldPos(D.s, D.l, f + 1.7);
+    // the rocks of the pile lie between his head and the camera: test the way only near the camera
+    return { pos, look, clearanceLook: pos.clone().lerp(look, 0.15), cut: true };
+  }
+  function turnTo(obj, worldAt) {                          // turn a character on the spot to face a point
+    const up = obj.position.clone().normalize();
+    const f = GameShared.projectTangent(group.worldToLocal(worldAt.clone()).sub(obj.position), up);
+    if (f.lengthSq() > 1e-4) faceObj(obj, up, f.normalize());
+  }
+  function closeUp(ctx, who, to, o) {
+    o = o || {};
+    const at = eyeOf(ctx, who), there = to && to.isVector3 ? to.clone() : eyeOf(ctx, to);
+    const up = at.clone().sub(center).normalize();
+    const span = GameShared.projectTangent(there.sub(at), up), dir = span.clone().normalize();
+    const across = new V3().crossVectors(up, dir);
+    const sign = typeof to === "string" && ORDER.indexOf(who) > ORDER.indexOf(to) ? -1 : 1;
+    // over the listener's shoulder at most: never past him
+    const side = sign * (o.side === undefined ? 0.9 : o.side), dist = Math.min(o.dist || (who === "ape" ? 3.6 : 2.5), typeof to === "string" ? 0.75 * span.length() : 1e9);
+    return {
+      pos: at.clone().addScaledVector(dir, dist).addScaledVector(across, side).addScaledVector(up, o.up === undefined ? 0.05 : o.up),
+      look: at.clone().addScaledVector(up, -0.12).addScaledVector(across, -side * 0.12),
+      cut: true                                      // shot, reverse shot: a clean cut, no pan between them
+    };
   }
   // a shot of the speaker's head from the side of whoever he talks to
   const headOf = (obj, h) => obj.getWorldPosition(new V3()).addScaledVector(obj.getWorldPosition(new V3()).sub(center).normalize(), h);
@@ -1930,28 +2021,32 @@ const BasaltMines = (() => {
     const tunnel = worldPos(LAYOUT.chamber.s0, 0, LAYOUT.floorTop + 1.5);
     talk(ctx, "mine-junction", {
       score: "tension", heading: "הצומת", text: "מי שם, בסוף המנהרה?", color: "warm",
-      start() { if (ctx.facePlayer) ctx.facePlayer(luigi.g.getWorldPosition(new V3())); },
+      start() {
+        // he steps out beside the cart, so nothing stands between him and the brother at the switch
+        const J = LAYOUT.junctionTalk, at = worldPos(J.s, J.l, LAYOUT.floorTop + 0.05);
+        if (ctx.teleport) ctx.teleport(at, luigi.g.getWorldPosition(new V3()).sub(at));
+        if (ctx.facePlayer) ctx.facePlayer(luigi.g.getWorldPosition(new V3()));
+        turnTo(luigi.g, ctx.hero.getWorldPosition(new V3()));
+      },
       lines: [
         { who: "brother", text: "המסילה מתפצלת. והחבטות פה חזקות יותר מאי פעם.", brother: "point" },
         { who: "hero", text: "הלו! מי שם?", hero: "wave" },
         { who: "ape", voice: true, text: "אוּ־אוּ! אני פה, בסוף המנהרה הישרה!", hero: "brace", brother: "show" },
         { who: "brother", text: "זה דונקי קונג! מכוכב הבית!", brother: "up", hero: "wide" },
-        { who: "ape", voice: true, text: "התקרה קרסה עליי! ערמת סלעים קברה אותי עד החזה, וסלע ענק נשען עליי מהצד.", brother: "show" },
+        { who: "ape", voice: true, text: "התקרה קרסה, ואני לכוד מתחת לסלעים עד החזה! וסלע ענק נשען עליי מהצד.", brother: "show" },
         { who: "hero", text: "אז תשבור אותם!", hero: "fist" },
         { who: "ape", voice: true, text: "אני לא יכול להזיז את הידיים. רק כף יד אחת, ובה אבן קטנה שאני דופק בה. ואם תכו בערמה, מה שנשאר מהתקרה ייפול.", hero: "brace" },
         { who: "brother", text: "אז צריך דחיפה חזקה מלמטה. הקרונית! היא כבדה ומלאה קורות. אבל גוש בזלת תוקע לה את הגלגלים.", brother: "point" },
         { who: "hero", text: "את הגוש אני שובר. ואתה תכוון את המסילה ישר אליו.", hero: "fist" },
         { who: "brother", text: "ישר אל החבטות. בוא אליי לידית, ואראה לך איך מכוונים.", brother: "show", hero: "up" }
       ],
-      frame(i, t) {
-        if ([2, 4, 6].includes(i)) {                              // the voice from the tunnel: down the straight track
-          const from = worldPos(105 - 0.3 * t, 1.5, LAYOUT.floorTop + 2.6);
-          return { pos: from, look: tunnel };
-        }
-        // the junction from the climb: the hero, the cart and its block, the brother at the switch
-        return { pos: worldPos(97.4, 3.4, LAYOUT.floorTop + 4.0), look: worldPos(108.2, -1.8, LAYOUT.floorTop + 0.6) };
+      frame(i, t, L) {
+        // each line close on whoever speaks; the voice from the tunnel cuts to him in the pile,
+        // looking up the straight track toward the junction where the call came from
+        if (L.who === "ape") return pinnedShot();
+        return closeUp(ctx, L.who, L.who === "hero" ? "brother" : "hero", { side: -1.1, dist: 2.6, up: 0.2 });
       }
-    }) || say(ctx, "דונקי קונג עונה מסוף המנהרה הישרה: ערמת סלעים קוברת אותו, וסלע ענק נשען עליו.\nשברו את הגוש שתוקע את עגלת הקורות, ולואיג׳י יכוון את המסילה אליו.", 10000);
+    }) || say(ctx, "דונקי קונג עונה מסוף המנהרה הישרה: הוא לכוד מתחת לסלעים שקרסו, וסלע ענק נשען עליו.\nשברו את הגוש שתוקע את עגלת הקורות, ולואיג׳י יכוון את המסילה אליו.", 10000);
   }
   // the first time at the lever: what the arrow means (issue #155); then he throws the switch
   function talkSwitch(ctx) {
@@ -1994,12 +2089,13 @@ const BasaltMines = (() => {
   }
   function talkFreed(ctx) {
     S.freedTalk = "on";
-    const dkHead = () => headOf(dk.g, 2.6);
     talk(ctx, "mine-freed", {
       score: "home", heading: "דונקי קונג חופשי", text: "מסגרת מהקורות מחזיקה את התקרה", color: "gold",
       start() {
         Characters.cheer();
         if (ctx.facePlayer) ctx.facePlayer(dk.g.getWorldPosition(new V3()));
+        turnTo(luigi.g, dk.g.getWorldPosition(new V3()));
+        turnTo(dk.g, ctx.hero.getWorldPosition(new V3()));
       },
       lines: [
         { who: "ape", text: "אוּ־אוּ… אני על הרגליים! והמסגרת מחזיקה את מה שנשאר מהתקרה.", ape: "roof", hero: "up", brother: "up" },
@@ -2010,10 +2106,9 @@ const BasaltMines = (() => {
         { who: "ape", text: "למשטח השיגור, למעלה באור. עברו מתחת למסגרת והתרחקו, אני מפרק את האבנים!", ape: "point", hero: "fist", brother: "up" }
       ],
       act(i, t, L) { apeTalkPose(L.ape || "talk", t); },
-      frame(i, t) {
-        if (i === 0) return faceShot(dkHead(), ctx.P.pos, 5.2, 0.2, 1.8);
-        if ([3, 5].includes(i)) return faceShot(dkHead(), ctx.P.pos, 5.6, 0.4, -1.6);
-        return twoShot(ctx.hero, dk.g, true, 6.5);
+      frame(i, t, L) {
+        if (L.who === "ape") return closeUp(ctx, "ape", "hero", { dist: 3.6, side: 1.2 });
+        return closeUp(ctx, L.who, "ape");
       },
       finish() { S.freedTalk = "done"; }
     }) || say(ctx, "דונקי קונג חופשי, והמסגרת מחזיקה את התקרה. הנבל הצעיר סתם את היציאה בסלעים וברח למשטח השיגור.");
@@ -2219,7 +2314,7 @@ const BasaltMines = (() => {
     h("mine", s > 57 && s < 62, "הקופים שעל הקורות מגלגלים אבנים במורד המסילה.\nחכו בגומחה עם עששית ואז רוצו לבאה.", 8000);
     h("junction", s > 101 && s < 106 && S.talked.junction, "שברו את הגוש שתוקע את העגלה באגרוף עוצמה.\nהחבטות מגיעות מהמנהרה הישרה.", 8000);
     h("luigi", s > 106 && s < 116 && !S.switchCount, "גשו ללואיג׳י כדי להחליף מסילה.\nהחץ הצהוב מראה לאן העגלה תיסע.", 6000);
-    h("dk", s > 124 && !S.rescued && S.cart.state !== "rolling", "דונקי קונג קבור בערמה, וסלע ענק נשען עליו. אל תכו בערמה: מה שנשאר מהתקרה ייפול.\nשלחו לו את עגלת הקורות מהצומת.", 8000);
+    h("dk", s > 124 && !S.rescued && S.cart.state !== "rolling", "דונקי קונג לכוד מתחת לסלעים שקרסו, וסלע ענק נשען עליו. אל תכו בערמה: מה שנשאר מהתקרה ייפול.\nשלחו לו את עגלת הקורות מהצומת.", 8000);
   }
   function split(name) {
     if (S.splits.some(x => x.name === name)) return;
@@ -2254,6 +2349,7 @@ const BasaltMines = (() => {
   }
 
   function update(dt, ctx) {
+    ctx0 = ctx;
     const P = ctx.P;
     S.t += dt;
     const c = coordsAt(P.pos), hh = heightAt(P.pos);
@@ -2355,6 +2451,7 @@ const BasaltMines = (() => {
 
   const debug = {
     get state() { return S; }, layout: LAYOUT,
+    closeUp: (who, to, o) => closeUp(ctx0, who, to, o),
     treeColliders() { const out = []; for (const b of treeGrid.values()) out.push(...b); return out; }, treeAt,
     coordsOf: (p) => coordsAt(p), worldPos, dirAt, query, terrainH, biome: () => bio, floorH,
     get beetle() { return S.beetle; },

@@ -2887,6 +2887,9 @@ const HERO_GESTURES = {
   fly:   () => ({ R: [-0.12, 0.3, 1], eR: 0.05, fistR: 1, L: [0.3, -0.85, -0.45], eL: 0.15, fistL: 0.6, lay: 1.05 }),
   brace: t => ({ R: [-0.78, -0.15, 0.6], L: [0.78, -0.15, 0.6], eR: 0.35, eL: 0.35, knees: 0.75 }),
   lift:  t => ({ R: [-0.28, 0.88, 0.38 + 0.04 * Math.sin(t * 9)], L: [0.28, 0.88, 0.38 + 0.04 * Math.sin(t * 9)], eR: 0.4, eL: 0.4, knees: 0.25 }),   // a rock over his head (star 2, issue #155)
+  // a heavy rock held low in both hands, with the brother on its other side (star 2): knees bent,
+  // leaning back against the weight, the arms trembling
+  heave: t => ({ R: [-0.1, -0.5, 0.86 + 0.03 * Math.sin(t * 23)], L: [0.1, -0.5, 0.86 + 0.03 * Math.sin(t * 23 + 1)], eR: 0.55, eL: 0.55, knees: 0.7 + 0.06 * Math.sin(t * 17), back: 0.16 }),
   cower: () => ({ R: [-0.32, -0.08, 0.95], L: [0.32, -0.08, 0.95], eR: 1.75, eL: 1.75, fistR: 0.8, fistL: 0.8, back: 0.22 }),
   // thinking aloud (star 1, the landing): a hand at the chin, the other arm across the belly
   think: t => ({ R: [-0.18, -0.35, 0.92], eR: 2.05 + 0.08 * Math.sin(t * 2.2), fistR: 0.5, L: [0.1, -0.7, 0.7], eL: 1.5 }),

@@ -395,7 +395,7 @@ const H = require("./harness");
   c.ok("after the release the three of them talk", who.length === 6 && ["ape", "hero", "brother"].every(w => who.includes(w)), who);
   who = await lines("mine-dig");
   c.ok("the dig: the brother, the hero and the ape take the rocks off his elbow together",
-    who.length === 5 && ["ape", "hero", "brother"].every(w => who.includes(w)), who);
+    who.length === 6 && ["ape", "hero", "brother"].every(w => who.includes(w)), who);
   const moved = r.pile.filter(k => k.kind !== "stay");
   const overlaps = [];
   moved.forEach((a, i) => r.pile.forEach((b, j) => {

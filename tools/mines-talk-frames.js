@@ -1,6 +1,6 @@
 "use strict";
 // Frames of the talks on star 2 (issue #155): every line of the landing, the spur wall, the
-// junction and the talk after the release, as the player sees it (the scene's own camera,
+// junction, the dig at his elbow and the talk after the release, as the player sees it (the scene's own camera,
 // the bubble typed out).
 //   node tools/mines-talk-frames.js [label] [--query "?models=code"]
 //     -> tools/out/mtalk-<label>-<scene>-<line>.png and docs/frames/mines-talk/<label>.jpg
@@ -33,6 +33,12 @@ const LABEL = args[0] || "now";
       if (!on) break;
       await frame();
       files.push(await h.shot(`mtalk-${LABEL}-${name}-${n}`));
+      // the carries at the dig (lines 2 to 4): the lift, the side steps, the rock set down
+      for (const [k, steps] of (name === "dig" && n >= 2 && n <= 4 ? [["b", 70], ["c", 70], ["d", 90]] : [])) {
+        await h.page.evaluate(m => { for (let i = 0; i < m; i++) window.__dbg.step(1); }, steps);
+        await frame();
+        files.push(await h.shot(`mtalk-${LABEL}-${name}-${n}${k}`));
+      }
       const more = await h.page.evaluate(() => { Story.voice.stop(); Drama.advance(); window.__dbg.step(2); return Drama.talking; });
       if (!more) break;
     }
@@ -42,7 +48,7 @@ const LABEL = args[0] || "now";
     await scene("wall", () => { const d = window.__dbg, bm = d.BasaltMines.debug; d.P.hasPower = true; d.place(bm.layout.spur.wallS - 7, 0, 0.05); });
     await scene("junction", () => { const d = window.__dbg, bm = d.BasaltMines.debug; bm.luigiReady(); d.place(103, 0, 9.05, true); });
     await scene("switch", () => { const d = window.__dbg, bm = d.BasaltMines.debug, L = bm.layout; d.place(L.luigi.s - 0.8, L.luigi.l + 0.6, 9.05); });
-    await scene("freed", () => {
+    await scene("dig", () => {
       const d = window.__dbg, bm = d.BasaltMines.debug;
       for (let i = 0; i < 60 * 4 && Drama.locked; i++) d.step(1);       // the pull after the talk at the lever
       bm.state.switchStraight = true;
@@ -50,6 +56,7 @@ const LABEL = args[0] || "now";
       d.place(104, 7, 9.05);
       for (let i = 0; i < 60 * 14 && !bm.rescued; i++) d.step(1);
     });
+    await scene("freed", () => { for (let i = 0; i < 60 * 40 && !Drama.talking; i++) window.__dbg.step(1); });
     if (h.errors.length) console.log("page errors:", h.errors);
     console.log(files.length, "frames");
     if (sharp && files.length) {
