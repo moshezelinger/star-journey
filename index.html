@@ -2866,6 +2866,24 @@ function poseHero(dt, up, climb) {
     }
     if (climb) poseClimb(b, rest, climb);
     if (P.gesture) for (const G of Array.isArray(P.gesture) ? P.gesture : [P.gesture]) if (G.k > 0 && HERO_GESTURES[G.name]) heroGesture(b, rest, G);
+    if (P.hold) { holdHands(b, P.hold); P.hold = null; }
+  }
+}
+// Hands on a thing (star 2: a heavy rock carried with the brother): a level sets P.hold = { at: [two
+// world points], center, w } each frame, the wrists' places on its surface; each arm reaches the point on
+// its own side with two-bone IK, the elbow down and out. Read once, so it lets go when the level stops.
+const _hsR = new THREE.Vector3(), _hsL = new THREE.Vector3(), _hsM = new THREE.Vector3(), _hsP = new THREE.Vector3();
+function holdHands(b, H) {
+  if (!b.ArmR_026 || !b.ArmL_018 || !H.at || H.at.length < 2 || !(H.w > 0)) return;
+  playerRig.updateMatrixWorld(true);
+  b.ArmR_026.getWorldPosition(_hsR); b.ArmL_018.getWorldPosition(_hsL);
+  const [p, q] = H.at, toR = p.distanceToSquared(_hsR) + q.distanceToSquared(_hsL) <= p.distanceToSquared(_hsL) + q.distanceToSquared(_hsR);
+  const w = Math.min(1, H.w);
+  _hsM.copy(_hsR).add(_hsL).multiplyScalar(0.5);
+  for (const [A, E, Hd, S, T] of [[b.ArmR_026, b.ElbowR_027, b.HandR_028, _hsR, toR ? p : q], [b.ArmL_018, b.ElbowL_019, b.HandL_020, _hsL, toR ? q : p]]) {
+    _hsP.copy(S).sub(_hsM).normalize().addScaledVector(P.up, -1.2).normalize();          // the elbow: out and down
+    solveLimb(A, E, Hd, T, _hsP, w);
+    if (H.center) setFist(Hd, E, _hsP.copy(H.center).sub(T).normalize(), w, A === b.ArmR_026 ? -1 : 1);   // the palm on the surface
   }
 }
 
@@ -2887,6 +2905,9 @@ const HERO_GESTURES = {
   fly:   () => ({ R: [-0.12, 0.3, 1], eR: 0.05, fistR: 1, L: [0.3, -0.85, -0.45], eL: 0.15, fistL: 0.6, lay: 1.05 }),
   brace: t => ({ R: [-0.78, -0.15, 0.6], L: [0.78, -0.15, 0.6], eR: 0.35, eL: 0.35, knees: 0.75 }),
   lift:  t => ({ R: [-0.28, 0.88, 0.38 + 0.04 * Math.sin(t * 9)], L: [0.28, 0.88, 0.38 + 0.04 * Math.sin(t * 9)], eR: 0.4, eL: 0.4, knees: 0.25 }),   // a rock over his head (star 2, issue #155)
+  // a heavy rock held low in both hands, with the brother on its other side (star 2): knees bent,
+  // leaning back against the weight, the arms trembling
+  heave: t => ({ R: [-0.1, -0.5, 0.86 + 0.03 * Math.sin(t * 23)], L: [0.1, -0.5, 0.86 + 0.03 * Math.sin(t * 23 + 1)], eR: 0.55, eL: 0.55, knees: 0.7 + 0.06 * Math.sin(t * 17), hips: 0.55, sink: -0.12, back: 0.05 }),
   cower: () => ({ R: [-0.32, -0.08, 0.95], L: [0.32, -0.08, 0.95], eR: 1.75, eL: 1.75, fistR: 0.8, fistL: 0.8, back: 0.22 }),
   // thinking aloud (star 1, the landing): a hand at the chin, the other arm across the belly
   think: t => ({ R: [-0.18, -0.35, 0.92], eR: 2.05 + 0.08 * Math.sin(t * 2.2), fistR: 0.5, L: [0.1, -0.7, 0.7], eL: 1.5 }),
@@ -2920,6 +2941,13 @@ function heroGesture(b, rest, G) {
     if (b.FootR_08) b.FootR_08.rotation.z += -0.5 * k;
   }
   if (g.back) playerRig.rotation.x -= g.back * k;
+  if (g.sink) playerRig.position.y += g.sink * k;
+  if (g.hips) {                      // a squat: the thighs forward (the rig's hips swing on Z), the shoes kept flat
+    if (b.LegL_03) b.LegL_03.rotation.z -= g.hips * k;
+    if (b.LegR_06) b.LegR_06.rotation.z -= g.hips * k;
+    if (b.FootL_05) b.FootL_05.rotation.z -= ((g.knees || 0) * .63 - g.hips * .28) * k;
+    if (b.FootR_08) b.FootR_08.rotation.z += ((g.knees || 0) * .63 + g.hips * .18) * k;
+  }
   if (g.knees) {
     if (b.KneeL_04) b.KneeL_04.rotation.z += (rest.KneeL_04.z + g.knees - b.KneeL_04.rotation.z) * k;
     if (b.KneeR_07) b.KneeR_07.rotation.z += (rest.KneeR_07.z - g.knees - b.KneeR_07.rotation.z) * k;

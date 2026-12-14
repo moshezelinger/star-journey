@@ -315,6 +315,7 @@ const Characters = (() => {
       if (c.head) lookAtHero(c, dt);
       if (c.head) gestureHead(c);
       if (c.walk && c.walk.strike && c.drive && c.drive.cross) strike(c, c.drive.cross);
+      if (c.hold) holdArms(c, c.hold);
       if (c.settle) c.settle();
     }
     for (const M of mounts) ride(M);
@@ -400,6 +401,8 @@ const Characters = (() => {
     up:    (main, t, s) => ({ x: -2.7 + 0.15 * Math.sin(t * 12 + s), z: s * 0.32, e: -0.2 }),
     wide:  (main, t, s) => ({ x: -0.9, z: s * 1.05, e: -0.15 }),
     shy:   (main, t, s) => ({ x: -0.42, z: -s * 0.32, e: -0.75 }),
+    // both hands low and forward under a heavy rock, trembling (star 2, the dig)
+    heave: (main, t, s) => ({ x: -0.95 + 0.05 * Math.sin(t * 23 + s), z: -s * 0.12, e: -0.75 }),
     flail: (main, t, s) => ({ x: -1.3 + 1.2 * Math.sin(t * 9 + (s > 0 ? Math.PI : 0)), z: s * (1.0 + 0.45 * Math.sin(t * 7 + s * 2)), e: -0.5 })
   };
   // the head: x nods (down when positive), y turns, z tilts
@@ -410,6 +413,7 @@ const Characters = (() => {
     up:   (t) => ({ x: -0.22, y: 0, z: 0.06 * Math.sin(t * 7) }),
     wave: (t) => ({ x: -0.05, y: 0, z: 0.1 * Math.sin(t * 5.5) }),
     shy:  (t) => ({ x: 0.36, y: 0.22, z: 0.12 }),
+    heave: (t) => ({ x: -0.12, y: 0, z: 0.05 * Math.sin(t * 13) }),
     flail: (t) => ({ x: -0.15, y: 0.2 * Math.sin(t * 6), z: 0 })
   };
   const _g0 = { x: 0, y: 0, z: 0 };
@@ -532,6 +536,15 @@ const Characters = (() => {
       W.bob.position.y = (W.bobBase || 0) + Math.abs(Math.sin(c.phase)) * W.bobAmt * k - dip * (W.dip || 0) + hop + 0.16 * surprise;
       if (c.friend) W.bob.position.z = (W.bobBaseZ ??= W.bob.position.z) - 0.18 * surprise;
     }
+    // under a heavy rock (heave, star 2): a squat, hips back and knees bent, the body as low as the
+    // bent legs make it (thigh and shin of the strike's leg), so the feet stay on the floor
+    const hv = gestureK(c, "heave");
+    if (hv > 0 && W.bob && W.strike) {
+      const [l1, l2] = W.strike.leg, hip = -0.8, kn = 1.45 + 0.06 * Math.sin(time * 17);
+      W.legs.forEach(L => { if (!L) return; L.hip.rotation.x += (hip - L.hip.rotation.x) * hv; if (L.knee) L.knee.rotation.x += (kn - L.knee.rotation.x) * hv; });
+      W.bob.position.y -= (l1 + l2 - l1 * Math.cos(hip) - l2 * Math.cos(hip + kn)) * hv;
+      W.bob.rotation.x += 0.12 * hv;                               // the back leans over the rock a little
+    }
   }
   // ---------- the cross (the hero's punch, on a character built here) ----------
   // index.html samples the hero's own cross (CROSS_POWER / CROSS_NORMAL: pelvis, chest, lean, sink,
@@ -627,6 +640,33 @@ const Characters = (() => {
     }
   }
   const Y_AXIS = new V3(0, 1, 0);
+  // Hands on a thing (star 2: a heavy rock he carries with the hero): hold(obj, { at: [two world
+  // points], up, w }); each arm reaches the point on its own side (reachArm, the elbow out and
+  // down), and c.onHold(w) frees the hands (the brother sets his lantern down). It stays until the
+  // level moves it or lets go: hold(obj, null).
+  function hold(obj, H) {
+    for (const c of live) for (let p = c.root; p; p = p.parent) if (p === obj) { c.hold = H; break; }
+  }
+  const _ha1 = new V3(), _ha2 = new V3(), _hm = new V3(), _ht = new V3(), _hpq = new THREE.Quaternion();
+  function holdArms(c, H) {
+    const A = c.reachArms, w = Math.min(1, H.w || 0);
+    if (!A || !H.at || H.at.length < 2 || w <= 0) return;
+    if (c.onHold) c.onHold(w);
+    c.root.updateWorldMatrix(true, true);
+    A[0].sw.getWorldPosition(_ha1); A[1].sw.getWorldPosition(_ha2);
+    const [p, q] = H.at, first = p.distanceToSquared(_ha1) + q.distanceToSquared(_ha2) <= p.distanceToSquared(_ha2) + q.distanceToSquared(_ha1);
+    _hm.copy(_ha1).add(_ha2).multiplyScalar(0.5);
+    const [l1, l2] = c.reachLen;
+    A.forEach((a, i) => {
+      const T = (i === 0) === first ? p : q, S = i === 0 ? _ha1 : _ha2, par = a.sw.parent;
+      par.updateWorldMatrix(true, false);
+      _ht.copy(T); par.worldToLocal(_ht).sub(a.sw.position);
+      const dist = _ht.length();
+      _hpq.copy(par.getWorldQuaternion(_hpq)).invert();
+      _sx.copy(S).sub(_hm).normalize().addScaledVector(H.up, -1.2).normalize().applyQuaternion(_hpq);   // the elbow: out and down
+      reachArm(a.sw, a.el, _ht.normalize(), dist, _sx, l1, l2, w);
+    });
+  }
 
   // The karate straight punch (choku-zuki / gyaku-zuki), for the brother: the punching fist waits
   // at the hip palm up (supination), travels in a straight line to the target, and corkscrews in
@@ -880,9 +920,21 @@ const Characters = (() => {
       arms[0].sw.rotation.x = (-0.45 - 0.75 * e - 2.2 * ch) * (1 - show) - 1.65 * show - 0.75 * guard * (1 - show);
       arms[0].el.rotation.x = -1.1 * e * (1 - ch) * (1 - show) - 0.35 * show - 0.9 * guard;
       arms[0].sw.rotation.z = (-0.05 + 0.2 * e) * (1 - show) + 0.12 * show;
+      const hv = gestureK(c, "heave");                   // both hands under a heavy rock: the lantern hand too
+      if (hv > 0) {
+        arms[0].sw.rotation.x += (-0.95 + 0.05 * Math.sin(t * 23) - arms[0].sw.rotation.x) * hv;
+        arms[0].el.rotation.x += (-0.75 - arms[0].el.rotation.x) * hv;
+        arms[0].sw.rotation.z += (0.12 - arms[0].sw.rotation.z) * hv;
+      }
       arms[0].el.updateWorldMatrix(true, false); g.updateWorldMatrix(true, false);
       lantern.position.copy(g.worldToLocal(arms[0].el.localToWorld(_g.copy(grip))));
     };
+    c.reachArms = arms; c.reachLen = [0.22, 0.29];                  // the shoulder to the elbow, the elbow to the middle of the hand
+    // both hands on a rock (hold): the lantern stands on the floor at his left, behind his heel
+    if (lantern) {
+      const floorAt = new V3(-0.32, 0.27 * k * 1.35, -0.18);         // g's units: its bottom (0.25 of its scale, k 1.35, under the handle) on the floor
+      c.onHold = (w) => { if (!o.carry) lantern.position.lerp(floorAt, w); };
+    }
     // a carried lantern stays upright whatever the forearm does: undo the arm's turn, keep the body's.
     // Runs after the walk, the tick and the cross (c.settle), so it sees the arm's final pose
     if (o.carry && lantern) {
@@ -1624,7 +1676,7 @@ const Characters = (() => {
   }
 
   return {
-    update, drive, part, eyes, attach, mount, look, cheer, startle, tongue, tongueReach, gesture,
+    update, drive, part, eyes, attach, mount, look, cheer, startle, tongue, tongueReach, gesture, hold,
     gestures: Object.keys(GESTURES).concat("cower"),
     brother, mushroomWalker, wingedTurtle, basaltBeetle, mineMonkey, youngVillain, inkSquid, bigApe, dinosaur, mushroomFriend, swampSnapper,
     get count() { return live.length; },
