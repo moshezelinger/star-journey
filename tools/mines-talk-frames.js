@@ -1,6 +1,6 @@
 "use strict";
 // Frames of the talks on star 2 (issue #155): every line of the landing, the spur wall, the
-// junction, the dig at his elbow and the talk after the release, as the player sees it (the scene's own camera,
+// junction, the lever (and the arrow turning when he throws it), the dig at his elbow and the talk after the release, as the player sees it (the scene's own camera,
 // the bubble typed out).
 //   node tools/mines-talk-frames.js [label] [--query "?models=code"]
 //     -> tools/out/mtalk-<label>-<scene>-<line>.png and docs/frames/mines-talk/<label>.jpg
@@ -48,6 +48,13 @@ const LABEL = args[0] || "now";
     await scene("wall", () => { const d = window.__dbg, bm = d.BasaltMines.debug; d.P.hasPower = true; d.place(bm.layout.spur.wallS - 7, 0, 0.05); });
     await scene("junction", () => { const d = window.__dbg, bm = d.BasaltMines.debug; bm.luigiReady(); d.place(103, 0, 9.05, true); });
     await scene("switch", () => { const d = window.__dbg, bm = d.BasaltMines.debug, L = bm.layout; d.place(L.luigi.s - 0.8, L.luigi.l + 0.6, 9.05); });
+    // the throw after the talk at the lever: the arrow turns from the dead end to the straight line
+    for (const t of [0.3, 0.9, 1.3, 2.2]) {
+      await h.page.evaluate(t => { const d = window.__dbg, bm = d.BasaltMines.debug;
+        for (let i = 0; i < 60 * 4 && bm.state.pullT < t; i++) d.step(1); hint("", 1); }, t);
+      await frame();
+      files.push(await h.shot(`mtalk-${LABEL}-throw-${t}`));
+    }
     await scene("dig", () => {
       const d = window.__dbg, bm = d.BasaltMines.debug;
       for (let i = 0; i < 60 * 4 && Drama.locked; i++) d.step(1);       // the pull after the talk at the lever

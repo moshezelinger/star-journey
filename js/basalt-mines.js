@@ -823,6 +823,7 @@ const BasaltMines = (() => {
   }
 
   function reset() {
+    letGo(); S.holdAt = null;
     S.t = 0; S.splits = []; S.cp = 0; S.hints = {}; S.coins = 0; junctionHelp.reset();
     S.hasPower = false; S.thudT = 2.5; S.thudN = 0;
     S.switchStraight = false; S.luigiLatch = false; S.switchCount = 0; S.pullT = 9; S.arrowFrom = -Math.PI / 2;
@@ -1048,15 +1049,18 @@ const BasaltMines = (() => {
       start() { if (ctx.say) ctx.say("brother", "סעי, קרונית! ישר אליו!", luigi.g); },
       frame: () => {
         const c = S.cart, f = floorH(c.s);
-        if (!S.cartCut) return { pos: worldPos(c.s - 4.6, 0.9, f + 2.7), look: worldPos(c.s + 5, 0, f + 1.1) };
-        return chamberShot();
+        if (!S.cartCut) return { pos: worldPos(c.s - 4.6, 0.9, f + 2.7), look: worldPos(c.s + 5, 0, f + 1.1), cut: true };
+        return Object.assign(chamberShot(), { cut: true });          // cut, not a pan through the pile
       }
     });
   }
   // the chamber from across the track: the tunnel mouth, the ape in the pile, the boulder on the rails
+  // (its look point lies in the pile: the camera's clearance is tested from near the camera, or
+  // the pile in the way pulled it in over the ape's head, looking straight down)
   function chamberShot() {
     const f = floorH(LAYOUT.dk.s);
-    return { pos: worldPos(122.8, 3.0, f + 4.3), look: worldPos(128.6, -2.6, f + 0.9) };
+    const pos = worldPos(122.8, 3.0, f + 4.3), look = worldPos(128.6, -2.6, f + 0.9);
+    return { pos, look, clearanceLook: pos.clone().lerp(look, 0.2) };
   }
   // where the cart's front meets the boulder: its near (-l) side, at the boulder's surface
   function boulderFace() {
@@ -1092,6 +1096,7 @@ const BasaltMines = (() => {
         const k = smooth(0, 1, Math.hypot(b.s - B.s, b.l - B.l) / Math.hypot(B.rest.s - B.s, B.rest.l - B.l));
         sh.look.lerp(worldPos(b.s, b.l, f + 1.2), 0.4 * k);
         sh.pos.lerp(worldPos(124.0, 3.4, f + 3.6), k);
+        sh.clearanceLook = sh.pos.clone().lerp(sh.look, 0.2);
         return sh;
       }
     });
@@ -1155,6 +1160,9 @@ const BasaltMines = (() => {
   // says where the cart will go. Times on S.pullT, from the throw.
   const SW_STEP = 0.3, SW_PULL = 0.75, SW_CLACK = 0.85, SW_TURN0 = 0.75, SW_TURN1 = 1.85, SW_SAY = 1.45, SW_BACK = 1.95;
   const SW_STAND = { s: 112.6, l: -4.25 }, SW_HERO = { s: 114.2, l: -2.2 };
+  // the throw, from behind the lever's side of the track, a little above the arrow: right points
+  // right (to the branch), straight points up the screen along the rails to the knocking (s, l, h over the floor)
+  const SW_SHOT = { pos: [107.4, -3.4, 4.6], look: [111.6, -2.0, 2.6] };
   const arrowAngle = straight => straight ? 0 : -Math.PI / 2;
   function throwSwitch(ctx) {
     S.arrowFrom = arrowAngle(S.switchStraight);
@@ -1162,7 +1170,7 @@ const BasaltMines = (() => {
     const ft = LAYOUT.floorTop;
     const played = ctx.scene("mine-switch", {
       score: "none", heading: "הידית", text: S.switchStraight ? "ישר אל החבטות" : "ימינה, אל האיקס האדום", color: "warm", duration: 2.4,
-      frame: () => ({ pos: worldPos(108.2, -4.6, ft + 3.0), look: worldPos(112.6, -2.6, ft + 1.9) })
+      frame: () => ({ pos: worldPos(...SW_SHOT.pos.map((v, i) => i === 2 ? ft + v : v)), look: worldPos(...SW_SHOT.look.map((v, i) => i === 2 ? ft + v : v)), cut: true })
     });
     if (played && ctx.teleport) {                       // the hero beside the brother, looking at the lever
       const H0 = SW_HERO, L = LAYOUT.lever;
@@ -1474,16 +1482,42 @@ const BasaltMines = (() => {
     big:  { rock: 6, s0: 125.9, s1: 124.75, from: 125.9, grip: 0.3, lift: 1.9, step: 1.9, set: 0.8, shake: 1 },
     next: { rock: 7, s0: 125.95, s1: 125.75, from: 124.75, walk: 0.9, grip: 0.3, lift: 1.0, step: 0.8, set: 0.5, shake: 0.55 }
   };
-  const HOLD_H = 0.85;                                      // the middle of a carried rock over the floor
+  // the hands on the rock (the hero's IK, P.hold; the brother's, Characters.hold): two points on
+  // the side facing each of them, B below the rock's middle so the hands carry it from under its
+  // weight, A to either side of his middle (the brother's shoulders are wider); off: from the
+  // surface out to the wrist (the hero's glove is longer). Measured (tools: the hold probe): in the
+  // squat the hero's shoulder is 0.79 over the floor and his arm 0.30 long, the brother's 0.9 and
+  // 0.45; reach: from the grip to his middle, along the floor, so the arms stay bent and the chest
+  // comes against the rock. HOLD_H: the rock's middle, its grip just under the hero's shoulder.
+  const GRIP = {
+    hero:    { B: 0.3, A: 0.35, off: 0.08, reach: 0.14 },
+    brother: { B: 0.3, A: 0.5, off: 0.04, reach: 0.3 }
+  };
+  const HOLD_H = r => 0.79 - 0.14 + 0.88 * r * Math.sin(GRIP.hero.B);
+  const gapOf = (who, r) => r * Math.cos(GRIP[who].B) * Math.cos(GRIP[who].A) - r + GRIP[who].reach;   // from the rock's side to his middle
+  function holdRock(i, w) {
+    const k = S.rocks[i], r = rockR(i), C = worldPos(k.s, k.l, k.h), up = C.clone().sub(center).normalize(), out = {};
+    for (const [who, obj] of [["hero", ctx0.hero], ["brother", luigi.g]]) {
+      const G = GRIP[who], u = GameShared.projectTangent(obj.getWorldPosition(new V3()).sub(C), up).normalize(), a = new V3().crossVectors(up, u);
+      out[who] = [-1, 1].map(sg => {
+        const n = u.clone().multiplyScalar(Math.cos(G.A)).addScaledVector(a, sg * Math.sin(G.A)).multiplyScalar(Math.cos(G.B)).addScaledVector(up, -Math.sin(G.B));
+        // on the surface (the rock is 0.88 as tall as it is wide), then out to where the wrist is
+        return C.clone().addScaledVector(n, r).addScaledVector(up, 0.12 * r * Math.sin(G.B)).addScaledVector(n, G.off);
+      });
+    }
+    S.holdAt = out;
+    if (ctx0.P) ctx0.P.hold = { at: out.hero, center: C, w };
+    Characters.hold(luigi.g, { at: out.brother, up, w });
+  }
   function digPair(s, r, bob, strain, t) {                  // the hero and the brother, one each side of the rock
-    const D = LAYOUT.dig, f = floorH(s), gap = r + 0.42;
-    const hl = D.l + gap, bl = D.l - gap;
+    const D = LAYOUT.dig, f = floorH(s);
+    const hl = D.l + r + gapOf("hero", r), bl = D.l - r - gapOf("brother", r);
     if (ctx0.P && ctx0.hero) {
       ctx0.P.pos.copy(worldPos(s, hl, f + 0.05 + bob));
       ctx0.hero.position.copy(ctx0.P.pos);
       ctx0.P.face.copy(GameShared.projectTangent(worldPos(s, bl, f).sub(ctx0.P.pos), ctx0.P.up)).normalize();
     }
-    placeAt(luigi.g, s, bl, f - 0.07 * strain + bob + 0.015 * strain * Math.sin(t * 19), s, hl);
+    placeAt(luigi.g, s, bl, f + bob + 0.015 * strain * Math.sin(t * 19), s, hl);   // the heave gesture squats him
   }
   function digCarry(C, t, ctx) {
     const i = C.rock, k = S.rocks[i], P0 = PILE[i], r = P0.r, D = LAYOUT.dig;
@@ -1497,7 +1531,7 @@ const BasaltMines = (() => {
       k.state = "held"; k.s = P0.pin[0]; k.l = P0.pin[1]; k.h = floorH(k.s) + P0.pin[2] + up + quake * (t > tg ? 1 : 0);
       k.roll = 0.05 * Math.sin(t * 9) * strain;
     } else if (t >= tw) {
-      const fh = floorH(C.s0) + HOLD_H;
+      const fh = floorH(C.s0) + HOLD_H(r);
       if (t < tl) {                                         // up off his elbow and down into their arms, slowly
         const e = smooth(tg, tl, t), pin = P0.pin;
         k.s = pin[0] + (C.s0 - pin[0]) * e; k.l = pin[1] + (D.l - pin[1]) * e;
@@ -1505,11 +1539,11 @@ const BasaltMines = (() => {
       } else if (t < ts) {                                  // side steps, the rock low between them
         const e = smooth(tl, ts, t);
         s = C.s0 + (C.s1 - C.s0) * e; bob = 0.035 * Math.abs(Math.sin(e * Math.PI * 4));
-        k.s = s; k.l = D.l; k.h = floorH(s) + HOLD_H + bob - 0.05 + quake;
+        k.s = s; k.l = D.l; k.h = floorH(s) + HOLD_H(r) + bob - 0.05 + quake;
       } else {                                              // and down, with a thud
         s = C.s1;
         const e = smooth(ts, td, t), rest = floorH(C.s1) + r * 0.8;
-        k.s = s; k.l = D.l; k.h = floorH(s) + HOLD_H + (rest - floorH(s) - HOLD_H) * e * e + quake * (1 - e);
+        k.s = s; k.l = D.l; k.h = floorH(s) + HOLD_H(r) + (rest - floorH(s) - HOLD_H(r)) * e * e + quake * (1 - e);
         if (t >= td && !k.landed) {
           k.landed = true; restRock(i);
           landDust(ctx, i, true); ctx.Audio.noise(0.12, 0.14); ctx.shake(0.12 * C.shake + 0.04);
@@ -1518,10 +1552,15 @@ const BasaltMines = (() => {
       if (!k.landed) { k.state = "held"; k.roll = 0.04 * Math.sin(t * 7); }
     }
     digPair(s, r, bob, strain, t);
+    // the grip: the hands go to the rock as they reach it, and come off once it is down
+    const grip = smooth(tw, tg, t) * (C.lift === 0 || t < td ? 1 : 1 - smooth(td + 0.1, td + 0.45, t));
+    if (grip > 0) holdRock(i, grip);
   }
   let ctx0 = null;
+  function letGo() { if (ctx0 && ctx0.P) ctx0.P.hold = null; if (luigi) Characters.hold(luigi.g, null); }
   function digAct(line, t, L, ctx) {
     ctx0 = ctx;
+    letGo();                                              // a carry below takes hold again
     const D = LAYOUT.dk, n = S.pin.near;
     if (line !== S.digLine) {                             // a new line: the carries of the lines before it are done
       for (let i = 6; i < 9; i++) if (S.rocks[i].state !== "rest" && S.digDone(i, line)) restRock(i);
@@ -1561,6 +1600,7 @@ const BasaltMines = (() => {
     k.s = to[0]; k.l = to[1]; k.h = floorH(to[0]) + (to[2] !== undefined ? to[2] : PILE[i].r * 0.8);
   }
   function finishDig(ctx) {
+    letGo();
     for (let i = 6; i < 9; i++) restRock(i);
     const st = S.rocks[HAND_STONE], D = LAYOUT.dk;
     st.state = "rest"; st.fly = null; st.s = D.s - 1.3; st.l = D.l + 1.3; st.h = floorH(st.s) + STONE_R * 0.8;
@@ -1571,7 +1611,7 @@ const BasaltMines = (() => {
   }
   function talkDig(ctx) {
     S.digTalk = "on"; S.digLine = -1; ctx0 = ctx;
-    const G = LAYOUT.dig, f = floorH(G.s), hl = G.l + PILE[6].r + 0.42;
+    const G = LAYOUT.dig, f = floorH(G.s), hl = G.l + PILE[6].r + gapOf("hero", PILE[6].r);
     if (ctx.teleport) ctx.teleport(worldPos(CARRY.try.from, hl, f + 0.05), worldPos(G.s, G.l, 0).sub(worldPos(G.s, hl, 0)));
     const lines = [
       { who: "brother", text: "מריו, היד השנייה שלו עוד תקועה! המרפק מתחת לסלעים האלה.", brother: "point", hero: "brace" },
@@ -1904,7 +1944,8 @@ const BasaltMines = (() => {
         if (o.act) o.act(i, t, L);
       },
       finish() { clear(); if (o.finish) o.finish(); },
-      frame: o.frame ? (i, t) => o.frame(i, t, o.lines[i]) : null
+      // every shot a clean cut: a blend from the follow camera behind the hero swung over his head
+      frame: o.frame ? (i, t) => { const sh = o.frame(i, t, o.lines[i]); if (sh) sh.cut = true; return sh; } : null
     });
     if (!played) { clear(); if (o.finish) o.finish(); }   // no scenes (?fx=-drama): a hint says the gist
     return played;
@@ -2452,7 +2493,7 @@ const BasaltMines = (() => {
 
   const debug = {
     get state() { return S; }, layout: LAYOUT,
-    closeUp: (who, to, o) => closeUp(ctx0, who, to, o),
+    closeUp: (who, to, o) => closeUp(ctx0, who, to, o), swShot: SW_SHOT, grip: GRIP, get luigiG() { return luigi && luigi.g; },
     treeColliders() { const out = []; for (const b of treeGrid.values()) out.push(...b); return out; }, treeAt,
     coordsOf: (p) => coordsAt(p), worldPos, dirAt, query, terrainH, biome: () => bio, floorH,
     get beetle() { return S.beetle; },

@@ -29,6 +29,23 @@ const H = require("./harness");
     Dialogue.say = function (who, text) { window.__said.push({ who, text, scene: Drama.id }); return say.apply(this, arguments); };
   });
   const lines = id => ev(id => window.__said.filter(x => x.scene === id).map(x => x.who), id);
+  // every frame of a scene on this star: how far down the camera looks (degrees under the local
+  // horizon). A blend from the follow camera, or a shot pulled in by a pile in the way, looked
+  // straight down on the hero's cap or the ape's head (Moshe, 14.12.2026)
+  await ev(() => {
+    const d = window.__dbg, step = d.step.bind(d), dir = new THREE.Vector3();
+    window.__steep = {};
+    d.step = (n, dt) => {
+      for (let i = 0; i < (n || 1); i++) {
+        step(1, dt);
+        if (!Drama.locked || !String(Drama.id).startsWith("mine-")) continue;
+        const cam = d.camera, up = cam.position.clone().sub(d.active.center).normalize();
+        cam.getWorldDirection(dir);
+        const p = -Math.asin(dir.dot(up)) * 180 / Math.PI;
+        if (!(window.__steep[Drama.id] >= p)) window.__steep[Drama.id] = +p.toFixed(1);
+      }
+    };
+  });
   r = await ev(() => {
     const d = window.__dbg, bm = d.BasaltMines.debug;
     d.BasaltMines.reset(); d.place(0, 0, 0.05);
@@ -467,6 +484,9 @@ const H = require("./harness");
     return { state: d.state, planet: d.active.name, painted: d.painted, stages: [...stages] };
   });
   c.ok("the villain's paint hits the hero during the flight", r.state === "PLAYING" && r.painted === true && r.stages.includes(3), r);
+
+  r = await ev(() => window.__steep);
+  c.ok("scenes on star 2: the camera never looks down more than 35 degrees", Object.keys(r).length > 5 && Object.values(r).every(p => p < 35), r);
 
   c.ok("no page errors", h.errors.length === 0, h.errors);
   const failed = c.report();
