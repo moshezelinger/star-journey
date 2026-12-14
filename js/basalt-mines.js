@@ -1160,9 +1160,11 @@ const BasaltMines = (() => {
   // says where the cart will go. Times on S.pullT, from the throw.
   const SW_STEP = 0.3, SW_PULL = 0.75, SW_CLACK = 0.85, SW_TURN0 = 0.75, SW_TURN1 = 1.85, SW_SAY = 1.45, SW_BACK = 1.95;
   const SW_STAND = { s: 112.6, l: -4.25 }, SW_HERO = { s: 114.2, l: -2.2 };
-  // the throw, from behind the lever's side of the track, a little above the arrow: right points
-  // right (to the branch), straight points up the screen along the rails to the knocking (s, l, h over the floor)
-  const SW_SHOT = { pos: [107.4, -3.4, 4.6], look: [111.6, -2.0, 2.6] };
+  // the throw, from the right of the track and a little behind the arrow, above it (yaw 65 degrees
+  // from straight across, 3.4 away; Moshe, 14.12.2026): right leads to the right of the screen, toward
+  // the branch, and straight up the rails to the ape in the tunnel, both whole, a quarter turn
+  // apart on the screen; the brother and the lever at the lower left, his bubble clear of the arrow
+  const SW_SHOT = { pos: [107.92, -0.76, 4.7], look: [111.5, -1.9, 2.8] };
   const arrowAngle = straight => straight ? 0 : -Math.PI / 2;
   function throwSwitch(ctx) {
     S.arrowFrom = arrowAngle(S.switchStraight);
