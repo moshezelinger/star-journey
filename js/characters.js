@@ -543,7 +543,9 @@ const Characters = (() => {
       const [l1, l2] = W.strike.leg, hip = -0.8, kn = 1.45 + 0.06 * Math.sin(time * 17);
       W.legs.forEach(L => { if (!L) return; L.hip.rotation.x += (hip - L.hip.rotation.x) * hv; if (L.knee) L.knee.rotation.x += (kn - L.knee.rotation.x) * hv; });
       W.bob.position.y -= (l1 + l2 - l1 * Math.cos(hip) - l2 * Math.cos(hip + kn)) * hv;
-      W.bob.rotation.x += 0.12 * hv;                               // the back leans over the rock a little
+      // the back leans over the rock a little: to 0.12, not by it (the walk only eases its lean back
+      // a part of the way each frame, so adding 0.12 a frame folded him over, into the rock)
+      W.bob.rotation.x += (0.12 - W.bob.rotation.x) * hv;
     }
   }
   // ---------- the cross (the hero's punch, on a character built here) ----------

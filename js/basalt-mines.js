@@ -1489,11 +1489,13 @@ const BasaltMines = (() => {
   // weight, A to either side of his middle (the brother's shoulders are wider); off: from the
   // surface out to the wrist (the hero's glove is longer). Measured (tools: the hold probe): in the
   // squat the hero's shoulder is 0.79 over the floor and his arm 0.30 long, the brother's 0.9 and
-  // 0.45; reach: from the grip to his middle, along the floor, so the arms stay bent and the chest
-  // comes against the rock. HOLD_H: the rock's middle, its grip just under the hero's shoulder.
+  // 0.45; reach: from the grip to his middle, along the floor. The squat puts the knees forward and
+  // the lean the head over the rock, so reach keeps the whole body outside it, the arms reaching out
+  // (tools/carry-check.js, live: the brother at 0.3 had his head 0.18 deep in the big rock, the
+  // hero at 0.14 his head 0.15). HOLD_H: the rock's middle, its grip just under the hero's shoulder.
   const GRIP = {
-    hero:    { B: 0.3, A: 0.35, off: 0.08, reach: 0.14 },
-    brother: { B: 0.3, A: 0.5, off: 0.04, reach: 0.3 }
+    hero:    { B: 0.3, A: 0.35, off: 0.08, reach: 0.25 },
+    brother: { B: 0.3, A: 0.5, off: 0.04, reach: 0.45 }
   };
   const HOLD_H = r => 0.79 - 0.14 + 0.88 * r * Math.sin(GRIP.hero.B);
   const gapOf = (who, r) => r * Math.cos(GRIP[who].B) * Math.cos(GRIP[who].A) - r + GRIP[who].reach;   // from the rock's side to his middle
@@ -1507,7 +1509,7 @@ const BasaltMines = (() => {
         return C.clone().addScaledVector(n, r).addScaledVector(up, 0.12 * r * Math.sin(G.B)).addScaledVector(n, G.off);
       });
     }
-    S.holdAt = out;
+    S.holdAt = out; out.w = w;                             // (the checks read the grip too)
     if (ctx0.P) ctx0.P.hold = { at: out.hero, center: C, w };
     Characters.hold(luigi.g, { at: out.brother, up, w });
   }
