@@ -42,7 +42,7 @@ const H = require("./harness");
   c.ok("a new journey lands on star 1 at night", r.night > 0.8, r);
   await ev(() => { const d = window.__dbg; for (let i = 0; i < 120 && Drama.id !== "landing-talk"; i++) d.step(1); });
   r = await readScene("landing-talk", "landing");
-  c.ok("the landing talk plays: Mario asks, guesses and finds the lantern (9 lines)", r.lines.length === 9 && r.lines.every(l => l.who === "hero" && l.onScreen), r.lines.map(l => l.text));
+  c.ok("the landing talk plays: Mario asks, guesses and finds the lantern (5 lines)", r.lines.length === 5 && r.lines.every(l => l.who === "hero" && l.onScreen) && r.lines.some(l => l.text.includes("ארוך, קצר, קצר")) && r.lines.some(l => l.text.includes("תחנת הרוח")), r.lines.map(l => l.text));
   c.ok("the landing talk is at night", r.lines.every(l => l.sky.night > 0.8), r.lines.map(l => l.sky.night));
   c.ok("after the landing talk play goes on, no bubble left", !r.after.id && !r.after.bubble && r.after.state === "PLAYING", r.after);
   r = await ev(() => { const d = window.__dbg; d.step(120); return Drama.id; });

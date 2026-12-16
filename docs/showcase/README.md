@@ -5,7 +5,7 @@
 
 A short record of the build, told through screenshots of the game itself. All images were captured in a headless browser with software rendering, so colors and frame rate do not represent a real device.
 
-**המטרה:** כוכב ראשון שחיק מתוך ארבעה, כ־20 דקות למשחק ראשון של ילד בגיל 7 עד 8. הגיבור נוחת לבד, רואה את הפנס של האח, לומד אגרוף וקפיצה כפולה, חוצה גשר שבור ועוצר טחנת רוח כדי לחלץ את אחיו.
+**המטרה:** כוכב ראשון שחיק מתוך ארבעה, כ־20 דקות למשחק ראשון של ילד בגיל 7 עד 8. הגיבור נוחת לבד, רואה את העששית של האח, לומד אגרוף וקפיצה כפולה, חוצה גשר שבור ועוצר תחנת רוח כדי לחלץ את אחיו.
 
 **Goal:** a playable first star out of four, about 20 minutes for a first run by a 7 to 8 year old. the hero lands alone, spots the brother's lantern, learns to punch and double jump, crosses a broken bridge, and stops a windmill to rescue his brother.
 
@@ -22,7 +22,7 @@ The game began as a small platformer on round planets: one green planet, the her
 
 ## 2. נחיתה ומטרה ברורה / Landing with a clear goal
 
-הילד צריך לדעת לאן ללכת בלי הסבר. מהנחיתה רואים את הטחנה ואת קרן האור של הפנס, שמהבהב בקצב קבוע: הבזק ארוך ושניים קצרים. שביל זהוב מוביל אליהן, ודגלי בד משני צדי הדרך.
+הילד צריך לדעת לאן ללכת בלי הסבר. מהנחיתה רואים את התחנה ואת קרן האור של העששית, שמהבהבת בקצב קבוע: הבזק ארוך ושניים קצרים. שביל זהוב מוביל אליהן, ודגלי בד משני צדי הדרך.
 
 The child should know where to go without instructions. From the landing spot you see the windmill and the lantern's beam, flashing a fixed pattern: one long flash, then two short. A golden path leads toward them, with cloth flags on both sides.
 
@@ -77,13 +77,13 @@ A canyon ring circles the planet, so the bridge is the only way across. A 9 unit
 ![הגשר / The bridge](img/09-bridge-gap-ahead.png)
 ![קפיצה כפולה מעל הרווח / Double jump over the gap](img/10-double-jump-over-gap.png)
 
-## 6. חידת הטחנה / The windmill puzzle
+## 6. חידת התחנה / The windmill puzzle
 
 הכנפיים קצרות מכדי להגיע למרפסת. אגרוף בידית האדומה עוצר אותן, ורק לכנף אחת יש סולם. אם היא נעצרת בכיוון הלא נכון, הבלם מחליק וניתן לנסות שוב. אם היא נעצרת כלפי מטה, השחקן מטפס.
 
 The blades are too short to reach the balcony. Punching the red lever stops them, and only one blade carries a ladder. If it stops the wrong way, the brake slips and the hero can try again. If it stops pointing down, the player climbs.
 
-![ידית וטחנה / Lever and windmill](img/11-lever-and-windmill.png)
+![ידית ותחנה / Lever and windmill](img/11-lever-and-windmill.png)
 ![הכנף עם הסולם נעצרה / Ladder blade stopped](img/12-ladder-blade-stopped.png)
 ![טיפוס / Climbing](img/13-climbing-ladder.png)
 
@@ -98,7 +98,7 @@ Landing on the balcony triggers the rescue exactly once: the brother turns, wave
 
 ## 8. יום ולילה / Day and night
 
-נוסף משטר יום ולילה: יממה שלמה נמשכת 5 דקות, כי הכוכב מסתובב סביב עצמו. המשחק מתחיל בבוקר, עובר לצהריים, לשקיעה מאחורי הטחנה וללילה, וחוזר לבוקר. בלילה נדלקים אורות סימון בשולי הגשר והרווח, הצל של הקופה מקבל טבעת זוהרת, והפנס של האח בולט יותר. בתמונה: הנחיתה, ראש הגשר ועמדת הבלם, בבוקר, בשקיעה ובלילה.
+נוסף משטר יום ולילה: יממה שלמה נמשכת 5 דקות, כי הכוכב מסתובב סביב עצמו. המשחק מתחיל בבוקר, עובר לצהריים, לשקיעה מאחורי התחנה וללילה, וחוזר לבוקר. בלילה נדלקים אורות סימון בשולי הגשר והרווח, הצל של הקופה מקבל טבעת זוהרת, והעששית של האח בולטת יותר. בתמונה: הנחיתה, ראש הגשר ועמדת הבלם, בבוקר, בשקיעה ובלילה.
 
 A day and night cycle: a full day lasts 5 minutes as the planet turns on its axis. The game starts in the morning, passes noon, sets behind the windmill and turns to night, then back to morning. At night, markers light the bridge and gap edges, the koopa's shadow gets a glowing ring and the brother's lantern stands out. Shown: the landing, the bridge top and the brake lever, at morning, dusk and night.
 

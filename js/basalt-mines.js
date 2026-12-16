@@ -2022,9 +2022,9 @@ const BasaltMines = (() => {
       lines: [
         { who: "brother", text: "שמעת? בום, בום, בום. ושוב שלוש פעמים.", brother: "show", hero: "brace" },
         { who: "hero", text: "סלע שנופל לא דופק בקצב. מישהו עושה את זה בכוונה.", hero: "talk", brother: "show" },
-        { who: "brother", text: "כמו שהבהבתי לך בעששית מהטחנה. ככה קוראים לעזרה.", brother: "talk" },
+        { who: "brother", text: "כמו שהבהבתי לך בעששית מתחנת הרוח. ככה קוראים לעזרה.", brother: "talk" },
         { who: "hero", text: "אבל מאיפה? מסביב יש רק ג׳ונגל.", hero: "wide" },
-        { who: "brother", text: "החבטות באות מתוך ההר. יש לי ניחוש: הנבל הצעיר העיף לכאן אחד מהחברים שלנו.", brother: "point", hero: "talk" },
+        { who: "brother", text: "החבטות באות מתוך ההר. אולי זה אחד החברים שלנו? ג׳וניור העיף את כולנו לכוכבים אחרים.", brother: "point", hero: "talk" },
         { who: "hero", text: "אז הולכים אחרי החבטות, עד ההר.", hero: "fist", brother: "up" }
       ],
       frame(i) { return twoShot(ctx.hero, luigi.g, i % 2 === 1); },
@@ -2079,7 +2079,7 @@ const BasaltMines = (() => {
         { who: "brother", text: "זה דונקי קונג! מכוכב הבית!", brother: "up", hero: "wide" },
         { who: "ape", voice: true, text: "התקרה קרסה, ואני לכוד מתחת לסלעים עד החזה! וסלע ענק נשען עליי מהצד.", brother: "show" },
         { who: "hero", text: "אז תשבור אותם!", hero: "fist" },
-        { who: "ape", voice: true, text: "אני לא יכול להזיז את הידיים. רק כף יד אחת, ובה אבן קטנה שאני דופק בה. ואם תכו בערמה, מה שנשאר מהתקרה ייפול.", hero: "brace" },
+        { who: "ape", voice: true, text: "הידיים שלי תקועות! רק כף יד אחת זזה. אני דופק עם אבן כדי שתשמעו אותי. אל תכו בסלעים, התקרה עלולה לקרוס!", hero: "brace" },
         { who: "brother", text: "אז צריך דחיפה חזקה מלמטה. הקרונית! היא כבדה ומלאה קורות. אבל גוש בזלת תוקע לה את הגלגלים.", brother: "point" },
         { who: "hero", text: "את הגוש אני שובר. ואתה תכוון את המסילה ישר אליו.", hero: "fist" },
         { who: "brother", text: "ישר אל החבטות. בוא אליי לידית, ואראה לך איך מכוונים.", brother: "show", hero: "up" }
@@ -2342,7 +2342,7 @@ const BasaltMines = (() => {
           : "אני ליד הידית של המסילה. בוא אליי ונכוון אותה ישר אל החבטות!" },
       { hint: "גשו ללואיג׳י כדי לכוון את המסילה ישר.\nאחר כך שברו את גוש הבזלת באגרוף עוצמה כדי לשחרר את העגלה." }
     ],
-    praise: { who: "brother", obj: atLuigi, text: "ישר אל החבטות! ידעתי שתקשיב טוב." }
+    praise: { who: "brother", obj: atLuigi, text: "הצלחנו! הקרונית הגיעה לדונקי קונג!" }
   });
   function updateHints(P, ctx, s, l) {
     const h = (k, cond, text, ms) => { if (cond) once(k, ctx, text, ms); };

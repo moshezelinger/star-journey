@@ -12,7 +12,7 @@ Ink Swamp replaces the old "Tiny Moon" as the third star. Story: `game-design/fo
 | 27..39 | First paint pool, 12 wide (a single jump falls in) | Jump, then flutter |
 | 43..63 | Ink lake with four stepping stones; an ink squid puffs up, then spits on the stone ahead, which sinks for 3.5 s | Wait, or tongue the squid |
 | 66..84 | Mushroom grove with two piranha plants. Across the river the hero smashes a bridge with his power punch | The stem bends back before the bite |
-| 93..99 | The pond. Three huts painted on trunks beyond it; only the real one's light is reflected in the water. The tongue pulls a lever from the bank. A fake loses its paint; the real one opens and the mushroom friend comes out | Look at the reflection |
+| 93..99 | The pond. Three huts painted on trunks beyond it; only the real one's light is reflected in the water. The tongue pulls a lever from the bank. A fake loses its paint; the real one opens and the mushroom friend comes out. He explains the mushroom and the ferry in two short lines; the coin reminder remains available afterwards | Look at the reflection |
 | 104..122 | Coins between and on top of roots | The ferry needs 10 |
 | 124..148 | The ferry over the ink lake (10 coins collected in this star) | |
 | 150..176 | The mushroom bed and three trunks. Lure the painted hero into a trunk and feed him a glowing mushroom while his fist is stuck. The first mushroom knocks him down for ten seconds. He gets up angry and grows to three metres in world scale. He charges at 7.5 units a second, the giant at 11.5. His next charges are wider and faster, and he pulls his fist free sooner. Two more mushrooms lift the spell and restore his normal height | Use the glowing fist as the cue to dodge sideways |

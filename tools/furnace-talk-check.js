@@ -50,7 +50,7 @@ const H = require("./harness");
   // shows, measure the gestures a moment after the line began, then press Next.
   const readScene = async (id, name, measure) => {
     const lines = [];
-    for (let n = 0; n < 12; n++) {
+    for (let n = 0; n < 20; n++) {
       const st = await ev(() => ({ id: Drama.id, line: Dialogue.debug.line }));
       if (st.id !== id || !st.line) break;
       // a moment into the line (the gesture eases in over 0.35 s), then measure; the rAF frames move the characters
@@ -177,9 +177,9 @@ const H = require("./harness");
   });
   c.ok("after the hero reaches out they talk at the edge", r.saved && r.id === "thanks", r);
   r = await readScene("thanks", "thanks", probe);
-  c.ok("the talk at the edge (issue #149): 9 lines, his father small in his cage among them (seen)", r.lines.length === 9 && r.lines.filter(l => l.who === "bowserSmall").length === 4 && r.lines.every(l => l.who !== "bowserSmall" || l.early.bowser.visible), r.lines.map(l => [l.name, l.text]));
+  c.ok("the talk at the edge: father and son discuss his cage, each Bowser line visible", r.lines.length === 13 && r.lines.filter(l => l.who === "bowserSmall").length === 6 && r.lines.some(l => l.who === "jr" && l.text.includes("איך תצא מהכלוב")) && r.lines.some(l => l.who === "bowserSmall" && l.text.includes("השומרים שלי במצודה")) && r.lines.every(l => l.who !== "bowserSmall" || l.early.bowser.visible), r.lines.map(l => [l.name, l.text]));
   r.lines.forEach(l => l.who.startsWith("bowser") && allBowser.push(l.text));
-  const lastHero = r.lines[8];
+  const lastHero = r.lines[r.lines.length - 1];
   c.ok("\"Let's go home\": the hero raises his hands (higher than at rest)", lastHero && lastHero.early.hero.hand[1] > restHero.hero.hand[1] + 0.25, lastHero && [lastHero.early.hero, restHero.hero]);
   r = await ev(() => { const d = window.__dbg, f = d.FurnaceMoon.debug; for (let i = 0; i < 60 * 8 && d.state === "PLAYING"; i++) d.step(1); return { won: f.won, state: d.state, bubble: !!Dialogue.debug.line }; });
   c.ok("then he paints the road home and the journey ends as before", r.won && r.state !== "PLAYING", r);

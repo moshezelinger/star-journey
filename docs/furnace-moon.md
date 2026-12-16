@@ -96,7 +96,11 @@ Six talking scenes. Each line shows in a speech bubble over the speaker (`js/dia
 | | Young Villain | Thank you, Mario. And what will happen to my papa? | shy, to the hero |
 | | Mario | That's up to him. | |
 | | Bowser, small | Up to me?! I'm hanging up here on a chain! (a pun in Hebrew: תלוי בו / תלוי בשרשרת) | a fist |
-| | Young Villain | I'll paint you a road home too, Papa. When you're ready. | waves, to the cage |
+| | Young Villain | Papa, how will you get out of the cage? | to the cage |
+| | Bowser, small | My guards are in the citadel. I'll call them to open it! | talks to his son |
+| | Young Villain | Do you promise not to chase Mario and his friends? | to the cage |
+| | Bowser, small | Fine, I promise! But don't tell anyone I got trapped in my own cage! | a fist |
+| | Young Villain | I'll paint you a road home, Papa. We'll meet again! | waves, to the cage |
 | | Mario | Let's go home, everybody! | arms up; the young villain and the friends cheer |
 
 - **The scene:** `talkScene` in `index.html`, reached by levels as `ctx.talk(id, { lines, act, frame, ... })`; `act(i, t, dt)` runs every frame with the line and its seconds. `talk()` in `js/furnace-moon.js` adds the gestures of each line (they ease in over 0.35 s while the last ones ease out) and the camera (`faceShot`, `sideShot`, and `clearShot`, which picks a shot no friend stands in front of). A scene with `next` makes `Drama.advance` go to the next line; any other scene is skipped as before.
