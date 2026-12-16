@@ -115,7 +115,7 @@ const H = require("./harness");
     // 5: a line stays until Next; the lines of a talk, read like a player
     const readTalk = async (id, measure) => {
       const lines = [];
-      for (let n = 0; n < 14; n++) {
+      for (let n = 0; n < 20; n++) {
         const st = await ev(() => ({ id: Drama.id, line: Dialogue.debug.line }));
         if (st.id !== id || !st.line) break;
         const held = await ev(() => { const a = Dialogue.debug.line.text; window.__dbg.step(300); return { same: Dialogue.debug.line && Dialogue.debug.line.text === a, id: Drama.id, next: document.getElementById("storyNext").classList.contains("on") }; });
@@ -162,9 +162,14 @@ const H = require("./harness");
     // 5, 7: the talk, with him in his cage all along
     lines = await readTalk("thanks", () => __cg.inCage());
     const whos = lines.map(l => l.who);
-    c.ok("the talk: 9 lines, each in a bubble and held until Next", lines.length === 9 && lines.every(l => l.held && l.onScreen), lines.map(l => [l.who, l.text, l.held]));
-    c.ok("all three speak in their own voices: Bowser 4, Junior 3, Mario 2",
-      whos.filter(w => w === "bowserSmall").length === 4 && whos.filter(w => w === "jr").length === 3 && whos.filter(w => w === "hero").length === 2, whos);
+    c.ok("the talk: 13 lines, each in a bubble and held until Next", lines.length === 13 && lines.every(l => l.held && l.onScreen), lines.map(l => [l.who, l.text, l.held]));
+    c.ok("all three speak in their own voices: Bowser 6, Junior 5, Mario 2",
+      whos.filter(w => w === "bowserSmall").length === 6 && whos.filter(w => w === "jr").length === 5 && whos.filter(w => w === "hero").length === 2, whos);
+    c.ok("father and son discuss a way out and agree not to pursue the friends",
+      lines.some(l => l.who === "jr" && l.text.includes("איך תצא מהכלוב")) &&
+      lines.some(l => l.who === "bowserSmall" && l.text.includes("השומרים שלי במצודה")) &&
+      lines.some(l => l.who === "jr" && l.text.includes("מבטיח שלא תרדוף")) &&
+      lines.some(l => l.who === "bowserSmall" && l.text.includes("מבטיח!")), lines.map(l => [l.who, l.text]));
     c.ok("he stays in his cage over the chasm for the whole talk", lines.every(l => l.m.inside && l.m.visible && l.m.above >= 3), lines.map(l => [l.m.radial, l.m.y, l.m.above]));
     r = await ev(() => { const d = window.__dbg, f = d.FurnaceMoon.debug; for (let i = 0; i < 60 * 8 && d.state === "PLAYING"; i++) d.step(1); return { won: f.won, state: d.state, inside: __cg.inCage().inside }; });
     c.ok("then the road home and the victory, as before", r.won && r.state !== "PLAYING" && r.inside, r);

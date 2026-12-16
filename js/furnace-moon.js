@@ -2088,7 +2088,7 @@ const FurnaceMoon = (() => {
         if (walkFriend(k, b.s - 2.2, b.l + 0.5, dt, 5, L.shade.s, L.shade.l) && !S.marked) {
           if (S.lit) {
             S.marked = true; ctx.Audio.collect(); split("marked");
-            ctx.toast("טואד: ״הכתומה! סמכו עליי, אני מומחה.״", 2800);
+            ctx.toast("טואד: ״הכתומה! היא תגן עליכם מהאש!״", 2800);
             if (!S.freed.yoshi) ctx.hint("הפטרייה צומחת מעל הלבה. מי יכול להגיע כל כך רחוק?", 6000);
           } else once("toadDark", ctx, "טואד: ״חושך?! גם מומחה לפטריות צריך אור!״", 5000);
         }
@@ -2637,15 +2637,19 @@ const FurnaceMoon = (() => {
           { who: "bowserSmall", text: "תגיד לו תודה, ג׳וניור.", bowser: "down", jrFace: "cage" },
           { who: "jr", text: "תודה, מריו. ומה יהיה עם אבא שלי?", jr: "shy", jrFace: "hero" },
           { who: "hero", text: "זה תלוי בו.", jrFace: "hero" },
-          { who: "bowserSmall", text: "תלוי בי?! אני תלוי פה בשרשרת!", bowser: "fist", jrFace: "hero" },
-          { who: "jr", text: "אני אצייר גם לך דרך הביתה, אבא. כשתהיה מוכן.", jr: "wave", jrFace: "cage" },
+          { who: "bowserSmall", text: "תלוי בי?! אני תלוי פה בשרשרת!", bowser: "fist", jrFace: "cage" },
+          { who: "jr", text: "אבא, איך תצא מהכלוב?", jr: "shy", jrFace: "cage" },
+          { who: "bowserSmall", text: "השומרים שלי במצודה. אקרא להם שיבואו לפתוח לי!", bowser: "talk", jrFace: "cage" },
+          { who: "jr", text: "ואתה מבטיח שלא תרדוף אחרי מריו והחברים שלו?", jr: "talk", jrFace: "cage" },
+          { who: "bowserSmall", text: "טוב, מבטיח! אבל אל תספרו לאף אחד שנלכדתי בכלוב שלי!", bowser: "fist", jrFace: "cage" },
+          { who: "jr", text: "אצייר לך דרך הביתה, אבא. ניפגש שוב!", jr: "wave", jrFace: "cage" },
           { who: "hero", text: "קדימה, כולם הביתה!", hero: "up", jr: "up", friends: "up", start: () => Characters.cheer() }
         ],
         frame(i, t) {
           const h = terrainH(E.s - .5, E.l);
-          if (i === 0 || i === 6) return { pos: worldPos(E.s - 1.2, 3.2, h + 1.7), look: bowserHead() };           // from the edge, over his son's shoulder
+          if (i === 0 || i === 6 || i === 8 || i === 10) return { pos: worldPos(E.s - 1.2, 3.2, h + 1.7), look: bowserHead() };  // from the edge, over his son's shoulder
           if (i === 2 || i === 3) return { pos: worldPos(HANG.s - 3.6 + 0.08 * t, HANG.l + 1.1, 0.8), look: bowserHead() };   // close on him through the bars, his head down
-          if (i === 1 || i === 7) return { pos: worldPos(E.s + 1.9, 2.4, h + 1.1), look: jrHead() };              // from over the chasm, at the son's face
+          if (i === 1 || i === 7 || i === 9 || i === 11) return { pos: worldPos(E.s + 1.9, 2.4, h + 1.1), look: jrHead() };  // from over the chasm, at the son's face
           if (i === 4) return sideShot(jrHead(), heroHead(ctx), 3.4, 0.5, 1.6, 0.2);
           if (i === 5) return sideShot(heroHead(ctx), jrHead(), 3.6, 0.5, 1.6, 0.2);
           return sideShot(heroHead(ctx), jrHead(), 7, 1.6, -1.5);

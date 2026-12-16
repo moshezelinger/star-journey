@@ -65,6 +65,7 @@ const CAMS = [["pitch-min-zoom-min", 0.1, 4.5], ["pitch-min-zoom-max", 0.1, 16],
   c.ok("walk out of the trench keeps distance", climb.maxDist <= 9.15 + 1.2 + 1e-3, climb.maxDist.toFixed(2));
   const respawn = await h.page.evaluate(() => {
     const d = window.__dbg;
+    d.WindGardens.reset();                                  // earlier camera samples may have reached island 2
     d.setCam(0.1, 4.5); d.place(90, 0, 0.8); d.step(20);
     d.health = 1; d.setInvuln(0);
     hurtWind(d.camDir);

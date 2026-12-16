@@ -1977,15 +1977,11 @@ const WindGardens = (() => {
       heading: "גני הרוח", text: "איפה לואיג׳י?",
       start() { faceHeroToward(P, lampPos()); },
       lines: [
-        { who: "hero", hero: "think", shot: "face", text: "איפה לואיג׳י? הוא היה ממש לידי!" },
-        { who: "hero", hero: "shade", shot: "around", text: "נפלנו ביחד, אז הוא בטח קרוב. אבל איזה חושך פה!" },
-        { who: "hero", hero: "think", shot: "face", text: "רגע, לואיג׳י מפחד מהחושך..." },
-        { who: "hero", hero: "think", shot: "face", text: "אז הוא בטח הדליק את העששית שלו!" },
-        { who: "hero", hero: "point", shot: "lamp", text: "הנה! שם, רחוק, יש אור מהבהב!" },
-        { who: "hero", hero: "point", shot: "lamp", text: "ארוך, קצר, קצר. זה הסימן הסודי שלנו!" },
-        { who: "hero", hero: "think", shot: "mill", text: "אבל מה הוא עושה שם למעלה, על טחנת הרוח?" },
-        { who: "hero", hero: "think", shot: "mill", text: "אולי הוא טיפס גבוה כדי לחפש אותי." },
-        { who: "hero", hero: "fist", shot: "face", text: "ואם הוא לא יורד, סימן שהוא תקוע. אני בא!" }
+        { who: "hero", hero: "think", shot: "face", text: "לואיג׳י? איפה אתה? היית ממש לידי!" },
+        { who: "hero", hero: "shade", shot: "around", text: "הוא מפחד מהחושך... בטח הדליק את העששית!" },
+        { who: "hero", hero: "point", shot: "lamp", text: "הנה האור! ארוך, קצר, קצר... זה הסימן שלנו!" },
+        { who: "hero", hero: "think", shot: "mill", text: "הוא על תחנת הרוח! אולי הוא טיפס לחפש אותי ונתקע שם?" },
+        { who: "hero", hero: "fist", shot: "face", text: "אני בא, אחי!" }
       ],
       frame(L, t) {
         const lamp = lampPos();

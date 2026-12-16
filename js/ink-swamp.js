@@ -829,7 +829,7 @@ const InkSwamp = (() => {
   const introCaption = t => t < INTRO.inspect ? "לואיג׳י: מריו! אתה בסדר? תגיד משהו!"
     : t < INTRO.turn ? "מריו: היד שלי לא שומעת בקולי… תתרחק!"
     : t < INTRO.run ? "מריו: אני לא מכיר אותך! אל תתקרב!"
-    : "לואיג׳י: הוא שכח אותי… אבל אני לא אשכח אותו.";
+    : "לואיג׳י: מריו, חכה! אני אמצא דרך לעזור לך!";
 
   function resetIntroPose() {
     luigiFoot.rotation.x = 0;
@@ -1106,7 +1106,7 @@ const InkSwamp = (() => {
       }
     })) ctx.Audio.victory();
     else Characters.cheer();
-    ctx.toast("מריו: ״לואיג׳י! ולמה אתה רוכב על דינוזאור?״", 3000);
+    ctx.toast("מריו: ״לואיג׳י! ומה אתה עושה על יושי?!״", 3000);
     ctx.hint("מריו מזהה את אחיו ולוקח את ידו.\nהשער פתוח!", 7000);
     ctx.revealGate(false);
   }
@@ -1294,7 +1294,15 @@ const InkSwamp = (() => {
     else if (!S.toadSpoke) {
       S.toadSpoke = true;
       ctx.toast("טואד: ״סוף סוף! כמעט נהייתי פטרייה סגולה!״", 2400);
-      ctx.hint("טואד: ״סמכו עליי, אני מומחה: פטרייה זוהרת מורידה צבע!\nמריו צריך אחת, אבל הוא רץ מהר מדי.\nהרפסודה הישנה שטה אל ערוגת הפטריות. כרטיס עולה 10 מטבעות.״", 10000);
+      const lines = [
+        { who: "toad", text: "אני מכיר את הפטריות האלה! פטרייה זוהרת יכולה להוריד את הצבע ממריו.", obj: () => toad },
+        { who: "toad", text: "יש ערוגה בצד השני של הביצה. נצטרך עשרה מטבעות כדי להגיע אליה ברפסודה.", obj: () => toad }
+      ];
+      const reminder = () => ctx.hint("אספו 10 מטבעות מהביצה כדי להפליג אל ערוגת הפטריות.", 10000);
+      if (!ctx.talk || !ctx.talk("toad-plan", {
+        heading: "ביצת הדיו", text: "טואד יודע איך לעזור למריו", color: "green", lines,
+        finish: reminder
+      })) ctx.hint("טואד: ״" + lines[0].text + "\n" + lines[1].text + "״", 10000);
     } else if (S.toadT > 3 && S.ferry.state === "dock") { placeAt(toad, fe.s0 - 3, 3, 0.3, hs, hl); }   // he waits for you at the ferry dock
   }
   function placeRaft() {
@@ -1364,7 +1372,7 @@ const InkSwamp = (() => {
   const hutHelp = CompanionHints.ladder("huts", {
     steps: [
       { who: "toad", obj: toadWindow, text: "הצילו! אני כלוא באחת הבקתות! השתיים האחרות רק מצוירות." },
-      { who: "toad", obj: toadWindow, text: "צבע לא משתקף במים, אבל האור שלי כן! תסתכלו בבריכה." },
+      { who: "toad", obj: toadWindow, text: "הסתכלו במים! רק האור שבחלון הבקתה שלי משתקף בהם." },
       { hint: "הסתכלו על המים: רק האור של הבקתה האמיתית משתקף בבריכה.\nמשכו את הידית שלה בלשון של יושי." }
     ]
   });

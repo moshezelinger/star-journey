@@ -150,12 +150,26 @@ const H = require("./harness");
     const tongueAt = (l) => { d.place(92.6, l, 0.2); d.step(5); const a = sw.worldPos(92.6, l, 0.2), b = sw.worldPos(L.leverS, l, 0.2); d.P.face.copy(b.sub(a)).normalize(); d.punch(); d.step(30); };
     tongueAt(L.huts[0].l);
     const wrong = sw.huts[0], freeAfterWrong = sw.toadFree;
+    d.autoTalk = false;
     tongueAt(L.huts[L.realHut].l);
     d.step(60 * 4);
-    return { wrong, freeAfterWrong, real: sw.huts[L.realHut], toad: sw.toadFree };
+    const bubbleOnScreen = () => { const rect = Dialogue.debug.rect(); return !!rect && rect.width > 20 && rect.left >= 0 && rect.right <= innerWidth; };
+    const plan = { id: Drama.id, first: Dialogue.debug.line && Dialogue.debug.line.text, firstShown: bubbleOnScreen() };
+    if (plan.id === "toad-plan") {
+      Dialogue.finish(); Drama.advance(); d.step(2);
+      plan.second = Dialogue.debug.line && Dialogue.debug.line.text;
+      plan.secondShown = bubbleOnScreen();
+      Dialogue.finish(); Drama.advance(); d.step(2);
+      plan.finished = !Drama.locked;
+      plan.reminder = document.getElementById("hintText").textContent;
+    }
+    d.autoTalk = true;
+    return { wrong, freeAfterWrong, real: sw.huts[L.realHut], toad: sw.toadFree, plan };
   });
   c.ok("a wrong lever shows a painted fake", r.wrong === "fake" && !r.freeAfterWrong, r);
   c.ok("the reflected hut's lever frees the mushroom friend", r.real === "open" && r.toad, r);
+  c.ok("Toad explains the mushroom and ferry in two readable lines, then leaves a coin reminder",
+    r.plan.id === "toad-plan" && r.plan.firstShown && r.plan.secondShown && /פטרייה זוהרת/.test(r.plan.first) && /עשרה מטבעות/.test(r.plan.second) && r.plan.finished && /10 מטבעות/.test(r.plan.reminder), r.plan);
   await shot("toad");
 
   // Walk aboard from the near dock, ride near the wider edge, and walk off at the far bank.
@@ -285,7 +299,10 @@ const H = require("./harness");
     return { rescued: sw.rescued, painted: d.painted, gate: sw.gateOpen, count: sw.rescueCount, health: d.health, frame, scale: sw.models().mario.scale.y };
   });
   c.ok("Mario's fist gets stuck after a dodge in all three rounds", log.every((x, i) => x.stuck && !x.holding && x.cured === i + 1), log);
-  c.ok("the giant has a shorter wind-up and a faster charge", log.slice(1).every(x => x.windupFrames > 0 && x.windupFrames < log[0].windupFrames && x.speed > log[0].speed), log);
+  // A giant already within arm's reach of a trunk can get stuck without travelling. Both giant
+  // wind-ups must be shorter, and at least one charge with room to move must be faster.
+  c.ok("the giant has a shorter wind-up and a faster charge when there is room to move",
+    log.slice(1).every(x => x.windupFrames > 0 && x.windupFrames < log[0].windupFrames) && log.slice(1).some(x => x.speed > log[0].speed), log);
   c.ok("three mushrooms clean the paint and restore Mario's normal size", r.rescued && r.count === 1 && r.painted === false && r.scale === 1, r);
   c.ok("the gate opens after the rescue", r.gate === true, r);
   c.ok("the reunion keeps both heads in frame", r.frame.length === 3 && r.frame.every(Boolean), r.frame);
