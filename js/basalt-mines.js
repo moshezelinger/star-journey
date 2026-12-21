@@ -1044,7 +1044,7 @@ const BasaltMines = (() => {
   // crash into the boulder is a moment of slow motion (crashBoulder).
   function cartRunScene(ctx) {
     S.cartRun = !!ctx.scene("mine-cart-run", {
-      score: "tension", heading: "עגלת הקורות", text: "ישר אל דונקי קונג", color: "warm", duration: 12,
+      score: "tension", heading: "קרונית הקורות", text: "ישר אל דונקי קונג", color: "warm", duration: 12,
       complete: () => S.rescued,
       start() { if (ctx.say) ctx.say("brother", "סעי, קרונית! ישר אליו!", luigi.g); },
       frame: () => {
@@ -1090,7 +1090,7 @@ const BasaltMines = (() => {
     GameFx.debris(at, 0x57525f, 10, 6, 0.9);
     ctx.Particles.spawn(at, 0xa89a88, 30, 4.5);
     ctx.scene("mine-boulder", {
-      score: "win", heading: "בום!", text: "העגלה דוחפת את הסלע מתחת לערמה", color: "warm", duration: 2.2, slow: [0.55, 0.3],
+      score: "win", heading: "בום!", text: "הקרונית דוחפת את הסלע מתחת לערמה", color: "warm", duration: 2.2, slow: [0.55, 0.3],
       frame: () => {                                   // the same shot, turning a little after the boulder
         const sh = chamberShot(), b = S.boulder, B = LAYOUT.boulder, f = floorH(b.s);
         const k = smooth(0, 1, Math.hypot(b.s - B.s, b.l - B.l) / Math.hypot(B.rest.s - B.s, B.rest.l - B.l));
@@ -2090,14 +2090,14 @@ const BasaltMines = (() => {
         if (L.who === "ape") return pinnedShot();
         return closeUp(ctx, L.who, L.who === "hero" ? "brother" : "hero", { side: -1.1, dist: 2.6, up: 0.2 });
       }
-    }) || say(ctx, "דונקי קונג עונה מסוף המנהרה הישרה: הוא לכוד מתחת לסלעים שקרסו, וסלע ענק נשען עליו.\nשברו את הגוש שתוקע את עגלת הקורות, ולואיג׳י יכוון את המסילה אליו.", 10000);
+    }) || say(ctx, "דונקי קונג עונה מסוף המנהרה הישרה: הוא לכוד מתחת לסלעים שקרסו, וסלע ענק נשען עליו.\nשברו את הגוש שתוקע את קרונית הקורות, ולואיג׳י יכוון את המסילה אליו.", 10000);
   }
   // the first time at the lever: what the arrow means (issue #155); then he throws the switch
   function talkSwitch(ctx) {
     S.talked.switch = true;
     const ft = LAYOUT.floorTop;
     talk(ctx, "mine-switch-talk", {
-      score: "tension", heading: "הידית והחץ", text: "לאן תיסע העגלה?", color: "warm",
+      score: "tension", heading: "הידית והחץ", text: "לאן תיסע הקרונית?", color: "warm",
       start() { if (ctx.facePlayer) ctx.facePlayer(luigi.g.getWorldPosition(new V3())); },
       lines: [
         { who: "brother", text: "רואה את החץ הצהוב? הוא מראה לאן הקרונית תיסע.", brother: "point", hero: "talk" },
@@ -2112,7 +2112,7 @@ const BasaltMines = (() => {
         return twoShot(ctx.hero, luigi.g, false);
       },
       finish() { throwSwitch(ctx); }
-    }) || say(ctx, "לואיג׳י: ״החץ הצהוב מראה לאן העגלה תיסע.\nעכשיו הוא פונה ימינה, אל המבוי הסתום. אני מעביר את הידית.״");
+    }) || say(ctx, "לואיג׳י: ״החץ הצהוב מראה לאן הקרונית תיסע.\nעכשיו הוא פונה ימינה, אל המבוי הסתום. אני מעביר את הידית.״");
   }
   // the big ape's own gestures while he talks: his arms are the level's (the shoulders turn)
   function apeTalkPose(kind, t) {
@@ -2238,7 +2238,7 @@ const BasaltMines = (() => {
         if (b.kind === "grotto") ctx.toast("מערה נסתרת!", 1600);
         if (b.kind === "block") {
           S.cart.state = "rolling"; S.cart.v = 0.5; S.cart.t = 0;
-          if (S.switchStraight) cartRunScene(ctx); else ctx.toast("העגלה מתגלגלת!", 1400);
+          if (S.switchStraight) cartRunScene(ctx); else ctx.toast("הקרונית מתגלגלת!", 1400);
         }
       } else {
         ctx.Audio.effect("wall", { pos: wp, force: 0.95 });
@@ -2284,7 +2284,7 @@ const BasaltMines = (() => {
         roofDust(ctx, D.s, LAYOUT.slab.edge + 0.4, 18);
         ctx.toast("זהירות! התקרה רועדת.", 1800);
         if (ctx.say) ctx.say("ape", "לא במכות! הכול ייפול!", dk.g);
-        ctx.hint("הערמה מחזיקה את מה שנשאר מהתקרה. אגרוף יפיל אותה.\nשלחו לו את עגלת הקורות מהצומת: היא תדחוף את הסלע הגדול.", 7000);
+        ctx.hint("הערמה מחזיקה את מה שנשאר מהתקרה. אגרוף יפיל אותה.\nשלחו לו את קרונית הקורות מהצומת: היא תדחוף את הסלע הגדול.", 7000);
       }
     }
     return hit;
@@ -2340,7 +2340,7 @@ const BasaltMines = (() => {
       { who: "brother", obj: atLuigi, text: () => S.switchStraight
           ? "גוש הבזלת הסדוק מחזיק את הקרונית. אתה יודע מה שובר סלע סדוק?"
           : "אני ליד הידית של המסילה. בוא אליי ונכוון אותה ישר אל החבטות!" },
-      { hint: "גשו ללואיג׳י כדי לכוון את המסילה ישר.\nאחר כך שברו את גוש הבזלת באגרוף עוצמה כדי לשחרר את העגלה." }
+      { hint: "גשו ללואיג׳י כדי לכוון את המסילה ישר.\nאחר כך שברו את גוש הבזלת באגרוף עוצמה כדי לשחרר את הקרונית." }
     ],
     praise: { who: "brother", obj: atLuigi, text: "הצלחנו! הקרונית הגיעה לדונקי קונג!" }
   });
@@ -2356,9 +2356,9 @@ const BasaltMines = (() => {
     h("valley", s > 35 && s < 40, "חיפושית בזלת! השריון מגן עליה מלפנים.\nכשהיא מסתערת, זוזו הצידה כדי שתפספס.", 7000);
     h("grotto", s > 47 && s < 56 && l < -4, "משהו זהוב מנצנץ בקיר הסדוק משמאל...");
     h("mine", s > 57 && s < 62, "הקופים שעל הקורות מגלגלים אבנים במורד המסילה.\nחכו בגומחה עם עששית ואז רוצו לבאה.", 8000);
-    h("junction", s > 101 && s < 106 && S.talked.junction, "שברו את הגוש שתוקע את העגלה באגרוף עוצמה.\nהחבטות מגיעות מהמנהרה הישרה.", 8000);
-    h("luigi", s > 106 && s < 116 && !S.switchCount, "גשו ללואיג׳י כדי להחליף מסילה.\nהחץ הצהוב מראה לאן העגלה תיסע.", 6000);
-    h("dk", s > 124 && !S.rescued && S.cart.state !== "rolling", "דונקי קונג לכוד מתחת לסלעים שקרסו, וסלע ענק נשען עליו. אל תכו בערמה: מה שנשאר מהתקרה ייפול.\nשלחו לו את עגלת הקורות מהצומת.", 8000);
+    h("junction", s > 101 && s < 106 && S.talked.junction, "שברו את הגוש שתוקע את הקרונית באגרוף עוצמה.\nהחבטות מגיעות מהמנהרה הישרה.", 8000);
+    h("luigi", s > 106 && s < 116 && !S.switchCount, "גשו ללואיג׳י כדי להחליף מסילה.\nהחץ הצהוב מראה לאן הקרונית תיסע.", 6000);
+    h("dk", s > 124 && !S.rescued && S.cart.state !== "rolling", "דונקי קונג לכוד מתחת לסלעים שקרסו, וסלע ענק נשען עליו. אל תכו בערמה: מה שנשאר מהתקרה ייפול.\nשלחו לו את קרונית הקורות מהצומת.", 8000);
   }
   function split(name) {
     if (S.splits.some(x => x.name === name)) return;

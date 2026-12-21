@@ -1805,7 +1805,7 @@ const WindGardens = (() => {
     S.rescued = true; S.rescueT = 0; S.rescueCount = (S.rescueCount || 0) + 1;
     split("rescue");
     hooks.toast("לואיג׳י!", 2400);
-    hooks.hint("מצאתם את לואיג׳י! למטה התגלגלה עגלה ועליה האותיות DK.", 7000);
+    hooks.hint("מצאתם את לואיג׳י! למטה התגלגלה קרונית ועליה האותיות DK.", 7000);
     if (!hooks.scene("brother-found", {
       score: "reunion", heading: "מעל תחנת הרוח", text: "העששית הובילה אתכם לכאן",
       duration: 1.55, frame: () => cameraShot(P)
@@ -1854,7 +1854,7 @@ const WindGardens = (() => {
     if (t > 5.4 && planet.gate && !planet.gate.holder.visible) {
       ctx.revealGate();
       ctx.toast("לואיג׳י מצטרף למסע!", 2600);
-      ctx.hint("עקבו אחרי האור של עגלת DK עד לשער.", 6000);
+      ctx.hint("עקבו אחרי האור של קרונית DK עד לשער.", 6000);
     }
   }
 
