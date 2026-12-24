@@ -116,12 +116,15 @@ const TUNE = (() => {
    softLight (issue #173: at noon bright ground keeps its colour and its grain, where it used to burn to a flat patch; js/day-cycle.js), trail, punchStreaks and punchFlash (the star burst at a punch's contact),
    slowmo (the fight's slow motion, camera cut and black bands when a blow lands on an opponent, js/slowmo.js),
    flame (Bowser's fire breath as a stream of fire and smoke, js/effects.js; off, it is the old row of glowing balls),
+   crew (the friends feel and act during a fight, js/crew.js), friendView (the round picture that shows one of them close up, js/friend-view.js),
+   press (the hero lays his palms on what he keeps walking into and pushes, js/press.js),
+   mates (the freed friends stand with the hero, clap hands with him, put a hand on his shoulder, js/mates.js),
    biomes (deserts, mountains and plains off the route on the three green stars, js/biomes.js), water (their streams and lakes) and volcano (the Furnace Moon volcano).
    Existing flags: clouds (Wind Gardens), bossSky (Furnace Moon battle sky), footprints, dust (soft dust under the feet, js/dust.js), day, cosmos, canyon, windmill, markers, islands, stones, path, shadows, sky, merge, grain, sceneryGrain, relief (the grain catches light and shade, js/grain.js), jungle (star 2 trees and ferns, star 3 trees, star 4 rocks), islands (star 1 islands, star 4 volcanoes and citadel). */
 const FX = (() => {
-  const fx = { clouds: true, footprints: true, dust: true, day: true, cosmos: true, canyon: true, windmill: true, markers: true, lampLight: true, islands: true, stones: true, path: true, shadows: true, sky: true, merge: true, grain: true, sceneryGrain: true, relief: true, jungle: true, drama: true, reactions: true,
+  const fx = { clouds: true, footprints: true, dust: true, day: true, cosmos: true, canyon: true, windmill: true, markers: true, lampLight: true, islands: true, stones: true, path: true, shadows: true, sky: true, merge: true, grain: true, sceneryGrain: true, relief: true, jungle: true, drama: true, reactions: true, face: true, folk: true, walls: true,
     ripples: true, embers: true, debris: true, streaks: true, fireflies: true, trail: true, punchStreaks: true, punchFlash: true, bossSky: true, slowmo: true, flame: true, asteroidTexture: true,
-    biomes: true, water: true, volcano: true, swampMist: true,
+    biomes: true, water: true, volcano: true, swampMist: true, crew: true, friendView: true, mates: true, press: true,
     softLight: true, roam: true, flora: true, buildings: true, liquid: true, ashSky: true };
   try {
     const m = /[?&]fx=([^&]*)/.exec(location.search);

@@ -351,6 +351,14 @@ body.story-scene #storyCueCard { padding-left: 160px; padding-right: 160px; }   
 <script src="js/music.js"></script>
 <script src="js/drama.js"></script>
 <script src="js/hero-reaction.js"></script>
+<script src="js/hero-body.js"></script>
+<script src="js/hero-face.js"></script>
+<script src="js/folk.js"></script>
+<script src="js/walls.js"></script>
+<script src="js/press.js"></script>
+<script src="js/friend-view.js"></script>
+<script src="js/crew.js"></script>
+<script src="js/mates.js"></script>
 <script src="js/slowmo.js"></script>
 <script>
 "use strict";
@@ -941,6 +949,19 @@ const player = new THREE.Group();
 const playerRig = new THREE.Group(); // holds the loaded Mario model, corrected for facing/scale
 player.add(playerRig);
 HeroReaction.init(player, scene);
+// two hands meet: a clap, a few sparks (js/mates.js)
+Mates.eye = camera;
+Mates.onTouch = (kind, at) => {
+  if (kind !== "five") return;
+  Audio.effect("clap", { pos: at });
+  Particles.spawn(at, 0xfff0a0, 5, 1.6);
+};
+// a friend's face close up, in a round picture under the hearts (js/friend-view.js)
+FriendView.init({ renderer, scene, camera, place() {
+  const r = document.getElementById("hearts").getBoundingClientRect(), size = clamp(Math.min(window.innerWidth, window.innerHeight) * 0.24, 84, 150);
+  const x = Math.max(r.left, 10), m = ui.toast.classList.contains("show") ? ui.toast.getBoundingClientRect() : null;
+  return { x: x + size / 2, y: Math.max(r.bottom, m && m.left < x + size ? m.bottom : 0) + 8 + size / 2, size };      // on a phone the messages open there: under them
+} });
 player.userData.ready = false;
 player.userData.bones = {};
 player.userData.restRot = {};
@@ -1007,6 +1028,12 @@ player.userData.restRot = {};
       if (bones.ShoulderR_025) bones.ShoulderR_025.rotation.y -= 1.05;
 
       Object.keys(bones).forEach((k) => { player.userData.restRot[k] = bones[k].rotation.clone(); });
+      // the shape of his head and torso, for hands that touch them and never go in (js/hero-body.js)
+      HeroBody.init({ bones, frame: player, solveLimb });
+      // his face, painted by what he feels (js/hero-face.js)
+      let faceMesh = null;
+      playerRig.traverse(o => { if (o.isSkinnedMesh && o.material.name === "M_Mario_Eye") faceMesh = o; });
+      HeroFace.init({ mesh: faceMesh, bones, rest: player.userData.restRot, head: bones.Head_011, frame: player, camera });
       player.userData.ready = true;
     },
     undefined,
@@ -1886,7 +1913,7 @@ function injuryScene(kind, fatal, finish) {
     text: fatal ? "קדימה, לקום!" : "קדימה, קום!", color: kind === "water" ? "blue" : "warm",
     score: fatal ? (repeat ? "fallShort" : "fall") : "none", duration,
     pauseWorld: true, frame: fatal ? frame : null,
-    start() { HeroReaction.begin(kind, fatal); }, progress: k => HeroReaction.pose(k), finish: done })) done();
+    start() { HeroReaction.begin(kind, fatal); HeroFace.update(0, [["pain", 1]]); }, progress: k => HeroReaction.pose(k), finish: done })) done();
 }
 function hurtWind(away, kind = "impact") {
   if (P.invuln > 0 || state !== S.PLAYING || Drama.locked) return;
@@ -1895,6 +1922,7 @@ function hurtWind(away, kind = "impact") {
   Audio.hurt();
   camShake = 0.3;
   const fatal = P.health <= 0;
+  Crew.event(fatal ? "fall" : "hurt");
   injuryScene(kind, fatal, () => {
     if (fatal) {
       toast("בחזרה לדגל האחרון.", 1600);
@@ -1920,7 +1948,7 @@ function hazardDeath(kind, surfaceHeight) {
 }
 function teleportPlayer(pos, forward) {
   HeroReaction.clear();
-  wallContact = false;
+  wallContact = false; Press.clear();
   const up = surfaceUp(pos, active);
   P.pos.copy(pos); P.vel.set(0, 0, 0); P.up.copy(up); P.grounded = true;
   P.armLiftR = P.armLiftL = P.armBalance = 0;
@@ -1973,7 +2001,7 @@ function playScene(id, options) {
 // A tap, Space or Enter is Next; Escape or Skip scene skips them all. The world waits (pauseWorld),
 // but the characters breathe and gesture: act(i, t, dt) runs every frame with the line i and the
 // seconds t since it began, and sets gestures (Characters.gesture, ctx.heroGesture, Bowser's own).
-// lines: [{ who, text, obj() }] (obj: the object the bubble rides on; none or hidden: a voice
+// lines: [{ who, text, obj(), mood }] (mood: the hero's face while it is said, one of HeroFace.FACES; obj: the object the bubble rides on; none or hidden: a voice
 // from out of sight, the bubble at the top with no tail); frame(i, t) gives the camera.
 let talkGesture = null, talking = false;
 function talkScene(id, o) {
@@ -1983,10 +2011,11 @@ function talkScene(id, o) {
     i = n; lt = 0; ready = false;
     const L = lines[i], sound = Audio.on && voice.available;
     const obj = L.obj ? L.obj() : null;
-    Dialogue.say(L.who, L.text, obj && obj.visible ? obj : null, { keep: true, quiet: sound });
+    Dialogue.say(L.who, L.text, obj && obj.visible ? obj : null, { keep: true, quiet: sound, feel: L.mood });
     if (sound) voice.say(L.who, L.text, clock);
     ui.storyNext.classList.remove("on");
     if (L.start) L.start();
+    P.mood = L.mood ? [L.mood, 1] : null;                              // the hero's face while this line is said, whoever says it
   };
   const next = () => {
     if (ended) return;
@@ -2013,7 +2042,7 @@ function talkScene(id, o) {
     next,
     complete: () => ended,
     finish() {
-      voice.stop(); Dialogue.clear(); talkGesture = null; talking = false;
+      voice.stop(); Dialogue.clear(); talkGesture = null; P.mood = null; talking = false;
       ui.storyNext.classList.remove("on");
       if (o.finish) o.finish();
     },
@@ -2036,6 +2065,7 @@ function celebrateAbility(name, color, sparkColor) {
       approach = projectTangent(camera.position.clone().sub(P.pos), P.up);
       if (approach.lengthSq() < .5) approach.copy(camDir).negate();
       Particles.spawn(P.pos.clone().addScaledVector(P.up, 1), sparkColor, 30, 4);
+      HeroFace.update(0, [["joy", 1]]);
     },
     frame(k) {
       const look = P.pos.clone().addScaledVector(P.up, 1.2);
@@ -2127,7 +2157,7 @@ function clearStory() {
   SlowMo.clear();
   gateTrail = null;
   Drama.clear();
-  Dialogue.clear(); talkGesture = null; talking = false; ui.storyNext.classList.remove("on");
+  Dialogue.clear(); talkGesture = null; P.mood = null; talking = false; ui.storyNext.classList.remove("on");
   clearSceneInput();
   for (const p of planets) if (p.gate) {
     p.gate.ring.scale.setScalar(1);
@@ -2638,7 +2668,8 @@ function poseHero(dt, up, climb) {
   // below look identical for L/R on purpose; that's what makes them alternate.
   playerRig.rotation.set(0, 0, 0);
   playerRig.position.z = 0;
-  const speedNow = new THREE.Vector3().copy(P.vel).sub(up.clone().multiplyScalar(P.vel.dot(up))).length();
+  // leaning on a wall (js/press.js) his feet keep pushing
+  const speedNow = Math.max(new THREE.Vector3().copy(P.vel).sub(up.clone().multiplyScalar(P.vel.dot(up))).length(), Press.w * 2.4);
   const moveFactor = clamp(speedNow / P.speed, 0, 1);
   // cadence is derived from a fixed stride length, so steps/sec stays realistic at any speed
   const STRIDE_LENGTH = 2.6;
@@ -2874,14 +2905,77 @@ function poseHero(dt, up, climb) {
       playerRig.position.y += clamp(attackSole.delta.y, -.11, rearShoe ? .067 : .11) * plantWeight;
     }
     if (climb) poseClimb(b, rest, climb);
-    if (P.gesture) for (const G of Array.isArray(P.gesture) ? P.gesture : [P.gesture]) if (G.k > 0 && HERO_GESTURES[G.name]) heroGesture(b, rest, G);
+    if (Press.w > 0 && !climb) {                              // the body leans in from a step back, the palms on the wall
+      playerRig.position.z -= 0.3 * Press.w; playerRig.rotation.x += (0.24 + 0.1 * Press.load) * Press.w;
+      if (b.Head_011) turnBone(b.Head_011, HERO_LEFT, 0.12 * Press.w);
+      holdHands(b, { at: Press.at, w: Press.w, center: _hsC.copy(Press.at[0]).add(Press.at[1]).multiplyScalar(0.5).addScaledVector(Press.n, -3) });
+    }
+    if (P.gesture) {
+      for (const G of Array.isArray(P.gesture) ? P.gesture : [P.gesture]) if (G.k > 0 && HERO_GESTURES[G.name]) heroGesture(b, rest, G);
+      HeroBody.guard();                 // whatever the gestures add up to, no hand inside the head or the body
+    }
+    heroMeet(b, dt, climb);
+    HeroFace.update(dt, heroFeelings(up, climb), Dialogue.talking === "hero");
     if (P.hold) { holdHands(b, P.hold); P.hold = null; }
   }
+}
+// What he feels now, for his face (js/hero-face.js): a list of [face, how much], a later one over the
+// ones before. A gesture brings its own (HERO_GESTURES' face); in play it comes from what happens to him.
+// P.mood = [face, how much] is for a level or a scene that wants another one, over them all.
+const _feelings = [];
+function heroFeelings(up, climb) {
+  _feelings.length = 0;
+  if (climb) _feelings.push(["focus", 0.8]);
+  if (P.hold) _feelings.push(["strain", 0.7]);
+  if (Press.w > 0) _feelings.push(["strain", (0.7 + 0.3 * Press.load) * Press.w]);
+  if (!P.grounded && !climb && !P.gesture && !P.cine) {
+    const v = P.vel.dot(up);
+    if (v > 0) _feelings.push(["joy", 0.55 * clamp(v / 9, 0, 1)]);                 // up in a jump
+    else _feelings.push(["fear", clamp((-v - 13) / 6, 0, 1)]);                     // a long fall: faster than any jump comes down
+  }
+  if (P.charge > 0) _feelings.push(["strain", clamp(P.charge / TUNE.power.charge, 0, 1)]);
+  if (P.punchT > 0) _feelings.push(["anger", 0.9]);
+  if (P.invuln > 0) _feelings.push(["pain", clamp((P.invuln - 0.9) / 0.4, 0, 1)]);   // just hit
+  if (Folk.bump > 0) _feelings.push(["surprise", Math.min(1, Folk.bump * 2)]);        // ran into a friend
+  if (P.meet && meetK > 0.05) _feelings.push(["joy", 0.85 * (P.meet.lookW || 0) * meetK]);                                     // a friend came to him
+  if (P.gesture) for (const G of Array.isArray(P.gesture) ? P.gesture : [P.gesture]) {
+    const F = HERO_GESTURES[G.name] && HERO_FACES[G.name];
+    if (F && G.k > 0) _feelings.push([F[0], F[1] * clamp(G.k, 0, 1)]);
+  }
+  if (P.mood) _feelings.push(P.mood);
+  return _feelings;
+}
+// A friend came to him (js/mates.js): P.meet = { hand: the friend's palm, w, toward: from him to the friend,
+// look: where the friend's head is, lookW, turn: he turns to him when he stands, nod }. The hand
+// nearer to the palm meets it, the head turns to the friend. Never while he fights, jumps or climbs.
+let meetK = 0, meetRight = null;
+const _mL = new THREE.Vector3(), _mH = new THREE.Vector3(), _mT = new THREE.Vector3();
+function heroMeet(b, dt, climb) {
+  const M = P.meet, free = M && P.grounded && P.punchT <= 0 && !(P.charge > 0) && !climb && !P.hold;
+  meetK += ((free ? 1 : 0) - meetK) * Math.min(1, dt * 14);
+  if (!M || meetK < 0.02) { if (!M) meetRight = null; return; }
+  if (M.turn && free && M.toward && P.vel.lengthSq() < 0.5) P.face.lerp(M.toward, Math.min(1, dt * 7)).addScaledVector(P.up, -P.face.dot(P.up)).normalize();
+  player.updateMatrixWorld(true);
+  if (M.look && M.lookW > 0 && b.Head_011) {
+    b.Head_011.getWorldPosition(_mH); player.worldToLocal(_mH); player.worldToLocal(_mL.copy(M.look)).sub(_mH);
+    const yaw = Math.atan2(_mL.x, _mL.z), k = M.lookW * meetK * (Math.abs(yaw) < 2.5 ? 1 : 0);
+    turnBone(b.Head_011, HERO_UP, clamp(yaw, -1.1, 1.1) * k);
+    turnBone(b.Head_011, HERO_LEFT, clamp(-Math.atan2(_mL.y, Math.hypot(_mL.x, _mL.z)), -0.5, 0.5) * k + (M.nod || 0) * 0.22 * (0.5 + 0.5 * Math.sin(clock.elapsedTime * 11)) * meetK);
+  }
+  if (M.hand && M.w > 0 && b.ArmR_026 && b.ArmL_018) {
+    b.ArmR_026.getWorldPosition(_hsR); b.ArmL_018.getWorldPosition(_hsL);
+    if (meetRight === null) meetRight = _hsR.distanceToSquared(M.hand) < _hsL.distanceToSquared(M.hand);
+    const [A, E, Hd, S, T] = meetRight ? [b.ArmR_026, b.ElbowR_027, b.HandR_028, _hsR, _hsL] : [b.ArmL_018, b.ElbowL_019, b.HandL_020, _hsL, _hsR];
+    _mT.copy(M.hand).addScaledVector(M.toward, -0.09);
+    _hsP.copy(S).sub(T).normalize().multiplyScalar(0.7).addScaledVector(P.up, -1).normalize();        // the elbow: down and out
+    solveLimb(A, E, Hd, _mT, _hsP, M.w * meetK);
+    setFist(Hd, E, M.toward, M.w * meetK, meetRight ? -1 : 1);        // the palm to the friend
+  } else if (!M.hand) meetRight = null;
 }
 // Hands on a thing (star 2: a heavy rock carried with the brother): a level sets P.hold = { at: [two
 // world points], center, w } each frame, the wrists' places on its surface; each arm reaches the point on
 // its own side with two-bone IK, the elbow down and out. Read once, so it lets go when the level stops.
-const _hsR = new THREE.Vector3(), _hsL = new THREE.Vector3(), _hsM = new THREE.Vector3(), _hsP = new THREE.Vector3();
+const _hsR = new THREE.Vector3(), _hsL = new THREE.Vector3(), _hsM = new THREE.Vector3(), _hsP = new THREE.Vector3(), _hsC = new THREE.Vector3();
 function holdHands(b, H) {
   if (!b.ArmR_026 || !b.ArmL_018 || !H.at || H.at.length < 2 || !(H.w > 0)) return;
   playerRig.updateMatrixWorld(true);
@@ -2904,24 +2998,41 @@ function holdHands(b, H) {
 // arm: the measured shoulder-to-elbow line is turned onto it, so no Euler guess on this rig.
 // The elbow bends by its local Z (mirrored L/R), a fist curls the fingers. fly lays the whole
 // body forward about the waist; flat legs and pointed toes. Rotations only.
+// A hand that belongs on his head says where (touch, js/hero-body.js): at, a direction from the
+// middle of the head; fingers, where they point; pole, the elbow. nod: the head [down, to his left,
+// tilted to his left]; shrug: the collarbones up; squat: how far the hips sink, the shoes stay put.
+// Whatever the gesture says, no hand goes into the head or the body (HeroBody.guard, issue #172).
 const HERO_GESTURES = {
   wave:  t => ({ R: [-0.42 - 0.3 * Math.sin(t * 10), 0.88, 0.12], eR: 0.3 }),
   point: () => ({ R: [-0.12, 0.12, 1], eR: 0.04, L: [0.25, -0.95, 0.05], eL: 0.4 }),
   talk:  t => ({ R: [-0.4, -0.62 + 0.12 * Math.sin(t * 5.3), 0.62], eR: 1.25 + 0.2 * Math.sin(t * 4.1) }),
-  fist:  t => ({ R: [-0.3, 0.95, 0.12 + 0.1 * Math.sin(t * 14)], eR: 0.12, fistR: 1 }),
-  up:    t => ({ R: [-0.32, 0.94, 0.1 + 0.08 * Math.sin(t * 12)], L: [0.32, 0.94, 0.1 + 0.08 * Math.sin(t * 12 + 1)], eR: 0.15, eL: 0.15 }),
+  fist:  t => ({ R: [-0.62, 0.78, 0.2 + 0.1 * Math.sin(t * 14)], eR: 0.12, fistR: 1 }),
+  up:    t => ({ R: [-0.6, 0.8, 0.12 + 0.08 * Math.sin(t * 12)], L: [0.6, 0.8, 0.12 + 0.08 * Math.sin(t * 12 + 1)], eR: 0.15, eL: 0.15 }),
   wide:  () => ({ R: [-0.88, 0.32, 0.36], L: [0.88, 0.32, 0.36], eR: 0.2, eL: 0.2 }),
   fly:   () => ({ R: [-0.12, 0.3, 1], eR: 0.05, fistR: 1, L: [0.3, -0.85, -0.45], eL: 0.15, fistL: 0.6, lay: 1.05 }),
   brace: t => ({ R: [-0.78, -0.15, 0.6], L: [0.78, -0.15, 0.6], eR: 0.35, eL: 0.35, knees: 0.75 }),
-  lift:  t => ({ R: [-0.28, 0.88, 0.38 + 0.04 * Math.sin(t * 9)], L: [0.28, 0.88, 0.38 + 0.04 * Math.sin(t * 9)], eR: 0.4, eL: 0.4, knees: 0.25 }),   // a rock over his head (star 2, issue #155)
+  // a rock over his head (star 2, issue #155): the arms round the cap, not through it
+  lift:  t => ({ R: [-0.72, 0.66, 0.24 + 0.04 * Math.sin(t * 9)], L: [0.72, 0.66, 0.24 + 0.04 * Math.sin(t * 9)], eR: 0.25, eL: 0.25, squat: 0.05 + 0.008 * Math.sin(t * 9), nod: [-0.12, 0, 0] }),
   // a heavy rock held low in both hands, with the brother on its other side (star 2): knees bent,
   // leaning back against the weight, the arms trembling
-  heave: t => ({ R: [-0.1, -0.5, 0.86 + 0.03 * Math.sin(t * 23)], L: [0.1, -0.5, 0.86 + 0.03 * Math.sin(t * 23 + 1)], eR: 0.55, eL: 0.55, knees: 0.7 + 0.06 * Math.sin(t * 17), hips: 0.55, sink: -0.12, back: 0.05 }),
-  cower: () => ({ R: [-0.32, -0.08, 0.95], L: [0.32, -0.08, 0.95], eR: 1.75, eL: 1.75, fistR: 0.8, fistL: 0.8, back: 0.22 }),
-  // thinking aloud (star 1, the landing): a hand at the chin, the other arm across the belly
-  think: t => ({ R: [-0.18, -0.35, 0.92], eR: 2.05 + 0.08 * Math.sin(t * 2.2), fistR: 0.5, L: [0.1, -0.7, 0.7], eL: 1.5 }),
-  // looking far: a hand over the eyes, like a visor
-  shade: t => ({ R: [-0.2, 0.55, 0.8], eR: 2.15, L: [0.25, -0.95, 0.1], eL: 0.3 })
+  heave: t => ({ R: [-0.1, -0.5, 0.86 + 0.03 * Math.sin(t * 23)], L: [0.1, -0.5, 0.86 + 0.03 * Math.sin(t * 23 + 1)], eR: 0.55, eL: 0.55, squat: 0.12 + 0.006 * Math.sin(t * 17), back: 0.05 }),
+  // afraid: the open hands up by his face, palms out, shrinking back behind them
+  cower: t => ({ touch: { R: { at: [-0.8, -0.3, 0.8], fingers: [0.05, 1, 0.25], flat: 0, out: 1, off: 0.05, pole: [-1, -0.5, -0.2] }, L: { at: [0.8, -0.3, 0.8], fingers: [-0.05, 1, 0.25], flat: 0, out: 1, off: 0.05, pole: [1, -0.5, -0.2] } },
+    shrug: 0.3, squat: 0.07 + 0.004 * Math.sin(t * 31), back: 0.14, nod: [0.16, 0, 0] }),
+  // worried: both palms on his cheeks, the head shaking a little between them
+  worry: t => ({ touch: { R: { at: [-0.95, -0.34, 0.62], fingers: [0.1, 1, 0.1] }, L: { at: [0.95, -0.34, 0.62], fingers: [-0.1, 1, 0.1] } },
+    shrug: 0.25, nod: [0.08, 0.1 * Math.sin(t * 3.1), 0.03 * Math.sin(t * 2.3)] }),
+  // thinking aloud (star 1, the landing): a hand at the chin, the other one across the belly
+  think: t => ({ touch: { R: { at: [-0.45, -0.72, 0.75], fingers: [0.75, 0.6, 0.2], pole: [-0.35, -1, 0.1] }, L: { on: "torso", at: [0.62, -0.12, 0.8], fingers: [-1, 0.1, 0.3], pole: [1, -0.5, -0.5] } },
+    fistR: 0.45, fistL: 0.25, nod: [0.05 + 0.03 * Math.sin(t * 2.2), 0.06, 0.12] }),
+  // looking far: the fingers at the brim of his cap, like a visor
+  shade: () => ({ touch: { R: { at: [-0.72, 0.3, 0.75], fingers: [0.5, 0.85, 0.3], flat: 0, tips: true, pole: [-1, -0.45, 0] } }, shrugR: 0.5, L: [0.3, -0.95, 0.05], eL: 0.3, nod: [-0.05, 0.05, 0] })
+};
+// the face that goes with each gesture
+const HERO_FACES = {
+  wave: ["joy", 0.8], fist: ["joy", 0.9], up: ["joy", 1], wide: ["joy", 0.7], fly: ["joy", 0.5],
+  brace: ["focus", 1], lift: ["strain", 1], heave: ["strain", 1],
+  cower: ["fear", 1], worry: ["worry", 1], think: ["think", 1], shade: ["focus", 0.9]
 };
 const _gDir = new THREE.Vector3(), _gQ = new THREE.Quaternion();
 function aimHeroArm(A, E, dir, w) {
@@ -2938,6 +3049,7 @@ function aimHeroArm(A, E, dir, w) {
   A.quaternion.premultiply(armLift);
   A.updateMatrixWorld(true);
 }
+const _gFoot = new THREE.Vector3(), _gPole = new THREE.Vector3();
 function heroGesture(b, rest, G) {
   const g = HERO_GESTURES[G.name](clock.elapsedTime), k = clamp(G.k, 0, 1);
   if (g.lay) {                       // lie forward about the waist (0.8 up), as if flying
@@ -2950,23 +3062,43 @@ function heroGesture(b, rest, G) {
     if (b.FootR_08) b.FootR_08.rotation.z += -0.5 * k;
   }
   if (g.back) playerRig.rotation.x -= g.back * k;
-  if (g.sink) playerRig.position.y += g.sink * k;
-  if (g.hips) {                      // a squat: the thighs forward (the rig's hips swing on Z), the shoes kept flat
-    if (b.LegL_03) b.LegL_03.rotation.z -= g.hips * k;
-    if (b.LegR_06) b.LegR_06.rotation.z -= g.hips * k;
-    if (b.FootL_05) b.FootL_05.rotation.z -= ((g.knees || 0) * .63 - g.hips * .28) * k;
-    if (b.FootR_08) b.FootR_08.rotation.z += ((g.knees || 0) * .63 + g.hips * .18) * k;
-  }
   if (g.knees) {
     if (b.KneeL_04) b.KneeL_04.rotation.z += (rest.KneeL_04.z + g.knees - b.KneeL_04.rotation.z) * k;
     if (b.KneeR_07) b.KneeR_07.rotation.z += (rest.KneeR_07.z - g.knees - b.KneeR_07.rotation.z) * k;
   }
+  if (g.squat) {
+    // the hips sink and the shoes stay where they stand: the legs reach them (two-bone IK), the
+    // knees forward and a little out. (Turning both hips by the same angle sent one leg forward
+    // and the other back: the two legs of this rig are mirror images.)
+    playerRig.position.y -= g.squat * k;
+    if (P.grounded) {
+      player.getWorldQuaternion(_cq);
+      for (const [s, H, K, F] of [[1, b.LegL_03, b.KneeL_04, b.FootL_05], [-1, b.LegR_06, b.KneeR_07, b.FootR_08]]) {
+        _gFoot.set(s * HERO_FOOT_X, HERO_ANKLE_Y, HERO_FOOT_Z).applyMatrix4(player.matrixWorld);
+        _gPole.set(s * 0.3, 0, 1).normalize().applyQuaternion(_cq);
+        solveLimb(H, K, F, _gFoot, _gPole, k);
+        aimFoot(F, s * 0.12, 0, k);
+      }
+    }
+  }
+  if (g.nod) {
+    turnBone(b.Head_011, HERO_LEFT, g.nod[0] * k);
+    turnBone(b.Head_011, HERO_UP, g.nod[1] * k);
+    turnBone(b.Head_011, HERO_FWD, g.nod[2] * k);
+  }
+  if (b.ShoulderR_025 && b.ShoulderL_017 && (g.shrug || g.shrugR)) {
+    turnBone(b.ShoulderR_025, HERO_FWD, -(g.shrugR || g.shrug) * k);
+    if (g.shrug) turnBone(b.ShoulderL_017, HERO_FWD, g.shrug * k);
+  }
   playerRig.updateMatrixWorld(true);
   for (const [s, A, E, sign] of [["R", b.ArmR_026, b.ElbowR_027, 1], ["L", b.ArmL_018, b.ElbowL_019, -1]]) {
-    if (!g[s] || !A || !E) continue;
-    const eRest = s === "R" ? rest.ElbowR_027.z : rest.ElbowL_019.z;
-    E.rotation.z += (eRest + sign * (g["e" + s] || 0) - E.rotation.z) * k;
-    aimHeroArm(A, E, g[s], k);
+    if (!A || !E) continue;
+    if (g.touch && g.touch[s]) HeroBody.touch(s, g.touch[s], k);
+    else if (g[s]) {
+      const eRest = s === "R" ? rest.ElbowR_027.z : rest.ElbowL_019.z;
+      E.rotation.z += (eRest + sign * (g["e" + s] || 0) - E.rotation.z) * k;
+      aimHeroArm(A, E, g[s], k);
+    } else continue;
     if (g["fist" + s]) curlHand(b, rest, s, g["fist" + s] * k);
   }
 }
@@ -3227,10 +3359,27 @@ function updatePlaying(dt) {
   vRad.addScaledVector(up, -active.gravity * dt);
   P.vel.copy(vTan).add(vRad);
   P.pos.addScaledVector(P.vel, dt);
+  // his friends are solid (js/folk.js): he stops at them and goes round
+  const folk = wg && wg.folk ? wg.folk() : null;
+  if (folk) Folk.part({ list: folk, pos: P.pos, prev: prevPos, vel: P.vel, up, dt, r: ab?.flutter ? 0.5 : 0.3, free: at => !wg.query(at, prevH).blocked });
 
   // ground clamp (Wind Gardens answers with its own terrain: trench, canyon, bridge, solids)
   let groundR = active.radius, blocked = false;
+  let press = false;
   if (wg) {
+    // his body stops at a wall and slides along it (js/walls.js)
+    // far from the route the ground a body's width ahead may be a mountain's flank: that is no wall, his own step decides there
+    const hit = at => { const q = wg.query(at, prevH); return q.blocked && !(FX.roam && Math.abs(q.l) > wg.edge && !wg.query(at, prevH + 0.65).blocked); };
+    const into = Walls.part({ pos: P.pos, prev: prevPos, vel: P.vel, up, dt, r: ab?.flutter ? 0.4 : 0.25, hit });
+    if (into) {
+      blocked = true;
+      press = moving && moveDir.dot(Walls.n) < -0.86;
+      if (press && Press.load > 0.1) {              // behind something heavy that moves he does not slip off to its side
+        const slip = P.vel.clone().addScaledVector(up, -P.vel.dot(up)).addScaledVector(Walls.n, -P.vel.dot(Walls.n)).multiplyScalar(0.9 * Math.min(1, Press.load * 2));
+        P.vel.sub(slip); P.pos.addScaledVector(slip, -dt);
+      }
+      if (!wallContact && into > 2.6) Audio.effect("wall", { force: into / 12 });
+    }
     let q = wg.query(P.pos, prevH);
     // already inside something before this step (a respawn or a moving solid put him there): let him walk out
     if (q.blocked && wg.query(prevPos, prevH).blocked) q.blocked = false;
@@ -3240,7 +3389,7 @@ function updatePlaying(dt) {
     }
     if (q.blocked) {                      // a wall: keep the height gained, undo the sideways step
       blocked = true;
-      if (!wallContact && vTan.lengthSq() > 7) Audio.effect("wall", { force: vTan.length() / 12 });
+      if (!wallContact && !into && vTan.lengthSq() > 7) Audio.effect("wall", { force: vTan.length() / 12 });
 
       const keep = P.pos.distanceTo(active.center);
       P.pos.copy(active.center).addScaledVector(surfaceUp(prevPos, active), keep);
@@ -3251,6 +3400,10 @@ function updatePlaying(dt) {
     groundR = q.radius;
   }
   wallContact = blocked;
+  // he keeps walking into it: his hands go to it (js/press.js). A solid counts when it is a step higher than the asked height
+  Press.step(dt, { busy: P.punchT > 0 || P.charge > 0, on: press && P.grounded && P.punchT <= 0 && !(P.charge > 0) && !P.meet && !P.gesture && !P.hold && !(wg && wg.avatar && wg.avatar()),
+    n: Walls.n, pos: P.pos, up, hit: (at, h) => wg.query(at, prevH + h - 0.65).blocked });
+  if (wg && wg.push) wg.push(dt, Press.w > 0.5 && press ? Press : null);      // something heavy may give way
   const distToCenter = P.pos.distanceTo(active.center);
   if (distToCenter <= groundR) {
     const newUp = surfaceUp(P.pos, active);
@@ -3347,7 +3500,7 @@ function updatePlaying(dt) {
   }
 
   if (wg) wg.update(dt, wgFrame());
-
+  Folk.settle(folk, dt);
 }
 
 // Camera floor: how high above the base sphere the first surface under `pos` is.
@@ -3656,9 +3809,14 @@ function updatePlayFrame(dt, gameDt = dt) {
   SlowMo.tick(dt);
   if (Drama.locked) SlowMo.clear();        // a story scene has its own slow motion and camera
   Footprints.update(gameDt);
+  Crew.before();
   updatePlaying(gameDt);
   if (state === S.PLAYING) updateCameraFollow(dt, P.grounded ? 0 : 1.2);
   Drama.tick(dt);
+  // the friends who are there feel what happens and take part in it (js/crew.js, issue #174)
+  const crewLevel = state === S.PLAYING ? levelOf(active) : null;
+  Crew.update(gameDt, crewLevel && crewLevel.crew ? crewLevel.crew(P) : null, P, Drama.pauseWorld);
+  Mates.update(Drama.pauseWorld ? 0 : gameDt, P, Drama.locked, !!crewLevel);
   Dialogue.update(dt);                     // the bubbles of a talking scene in a level (issue #117)
   if (state === S.PLAYING) updateGateTrail(dt);
 }
@@ -3717,6 +3875,7 @@ function animate() {
   Characters.look(storyAttention || (state === S.PLAYING ? lookPoint.copy(P.pos).addScaledVector(P.up, 1.3) : state === S.STORY ? Story.lookPoint(lookPoint) : null),
     !!storyAttention || state === S.STORY, state === S.STORY ? Story.lookSkip : null);   // in a story scene they look across the village (issue #92)
   const worldIsRunning = state === S.PLAYING && !dbgPause && !Drama.pauseWorld;
+  Characters.speaker(Dialogue.speaker);
   Characters.update(gameDt, worldIsRunning ? playCharacterStep : null);
   if (!worldIsRunning) Audio.effects?.stopLoops();
   Audio.update();
@@ -3741,6 +3900,7 @@ function animate() {
   TunePanel.update();
   Flora.lookThrough(camera, state === S.PLAYING && !Drama.locked ? lookPoint.copy(P.pos).addScaledVector(P.up, 0.9) : null);   // leaves in front of the hero open
   renderer.render(scene, camera);
+  FriendView.render(gameDt);
 }
 
 // A soft round shadow straight under the hero (issue #5), so the landing spot reads during a

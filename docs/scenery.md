@@ -51,6 +51,7 @@ The bodies keep their sizes, because the physics knows them. Each gets one more 
 - Every level had a wall nobody saw, 28 to 100 units off the route. It is gone: he walks to the poles and round the back.
 - **He stands on what he sees.** Off the fine ground of the route his height is the height of the drawn triangle (`Cells.groundOf`), so he neither hangs over a dune nor sinks into it.
 - **Pools and lava lakes go on far from the route** with fine banks of their own (`Roam.ditch`) and end in a shore, so no trap is walked round close by and no edge of the world shows. On star 1 the canyon stays a ring that only the bridge crosses.
+- **Walls and slopes.** On the route his body stops 0.25 from whatever `query()` blocks (`js/walls.js`, issue #172). Farther out than the level's `edge`, steep ground a body's width ahead does not count as a wall, or every mountain would be one: there his own step decides, as before. Trunks and rocks stop his body everywhere.
 - **The story stays on the route.** Scripts see him at the spot where he left it (`Roam.view`), so no scene, hint or checkpoint starts because he passes beside it behind a hill.
 - **Trunks and rocks** far from the route are solid, and he slides round them (`roundTrunk` in `index.html`). In a lake the water carries him from the hips.
 - `node tools/roam-check.js` walks out on both sides of every star, compares his feet with the drawn ground, drops him all over each star and checks that he can walk away, walks at trunks, and passes beside the scenes.

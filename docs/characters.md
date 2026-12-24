@@ -68,6 +68,79 @@ Measured walking at full speed: shoulder joints 0.20 → 0.341 apart, the hand's
 
 ![The hero walking, before (top, on main) and after (bottom): from the side, the front and three quarters](frames/hero-walk-before-after.jpg)
 
+## The hero's hands respect his body (`js/hero-body.js`, issue #172)
+
+Moshe (24.12.2026): when Mario is afraid or worried his hand sometimes goes into his head, which makes no physical sense. A gesture was a direction for the upper arm and a bend for the elbow, and nothing in the code knew where his head was: in fear both gloves went 0.144 into his face (he is 1.55 tall), thinking 0.130, looking far 0.118.
+
+- **A shape for the head and the torso.** Once, when the model loads, `HeroBody.init` measures from the model's own triangles how far the drawn surface is from the middle of the head and of the torso, in 24 x 48 directions. Each table moves with its bone, so it is right in every pose. No meshes, no cost to draw.
+- **`HeroBody.guard()`** runs after every gesture: sample points on the forearm, the palm and the fingers are looked up in the tables, and an arm that ended inside comes out along one way (from the middle through the wrist, leaning to its own side and to the front), the shoulder and the elbow solved again. Where the short arm cannot go farther, the hand turns its fingers away.
+- **`HeroBody.touch(side, T, k)`** lays a palm or the fingertips on a place on his head or belly (`T.at`, a direction from the middle). On the way there the wrist goes round the head, not through it. In `HERO_GESTURES` a gesture asks for it with `touch: { R, L }`.
+- **The gestures that use it**: `worry` (new: both palms on his cheeks), `cower` (open hands before his face, palms out), `think` (a hand at the chin, the other on the belly), `shade` (the fingers at the brim). `fist`, `up` and `lift` spread round the cap. `nod` turns the head, `shrug` lifts the collarbones, and `squat` sinks the hips while both shoes stay where they stand (before, the same angle on both hips sent one leg forward and the other back).
+- Walking, jumping, the punches and climbing are as they were: the guard runs only when there is a gesture.
+
+`node tools/body-check.js` measures the drawn triangles (`tools/body-measure.js`), not the tables: every gesture over time, 196 blends of two gestures, the touches, the jumps between frames and the shoes in a squat. After: the deepest glove in the head is 0.006 in a gesture and 0.013 in a blend.
+
+![Every gesture before: the gloves inside the cheeks, the mouth and the neck](frames/body/gestures-before.jpg)
+
+![After: hands on the cheeks, at the chin and at the brim, and nothing inside](frames/body/gestures-after.jpg)
+
+## The hero's face (`js/hero-face.js`, issue #172)
+
+The model has no face to move: eyes, brows and mouth are painted on one 128 x 128 texture, so he smiled in fear too. When the model loads, that texture is taken apart once: the skin without them (the holes filled from the skin around), and the eyes and brows as pieces cut from the original. A face is a few numbers (`FACES`: the brows up, down and slanted, the lids, the eye's size, the mouth from a smile to its opposite, open or with clenched teeth), painted back on a 256 x 256 canvas that takes the texture's place. The moustache lifts and droops by its two bones, and the cap tips back off raised brows.
+
+- **Faces**: joy, fear, worry, surprise, think, focus, strain, anger, pain. At rest it is the model's own face (mean difference 0.84 in 255).
+- **What brings them** (`heroFeelings` in `index.html`): each gesture its own (`HERO_FACES`); in play a blow, a jump, a long fall, a climb, a charge, a hit. A line in a talk can say another one, whoever speaks: `mood: "worry"` in `ctx.talk`'s lines, and `MOODS` in `js/story.js` on the scene's clock. "The way to the mountain is blocked" is said with open arms, and those alone would have made him laugh.
+- His mouth moves while his line is said (`Dialogue.talking`), and he blinks every few seconds.
+- **Cost**: no draw call, no triangle. The canvas is painted only when the face changes and the camera can see it, so in play, with the camera behind him, never. Switch: `?fx=-face`.
+
+`node tools/face-check.js`: rest against the original, every face against rest and against every other on the drawn hero, the gestures' faces, the easing, talking, blinking, painting only when needed, play, and the cost.
+
+![His faces: rest, joy, fear, worry, surprise, thinking, focus, strain, anger, pain](frames/body/faces.jpg)
+
+![In the game, the landing on Wind Gardens: "Luigi? Where are you?", looking for the light, "I'm coming, bro!"](frames/body/faces-landing.jpg)
+
+## The hero and his friends do not pass through each other (`js/folk.js`, issue #172)
+
+He walked straight through them: 0.001 to 0.07 between the two axes. Now each level lists who stands in his way (`folk()`: the object, a radius, a height, how far he gives way), and `Folk.part`, inside the hero's step, stops him at the surface and turns the step along it: running straight at a friend he goes round him, on the side he leans to. The friend steps aside a little (up to 0.4) and comes back; his feet walk by themselves, since the walk cycle follows how he moves. Put inside a friend (the end of a talk) he comes out at 2.6 a second, not in a jump. Where a wall leaves no room he passes as before, so nobody is ever stuck. Running into somebody, he looks surprised. Switch: `?fx=-folk`.
+
+The big ape counts once he is free (pinned, he has his own solid); the young villain and Bowser do not: touching them is the fight's business.
+
+`node tools/folk-check.js`: straight at every friend from eight sides on every star, never deeper than 0.05, past him within a second and a half, the step aside and back, standing beside him, coming out softly, and the old behaviour with `-folk`.
+
+![Before, through the brother; after, round him](frames/body/friends-solid.jpg)
+
+## The hero's body stops at a wall and slides along it (`js/walls.js`, issue #172)
+
+A level's `query()` answers for one point, his axis, so he went into every wall up to the middle of his body (0.01 to 0.05 from the axis, and his belly reaches 0.24), and a step into it at any angle stopped him dead. `Walls.part`, inside the hero's step, asks the same question on a circle of 0.25 round him (0.4 with the dinosaur's look) and takes from the step only the part that goes into the wall. Between two walls the pushes cancel, so a passage he stands in he walks through; a gap narrower than his body stops him. The levels, their solids and `query()` did not change. Switch: `?fx=-walls`.
+
+`node tools/wall-check.js`: 16 walls on every star, found by a seeded search: how near they come, how far a diagonal run slides (3.1 in half a second on star 1, 0.08 before), and that he can always walk away. The "blocks the way" lines in `furnace-check.js` and `swamp-check.js` now measure the nearest he comes to the rock or the tree on the whole way: he goes round it, so the place where he ends proves nothing.
+
+Four solids now have the shape that is drawn: the windmill's stone foot on star 1 (he stood 0.76 inside it), the cart on star 2 (a circle before, a box that turns with it now), the hollow roots on star 3 (their length and width were swapped) and the boulders on star 2. Measured by rays at 70 seeded places on each star, the drawn surface lies within 0.15 of the blocking one at 99% of them on star 1, 98% on star 4, 61% on star 3 (never more than 0.28 off) and 43% on star 2. What this does not cover: on star 2 the rough rocks at the edge of the way still block up to 0.9 before the picture or up to 0.6 inside it.
+
+![Before, into the rock and stuck; after, round it](frames/body/walls.jpg)
+
+## His hands on what stops him, and a heavy crate (`js/press.js`, issue #172)
+
+When he kept walking into a wall he stood before it with his arms down. `Press.step` sees that he walks straight into something (less than about 30 degrees off) and after 0.14 s both palms go to it: each hand looks for the surface on its own with the level's `query()`, at 0.84, 0.62 or 0.42 above his feet by the height of the thing. His body leans in, his feet keep pushing and his face strains. He lets go when he turns, stops or jumps, and at once when he strikes, so the fist is free before it lands.
+
+A thing can also give way. `Press.shove` moves a heavy one by its mass: it starts slowly, slides straight along one side and stops when he does; while it moves he bends further and does not slip off to its side. A level says what moves in `push(dt, Press)`. The crate on star 1 is the first: about 0.6 a second, on the flat ground round its place only (`CRATE_AREA`), with a scraping sound and a little dust, and it still breaks from one punch. Switch: `?fx=-press`.
+
+`node tools/press-check.js` walks him with the real input into a crate, the brake stand, a boulder, a cracked wall and the shrine and measures the wrists against the surface; `--sheet <label>` makes this picture:
+
+![His palms on a crate, the brake stand, a boulder, a cracked wall and the shrine](frames/press-hands.jpg)
+
+## The faces of the brother and the young villain (`features()` in `js/characters.js`, issue #172)
+
+They smiled through everything, because the brows and the mouth were part of the head. Now these are one mesh of their own (`features()`), and `drawFace` moves its vertices: the brows rise and tilt, the mouth bends and opens and slides along the skin. `FACES` in `js/characters.js` holds the feelings, with the names of the hero's faces. Where a face comes from, a later one over the ones before:
+
+1. a gesture (`FEELS`): waving and arms up are joy, cowering and flailing fear, a heavy rock strain;
+2. a cheer: joy; a start: surprise;
+3. the line he is saying: its `mood`, through the bubble (`Dialogue.speaker`, `Characters.speaker`). His mouth moves while the line is typed.
+
+The cost is one draw call for each of the two when he is on screen, and a write to the mesh only while the face changes (none at rest). Another friend built in code gets a face with a call to `features()` in his builder. The installed models (the big ape, the dinosaur, the mushroom friend) keep their own. Switch: `?fx=-face`, shared with the hero. Check: `node tools/friend-face-check.js`.
+
+![Rest, joy, worry, fear, surprise, think, focus, strain, anger](frames/body/friends-faces.jpg)
+
 ## Behaviour: noticing the hero
 
 Since 30.11.2026 (issue #29, stage 3) the characters notice the hero. `index.html` gives `Characters.look` the hero's head every frame, and each character with a head (`c.head`: the brother, the winged turtle, the mine monkey, the young villain, the big ape, the dinosaur, the swamp plant, and the head bones of the rigged models) turns it toward him when he is within 8 units (fully within 5; the big ape, twice as tall, from 1.6 times farther: `c.lookFar`): up to 0.9 rad to the side and 0.35 up or down, not over its shoulder, and back slowly when he leaves. The turn is added after the character's own head motion and taken back before it the next frame, so the two never fight. The character the player drives (`c.drive`) does not look at itself.
@@ -105,6 +178,7 @@ The dinosaur's and the big ape's model files (`assets/yoshi`, `assets/dk`) are s
 - **Limbs that move whole** (2.12.2026). Walking, the big ape bent along his limbs instead of at the joints: the inner side of each arm, from the armpit to the wrist, went to the body (the arm segment was thinner than the arm, the torso segments wider than the torso), and the leg segment took only the shin and the foot, so the thigh stayed with the body and the leg folded in the middle of the thigh. There was no soft joint at the hips either, since the hips were not children of the body. The segments now follow the file's limbs: arms 0.33 thick from the shoulder to the wrist, legs 0.3 thick from the hip ring (y 1.2) to the feet, a narrower torso, one segment for the chest and a thin one down the front for the tie. The hips are children of the body, `rig.blend` is 0.15 (a wider soft joint) and `rig.islands` is 0.85, so the fists and feet move whole while the thighs and upper arms bend gradually at the hip and the shoulder. This also removed the web under the armpits when the arms are up.
 ![Walking, side view: before (top) and after; below, the same coloured by bone: before, the inner arm and the thigh are blue (body); after, each limb is one colour](frames/ape-walk-before-after.jpg)
 
+- **The mushroom friend** (issue #174, 24.12.2026): head, arms and legs. The file is frozen in a run, so `legR` and `legL` under the hips bring both shoes flat to the floor, and `rig.whole` (a bone and the centre of a piece) keeps the vest, the trousers and the shoes whole: a texture seam does not cut a piece there, as it does with `rig.islands`. See `docs/crew.md`.
 - **To rig another model:** draw its vertices coloured by bone and check that no part goes to the wrong bone (the arm that took the side of the big ape's chest was fixed by splitting the body into two segments; the segments must be as thick as the limbs, or a limb stays glued to the body along its length), then check it with every pose the levels give it (arms up, half way, down), walking, from the side, the front and the back.
 
 ## Cost

@@ -166,8 +166,8 @@ const Story = (() => {
   };
   const WAVE_AT = 31.9;                            // the homecoming: everyone waves as the camera pulls away
   // the whole body under each gesture (the body pivot of each character, the hero's rig): y lifts,
-  // rx leans forward, rz sways; t in seconds. The mushroom friend's model has no skeleton, so this
-  // is all of his gestures; his talking and waving sway a little more (BODY_TOAD).
+  // rx leans forward, rz sways; t in seconds. The mushroom friend
+  // is small and round: his talking and waving sway a little more (BODY_TOAD).
   const BODY = {
     hop:   t => ({ y: Math.abs(Math.sin(t * 8.5)) * 0.32 }),
     up:    t => ({ y: Math.abs(Math.sin(t * 9)) * 0.16, rz: 0.05 * Math.sin(t * 4.5) }),
@@ -181,7 +181,7 @@ const Story = (() => {
     flail: t => ({ rz: 0.35 * Math.sin(t * 9), rx: 0.25 * Math.sin(t * 7) }),
     wide:  () => ({ rx: -0.06 })
   };
-  const BODY_TOAD = { talk: 3, show: 3, wave: 2.5, wide: 2 };
+  const BODY_TOAD = { talk: 2, show: 2, wave: 1.6, wide: 1.5 };
   // how long a voice takes to say a sentence (at rate 0.85, about 2.2 words a second); also the
   // fallback when the browser never says it has finished
   const speakTime = (text, rate) => 0.4 + text.split(/\s+/).length / (2.2 * (rate || 0.85) / 0.85);
@@ -908,6 +908,26 @@ const Story = (() => {
     o.getWorldPosition(_fp); obj.worldToLocal(_fp);
     return clamp(Math.atan2(_fp.x, _fp.z), -1.2, 1.2);
   }
+  // what the hero's face shows between his gestures (js/hero-face.js), on the same clock:
+  // [from, to, face]; the last one that holds wins
+  const MOODS = {
+    intro: [
+      [10.5, 14.8, "joy"],
+      [17.0, 20.3, "surprise"],                    // the young villain has landed
+      [20.3, 24.7, "anger"],                       // "What a boring star!"
+      [24.7, 37.6, "fear"],                        // the whirl of paint; his friends torn away one by one
+      [37.6, 43.2, "worry"]                        // "Light the lantern! I'll find you!"
+    ],
+    ending: [
+      [9.3,  12.5, "joy"],
+      [21.5, 24.4, "joy"]
+    ]
+  };
+  function moodAt(real) {
+    let m = null;
+    for (const [from, to, face] of MOODS[run.kind] || []) if (real >= from && real < to) m = face;
+    return m ? [m, 1] : null;
+  }
   function bodyOf(who, layers) {
     const b = { y: 0, rx: 0, rz: 0, ry: 0 }, tt = run.clock, amp = who === "toad" ? BODY_TOAD : null;
     for (const [name, k, face] of layers) {
@@ -924,6 +944,7 @@ const Story = (() => {
   function gestures() {
     const p = run.plan = plan();
     env.P.gesture = p.hero.filter(([n]) => n !== "hop").map(([name, k]) => ({ name, k }));
+    env.P.mood = moodAt(run.real);
     run.heroBody = bodyOf("hero", p.hero);
     for (const w of WHO) {
       if (w === "hero") continue;
@@ -933,7 +954,7 @@ const Story = (() => {
     }
   }
   function clearGestures() {
-    if (env.P) env.P.gesture = null;
+    if (env.P) env.P.gesture = env.P.mood = null;
     if (run) run.heroBody = null;
     for (const w in bodies) { bodies[w].position.set(0, 0, 0); bodies[w].rotation.set(0, 0, 0); Characters.gesture(cast[w], null); }
   }

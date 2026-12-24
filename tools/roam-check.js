@@ -43,7 +43,7 @@ async function star(i, c) {
         d.place(s0, side * (edge - 3), (L.debug.terrainH(s0, side * (edge - 3)) || 0) + 0.4);
         d.step(25); P.vel.set(0, 0, 0);
         d.keys.KeyW = true;
-        let stuck = 0, far = 0, unseen = null, last = at().l * side, turn = 0;
+        let stuck = 0, far = 0, unseen = null, last = at().l * side, was = last, turn = 0;
         for (let k = 0; k < 1100 && far < edge + 45; k++) {
           if (Drama.locked) { freeHero(); stuck = 0; }           // a scene of the story on the way out of the belt
           const c = at(), p0 = L.debug.worldPos(c.s, c.l, 0);
@@ -53,6 +53,8 @@ async function star(i, c) {
           if (turn > 0 && P.grounded && turn % 20 === 0) { d.keys.Space = true; } else d.keys.Space = false;
           d.step(1); if (turn > 0) { turn--; stuck = 0; }
           const now = at().l * side;
+          if (Math.abs(now - was) > 3) { last = now; stuck = 0; turn = 0; }      // the lava sent him back to where he was last safe
+          was = now;
           if (Math.abs(at().s - s0) > 40) break;
           if (now > last + 0.02) { stuck = 0; last = Math.max(last, now); } else if (++stuck > 15) {
             turn = 80; stuck = 0;

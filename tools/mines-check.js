@@ -427,6 +427,15 @@ const H = require("./harness");
   c.ok("the frame: both posts stand from floor to cap, the cap lies on them against the roof, the cart is empty",
     post(B.a) && post(B.b) && B.cap && Math.abs(B.cap.underRoof) < 0.06 && B.cargo.every(v => !v) && B.posts.every(Boolean), B);
   c.ok("under the frame the way is open, and the posts are in the way", B.passage.join() === "false,true,true", B.passage);
+  const under = await page.evaluate(() => {                     // and he really walks in, past the end of the cart
+    const d = window.__dbg, bm = d.BasaltMines.debug, me = () => bm.coordsOf(P.pos);
+    for (let i = 0; i < 1200 && Drama.locked; i++) d.step(1);
+    d.place(129.9, 1.6, bm.floorH(129.9) + 0.1); d.step(10);
+    const way = bm.worldPos(129.4, -2.1, bm.floorH(129.4)).sub(bm.worldPos(129.9, 1.6, bm.floorH(129.9))).normalize(); let l = 9;
+    for (let f = 0; f < 90; f++) { camDir.copy(way).addScaledVector(P.up, -way.dot(P.up)).normalize(); keys.KeyW = true; d.step(1); l = Math.min(l, me().l); }
+    keys.KeyW = false; return { l, locked: Drama.locked };
+  });
+  c.ok("he walks in under it with the real input", under.l < -1.6, under);
 
   r = await ev(() => {
     const d = window.__dbg, bm = d.BasaltMines.debug;

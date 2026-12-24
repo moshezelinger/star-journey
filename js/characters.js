@@ -226,6 +226,91 @@ const Characters = (() => {
     p.build(g, { noShadow: true });
     return g;
   }
+  // ---------- faces that feel (issue #172) ----------
+  // The brows and the mouth in one mesh of their own (one draw call), moved vertex by vertex, and
+  // only while the face changes. A face is: raise (brows up), tilt (1 worried, the inner ends up;
+  // -1 angry), one (the right brow higher), bend (0 the smile he was built with, 1 turned down),
+  // open (the mouth), eye (how open the eyes are, 1 as built).
+  //   spec: { brow: [x, y], skin: { c, r } (the ball the mouth slides on), mouth: [x, y, half width],
+  //           lift [up, down], turn [worried, angry], drop (this face's sizes for raise, tilt and bend), brows(part, side), lips(part), hole(part) }
+  const FACES = {
+    rest:     { raise: 0, tilt: 0, one: 0, bend: 0, open: 0, eye: 1 },
+    joy:      { raise: 0.6, tilt: 0.15, one: 0, bend: -0.25, open: 0.55, eye: 0.92 },
+    worry:    { raise: 0.3, tilt: 1, one: 0, bend: 0.9, open: 0, eye: 1 },
+    fear:     { raise: 0.9, tilt: 1, one: 0, bend: 0.9, open: 0.6, eye: 1.18 },
+    surprise: { raise: 1, tilt: 0.25, one: 0, bend: 0.45, open: 0.9, eye: 1.2 },
+    think:    { raise: 0, tilt: 0.1, one: 1, bend: 0.6, open: 0, eye: 0.88 },
+    focus:    { raise: -0.35, tilt: -0.6, one: 0, bend: 0.4, open: 0, eye: 0.85 },
+    strain:   { raise: -0.5, tilt: -0.5, one: 0, bend: 0.8, open: 0.25, eye: 0.6 },
+    anger:    { raise: -0.5, tilt: -1, one: 0, bend: 0.9, open: 0.1, eye: 0.82 }
+  };
+  // what a gesture says about how he feels, when nobody names it
+  const FEELS = { wave: "joy", up: "joy", fist: "focus", shy: "worry", heave: "strain", flail: "fear", cower: "fear" };
+  const FKEYS = Object.keys(FACES.rest);
+  function features(c, head, eyeG, spec) {
+    const tmp = group(), ranges = [];
+    let n = 0;
+    const take = (tag, fn) => {
+      const p = part(); fn(p);
+      const m = p.build(tmp, { noShadow: true });
+      ranges.push({ tag, from: n, to: n += m.geometry.attributes.position.count, geo: m.geometry });
+    };
+    for (const s of [-1, 1]) take(s, p => spec.brows(p, s));
+    take("lips", spec.lips); take("hole", spec.hole);
+    const all = name => { const out = new Float32Array(n * 3); for (const r of ranges) out.set(r.geo.attributes[name].array, r.from * 3); return out; };
+    const geo = new THREE.BufferGeometry();
+    for (const name of ["position", "normal", "color"]) geo.setAttribute(name, new THREE.BufferAttribute(all(name), 3));
+    for (const r of ranges) r.geo.dispose();
+    geo.attributes.position.usage = THREE.DynamicDrawUsage;
+    geo.computeBoundingSphere(); geo.boundingSphere.radius *= 1.3;
+    const mesh = new THREE.Mesh(geo, mats().matte);
+    head.add(mesh);
+    c.face = { mesh, eyeG, spec, ranges, rest: all0(geo), now: Object.assign({}, FACES.rest), drawn: null, name: "rest", drawnN: 0 };
+    drawFace(c.face);
+  }
+  const all0 = geo => geo.attributes.position.array.slice();
+  function drawFace(F) {
+    const S = F.spec, w = F.now, A = F.mesh.geometry.attributes.position, V = A.array, R = F.rest;
+    const deep = (x, y) => { const a = (x - S.skin.c[0]) / S.skin.r[0], b = (y - S.skin.c[1]) / S.skin.r[1]; return S.skin.r[2] * Math.sqrt(Math.max(0.05, 1 - a * a - b * b)); };
+    for (const r of F.ranges) for (let i = r.from * 3; i < r.to * 3; i += 3) {
+      let x = R[i], y = R[i + 1], z = R[i + 2];
+      if (r.tag === -1 || r.tag === 1) {
+        const a = -r.tag * w.tilt * (w.tilt < 0 ? S.turn[1] : S.turn[0]), dx = x - r.tag * S.brow[0], dy = y - S.brow[1];
+        x = r.tag * S.brow[0] + dx * Math.cos(a) - dy * Math.sin(a);
+        y = S.brow[1] + dx * Math.sin(a) + dy * Math.cos(a) + (w.raise < 0 ? S.lift[1] : S.lift[0]) * w.raise + S.lift[0] * (r.tag === 1 ? w.one : -0.6 * w.one);
+      } else {
+        const x0 = x, y0 = y, u = (x - S.mouth[0]) / S.mouth[2];
+        if (r.tag === "hole") { y = S.mouth[1] + (y - S.mouth[1]) * (0.05 + w.open) - S.drop * 0.25 * w.open; x = S.mouth[0] + (x - S.mouth[0]) * (0.75 + 0.25 * w.open); z -= (1 - Math.min(1, w.open * 4)) * S.skin.r[2] * 0.25; }
+        else y -= S.drop * 0.55 * w.open;                        // the lower lip goes down with the jaw
+        y += w.bend * S.drop * (0.55 - u * u);
+        z += deep(x, y) - deep(x0, y0);                          // along the skin, not off it
+      }
+      V[i] = x; V[i + 1] = y; V[i + 2] = z;
+    }
+    A.needsUpdate = true;
+    F.drawn = Object.assign({}, w); F.drawnN++;
+  }
+  // whoever speaks in a bubble moves his mouth and shows what his line feels (js/dialogue.js)
+  let speaking = null;
+  function speaker(s) { speaking = s && s.obj ? s : null; }
+  function feel(c, dt) {
+    const F = c.face, want = F.want || (F.want = {});
+    Object.assign(want, FACES.rest); F.name = "rest";
+    const lay = (name, k) => { const f = FACES[name]; if (!f || k <= 0.01) return; if (k > 0.5) F.name = name; for (const q of FKEYS) want[q] += (f[q] - want[q]) * k; };
+    if (c.act && c.act.face) lay(c.act.face, c.act.faceK);
+    if (c.gest) for (const G of c.gest) if (FEELS[G.name]) lay(FEELS[G.name], G.k);
+    lay("joy", c.cheerE || 0);
+    let mine = false;
+    if (speaking) for (let p = c.root; p; p = p.parent) if (p === speaking.obj) { mine = true; break; }
+    if (mine && speaking.feel) lay(speaking.feel, 1);
+    if (c.startleT > 0 && !gestureK(c, "cower")) lay("surprise", c.startleE || 0);
+    if (mine && speaking.talking) want.open = Math.max(want.open * 0.6, 0.12) + 0.4 * Math.abs(Math.sin(time * 11 + 1.3 * Math.sin(time * 5.3)));
+    const k = Math.min(1, dt * 9), lips = mine && speaking.talking ? Math.min(1, dt * 26) : k;      // talking lips are quicker than a feeling
+    let moved = 0;
+    for (const q of FKEYS) { F.now[q] += (want[q] - F.now[q]) * (q === "open" ? lips : k); moved = Math.max(moved, Math.abs(F.now[q] - F.drawn[q])); }
+    F.eyeG.scale.y *= F.now.eye;                                  // over the blink, which sets it every frame
+    if (moved > 0.015) drawFace(F);
+  }
   // a little ring of spinning stars over a dazed head; hidden until the level shows it
   function dazedStars(parent, y, r) {
     const g = group(parent, 0, y, 0);
@@ -286,6 +371,8 @@ const Characters = (() => {
       c.vUp += (vUp - c.vUp) * Math.min(1, dt * 8);
       c.turn = (c.turn || 0) + (turn - (c.turn || 0)) * Math.min(1, dt * 6);
       if (c.driveT > 0) c.driveT -= dt; else c.drive = null;
+      // his gestures now: what he does of himself (act, js/crew.js), a scene's over it
+      c.all = c.act && c.act.layers.length ? c.act.layers.concat(c.gest || []) : c.gest;
       // blinking: a quick squash every few seconds, now and then twice
       for (const b of c.blink) {
         if (b.t < 0) { b.next -= dt; if (b.next <= 0) b.t = 0; }
@@ -294,7 +381,7 @@ const Characters = (() => {
           const k = b.t / 0.14;
           b.g.scale.y = k < 1 ? Math.max(0.08, Math.abs(1 - 2 * k)) : 1;
           if (k >= 1) { b.t = -1; b.next = Math.random() < 0.2 ? 0.18 : 1.8 + Math.random() * 3.2; }
-        }
+        } else if (c.face) b.g.scale.y = 1;            // the face widens or narrows the eyes from here (feel)
       }
       if (c.breathe) {
         const s = Math.sin(time * 2.2 + c.seed);
@@ -309,13 +396,16 @@ const Characters = (() => {
       c.startleE = c.drive ? 0 : clamp(elapsed / 0.12, 0, 1) * clamp(c.startleT / 0.65, 0, 1);
       // a gesture of cowering is the startle held (arms over the face, the body pulled back)
       c.startleE = Math.max(c.startleE, gestureK(c, "cower"));
+      if (c.tq) { c.tq.A.rotation.copy(c.tq.r); c.tq = null; }                 // take back last frame's reach (touch)
       if (c.sk) unstrike(c);          // take back last frame's cross, so the walk eases from its own pose
       if (c.walk) walk(c, dt, onStep && speed > 0.8 && Math.abs(vUp) < 2.6 ? onStep : null);
       if (c.tick) c.tick(time, dt, c);
       if (c.head) lookAtHero(c, dt);
       if (c.head) gestureHead(c);
+      if (c.face && (typeof FX === "undefined" || FX.face)) feel(c, dt);      // tools/lineup.html has no tuning.js
       if (c.walk && c.walk.strike && c.drive && c.drive.cross) strike(c, c.drive.cross);
       if (c.hold) holdArms(c, c.hold);
+      if (c.touch && c.touch.k > 0) touchArm(c, c.touch);
       if (c.settle) c.settle();
     }
     for (const M of mounts) ride(M);
@@ -338,7 +428,14 @@ const Characters = (() => {
     const L = c.lk || (c.lk = { x: 0, y: 0 });
     let wy = 0, wx = 0;
     c.near = false;
-    if (target && !c.drive && c.head.parent && !(lookSkip && under(c.root, lookSkip))) {
+    const own = c.act && c.act.gazeK > 0 && !c.drive && c.head.parent;                  // his eyes are on something of his own (js/crew.js)
+    if (own) {
+      c.near = true;
+      c.head.parent.updateWorldMatrix(true, false);
+      _hl.copy(c.act.gaze); c.head.parent.worldToLocal(_hl).sub(c.head.position);
+      const yaw = Math.atan2(_hl.x, _hl.z), pitch = -Math.atan2(_hl.y, Math.hypot(_hl.x, _hl.z));
+      wy = clamp(yaw, -1, 1) * c.act.gazeK; wx = clamp(pitch, -0.5, 0.4) * c.act.gazeK;
+    } else if (target && !c.drive && c.head.parent && !(lookSkip && under(c.root, lookSkip))) {
       c.head.getWorldPosition(_hp);
       const far = (c.lookFar || 1) * storyRange;                                     // a big character notices from farther
       const dist = _hp.distanceTo(target), w = clamp((8 * far - dist) / (3 * far), 0, 1);
@@ -350,7 +447,7 @@ const Characters = (() => {
         if (Math.abs(yaw) < 2.4) { wy = clamp(yaw, -0.9, 0.9) * w; wx = clamp(pitch, -0.35, 0.35) * w; }   // not over its shoulder
       }
     }
-    const e = Math.min(1, dt * (wy || wx ? 5 : 2));
+    const e = Math.min(1, dt * (own ? 9 : wy || wx ? 5 : 2));
     L.y += (wy - L.y) * e; L.x += (wx - L.x) * e;
     c.head.rotation.y += L.y; c.head.rotation.x += L.x;
   }
@@ -362,7 +459,7 @@ const Characters = (() => {
   // seconds between actions, and an action the hero interrupts winds down quickly.
   function idle(c, dt, dur) {
     const I = c.idleS || (c.idleS = { wait: 4 + Math.random() * 6, t: -1 });
-    const calm = !c.drive && c.speed < 0.3 && !c.near && !(c.gest && c.gest.length);
+    const calm = !c.drive && c.speed < 0.3 && !c.near && !(c.all && c.all.length);
     if (I.t < 0) { if (calm) { I.wait -= dt; if (I.wait <= 0) I.t = 0; } return 0; }
     I.t += dt * (calm ? 1 : 4);
     const u = I.t / dur;
@@ -403,7 +500,25 @@ const Characters = (() => {
     shy:   (main, t, s) => ({ x: -0.42, z: -s * 0.32, e: -0.75 }),
     // both hands low and forward under a heavy rock, trembling (star 2, the dig)
     heave: (main, t, s) => ({ x: -0.95 + 0.05 * Math.sin(t * 23 + s), z: -s * 0.12, e: -0.75 }),
-    flail: (main, t, s) => ({ x: -1.3 + 1.2 * Math.sin(t * 9 + (s > 0 ? Math.PI : 0)), z: s * (1.0 + 0.45 * Math.sin(t * 7 + s * 2)), e: -0.5 })
+    flail: (main, t, s) => ({ x: -1.3 + 1.2 * Math.sin(t * 9 + (s > 0 ? Math.PI : 0)), z: s * (1.0 + 0.45 * Math.sin(t * 7 + s * 2)), e: -0.5 }),
+    // what the friends do while the hero fights (js/crew.js, issue #174)
+    clutch: (main, t, s) => ({ x: -0.95 + 0.03 * Math.sin(t * 29), z: -s * 0.3, e: -1.95 }),                 // both hands under the chin
+    ready:  (main, t, s) => ({ x: -0.75 + 0.08 * Math.sin(t * 6.5 + s), z: -s * 0.05, e: -1.75 }),           // fists up, on his toes
+    warn:   (main, t, s) => ({ x: -2.6, z: s * (0.42 + 0.5 * Math.sin(t * 12)), e: -0.25 }),                  // both arms cross and open overhead
+    shield: (main, t, s) => ({ x: -1.75, z: -s * 0.3, e: -1.25 }),                                            // the forearms before the face
+    reach:  (main, t, s) => main ? { x: -1.5 + 0.06 * Math.sin(t * 7), z: s * 0.02, e: -0.05 } : { x: -1.05, z: s * 0.18, e: -0.7 },
+    palm:   (main, t, s) => main ? { x: -1.7, z: -s * 0.42, e: -1.9 } : { x: 0.05, z: s * 0.05, e: -0.15 },   // a hand on the face
+    droop:  (main, t, s) => ({ x: 0.12 + 0.05 * Math.sin(t * 2.2), z: s * 0.02, e: -0.08 }),
+    grip:   (main, t, s) => ({ x: -1.4 + 0.05 * Math.sin(t * 19), z: s * 0.14, e: -0.45 }),                   // both hands on the bars
+    slam:   (main, t, s) => { const u = (t % 0.7) / 0.7; return u < 0.55 ? { x: -2.6, z: s * 0.2, e: -0.6 } : { x: -0.65, z: s * 0.1, e: -0.15 }; },
+    pump:   (main, t, s) => main ? { x: t < 0.28 ? -2.5 : -1.05 - 0.15 * Math.sin(t * 14), z: s * 0.18, e: t < 0.28 ? -0.5 : -1.85 } : { x: -0.3, z: s * 0.12, e: -1.2 },
+    jab:    (main, t, s) => { const p = Math.max(0, Math.sin(t * 9 + (s > 0 ? 0 : Math.PI))); return { x: -0.85 - 0.65 * p, z: -s * 0.14, e: -1.9 + 1.8 * p }; },
+    clap:   (main, t, s) => ({ x: -1.3, z: -s * (0.16 + 0.24 * Math.sin(t * 15)), e: -0.75 }),
+    five:   (main, t, s) => main ? { x: t < 0.24 ? -2.7 : -1.7, z: s * 0.1, e: t < 0.24 ? -0.6 : -0.12 } : { x: 0.15, z: s * 0.2, e: -0.4 },   // the hand up, then forward (js/mates.js)
+    belly:  (main, t, s) => ({ x: -0.6 + 0.07 * Math.sin(t * 20), z: -s * 0.38, e: -1.35 }),                  // both hands on a laughing belly
+    pat:    (main, t, s) => main ? { x: -1.5 + 0.08 * Math.sin(t * 13), z: -s * 0.05, e: -0.2 } : { x: -0.5, z: s * 0.05, e: -0.9 },
+    relief: (main, t, s) => main ? { x: -0.75, z: -s * 0.42, e: -1.75 } : { x: 0.05, z: s * 0.1, e: -0.25 },  // a hand on the heart
+    pound:  (main, t, s) => { const p = Math.max(0, Math.sin(t * 11 + (s > 0 ? 0 : Math.PI))); return { x: -0.95 - 0.35 * p, z: s * (0.5 - 0.75 * p), e: -1.75 }; }
   };
   // the head: x nods (down when positive), y turns, z tilts
   const HEADS = {
@@ -414,7 +529,19 @@ const Characters = (() => {
     wave: (t) => ({ x: -0.05, y: 0, z: 0.1 * Math.sin(t * 5.5) }),
     shy:  (t) => ({ x: 0.36, y: 0.22, z: 0.12 }),
     heave: (t) => ({ x: -0.12, y: 0, z: 0.05 * Math.sin(t * 13) }),
-    flail: (t) => ({ x: -0.15, y: 0.2 * Math.sin(t * 6), z: 0 })
+    flail: (t) => ({ x: -0.15, y: 0.2 * Math.sin(t * 6), z: 0 }),
+    clutch: (t) => ({ x: 0.1, y: 0.05 * Math.sin(t * 27), z: 0 }),
+    warn: (t) => ({ x: -0.08, y: 0.22 * Math.sin(t * 12), z: 0 }),
+    shield: (t) => ({ x: 0.2, y: 0, z: 0.12 }),
+    palm: (t) => ({ x: 0.3, y: 0.14 * Math.sin(t * 6), z: 0.08 }),
+    droop: (t) => ({ x: 0.42, y: 0.1 * Math.sin(t * 2.6), z: 0 }),
+    slam: (t) => ({ x: (t % 0.7) < 0.385 ? -0.25 : 0.25, y: 0, z: 0 }),
+    pump: (t) => ({ x: t < 0.28 ? -0.18 : 0.12, y: 0, z: 0 }),
+    clap: (t) => ({ x: -0.05, y: 0, z: 0.1 * Math.sin(t * 7) }),
+    five: (t) => ({ x: t < 0.24 ? -0.12 : 0.06, y: 0, z: 0.08 }),
+    pat: (t) => ({ x: 0.12 + 0.05 * Math.sin(t * 8), y: 0, z: 0.14 }),
+    relief: (t) => ({ x: t < 0.5 ? -0.22 : 0.14, y: 0, z: 0.05 }),
+    pound: (t) => ({ x: -0.28, y: 0.12 * Math.sin(t * 11), z: 0 })
   };
   const _g0 = { x: 0, y: 0, z: 0 };
   function gesture(obj, name, k) {
@@ -426,16 +553,52 @@ const Characters = (() => {
       for (let p = c.root; p; p = p.parent) if (p === obj) { c.gest = list.length ? list : null; break; }
     }
   }
+  // act(obj, A): what a character does of himself while the game plays (js/crew.js): layers
+  // [{ name, k, t }] under a scene's gestures (t: his own clock, else the common one), the point he
+  // looks at from any distance (gaze, gazeK) and the face he wears (face, faceK). null: nothing.
+  function act(obj, A) { for (const c of live) for (let p = c.root; p; p = p.parent) if (p === obj) { c.act = A; if (!A) c.all = c.gest; break; } }
+  // touch(obj, { to, k }): his free hand goes to a point in the world (another one's palm, a shoulder;
+  // js/mates.js): the whole arm turns from the shoulder, on top of the gesture that shapes it. null: nothing.
+  function touch(obj, T) { for (const c of live) for (let p = c.root; p; p = p.parent) if (p === obj) { c.touch = T; break; } }
+  // the middle of his free hand now, in the world (null: no arm of his own shows)
+  function handOf(c) {
+    if (!c.walk || !c.walk.arms || !showing(c.probe)) return null;
+    const i = mainArm(c), A = c.walk.arms[i];
+    if (!A) return null;
+    if (!c.tips) c.tips = [];
+    if (!c.tips[i] && c.reachArms) c.tips[i] = { node: c.reachArms[i].el, at: new V3(0, -c.reachLen[1], 0) };
+    return c.tips[i] ? { A, node: c.tips[i].node, at: c.tips[i].at } : null;
+  }
+  function palm(obj, out) {
+    for (const c of live) for (let p = c.root; p; p = p.parent) if (p === obj) { const H = handOf(c); if (H) { H.node.updateWorldMatrix(true, false); return out.copy(H.at).applyMatrix4(H.node.matrixWorld); } break; }
+    return null;
+  }
+  // the middle of his head
+  function headAt(obj, out) {
+    for (const c of live) if (c.head && showing(c.probe)) for (let p = c.root; p; p = p.parent) if (p === obj) return c.head.getWorldPosition(out);
+    return null;
+  }
+  const _ta = new V3(), _tb = new V3(), _tq = new THREE.Quaternion(), _t1 = new THREE.Quaternion();
+  function touchArm(c, T) {
+    const H = handOf(c);
+    if (!H) return;
+    c.tq = { A: H.A, r: H.A.rotation.clone() };
+    const par = H.A.parent;
+    H.node.updateWorldMatrix(true, false);
+    _ta.copy(H.at).applyMatrix4(H.node.matrixWorld); par.worldToLocal(_ta).sub(H.A.position).normalize();
+    _tb.copy(T.to); par.worldToLocal(_tb).sub(H.A.position).normalize();
+    H.A.quaternion.premultiply(_tq.setFromUnitVectors(_ta, _tb).slerp(_t1, 1 - Math.min(1, T.k)));
+  }
   // the weight of one gesture among a character's layers
-  function gestureK(c, name) { let k = 0; if (c.gest) for (const G of c.gest) if (G.name === name) k = Math.max(k, G.k); return k; }
+  function gestureK(c, name) { let k = 0; if (c.all) for (const G of c.all) if (G.name === name) k = Math.max(k, G.k); return k; }
   // the arm that gestures: the free hand (the brother's left holds the lantern, the young
   // villain's right the brush), else the right one
   function mainArm(c) { return c.gestArm !== undefined ? c.gestArm : (c.walk && c.walk.arms[1] ? 1 : 0); }
   function gestureHead(c) {
     const out = c.gh || (c.gh = { x: 0, y: 0, z: 0 });
     out.x = out.y = out.z = 0;
-    if (c.gest) for (const G of c.gest) {
-      const f = HEADS[G.name], h = f ? f(time) : _g0;
+    if (c.all) for (const G of c.all) {
+      const f = HEADS[G.name], h = f ? f(G.t === undefined ? time : G.t) : _g0;
       out.x += (h.x - out.x) * G.k; out.y += (h.y - out.y) * G.k; out.z += (h.z - out.z) * G.k;
     }
     c.head.rotation.x += out.x; c.head.rotation.y += out.y; c.head.rotation.z += out.z;
@@ -464,7 +627,10 @@ const Characters = (() => {
   function walk(c, dt, onStep) {
     const W = c.walk, k = clamp(c.speed / W.full, 0, 1);
     const previousStep = Math.floor(c.phase / Math.PI);
-    c.phase += dt * c.speed / W.stride * Math.PI;
+    // how he feels shows in his walk (js/crew.js): afraid, small quick steps, bent over; full of hope,
+    // long springy ones, upright
+    const mood = c.act && c.act.gait, fear = mood ? mood.afraid : 0, hope = mood ? mood.eager : 0;
+    c.phase += dt * c.speed / (W.stride * (1 - 0.35 * fear + 0.1 * hope)) * Math.PI;
     const air = c.drive ? !!c.drive.air : Math.abs(c.vUp) > 3;
     if (onStep && !air && !c.drive && Math.floor(c.phase / Math.PI) !== previousStep) {
       onStep(_w, W.mass || clamp(0.55 + (W.stride - 0.45) * 1.08, 0.55, 2.5), c.speed);
@@ -474,7 +640,7 @@ const Characters = (() => {
     W.wasAir = air;
     const land = c.land = Math.max(0, (c.land || 0) - dt * 5);
     const dip = W.dip ? Math.sin(land * Math.PI) : 0;
-    const s = Math.sin(c.phase) * W.amp * k;
+    const s = Math.sin(c.phase) * W.amp * k * (1 - 0.3 * fear + 0.15 * hope);
     const knee = (x) => Math.max(0, x) * 1.1;
     // hovering (the dinosaur's flutter): the legs kick fast, one against the other
     const flutter = W.flutter && c.drive && c.drive.flutter;
@@ -491,7 +657,7 @@ const Characters = (() => {
     const punch = c.drive && c.drive.punch || 0;
     const surprise = c.startleE || 0;
     // the gestures (gesture()): their arm targets, each blended in by its weight, in layers
-    const layers = c.gest ? c.gest.filter(G => GESTURES[G.name]) : null, main = layers && layers.length ? mainArm(c) : -1;
+    const layers = c.all ? c.all.filter(G => GESTURES[G.name]) : null, main = layers && layers.length ? mainArm(c) : -1;
     W.arms.forEach((A, i) => {
       if (!A) return;
       let x = (i ? -s : s) * 0.9, z = 0;                          // against the leg on the same side
@@ -501,7 +667,7 @@ const Characters = (() => {
       if (ch > 0 && Math.abs(A.userData.restZ || 0) < 1.3) { x += (-2.7 + Math.sin(time * 12 + i) * 0.15 - x) * ch; z += ((i ? 1 : -1) * 0.3 - z) * ch; }
       let ge = null, gk = 0;                                    // the elbow the gestures want, and how much
       if (main >= 0 && Math.abs(A.userData.restZ || 0) < 1.3) for (const G of layers) {
-        const gt = GESTURES[G.name](i === main, time, i ? 1 : -1);
+        const gt = GESTURES[G.name](i === main, G.t === undefined ? time : G.t, i ? 1 : -1);
         if (!gt) continue;
         const w = G.k * (1 - surprise);
         x += (gt.x - x) * w; z += (gt.z - z) * w;
@@ -522,9 +688,10 @@ const Characters = (() => {
         if (i === 1 && punch > 0) e *= 1 - punch;
         E.rotation.x += (e - E.rotation.x) * Math.min(1, dt * 16);
       }
+      A.userData.ge = ge; A.userData.gk = ge === null ? 0 : gk;            // for elbows moved elsewhere (attach)
     });
     // lean into the run (rotation about the feet), less in the air
-    if ((W.lean || c.friend) && W.bob) W.bob.rotation.x += ((air ? 0.3 : k) * (W.lean || 0) - 0.29 * surprise - W.bob.rotation.x) * Math.min(1, dt * 8);
+    if ((W.lean || c.friend) && W.bob) W.bob.rotation.x += ((air ? 0.3 : k) * ((W.lean || 0) + 0.2 * fear - 0.06 * hope) - 0.29 * surprise - W.bob.rotation.x) * Math.min(1, dt * 8);
     // sideways: a heavy step rocks the body onto the leg that carries it (W.sway), and a turn
     // leans it in, toward the inside of the turn (W.bank, radians per radian a second)
     if (W.bob) {
@@ -533,7 +700,7 @@ const Characters = (() => {
     }
     const hop = (c.cheerE || 0) * Math.abs(Math.sin(time * 9)) * (W.bobAmt || 0.04) * 3;
     if (W.bob) {
-      W.bob.position.y = (W.bobBase || 0) + Math.abs(Math.sin(c.phase)) * W.bobAmt * k - dip * (W.dip || 0) + hop + 0.16 * surprise;
+      W.bob.position.y = (W.bobBase || 0) + Math.abs(Math.sin(c.phase)) * W.bobAmt * k * (1 - 0.6 * fear + 2 * hope) - dip * (W.dip || 0) + hop + 0.16 * surprise;
       if (c.friend) W.bob.position.z = (W.bobBaseZ ??= W.bob.position.z) - 0.18 * surprise;
     }
     // under a heavy rock (heave, star 2): a squat, hips back and knees bent, the body as low as the
@@ -733,6 +900,11 @@ const Characters = (() => {
       arms: (W.arms || []).map(n => n ? bones[n] : null),
       bob: rigged.root, bobBase: 0
     });
+    // where the hands are: in the frame of the last bone of each arm
+    c.tips = (W.arms || []).map((n, i) => {
+      const b = W.gestElbows ? W.gestElbows[i] : n, seg = n && (o.segs || []).find(q => q[0] === n), to = (o.tips && o.tips[i]) || (seg && seg[2]);
+      return n && to ? { node: bones[b], at: new V3().fromArray(to).sub(new V3().fromArray(o.bones[b].at)) } : null;
+    });
     const follow = [];
     if (o.follow && standIn) standIn.traverse(s => {
       const f = s.userData.drives && o.follow[s.userData.drives];
@@ -762,6 +934,13 @@ const Characters = (() => {
           }
         }
       }
+      // the elbows of a model that has them (the ape) bend with a gesture, over what the level gave them
+      if (W.gestElbows) W.gestElbows.forEach((n, i) => {
+        const A = c.walk.arms[i], E = bones[n], G = c.ges || (c.ges = [0, 0]), w = A.userData.gk || 0;
+        if (E.rotation.x !== E.userData.wrote) E.userData.base = E.rotation.x;      // the level has moved it since
+        G[i] += (w * ((A.userData.ge || 0) - E.userData.base) - G[i]) * Math.min(1, dt * 14);
+        E.userData.wrote = E.rotation.x = E.userData.base + G[i];
+      });
     };
     return c;
   }
@@ -844,11 +1023,8 @@ const Characters = (() => {
       .dome((p, l) => Math.sin(Math.atan2(l.x, l.z) * 14) > 0.2 ? 0x2c6b3a : 0x347a44, { at: [0, 0.29, -0.01], size: [0.255, 0.24, 0.245], seg: [20, 6] })
       .torus((p, l) => Math.sin(Math.atan2(l.y, l.x) * 20) > 0 ? 0x8cc475 : 0x7ab866, { at: [0, 0.29, -0.01], rot: [Math.PI / 2 - 0.06, 0, 0], size: [0.25, 0.245, 0.25], tube: 0.2 })
       .ball(0xf2c94c, { at: [0, 0.55, -0.04], size: 0.075 })
-      .torus(0x6a2a20, { at: [0, 0.028, 0.214], rot: [-0.25, 0, Math.PI], size: 0.042, tube: 0.25, arc: Math.PI })
       .ball(0xf29a8a, { at: [-0.13, 0.075, 0.19], size: [0.045, 0.028, 0.02], rot: [0, -0.6, 0] })
       .ball(0xf29a8a, { at: [0.13, 0.075, 0.19], size: [0.045, 0.028, 0.02], rot: [0, 0.6, 0] })
-      .ball(hair, { at: [-0.09, 0.3, 0.205], size: [0.05, 0.014, 0.016], rot: [0, -0.3, 0.18] })
-      .ball(hair, { at: [0.09, 0.3, 0.205], size: [0.05, 0.014, 0.016], rot: [0, 0.3, -0.18] })
       .build(head);
     const eyeG = eyes(head, { y: 0.205, z: 0.185, gap: 0.085, rx: 0.052, ry: 0.066, rz: 0.04, iris: 0x4e8a3a, yaw: 0.3 });
     // arms: shoulder pivot (the level turns it: waving, pulling the lever) -> swing (the walk)
@@ -895,6 +1071,11 @@ const Characters = (() => {
     c.friend = true;                   // cheers with the hero (cheer())
     c.head = head;                     // it turns to look at the hero (look())
     addBlink(c, eyeG);
+    // the brows sit in front of the top of his eyes: the beanie's brim covers everything over them
+    features(c, head, eyeG, { brow: [0.088, 0.264], skin: { c: [0, 0.17, 0], r: [0.24, 0.255, 0.23] }, mouth: [0, 0.014, 0.05], lift: [0.016, 0.016], turn: [0.42, 0.42], drop: 0.045,
+      brows: (p, s) => p.ball(hair, { at: [s * 0.088, 0.264, 0.243], size: [0.052, 0.0135, 0.016], rot: [0, s * 0.3, -s * 0.1], seg: [10, 6] }),
+      lips: p => p.torus(0x6a2a20, { at: [0, 0.028, 0.214], rot: [-0.25, 0, Math.PI], size: 0.042, tube: 0.25, arc: Math.PI }),
+      hole: p => p.ball(0x4a1418, { at: [0, 0.014, 0.206], size: [0.036, 0.03, 0.014], seg: [10, 6] }) });
     c.walk = { legs, arms: [own ? null : arms[0].sw, arms[1].sw], elbows: [own ? null : arms[0].el, arms[1].el],
       stride: 1.3, full: 4, amp: 0.65, bob: inner, bobBase: inner.position.y, bobAmt: 0.03 * k, lean: 0.13, dip: 0.09 * k,
       // the hero's cross (strike): his units to this body's, thigh and shin+boot, upper arm and
@@ -915,8 +1096,8 @@ const Characters = (() => {
       if (!own) return;
       // gestures (issue #92): he holds the lantern out to show it, lifts it with both hands up,
       // and raises it before his face when he cowers
-      const show = gestureK(c, "show"), guard = c.startleE || 0;
-      const ch = Math.max(c.cheerE || 0, gestureK(c, "up"), gestureK(c, "wave")) * (1 - guard);   // cheering: the lantern high over his head
+      const show = Math.max(gestureK(c, "show"), 0.7 * gestureK(c, "reach")), guard = Math.max(c.startleE || 0, gestureK(c, "shield"), 0.55 * gestureK(c, "clutch"));
+      const ch = Math.max(c.cheerE || 0, gestureK(c, "up"), gestureK(c, "wave"), gestureK(c, "warn")) * (1 - guard);   // cheering: the lantern high over his head
       arms[0].sw.rotation.x = (-0.45 - 0.75 * e - 2.2 * ch) * (1 - show) - 1.65 * show - 0.75 * guard * (1 - show);
       arms[0].el.rotation.x = -1.1 * e * (1 - ch) * (1 - show) - 0.35 * show - 0.9 * guard;
       arms[0].sw.rotation.z = (-0.05 + 0.2 * e) * (1 - show) + 0.12 * show;
@@ -1294,10 +1475,6 @@ const Characters = (() => {
       .ball(belly, { at: [0, -0.08, 0.2], size: [0.2, 0.13, 0.16] })
       .ball(0x2a2050, { at: [-0.045, -0.01, 0.35], size: [0.018, 0.012, 0.012] })
       .ball(0x2a2050, { at: [0.045, -0.01, 0.35], size: [0.018, 0.012, 0.012] })
-      .torus(0x2a1a40, { at: [0.01, -0.09, 0.335], rot: [-0.25, 0, Math.PI + 0.12], size: [0.12, 0.075, 0.1], tube: 0.2, arc: Math.PI })
-      .ball(0x3a1a3a, { at: [0.01, -0.135, 0.33], rot: [0, 0, 0.12], size: [0.085, 0.035, 0.03] })
-      .cone(0xffffff, { at: [-0.04, -0.125, 0.355], rot: [Math.PI, 0, 0], size: [0.02, 0.045, 0.02] })
-      .cone(0xffffff, { at: [0.055, -0.12, 0.35], rot: [Math.PI, 0, 0], size: [0.022, 0.05, 0.022] })
       .cone(0xf3e6c8, { at: [0, 0.1, -0.27], rot: [-1.2, 0, 0], size: [0.045, 0.11, 0.045], sides: 6 })
       .cone(0xf3e6c8, { at: [0, -0.07, -0.28], rot: [-1.35, 0, 0], size: [0.04, 0.09, 0.04], sides: 6 })
       .cone(0xf3e6c8, { at: [-0.17, 0.26, -0.03], rot: [0.2, 0, 0.5], size: [0.05, 0.16, 0.05] })
@@ -1308,8 +1485,6 @@ const Characters = (() => {
       .cyl(0xd0601a, { at: [0.08, 0.34, -0.02], rot: [0, 0, -0.22], size: [0.025, 0.06, 0.025] })
       .ball(0xb87ad8, { at: [-0.2, -0.04, 0.2], size: [0.05, 0.03, 0.02], rot: [0, -0.7, 0] })
       .ball(0xb87ad8, { at: [0.2, -0.04, 0.2], size: [0.05, 0.03, 0.02], rot: [0, 0.7, 0] })
-      .ball(0x2a2050, { at: [-0.11, 0.2, 0.25], size: [0.08, 0.024, 0.024], rot: [0, -0.3, -0.5] })
-      .ball(0x2a2050, { at: [0.11, 0.2, 0.25], size: [0.08, 0.024, 0.024], rot: [0, 0.3, 0.5] })
       .build(head);
     const eyeG = eyes(head, { y: 0.08, z: 0.22, gap: 0.11, rx: 0.08, ry: 0.095, rz: 0.06, iris: 0xf2c230, yaw: 0.35, pupil: [0.26, 0.72] });
     const tail = group(inner, 0, 0.45, -0.26);
@@ -1333,6 +1508,14 @@ const Characters = (() => {
     const c = rig(g, inner);
     c.head = head;                     // it turns to look at the hero (look())
     addBlink(c, eyeG);
+    // built scowling and grinning: rest is that face, and the worried brows turn right over
+    features(c, head, eyeG, { brow: [0.11, 0.2], skin: { c: [0, -0.08, 0.2], r: [0.2, 0.13, 0.16] }, mouth: [0.01, -0.115, 0.13], lift: [0.012, 0.045], turn: [0.95, 0.22], drop: 0.085,
+      brows: (p, s) => p.ball(0x2a2050, { at: [s * 0.11, 0.2, 0.25], size: [0.08, 0.024, 0.024], rot: [0, s * 0.3, s * 0.5], seg: [10, 6] }),
+      lips: p => p.torus(0x2a1a40, { at: [0.01, -0.09, 0.335], rot: [-0.25, 0, Math.PI + 0.12], size: [0.12, 0.075, 0.1], tube: 0.2, arc: Math.PI })
+        .ball(0x3a1a3a, { at: [0.01, -0.135, 0.33], rot: [0, 0, 0.12], size: [0.085, 0.035, 0.03] })
+        .cone(0xffffff, { at: [-0.04, -0.125, 0.355], rot: [Math.PI, 0, 0], size: [0.02, 0.045, 0.02] })
+        .cone(0xffffff, { at: [0.055, -0.12, 0.35], rot: [Math.PI, 0, 0], size: [0.022, 0.05, 0.022] }),
+      hole: p => p.ball(0x3a1a3a, { at: [0.01, -0.125, 0.326], size: [0.09, 0.06, 0.03], seg: [10, 6] }) });
     c.breathe = inner; c.breatheAmt = 0.02;
     c.walk = { legs, arms: [armL.sw, null], stride: 0.7, full: 3, amp: 0.6, bob: inner, bobBase: 0, bobAmt: 0.04 };
     const _h = new V3();
@@ -1676,7 +1859,8 @@ const Characters = (() => {
   }
 
   return {
-    update, drive, part, eyes, attach, mount, look, cheer, startle, tongue, tongueReach, gesture, hold,
+    update, speaker, FACES, faceOf: obj => { for (const c of live) if (c.face) for (let p = c.root; p; p = p.parent) if (p === obj) return c.face; return null; },
+    drive, part, eyes, attach, mount, look, cheer, startle, tongue, tongueReach, gesture, act, hold, touch, palm, headAt,
     gestures: Object.keys(GESTURES).concat("cower"),
     brother, mushroomWalker, wingedTurtle, basaltBeetle, mineMonkey, youngVillain, inkSquid, bigApe, dinosaur, mushroomFriend, swampSnapper,
     get count() { return live.length; },

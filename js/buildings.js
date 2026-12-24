@@ -249,7 +249,7 @@ const Buildings = (() => {
     shingles(B, { r: roofR, y0, h: 6.8, n: 8, turn: o.ROT, rows: 11, tile: 0.82, colors: [0xb94c3a, 0xc7583f, 0xa23f33, 0xcf6a49, 0xae4636], ridge: 0x8e3429 });
     for (let k = 0; k < 8; k++) { const a = k * step; B.beam(DARK, V(Math.sin(a) * rad(o.TH) * COS, o.TH + 0.2, Math.cos(a) * rad(o.TH) * COS), V(Math.sin(a) * (roofR * COS - 0.15), y0 - 0.02, Math.cos(a) * (roofR * COS - 0.15)), 0.24, 0.3); }   // brackets that carry the eaves
     // the stone foot, in courses, and stones that show where the plaster fell
-    courses(B, { n: 8, turn: o.ROT, y0: 0, y1: 2.55, r0: o.TR * o.OCT + 1.0, r1: o.TR * o.OCT + 0.63, rows: 4, wide: 1.15, thick: 0.22, colors: [0x9a948a, 0xaba596, 0x8a857c, 0xb7b0a0, 0x7f7a74] });
+    courses(B, { n: 8, turn: o.ROT, y0: 0, y1: 2.55, r0: o.TR * o.OCT + 0.9, r1: o.TR * o.OCT + 0.54, rows: 4, wide: 1.15, thick: 0.22, colors: [0x9a948a, 0xaba596, 0x8a857c, 0xb7b0a0, 0x7f7a74] });
     for (const [f, x, y, n] of [[1, -0.9, 5.2, 9], [1, 1.2, 12.6, 6], [7, 0.8, 7.4, 8], [7, -1, 15.6, 6], [2, 0.4, 4.4, 8], [6, 0, 5, 9], [3, 0.6, 13, 7], [5, -0.7, 9.8, 8], [4, 0.3, 6, 9], [0, 1.7, 7.6, 5], [0, -1.9, 13.2, 5]])
       for (let i = 0; i < n; i++) {
         const row = Math.floor(i / 3), p = on(f, x + (i % 3 - 1) * 0.72 + (row % 2) * 0.34, y + row * 0.36, 0.0);
@@ -471,22 +471,22 @@ const Buildings = (() => {
   }
 
   // ---------- star 3: the swamp ----------
-  // A hollow stump of roots: x to ±1.6, z to ±1.2 and a flat top at 2.6, the block the physics knows
+  // A hollow stump of roots: x to ±1.2, z (the way he walks) to ±1.6 and a flat top at 2.6, the block the physics knows
   function hollowRoot(seed) {
     const B = maker(seed), BARK = 0x5d4632, LIGHT = 0x7a6044;
-    B.box(0x120c0a, [0, 1.15, 0], [1.9, 2.2, 1.3], null, { jit: 0 });
+    B.box(0x120c0a, [0, 1.15, 0], [1.45, 2.2, 2.2], null, { jit: 0 });
     const n = 13;
     for (let i = 0; i < n; i++) {
       const a = i / n * TAU + (B.rand() - 0.5) * 0.25, cx = Math.cos(a), cz = Math.sin(a), door = Math.abs(cz) > 0.86;
-      const foot = V(cx * (1.75 + 0.35 * B.rand()), -0.15, cz * (1.4 + 0.35 * B.rand())), knee = V(cx * 1.42, 0.9 + 0.5 * B.rand(), cz * 1.02), top = V(cx * 1.15, 2.42, cz * 0.82), r = 0.24 + 0.12 * B.rand();
-      if (door) { knee.x += Math.sign(cx || 1) * 0.55; foot.x += Math.sign(cx || 1) * 0.75; }       // the roots part and leave a dark doorway, front and back
+      const foot = V(cx * (1.4 + 0.35 * B.rand()), -0.15, cz * (1.75 + 0.35 * B.rand())), knee = V(cx * 1.02, 0.9 + 0.5 * B.rand(), cz * 1.42), top = V(cx * 0.82, 2.42, cz * 1.15), r = 0.24 + 0.12 * B.rand();
+      if (door) { knee.x += Math.sign(cx || 1) * 0.5; foot.x += Math.sign(cx || 1) * 0.6; }       // the roots part and leave a dark doorway, front and back
       B.tube(BARK, [foot, knee, top], [r * 0.75, r, r * 1.1], 6, { light: LIGHT, rough: 0.16 });
       if (i % 3 === 0) B.tube(BARK, [knee, knee.clone().multiplyScalar(1.32).setY(0.55), V(foot.x * 1.45, -0.15, foot.z * 1.4)], [r * 0.6, r * 0.45, r * 0.2], 5, { light: LIGHT, open: true });
     }
     B.tube(BARK, [V(0, 2.2, 0), V(0, 2.45, 0), V(0, 2.6, 0)], [1.35, 1.42, 1.28], 12, { light: LIGHT, cap: 0xa58862, rough: 0.05 });
     for (const r of [0.95, 0.6, 0.28]) for (let i = 0; i < 10; i++) { const a = i / 10 * TAU, b = a + TAU / 10 * 0.9; B.quad(0x7d6242, V(Math.cos(a) * r, 2.615, Math.sin(a) * r), V(Math.cos(b) * r, 2.615, Math.sin(b) * r), V(Math.cos(b) * (r - 0.07), 2.615, Math.sin(b) * (r - 0.07)), V(Math.cos(a) * (r - 0.07), 2.615, Math.sin(a) * (r - 0.07))); }
-    for (let i = 0; i < 26; i++) { const a = B.rand() * TAU, y = 1.7 + 0.8 * B.rand(); B.leaf([0x6f9a4a, 0x587f3e, 0x88ab55][i % 3], V(Math.cos(a) * 1.45, y, Math.sin(a) * 1.12), V(Math.cos(a), 0.3, Math.sin(a)), 0.32 + 0.2 * B.rand()); }
-    for (let i = 0; i < 5; i++) shelf(B, V(Math.cos(i * 1.3 + seed) * 1.45, 0.8 + 0.3 * i, Math.sin(i * 1.3 + seed) * 1.12), i * 1.3 + seed, 0.3 + 0.1 * B.rand());
+    for (let i = 0; i < 26; i++) { const a = B.rand() * TAU, y = 1.7 + 0.8 * B.rand(); B.leaf([0x6f9a4a, 0x587f3e, 0x88ab55][i % 3], V(Math.cos(a) * 1.12, y, Math.sin(a) * 1.45), V(Math.cos(a), 0.3, Math.sin(a)), 0.32 + 0.2 * B.rand()); }
+    for (let i = 0; i < 5; i++) shelf(B, V(Math.cos(i * 1.3 + seed) * 1.12, 0.8 + 0.3 * i, Math.sin(i * 1.3 + seed) * 1.45), i * 1.3 + seed, 0.3 + 0.1 * B.rand());
     return B.mesh("bark", "hollow root");
   }
   // a shelf of fungus on a trunk

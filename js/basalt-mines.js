@@ -170,7 +170,7 @@ const BasaltMines = (() => {
   function addSolid(o) { solids.push(o); return o; }
   const breakables = [];      // cracked rock: gone after a power punch
   for (const b of LAYOUT.boulders) breakables.push({ kind: "boulder", gold: b.gold, s: b.s, l: b.l, h: 1.1,
-    solid: addSolid({ cs: b.s, cl: b.l, r: 1.25, bottom: 0, top: 2.2 }) });
+    solid: addSolid({ cs: b.s, cl: b.l, r: 1.12, bottom: 0, top: 2.2 }) });      // the middle between the flats and the corners it is drawn with
   const sp = LAYOUT.spur;
   // Three full-height slabs; one solid always covers the unbroken depth.
   const wallFront = sp.wallS - sp.wallLayers * sp.layerDepth / 2;
@@ -184,7 +184,7 @@ const BasaltMines = (() => {
   const blockSolid = addSolid({ s0: LAYOUT.block.s0, s1: LAYOUT.block.s1, l0: -1.2, l1: 1.2, bottom: LAYOUT.floorTop - 1, top: LAYOUT.floorTop + 2 });
   breakables.push({ kind: "block", gold: 0, s: (LAYOUT.block.s0 + LAYOUT.block.s1) / 2, l: 0, h: LAYOUT.floorTop + 1, solid: blockSolid });
   const shrineSolid = addSolid({ cs: LAYOUT.shrine.s, cl: LAYOUT.shrine.l, r: 0.9, bottom: 0, top: 0.5 });
-  const cartSolid = addSolid({ cs: LAYOUT.cart.s, cl: 0, r: 1.45, bottom: LAYOUT.floorTop - 1, top: LAYOUT.floorTop + 2.1 });
+  const cartSolid = addSolid({ cs: LAYOUT.cart.s, cl: 0, half: 1.6, wide: 1.1, ds: 1, dl: 0, bottom: LAYOUT.floorTop - 1, top: LAYOUT.floorTop + 2.1 });   // a box that turns with the cart (ds, dl: its way)
   const dkSolid = addSolid({ cs: LAYOUT.dk.s, cl: LAYOUT.dk.l, r: 1.5, bottom: 5, top: floorH(LAYOUT.dk.s) + 3.2 });
   const boulderSolid = addSolid({ cs: LAYOUT.boulder.s, cl: LAYOUT.boulder.l, r: 1.9, bottom: 5, top: floorH(LAYOUT.boulder.s) + 3.4 });
   // the pile around him: a wall until it is cleared, then only its back half stays (issue #155)
@@ -206,6 +206,7 @@ const BasaltMines = (() => {
 
   const STEP = 0.65;
   function inFoot(o, s, l) {
+    if (o.half !== undefined) { const a = s - o.cs, b = l - o.cl; return Math.abs(a * o.ds + b * o.dl) < o.half && Math.abs(b * o.ds - a * o.dl) < o.wide; }
     if (o.r !== undefined) return Math.hypot(s - o.cs, l - o.cl) < o.r;
     return s >= o.s0 && s <= o.s1 && l >= o.l0 && l <= o.l1;
   }
@@ -892,7 +893,7 @@ const BasaltMines = (() => {
     // the checks that test something else mark the three talks on the way as heard (debug.heard)
     S.talked = debug.heard ? { landing: true, wall: true, junction: true, switch: true } : {};
     S.jr = { state: "off", t: 0 }; S.gateOpen = false;
-    S.luigi = { state: "landing", t: 0, go: !!debug.heard };
+    S.luigi = { state: "landing", t: 0, go: !!debug.heard }; Mates.clear();
     S.dk = { state: "holding", s: LAYOUT.dk.s, l: LAYOUT.dk.l, hits: 0 };
     S.stones = []; S.monkeys = LAYOUT.monkeys.map(() => ({ t: 1.0, fled: false, fleeT: 0 }));
     for (const b of breakables) { b.solid.gone = false; if (b.mesh) b.mesh.visible = true; }
@@ -902,7 +903,7 @@ const BasaltMines = (() => {
       S.rubbleMesh.visible = true;
       S.rubbleMesh.children.forEach(rock => { rock.visible = true; rock.position.copy(rock.userData.home); rock.rotation.set(0,0,0); rock.userData.flight = null; });
     }
-    cartSolid.cs = LAYOUT.cart.s; cartSolid.cl = 0;
+    cartSolid.cs = LAYOUT.cart.s; cartSolid.cl = 0; cartSolid.ds = 1; cartSolid.dl = 0;
     dkSolid.cs = LAYOUT.dk.s; dkSolid.cl = LAYOUT.dk.l; dkSolid.gone = false;
     for (const c of coins) { c.taken = false; c.holder.visible = !c.hidden; if (c.hidden) c.revealed = false; }
     if (S.glove) { S.shrine.visible = true; }
@@ -1088,6 +1089,7 @@ const BasaltMines = (() => {
     placeAt(cart, p.s, p.l, f + 0.05, aheadS, aheadL);
     cart.rotateY(Math.PI);
     cart.visible = c.state !== "crashed" || c.t < 0.15;
+    const aw = Math.hypot(aheadS - p.s, aheadL - p.l) || 1; cartSolid.ds = (aheadS - p.s) / aw; cartSolid.dl = (aheadL - p.l) / aw;
     cartSolid.cs = p.s; cartSolid.cl = p.l; cartSolid.top = f + 2.1; cartSolid.bottom = f - 1;
     cartSolid.gone = c.state === "crashed";
   }
@@ -1271,6 +1273,44 @@ const BasaltMines = (() => {
     }
     if (d > 3.6) S.luigiLatch = false;
   }
+  // beetle valley: the brother stands with the hero, keeps out of the beetle's way, and claps hands with
+  // him when it is down; then, or when the hero goes on without a fight, he runs ahead to the switch
+  const VALLEY = [36.8, 54, -8.6, 8.6];
+  function fightBeetle(st, dt, P, hs, hl) {
+    const e = S.beetle, a = st.at, hero = { s: hs, l: hl }, box = VALLEY;
+    let r;
+    if (e.dead) {
+      if (!st.beat) { st.beat = true; Crew.event("beat"); }
+      r = Mates.greet("luigi", luigi.g, a, hero, st.met, dt, { box });
+    } else if (hs < 55) {
+      Mates.watch(P, hero, [["luigi", a]]);
+      const o = { box, avoid: [[e.s, e.l, e.state === "stuck" ? 2.6 : 3.4], Mates.lens(coordsAt)] };
+      if (e.state === "alert" || e.state === "charge") {
+        const on = e.state === "charge", d = Math.hypot(hs - e.s, hl - e.l) || 1;
+        o.charge = { s: e.s, l: e.l, ds: on ? e.lockS : (hs - e.s) / d, dl: on ? e.lockL : (hl - e.l) / d, on };
+      }
+      r = Mates.company("luigi", luigi.g, a, hero, e, dt, o);
+    }
+    if (!r) { st.state = "run"; st.t = 0; st.fought = true; st.s = a.s; st.l = a.l; st.busy = true; return; }
+    st.busy = r.on;
+    placeAt(luigi.g, a.s, a.l, terrainH(a.s, a.l), r.fs, r.fl);
+  }
+  // who is there and what the villain does (js/crew.js): the beetle, and the young villain at the launch pad
+  const BEETLE_DOES = { alert: "snort", charge: "charge", stuck: "stuck", idle: "idle", recover: "recover" };
+  function crew() {
+    if (!luigi || !luigi.g.visible) return null;
+    const st = S.luigi, e = S.beetle, j = S.jr;
+    if (st.state === "with" || (st.state === "run" && st.fought && st.t < 3)) {
+      return { foe: worldPos(e.s, e.l, terrainH(e.s, e.l) + 0.8), state: e.dead ? "beaten" : BEETLE_DOES[e.state], open: !e.dead && e.state === "stuck",
+        members: [{ who: "luigi", obj: luigi.g, mate: true, busy: st.state === "run" || st.busy }] };
+    }
+    if (st.state === "exit") {                            // he aims his brush at them, then laughs and flies off
+      const members = [{ who: "luigi", obj: luigi.g }];
+      if (S.dk.state === "waiting") members.push({ who: "dk", obj: dk.g });
+      return { foe: j.state === "off" || j.state === "gone" ? worldPos(LAYOUT.gate.s, LAYOUT.gate.l, 2) : jr.g.getWorldPosition(new V3()), state: j.state === "aim" && !Drama.locked ? "aim" : "away", freed: 2, members };
+    }
+    return null;
+  }
   function updateLuigi(dt, P, ctx, hs, hl) {
     const st = S.luigi; st.t += dt;
     if (S.rescued && S.dk.state === "holding") {
@@ -1292,9 +1332,14 @@ const BasaltMines = (() => {
       const W = LAYOUT.luigiWall, open = spurWall.solid.gone;
       st.s += 7 * dt;
       if (!open && st.s >= W.s) { st.state = "wall"; st.s = W.s; }
-      const l = open ? 2.6 : 2.6 + (W.l - 2.6) * smooth(W.s - 4, W.s, st.s);
+      // the beetle is still there: they face it together (js/mates.js)
+      if (FX.mates && open && !S.beetle.dead && !st.fought && st.s >= VALLEY[0] && st.s < 50) { st.state = "with"; st.t = 0; st.at = { s: st.s, l: st.l === undefined ? 2.6 : st.l }; st.met = {}; }
+      if (st.l !== undefined) st.l += clamp(2.6 - st.l, -3 * dt, 3 * dt);
+      const l = open ? st.l === undefined ? 2.6 : st.l : 2.6 + (W.l - 2.6) * smooth(W.s - 4, W.s, st.s);
       placeAt(luigi.g, st.s, l, terrainH(st.s, l), st.s + 2, l);
       if (open && (st.s > 56 || st.s > hs + 18)) { st.state = "switch"; st.t = 0; }
+    } else if (st.state === "with") {
+      fightBeetle(st, dt, P, hs, hl);
     } else if (st.state === "wall") {                 // by the wall: he listens to it, and turns to the hero to talk
       const W = LAYOUT.luigiWall;
       placeAt(luigi.g, W.s, W.l, terrainH(W.s, W.l), hs < W.s - 6 ? W.s + 3 : hs, hs < W.s - 6 ? 0 : hl);
@@ -1668,8 +1713,8 @@ const BasaltMines = (() => {
     const G = LAYOUT.dig, f = floorH(G.s), hl = G.l + PILE[6].r + gapOf("hero", PILE[6].r);
     if (ctx.teleport) ctx.teleport(worldPos(CARRY.try.from, hl, f + 0.05), worldPos(G.s, G.l, 0).sub(worldPos(G.s, hl, 0)));
     const lines = [
-      { who: "brother", text: "מריו, היד השנייה שלו עוד תקועה! המרפק מתחת לסלעים האלה.", brother: "point", hero: "brace" },
-      { who: "ape", text: "כף היד זזה, אבל המרפק לא. תרימו את הסלעים מלמעלה, ולא במכות. הכול ייפול!", hero: "talk", brother: "show" },
+      { who: "brother", mood: "worry", text: "מריו, היד השנייה שלו עוד תקועה! המרפק מתחת לסלעים האלה.", brother: "point", hero: "brace" },
+      { who: "ape", mood: "worry", text: "כף היד זזה, אבל המרפק לא. תרימו את הסלעים מלמעלה, ולא במכות. הכול ייפול!", hero: "talk", brother: "show" },
       { who: "hero", text: "הסלע הזה ענק. לואיג׳י, תפוס מהצד השני!", hero: "heave", brother: "heave", rock: 6, carry: "try" },
       { who: "brother", text: "ביחד, בשלוש. אחת, שתיים... הופ! אוף, כמה שהוא כבד!", hero: "heave", brother: "heave", rock: 6, carry: "big" },
       { who: "hero", text: "עוד אחד. קטן יותר, אבל גם הוא כבד!", hero: "heave", brother: "heave", rock: 7, carry: "next" },
@@ -1989,7 +2034,7 @@ const BasaltMines = (() => {
     const played = ctx.talk(id, {
       score: o.score, heading: o.heading, text: o.text, color: o.color,
       start() { if (o.start) o.start(); },
-      lines: o.lines.map(L => ({ who: L.who, text: L.text, start: L.start, obj: L.voice ? null : () => speakerOf(L.who, ctx) })),
+      lines: o.lines.map(L => ({ who: L.who, text: L.text, mood: L.mood, start: L.start, obj: L.voice ? null : () => speakerOf(L.who, ctx) })),
       act(i, t, dt) {
         const L = o.lines[i], k = smooth(0, 0.35, t);
         if (L !== cur) { last = cur || {}; cur = L; }
@@ -2072,11 +2117,11 @@ const BasaltMines = (() => {
       score: "tension", heading: "מכרות הבזלת", text: "מי דופק בתוך ההר?", color: "warm",
       start() { if (ctx.facePlayer) ctx.facePlayer(luigi.g.getWorldPosition(new V3())); },
       lines: [
-        { who: "brother", text: "שמעת? בום, בום, בום. ושוב שלוש פעמים.", brother: "show", hero: "brace" },
-        { who: "hero", text: "סלע שנופל לא דופק בקצב. מישהו עושה את זה בכוונה.", hero: "talk", brother: "show" },
+        { who: "brother", mood: "surprise", text: "שמעת? בום, בום, בום. ושוב שלוש פעמים.", brother: "show", hero: "brace" },
+        { who: "hero", mood: "think", text: "סלע שנופל לא דופק בקצב. מישהו עושה את זה בכוונה.", hero: "talk", brother: "show" },
         { who: "brother", text: "כמו שהבהבתי לך בעששית מתחנת הרוח. ככה קוראים לעזרה.", brother: "talk" },
-        { who: "hero", text: "אבל מאיפה? מסביב יש רק ג׳ונגל.", hero: "wide" },
-        { who: "brother", text: "החבטות באות מתוך ההר. אולי זה אחד החברים שלנו? ג׳וניור העיף את כולנו לכוכבים אחרים.", brother: "point", hero: "talk" },
+        { who: "hero", mood: "think", text: "אבל מאיפה? מסביב יש רק ג׳ונגל.", hero: "wide" },
+        { who: "brother", mood: "worry", text: "החבטות באות מתוך ההר. אולי זה אחד החברים שלנו? ג׳וניור העיף את כולנו לכוכבים אחרים.", brother: "point", hero: "talk" },
         { who: "hero", text: "אז הולכים אחרי החבטות, עד ההר.", hero: "fist", brother: "up" }
       ],
       frame(i) { return twoShot(ctx.hero, luigi.g, i % 2 === 1); },
@@ -2094,13 +2139,13 @@ const BasaltMines = (() => {
       score: "tension", heading: "קיר של בזלת", text: "למה לשבור אותו?", color: "warm",
       start() { if (ctx.facePlayer) ctx.facePlayer(wallAt); },
       lines: [
-        { who: "hero", text: "קיר סלע. הדרך להר חסומה.", hero: "wide" },
+        { who: "hero", mood: "worry", text: "קיר סלע. הדרך להר חסומה.", hero: "wide" },
         { who: "brother", text: "תקשיב… החבטות באות בדיוק מאחוריו.", brother: "point" },
-        { who: "hero", text: "אולי נעקוף אותו?", hero: "talk", brother: "point" },
+        { who: "hero", mood: "think", text: "אולי נעקוף אותו?", hero: "talk", brother: "point" },
         { who: "brother", text: "הצדדים תלולים מדי, ניסיתי. הדרך היחידה להר עוברת דרך הקיר.", brother: "talk" },
         glove ? { who: "brother", text: "בשביל זה מצאנו את הכפפה! החזק את האגרוף עד שהוא זוהר, ואז שחרר. שכבה אחרי שכבה.", brother: "show", hero: "fist" }
               : { who: "brother", text: "ראיתי בדרך כפפה זוהרת על המזבח. אולי היא חזקה מספיק.", brother: "point" },
-        glove ? { who: "hero", text: "שלוש שכבות, שלושה אגרופים. מתחילים.", hero: "fist" }
+        glove ? { who: "hero", mood: "focus", text: "שלוש שכבות, שלושה אגרופים. מתחילים.", hero: "fist" }
               : { who: "hero", text: "אני חוזר להביא אותה.", hero: "talk" }
       ],
       frame(i) {
@@ -2127,13 +2172,13 @@ const BasaltMines = (() => {
       lines: [
         { who: "brother", text: "המסילה מתפצלת. והחבטות פה חזקות יותר מאי פעם.", brother: "point" },
         { who: "hero", text: "הלו! מי שם?", hero: "wave" },
-        { who: "ape", voice: true, text: "אוּ־אוּ! אני פה, בסוף המנהרה הישרה!", hero: "brace", brother: "show" },
+        { who: "ape", voice: true, mood: "surprise", text: "אוּ־אוּ! אני פה, בסוף המנהרה הישרה!", hero: "brace", brother: "show" },
         { who: "brother", text: "זה דונקי קונג! מכוכב הבית!", brother: "up", hero: "wide" },
-        { who: "ape", voice: true, text: "התקרה קרסה, ואני לכוד מתחת לסלעים עד החזה! וסלע ענק נשען עליי מהצד.", brother: "show" },
+        { who: "ape", voice: true, mood: "worry", text: "התקרה קרסה, ואני לכוד מתחת לסלעים עד החזה! וסלע ענק נשען עליי מהצד.", brother: "show" },
         { who: "hero", text: "אז תשבור אותם!", hero: "fist" },
-        { who: "ape", voice: true, text: "הידיים שלי תקועות! רק כף יד אחת זזה. אני דופק עם אבן כדי שתשמעו אותי. אל תכו בסלעים, התקרה עלולה לקרוס!", hero: "brace" },
+        { who: "ape", voice: true, mood: "worry", text: "הידיים שלי תקועות! רק כף יד אחת זזה. אני דופק עם אבן כדי שתשמעו אותי. אל תכו בסלעים, התקרה עלולה לקרוס!", hero: "brace" },
         { who: "brother", text: "אז צריך דחיפה חזקה מלמטה. הקרונית! היא כבדה ומלאה קורות. אבל גוש בזלת תוקע לה את הגלגלים.", brother: "point" },
-        { who: "hero", text: "את הגוש אני שובר. ואתה תכוון את המסילה ישר אליו.", hero: "fist" },
+        { who: "hero", mood: "focus", text: "את הגוש אני שובר. ואתה תכוון את המסילה ישר אליו.", hero: "fist" },
         { who: "brother", text: "ישר אל החבטות. בוא אליי לידית, ואראה לך איך מכוונים.", brother: "show", hero: "up" }
       ],
       frame(i, t, L) {
@@ -2197,8 +2242,8 @@ const BasaltMines = (() => {
         { who: "ape", text: "אוּ־אוּ… אני על הרגליים! והמסגרת מחזיקה את מה שנשאר מהתקרה.", ape: "roof", hero: "up", brother: "up" },
         { who: "hero", text: "שמענו כל דפיקה של האבן שלך, כל הדרך מהג׳ונגל.", hero: "talk" },
         { who: "brother", text: "ניחשתי שמי שדופק שלוש פעמים קורא לעזרה. לא ניחשתי שזה אתה, ענק!", brother: "show" },
-        { who: "ape", text: "הנבל הקטן עם המכחול צייר סדק בתקרה, והיא קרסה עליי. אחר כך הוא סתם את היציאה באבנים.", ape: "talk", hero: "brace" },
-        { who: "hero", text: "ראית לאן הוא הלך?", hero: "talk" },
+        { who: "ape", mood: "anger", text: "הנבל הקטן עם המכחול צייר סדק בתקרה, והיא קרסה עליי. אחר כך הוא סתם את היציאה באבנים.", ape: "talk", hero: "brace" },
+        { who: "hero", mood: "focus", text: "ראית לאן הוא הלך?", hero: "talk" },
         { who: "ape", text: "למשטח השיגור, למעלה באור. עברו מתחת למסגרת והתרחקו, אני מפרק את האבנים!", ape: "point", hero: "fist", brother: "up" }
       ],
       act(i, t, L) { apeTalkPose(L.ape || "talk", t); },
@@ -2611,15 +2656,15 @@ const BasaltMines = (() => {
       return { a: a.m.visible ? ends(a.m, a.len) : null, b: b.m.visible ? ends(b.m, b.len) : null,
         cap: cap.m.visible ? { ends: ends(cap.m, cap.len), underRoof: +(roofAt((FR.a + FR.b) / 2, FR.l) - (capMid + FR.w / 2)).toFixed(2) } : null,
         cargo: S.cargo.map(m => m.visible), posts: postSolids.map(o => !o.gone),
-        // under the frame the way is open; the posts themselves are in the way
-        passage: [query(worldPos(128.4, -0.9, floorH(128.4) + 0.05), floorH(128.4) + 0.05).blocked,
+        // under the frame the way is open, beside the cart that stands before it; the posts themselves are in the way
+        passage: [[[128.4, FR.l], [129.45, -0.9]].some(([s, l]) => query(worldPos(s, l, floorH(s) + 0.05), floorH(s) + 0.05).blocked),
           query(worldPos(FR.a, FR.l, floorH(FR.a) + 0.05), floorH(FR.a) + 0.05).blocked,
           query(worldPos(FR.b, FR.l, floorH(FR.b) + 0.05), floorH(FR.b) + 0.05).blocked] };
     },
     get luigiState() { return S.luigi.state; },
     heard: false,
     setSwitch(v) { S.switchStraight = !!v; },
-    luigiReady() { S.luigi.state = "switch"; },
+    luigiReady() { S.luigi.state = "switch"; }, get brother() { return S.luigi; },
     models: () => ({ luigi: luigi && luigi.g, dk: dk && dk.g, beetle: beetle && beetle.g, jr: jr && jr.g, monkey: monkeys[0] && monkeys[0].g })
   };
 
@@ -2644,6 +2689,10 @@ const BasaltMines = (() => {
     cells: { edge: 28, near: 18 },              // the jungle is dense: smaller areas, and detailed trees only close by
     configure, landH: dir => { const c = coordsOf(dir); return land.height(dir, c.s, c.l); }, shapeGround, smoothGround, wantsSmooth, exitDir, build, biome: () => bio, attach, reset, update, query, surfaceAt, acoustics, drift, constrain,
     punchHit, aim, scripted() {}, objective, hudText, makeVillain, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, dayAxis,
+    // who stands in the hero's way (js/folk.js); the big ape has his own solid while he is pinned
+    crew,
+    edge: LAYOUT.edgeL,                                    // from here on he roams, off the route (js/roam.js)
+    folk: () => luigi ? [[luigi.g, 0.36, 1.9, 0.4]].concat(S.rescued && S.dk.state !== "holding" ? [[dk.g, 0.85, 2.3, 0.4]] : []) : null,
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),
     isLocked: () => false,
     get layout() { return LAYOUT; }
