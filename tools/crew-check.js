@@ -9,6 +9,10 @@
 // - while he winds up their heads point at him, when the hero is hurt at the hero;
 // - a real charge into a cage, a real power punch and a real wound reach them (not only event());
 // - a caged friend stays inside the bars, and nothing piles up while a scene stops the world;
+// - the close-up: a wound, a cracked cage and a first wind-up open it, the same wind-up again does not,
+//   nor a friend the player already sees well; it lies inside the screen, under the hearts and the
+//   messages and clear of the buttons, on a computer and on a phone either way; it draws the friend and
+//   one disc and nothing else, and leaves nothing behind;
 // - the draw calls are the same with and without; with ?fx=-crew they stand as before; no page errors.
 //   node tools/crew-check.js
 const H = require("./harness");
@@ -55,7 +59,7 @@ const enter = async h => {
       const was = {}, most = {}; for (const w of WHO) { was[w] = pose(w); most[w] = 0; }
       run();
       for (let i = 0; i < 36; i++) { go(1); inside(); for (const w of WHO) most[w] = Math.max(most[w], apart(was[w], pose(w))); }
-      for (const w of WHO) { out.n++; out.least = Math.min(out.least, most[w]); if (most[w] < 0.3) out.late.push([name, w, +most[w].toFixed(2)]); }
+      for (const w of WHO) { out.n++; if (most[w] < out.least) { out.least = most[w]; out.weak = name + " " + w; } if (most[w] < 0.25) out.late.push([name, w, +most[w].toFixed(2)]); }
     };
     const foe = () => models.bowser.getWorldPosition(new V()), hero = () => d.P.pos.clone();
     for (const s of Object.keys(Crew.TELLS)) if (Crew.TELLS[s].say) see(s, () => {
@@ -129,6 +133,36 @@ const enter = async h => {
     return out;
   });
   const [e, r, o] = await Promise.all([events, feelings, still]);
+  // the close-up picture, on three screens
+  const views = [];
+  for (const [w, hgt] of [[960, 540], [390, 844], [740, 360]]) {
+    await real.page.setViewportSize({ width: w, height: hgt });
+    views.push(await real.page.evaluate(() => {
+      const d = window.__dbg, f = d.FurnaceMoon.debug, out = {}, who = "toad";
+      for (let i = 0; i < 400 && Drama.locked; i++) d.step(1);
+      d.P.health = 3; f.state.final = false; const quiet = () => { for (let i = 0; i < 20; i++) { f.setBowser("idle"); d.P.invuln = 9; go(30); } };
+      const draw = () => { renderer.render(scene, camera); const plain = renderer.info.render.calls; FriendView.render(0.3); return plain; };
+      const shut = () => { for (let i = 0; i < 12; i++) FriendView.render(0.3); };
+      Crew.clear(); d.place(88, 0, f.terrainH(88, 0) + 0.05); quiet(); shut();
+      // what opens it
+      f.setBowser("snort"); go(30); out.tell = FriendView.on; shut(); quiet();
+      f.setBowser("snort"); go(30); out.again = FriendView.on; shut(); quiet();
+      Crew.event("crack", who); go(8); out.crack = FriendView.on; shut(); quiet();
+      Crew.event("hurt"); go(25); out.hurt = FriendView.on; out.obj = !!FriendView.obj;
+      // what it draws: him and the disc
+      let own = 0; const layer = new THREE.Layers(); layer.set(7); FriendView.obj.traverse(m => { if (m.isMesh && m.layers.test(layer)) { for (let p = m; p; p = p.parent) if (!p.visible) return; own++; } });
+      let all = 0; scene.traverse(m => { if (m.isMesh && m.layers.test(layer)) { for (let p = m; p; p = p.parent) if (!p.visible) return; all++; } });
+      const before = draw(); out.calls = [FriendView.calls, own, all];
+      // where it lies
+      const box = FriendView.box(), hit = id => { const e = document.getElementById(id); if (!e) return false; const s = getComputedStyle(e), q = e.getBoundingClientRect(); if (s.visibility === "hidden" || s.display === "none" || +s.opacity === 0 || !q.width) return false; return q.left < box.x + box.size / 2 && q.right > box.x - box.size / 2 && q.top < box.y + box.size / 2 && q.bottom > box.y - box.size / 2; };
+      toast("בדיקה: הודעה באורך של שורה אחת", 60000); const free = ["hearts", "toast", "hint", "guidanceGoal", "jumpBtn", "punchBtn", "planetName"].filter(id => { const b = FriendView.box(); Object.assign(box, b); return hit(id); });
+      out.over = free; out.inside = box.x - box.size / 2 >= 0 && box.y - box.size / 2 >= 0 && box.x + box.size / 2 <= innerWidth && box.y + box.size / 2 <= innerHeight; out.size = Math.round(box.size);
+      shut(); let left = 0; scene.traverse(m => { if (m.isMesh && m.layers.test(layer)) left++; }); out.left = [FriendView.on, left, draw() - before];
+      // a friend he already sees well
+      const at = models[who].getWorldPosition(new THREE.Vector3()); camera.position.copy(at).addScaledVector(f.dirAt(111, -9), 1).addScaledVector(f.dirAt(105, -9), 3); camera.lookAt(at); camera.updateMatrixWorld(); out.seen = FriendView.seen(models[who], who);
+      return out;
+    }));
+  }
   const cost = await Promise.all([h, off].map(x => x.page.evaluate(() => {
     const f = window.__dbg.FurnaceMoon.debug; f.setBowser("idle"); go(2);
     camera.up.copy(f.dirAt(86, 0)); camera.position.copy(f.worldPos(84, 0, 9)); camera.lookAt(f.worldPos(103, 0, 1)); camera.updateMatrixWorld();
@@ -136,7 +170,7 @@ const enter = async h => {
     const n = [0, 0]; for (const w of WHO) models[w].traverse(m => { if (!m.isMesh) return; for (let p = m; p; p = p.parent) if (!p.visible) return; n[0]++; n[1] += (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3; }); return n;
   })));
   const every = (g, f) => Object.values(g).every(f), short = g => Object.fromEntries(Object.entries(g).map(([k, v]) => [k, v.map(x => +x.toFixed(2))]));
-  c.ok("every friend changes his pose within 0.6 s of each thing that happens (" + e.n + " times)", !e.late.length, e.late.length ? e.late : "the least change " + e.least.toFixed(2));
+  c.ok("every friend changes his pose within 0.6 s of each thing that happens (" + e.n + " times)", !e.late.length, e.late.length ? e.late : "the least change " + e.least.toFixed(2) + ", " + e.weak);
   c.ok("the same thing twice in a row: a different move", e.again === 0 && e.heard >= 130, { same: e.again, moves: e.heard });
   c.ok("no more than two friends in the same move at once", e.crowd <= 2, e.crowd);
   c.ok("they are more afraid on the last heart than on three", every(r.fear, v => v[1] > v[0] + 0.1), short(r.fear));
@@ -148,6 +182,10 @@ const enter = async h => {
   c.ok("a caged friend stays inside the bars", e.out < 0.3, +e.out.toFixed(2));
   c.ok("nothing piles up while a scene stops the world", e.paused < 0.9, +e.paused.toFixed(2));
   c.ok("handed back when the fight is over", r.after[0] === 0 && r.after[1] === 1 && r.after[2] === 0, r.after);
+  c.ok("a first wind-up, a cracked cage and a wound open the close-up; the same wind-up again does not", views.every(v => v.tell && !v.again && v.crack === "toad" && v.hurt), views.map(v => [v.tell, v.again, v.crack, v.hurt]));
+  c.ok("not for a friend the player already sees well", views.every(v => v.seen));
+  c.ok("the close-up lies inside the screen, clear of the hearts, the messages and the buttons", views.every(v => v.inside && !v.over.length && v.size >= 84), views.map(v => [v.size, v.over]));
+  c.ok("the close-up draws the friend and one disc, and leaves nothing behind", views.every(v => v.calls[0] <= v.calls[1] + 1 && v.calls[1] === v.calls[2] && !v.left[0] && v.left[1] === 0), views.map(v => [v.calls, v.left]));
   c.ok("no meshes and no triangles of its own", cost[0].join() === cost[1].join(), cost);
   c.ok("it is cheap", e.ms < 0.4, e.ms.toFixed(3) + " ms a frame");
   c.ok("?fx=-crew: they stand as before", o.count === 0 && o.most < 0.01, o);

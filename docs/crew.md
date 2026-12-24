@@ -29,6 +29,14 @@
 
 Cost over the arena: 78 draw calls and 144,659 triangles before and after, 0.01 ms a frame.
 
+## The close-up
+
+From the player's camera the friends in the cages are small: their bodies read, their faces do not. So when something big happens, a round picture opens under the hearts for a moment and shows one of them close up (`js/friend-view.js`, switch `?fx=-friendView`): the first time Bowser does each wind-up, when the hero is hurt, when a cage cracks, when Bowser is open to a blow. Not when the player already sees that friend well, not during a talk, and not more often than every few seconds (`CLOSE` in `js/crew.js`). It takes no touches.
+
+It is the same friend in the same pose, drawn once more by a camera of its own: his own draw calls (2 to 15) and one disc, only while it is open. The rest of the scene and the shadows are not drawn again.
+
+![The close-up on a computer and on a phone, wide and tall](frames/friend-view.jpg)
+
 ## Adding it to a level
 
 The level returns who is there from `crew(P)`, read every frame, or `null` when it is over:

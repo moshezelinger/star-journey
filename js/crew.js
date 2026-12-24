@@ -13,6 +13,9 @@
    The arms, heads and faces are moved by js/characters.js (Characters.act); the whole body is
    moved here, over the place the level gave him, and taken back before the next step (before).
 
+   When it is something big and the player cannot see a friend well, a round picture shows one of
+   them close up (js/friend-view.js).
+
    No meshes. Switch: ?fx=-crew. Check: node tools/crew-check.js. Frames: node tools/crew-frames.js.
    ============================================================ */
 const Crew = (() => {
@@ -101,6 +104,11 @@ const Crew = (() => {
     stand: { fear: 0,    hope: 0.1,   rank: 3, own: ["brace"], say: {} }
   };
 
+  // The close-up (js/friend-view.js): one friend's face when something big happens and the player
+  // cannot see him well: far, or out of the picture. For each: the colour of the feeling, how long,
+  // and how long since the last one. A villain's wind-up shows only the first time he does it.
+  const CLOSE = { hurt: ["hurt", 1.9, 4], crack: ["joy", 1.7, 2.5], open: ["joy", 1.4, 6], safe: ["joy", 1.4, 14], tell: ["fear", 1.6, 3] };
+  let shownAt = -99, shownTells = {}, close = null;
   const states = new Map();             // obj -> what he feels and does
   let state = null, stateT = 0, hurtSince = false, waveWas = 0, log = [], time = 0;
 
@@ -132,6 +140,7 @@ const Crew = (() => {
     const E = EVENTS[name];
     if (!E || !FX.crew || !states.size) return;
     if (name === "hurt" || name === "fall") hurtSince = true;
+    closeUp(name, who);
     for (const s of states.values()) {
       const mine = s.who === who;
       if (E.own === true || !Object.keys(E.say).length) { if (!mine) continue; }
@@ -161,10 +170,12 @@ const Crew = (() => {
     for (const s of [...states.values()]) if (!stage.members.some(m => m.obj === s.obj)) leave(s);
     for (const m of stage.members) if (!states.has(m.obj)) enter(m);
 
+    if (Drama.talking) { close = null; FriendView.hide(); }                     // a talk shows its speakers by itself
+    if (close && time >= close.at) { openClose(P, stage); close = null; }
     // the villain changed what he is doing
     if (stage.state !== state) {
       const was = TELLS[state], now = TELLS[stage.state];
-      if (now && now.say) { hurtSince = false; for (const s of states.values()) tell(s, "tell:" + stage.state, now.say[s.who] || now.say.luigi, 1); }
+      if (now && now.say) { closeUp("tell", null, stage.state); hurtSince = false; for (const s of states.values()) tell(s, "tell:" + stage.state, now.say[s.who] || now.say.luigi, 1); }
       else if (!now && was && !hurtSince && state !== "roar" && stage.state !== "dazed") event("safe");
       if (stage.open && !now) event("open");
       state = stage.state; stateT = 0;
@@ -266,7 +277,22 @@ const Crew = (() => {
     }
     waveWas = stage.wave ? stage.wave.r : 0;
   }
-  function clear() { for (const s of [...states.values()]) leave(s); state = null; waveWas = 0; hurtSince = false; }
+  function closeUp(name, who, tell) {
+    const C = CLOSE[name];
+    if (!C || time - shownAt < C[2]) return;
+    if (tell) { if (shownTells[tell]) return; shownTells[tell] = true; }
+    close = { name, who, at: time + (name === "crack" ? 0.05 : 0.3), tone: C[0], s: C[1] };
+  }
+  const _c1 = new V3();
+  function openClose(P, stage) {
+    // whoever it happened to, else the brother (he has a face that moves) or another one by turns
+    const all = [...states.values()], mine = all.find(s => s.who === close.who), by = all.filter(s => s.who !== close.who || !mine);
+    const s = mine || (Math.random() < 0.5 && by.find(s => s.who === "luigi")) || by[Math.floor(Math.random() * by.length)];
+    if (!s || FriendView.seen(s.obj, s.who)) return;
+    const tone = s.move && MOVES[s.move].face === "anger" ? "anger" : close.tone;
+    if (FriendView.show(s.obj, s.who, tone, close.s, close.name === "tell" ? stage.foe : _c1.copy(P.pos))) shownAt = time;
+  }
+  function clear() { for (const s of [...states.values()]) leave(s); state = null; waveWas = 0; hurtSince = false; close = null; shownTells = {}; FriendView.hide(); }
 
   return { update, before, event, clear, MOVES, TELLS, EVENTS, NATURE,
     // QA: what each of them feels and does now, and what they did lately

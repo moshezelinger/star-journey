@@ -351,6 +351,7 @@ body.story-scene #storyCueCard { padding-left: 160px; padding-right: 160px; }   
 <script src="js/hero-face.js"></script>
 <script src="js/folk.js"></script>
 <script src="js/walls.js"></script>
+<script src="js/friend-view.js"></script>
 <script src="js/crew.js"></script>
 <script src="js/slowmo.js"></script>
 <script>
@@ -937,6 +938,12 @@ const player = new THREE.Group();
 const playerRig = new THREE.Group(); // holds the loaded Mario model, corrected for facing/scale
 player.add(playerRig);
 HeroReaction.init(player, scene);
+// a friend's face close up, in a round picture under the hearts (js/friend-view.js)
+FriendView.init({ renderer, scene, camera, place() {
+  const r = document.getElementById("hearts").getBoundingClientRect(), size = clamp(Math.min(window.innerWidth, window.innerHeight) * 0.24, 84, 150);
+  const x = Math.max(r.left, 10), m = ui.toast.classList.contains("show") ? ui.toast.getBoundingClientRect() : null;
+  return { x: x + size / 2, y: Math.max(r.bottom, m && m.left < x + size ? m.bottom : 0) + 8 + size / 2, size };      // on a phone the messages open there: under them
+} });
 player.userData.ready = false;
 player.userData.bones = {};
 player.userData.restRot = {};
@@ -3804,6 +3811,7 @@ function animate() {
   heroNightGlow();
   TunePanel.update();
   renderer.render(scene, camera);
+  FriendView.render(gameDt);
 }
 
 // A soft round shadow straight under the hero (issue #5), so the landing spot reads during a
