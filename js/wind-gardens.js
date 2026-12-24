@@ -135,6 +135,7 @@ const WindGardens = (() => {
   const rungY = index => RUNG_BOTTOM - index * RUNG_SPACING;
   const LUIGI_SPOT = { s: bal.s1 - 1.0, l: 7.5 };   // deep in the balcony, clear of the tower (see balconyLanding)
   addSolid({ cs: mill.towerS, cl: 0, r: mill.towerR, bottom: -1, top: 60 });                        // tower
+  if (FX.windmill) addSolid({ cs: mill.towerS, cl: 0, oct: (mill.towerR * 1.04 + 0.77) * Math.cos(Math.PI / 8), bottom: -1, top: 2.6 });   // and its stone foot, wider than the tower
   addSolid({ s0: bal.s0, s1: bal.s1, l0: bal.l0, l1: bal.l1, bottom: bal.top - 1, top: bal.top });  // balcony floor
   const crateSolid = addSolid({ s0: LAYOUT.crate.s - 0.9, s1: LAYOUT.crate.s + 0.9, l0: -0.9, l1: 0.9, bottom: 0, top: 1.6 });
   addSolid({ s0: LAYOUT.lever.s - 0.4, s1: LAYOUT.lever.s + 0.4, l0: LAYOUT.lever.l - 0.4, l1: LAYOUT.lever.l + 0.4, bottom: 0, top: 1.0 });
@@ -142,6 +143,10 @@ const WindGardens = (() => {
 
   const STEP = 0.65;
   function inFoot(o, s, l) {
+    if (o.oct) {                                       // eight-sided, a flat side toward the landing; oct: to the middle of a side
+      const d = Math.hypot(s - o.cs, l - o.cl), a = Math.atan2(l - o.cl, s - o.cs) + Math.PI / 8;
+      return d * Math.cos(a - Math.floor(a / (Math.PI / 4)) * (Math.PI / 4) - Math.PI / 8) < o.oct;
+    }
     if (o.r !== undefined) return Math.hypot(s - o.cs, l - o.cl) < o.r;
     return s >= o.s0 && s <= o.s1 && l >= o.l0 && l <= o.l1;
   }

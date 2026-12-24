@@ -169,7 +169,7 @@ const BasaltMines = (() => {
   function addSolid(o) { solids.push(o); return o; }
   const breakables = [];      // cracked rock: gone after a power punch
   for (const b of LAYOUT.boulders) breakables.push({ kind: "boulder", gold: b.gold, s: b.s, l: b.l, h: 1.1,
-    solid: addSolid({ cs: b.s, cl: b.l, r: 1.25, bottom: 0, top: 2.2 }) });
+    solid: addSolid({ cs: b.s, cl: b.l, r: 1.12, bottom: 0, top: 2.2 }) });      // the middle between the flats and the corners it is drawn with
   const sp = LAYOUT.spur;
   // Three full-height slabs; one solid always covers the unbroken depth.
   const wallFront = sp.wallS - sp.wallLayers * sp.layerDepth / 2;
@@ -183,7 +183,7 @@ const BasaltMines = (() => {
   const blockSolid = addSolid({ s0: LAYOUT.block.s0, s1: LAYOUT.block.s1, l0: -1.2, l1: 1.2, bottom: LAYOUT.floorTop - 1, top: LAYOUT.floorTop + 2 });
   breakables.push({ kind: "block", gold: 0, s: (LAYOUT.block.s0 + LAYOUT.block.s1) / 2, l: 0, h: LAYOUT.floorTop + 1, solid: blockSolid });
   const shrineSolid = addSolid({ cs: LAYOUT.shrine.s, cl: LAYOUT.shrine.l, r: 0.9, bottom: 0, top: 0.5 });
-  const cartSolid = addSolid({ cs: LAYOUT.cart.s, cl: 0, r: 1.45, bottom: LAYOUT.floorTop - 1, top: LAYOUT.floorTop + 2.1 });
+  const cartSolid = addSolid({ cs: LAYOUT.cart.s, cl: 0, half: 1.6, wide: 1.1, ds: 1, dl: 0, bottom: LAYOUT.floorTop - 1, top: LAYOUT.floorTop + 2.1 });   // a box that turns with the cart (ds, dl: its way)
   const dkSolid = addSolid({ cs: LAYOUT.dk.s, cl: LAYOUT.dk.l, r: 1.5, bottom: 5, top: floorH(LAYOUT.dk.s) + 3.2 });
   const boulderSolid = addSolid({ cs: LAYOUT.boulder.s, cl: LAYOUT.boulder.l, r: 1.9, bottom: 5, top: floorH(LAYOUT.boulder.s) + 3.4 });
   // the pile around him: a wall until it is cleared, then only its back half stays (issue #155)
@@ -205,6 +205,7 @@ const BasaltMines = (() => {
 
   const STEP = 0.65;
   function inFoot(o, s, l) {
+    if (o.half !== undefined) { const a = s - o.cs, b = l - o.cl; return Math.abs(a * o.ds + b * o.dl) < o.half && Math.abs(b * o.ds - a * o.dl) < o.wide; }
     if (o.r !== undefined) return Math.hypot(s - o.cs, l - o.cl) < o.r;
     return s >= o.s0 && s <= o.s1 && l >= o.l0 && l <= o.l1;
   }
@@ -850,7 +851,7 @@ const BasaltMines = (() => {
       S.rubbleMesh.visible = true;
       S.rubbleMesh.children.forEach(rock => { rock.visible = true; rock.position.copy(rock.userData.home); rock.rotation.set(0,0,0); rock.userData.flight = null; });
     }
-    cartSolid.cs = LAYOUT.cart.s; cartSolid.cl = 0;
+    cartSolid.cs = LAYOUT.cart.s; cartSolid.cl = 0; cartSolid.ds = 1; cartSolid.dl = 0;
     dkSolid.cs = LAYOUT.dk.s; dkSolid.cl = LAYOUT.dk.l; dkSolid.gone = false;
     for (const c of coins) { c.taken = false; c.holder.visible = !c.hidden; if (c.hidden) c.revealed = false; }
     if (S.glove) { S.shrine.visible = true; }
@@ -1036,6 +1037,7 @@ const BasaltMines = (() => {
     placeAt(cart, p.s, p.l, f + 0.05, aheadS, aheadL);
     cart.rotateY(Math.PI);
     cart.visible = c.state !== "crashed" || c.t < 0.15;
+    const aw = Math.hypot(aheadS - p.s, aheadL - p.l) || 1; cartSolid.ds = (aheadS - p.s) / aw; cartSolid.dl = (aheadL - p.l) / aw;
     cartSolid.cs = p.s; cartSolid.cl = p.l; cartSolid.top = f + 2.1; cartSolid.bottom = f - 1;
     cartSolid.gone = c.state === "crashed";
   }
@@ -2605,8 +2607,8 @@ const BasaltMines = (() => {
       return { a: a.m.visible ? ends(a.m, a.len) : null, b: b.m.visible ? ends(b.m, b.len) : null,
         cap: cap.m.visible ? { ends: ends(cap.m, cap.len), underRoof: +(roofAt((FR.a + FR.b) / 2, FR.l) - (capMid + FR.w / 2)).toFixed(2) } : null,
         cargo: S.cargo.map(m => m.visible), posts: postSolids.map(o => !o.gone),
-        // under the frame the way is open; the posts themselves are in the way
-        passage: [query(worldPos(128.4, -0.9, floorH(128.4) + 0.05), floorH(128.4) + 0.05).blocked,
+        // under the frame the way is open, beside the cart that stands before it; the posts themselves are in the way
+        passage: [[[128.4, FR.l], [129.45, -0.9]].some(([s, l]) => query(worldPos(s, l, floorH(s) + 0.05), floorH(s) + 0.05).blocked),
           query(worldPos(FR.a, FR.l, floorH(FR.a) + 0.05), floorH(FR.a) + 0.05).blocked,
           query(worldPos(FR.b, FR.l, floorH(FR.b) + 0.05), floorH(FR.b) + 0.05).blocked] };
     },

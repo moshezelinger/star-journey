@@ -121,7 +121,7 @@ const InkSwamp = (() => {
   const solids = [];
   function addSolid(o) { solids.push(o); return o; }
   const stoneSolids = LAYOUT.stones.map(st => addSolid({ cs: st.s, cl: st.l, r: 1.7, bottom: -7, top: 0.3 }));
-  const rootSolids = LAYOUT.roots.map(r => addSolid({ s0: r.s - 1.2, s1: r.s + 1.2, l0: r.l - 1.6, l1: r.l + 1.6, bottom: -1, top: 2.6 }));
+  const rootSolids = LAYOUT.roots.map(r => addSolid({ s0: r.s - 1.6, s1: r.s + 1.6, l0: r.l - 1.2, l1: r.l + 1.2, bottom: -1, top: 2.6 }));      // as it is drawn: long along the way
   for (const c of LAYOUT.rootCoins) if (c[2] > 2) addSolid({ cs: c[0], cl: c[1], r: 1.1, bottom: -1, top: c[2] - 0.6 });   // root stumps under the high coins
   const trunkSolids = LAYOUT.trunks.map(t => addSolid({ cs: t.s, cl: t.l, r: 1.5, bottom: -1, top: 30 }));
   const hutSolids = LAYOUT.huts.map(h => addSolid({ cs: LAYOUT.hutS + 1.2, cl: h.l, r: 2.6, bottom: -1, top: 30 }));
