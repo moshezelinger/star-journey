@@ -99,7 +99,7 @@ const H = require("./harness");
   for (const [i, name, dur] of stars) {
     await page.evaluate(i => goToStar(i), i);
     await wait(3500);
-    await page.waitForFunction(() => Music.element.duration > 0 && Music.element.currentTime > 0, null, { timeout: 15000 }).catch(() => {});      // a slow machine loads the file later
+    await page.waitForFunction(() => Music.element.duration > 0 && Music.element.currentTime > 0 && Music.playing, null, { timeout: 15000 }).catch(() => {});      // a slow machine loads the file later, and its first drawn frame raises the volume
     s = await state(page);
     const d = await page.evaluate(() => Music.element.duration);
     c.ok("star " + (i + 1) + " plays " + name + " (" + dur + " s)", s.playing && s.cur === name && Math.abs(d - dur) < 1, Object.assign({ dur: d }, s));
