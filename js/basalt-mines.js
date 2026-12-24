@@ -157,10 +157,21 @@ const BasaltMines = (() => {
     const o = openness(s, l);
     return base + (f - base) * o;
   }
+  // The ground as it is drawn (issue #172): the strip is a grid of triangles, and a rock wall between two of
+  // its rows stands up to 0.9 away from where the formula has it. The hero stands on, and is stopped by, the
+  // triangles he sees. drawn: the grid's heights, filled in buildStrip.
+  let drawn = null;
+  const rowL = j => { const u = j / (STRIP.rows - 1) * 2 - 1; return Math.sign(u) * Math.pow(Math.abs(u), 1.5) * STRIP.maxL; };
+  function groundH(s, l) {
+    const x = (s - STRIP.s0) / STRIP.ds, y = (Math.sign(l) * Math.pow(Math.abs(l) / STRIP.maxL, 1 / 1.5) + 1) / 2 * (STRIP.rows - 1), i = Math.floor(x), j = Math.floor(y);
+    if (!drawn || i < 0 || j < 0 || i >= drawn.cols - 1 || j >= STRIP.rows - 1) return terrainH(s, l);
+    const H = drawn.h, a = j * drawn.cols + i, d = a + drawn.cols, l0 = rowL(j), u = x - i, v = clamp((l - l0) / (rowL(j + 1) - l0), 0, 1);
+    return u + v <= 1 ? H[a] + u * (H[a + 1] - H[a]) + v * (H[d] - H[a]) : H[d + 1] + (1 - u) * (H[d] - H[d + 1]) + (1 - v) * (H[a + 1] - H[d + 1]);
+  }
   // steep ground (mountain and spur flanks) cannot be walked up and is slid down
   function slopeAt(s, l) {
     const e = 0.35;
-    const gs = (terrainH(s + e, l) - terrainH(s - e, l)) / (2 * e), gl = (terrainH(s, l + e) - terrainH(s, l - e)) / (2 * e);
+    const gs = (groundH(s + e, l) - groundH(s - e, l)) / (2 * e), gl = (groundH(s, l + e) - groundH(s, l - e)) / (2 * e);
     return { mag: Math.hypot(gs, gl), gs, gl };
   }
 
@@ -187,7 +198,8 @@ const BasaltMines = (() => {
   const dkSolid = addSolid({ cs: LAYOUT.dk.s, cl: LAYOUT.dk.l, r: 1.5, bottom: 5, top: floorH(LAYOUT.dk.s) + 3.2 });
   const boulderSolid = addSolid({ cs: LAYOUT.boulder.s, cl: LAYOUT.boulder.l, r: 1.9, bottom: 5, top: floorH(LAYOUT.boulder.s) + 3.4 });
   // the pile around him: a wall until it is cleared, then only its back half stays (issue #155)
-  const pileSolid = addSolid({ s0: 125.2, s1: 130.0, l0: -7.2, l1: -2.6, bottom: 5, top: 13 });
+  const pileSolid = addSolid({ s0: 125.4, s1: 129.3, l0: -7.2, l1: -2.6, bottom: 5, top: 13 });
+  addSolid({ cs: 128.7, cl: -5.9, r: 1.05, bottom: 5, top: 11 });          // its last stone reaches further than the rest
   const sl = LAYOUT.slab, FR = LAYOUT.frame;
   // the bottom of the roof over (s, l), or null under the hole the fallen part left
   function roofAt(s, l) {
@@ -201,6 +213,16 @@ const BasaltMines = (() => {
   const slabSolidB = addSolid({ s0: sl.split, s1: sl.s1, l0: -sl.half, l1: sl.half, bottom: sl.bottom, top: sl.top });
   const postSolids = [FR.a, FR.b].map(s => addSolid({ cs: s, cl: FR.l, r: 0.3, bottom: 5, top: capBottom(), gone: true }));
   const rubbleSolid = addSolid({ s0: LAYOUT.rubble.s0, s1: LAYOUT.rubble.s1, l0: -5, l1: 5, bottom: 0, top: 13 });
+  const rubbleRocks = [-3, 0, 3].map((l, k) => addSolid({ cs: 137.4 - (k % 2) * 0.3, cl: l, r: 1.25, bottom: 0, top: 13 }));      // and the round fronts of its lowest rocks
+  // what stands in the mine stops him too: the portal, the timber frames, a crate in each alcove, the bumper, the sign
+  const FRAMES = [61, 67, 73, 79, 85, 91, 97, LAYOUT.monkeys[0].s, LAYOUT.monkeys[1].s, 120, 140, 146, 152].map(s => ({ s, hw: Math.min(halfWidth(s, 1), halfWidth(s, -1)) + 0.2 }));
+  // in an alcove: the crate at its back and the lantern on the timber post at its mouth, so the way in is free
+  const CORNERS = LAYOUT.alcoves.map(a => ({ s: a.s, side: a.side, crate: { s: a.s - 1.2 * a.side, l: 7.6 * a.side }, lamp: a.s + (a.side > 0 ? 1 : -2) }));
+  const post = (s, l, r) => addSolid({ cs: s, cl: l, r, bottom: floorH(s) - 1, top: floorH(s) + 6 });
+  for (const side of [-1, 1]) { post(57.2, 5 * side, 0.4); for (const f of FRAMES) post(f.s, f.hw * side, 0.28); }      // round, so he slips past a post on his way
+  for (const c of CORNERS) addSolid({ cs: c.crate.s, cl: c.crate.l, half: 0.55, wide: 0.55, ds: 1, dl: 0, bottom: floorH(c.s) - 1, top: floorH(c.s) + 1 });
+  post(119.5, 11.5, 0.12);
+  { const b = LAYOUT.branchEnd; addSolid({ cs: b.s + 0.5, cl: b.l, half: 0.3, wide: 1.1, ds: 1, dl: 0, bottom: floorH(b.s) - 1, top: floorH(b.s) + 1.35 }); }
   addSolid({ cs: LAYOUT.lever.s, cl: LAYOUT.lever.l, r: 0.45, bottom: 0, top: LAYOUT.floorTop + 1.0 });
 
   const STEP = 0.65;
@@ -235,7 +257,7 @@ const BasaltMines = (() => {
   function query(pos, curH) {
     _u.copy(pos).sub(center).normalize();
     const c = coordsOf(_u);
-    let ground = terrainH(c.s, c.l), blocked = false;
+    let ground = groundH(c.s, c.l), blocked = false;
     if (ground > curH + STEP) blocked = true;
     else if (ground > curH + 0.2 && slopeAt(c.s, c.l).mag > 1.25) blocked = true;    // too steep to walk up
     if (treeAt(c.s, c.l)) blocked = true;
@@ -318,17 +340,16 @@ const BasaltMines = (() => {
   // ---- the ground strip: jungle, basalt flanks, mine floor ----
   function buildStrip() {
     const cols = Math.round((STRIP.s1 - STRIP.s0) / STRIP.ds) + 1, rows = STRIP.rows;
-    const pos = new Float32Array(cols * rows * 3), colA = new Float32Array(cols * rows * 3);
+    const pos = new Float32Array(cols * rows * 3), colA = new Float32Array(cols * rows * 3), heights = new Float32Array(cols * rows);
     const basalt = [0x4a4655, 0x55505f, 0x3f3b49, 0x5d5866, 0x47424f].map(h => new THREE.Color(h));
     const floorC = new THREE.Color(0x7a6650), gravel = new THREE.Color(0x8a7a66), moss = new THREE.Color(0x3d7436), c = new THREE.Color(), g = new THREE.Color(), v = new V3();
     let n = 0;
     for (let j = 0; j < rows; j++) {
-      const u = j / (rows - 1) * 2 - 1;
-      const l = Math.sign(u) * Math.pow(Math.abs(u), 1.5) * STRIP.maxL;
+      const l = rowL(j);
       for (let i = 0; i < cols; i++, n++) {
         const s = STRIP.s0 + i * STRIP.ds;
         const h = terrainH(s, l);
-        localPos(s, l, h).toArray(pos, n * 3);
+        localPos(s, l, h).toArray(pos, n * 3); heights[n] = h;
         const f = floorH(s), rise = h - f;
         const o = s >= 43 ? openness(s, l) : 0;
         H.tint(dirAt(s, l, v), g);
@@ -344,6 +365,7 @@ const BasaltMines = (() => {
         c.toArray(colA, n * 3);
       }
     }
+    drawn = { cols, h: heights };
     const idx = [];
     for (let j = 0; j < rows - 1; j++) for (let i = 0; i < cols - 1; i++) {
       const a = j * cols + i, b = a + 1, d = a + cols, e = d + 1;
@@ -536,12 +558,9 @@ const BasaltMines = (() => {
     add(portal, box(3.6, 1.2, 0.2, 0x3a2a1c), 0, 7.3, 0.2);
     group.add(put(portal, 57.2, 0, floorH(57.2)));
     // timber frames along the climb, the junction and the exit; a lamp on every second one
-    const frameAt = [];
-    for (let s = 61; s < 99; s += 6) frameAt.push(s);
-    frameAt.push(LAYOUT.monkeys[0].s, LAYOUT.monkeys[1].s, 120, 140, 146, 152);
     let lamp = 0;
-    for (const s of frameAt) {
-      const hw = Math.min(halfWidth(s, 1), halfWidth(s, -1)) + 0.2, f = floorH(s);
+    for (const { s, hw } of FRAMES) {
+      const f = floorH(s);
       const fr = new THREE.Group();
       add(fr, box(0.5, 7.4, 0.5, darkWood), -hw, 3.7, 0);
       add(fr, box(0.5, 7.4, 0.5, darkWood), hw, 3.7, 0);
@@ -569,13 +588,13 @@ const BasaltMines = (() => {
       }
       group.add(put(b, p.s, p.l, floorH(p.s)));
     }
-    // the alcoves: a crate and a lantern post in each, so they read as places to stand
-    for (const a of LAYOUT.alcoves) {
+    // the alcoves: a crate and a lantern post in each, so they read as places to stand (issue #172: he does not run into them on his way in)
+    for (const c of CORNERS) {
+      group.add(put(add(new THREE.Group(), box(1.1, 1.0, 1.1, 0x8a6a40), 0, 0.5, 0).parent, c.crate.s, c.crate.l, floorH(c.crate.s)));
       const g = new THREE.Group();
-      add(g, box(1.1, 1.0, 1.1, 0x8a6a40), 1.3 * a.side, 0.5, 1.2);
-      add(g, box(0.15, 2.4, 0.15, darkWood), 1.6 * a.side, 1.2, -1.4);
-      add(g, ball(0.2, lampMat, null, 8, 6), 1.6 * a.side, 2.5, -1.4);
-      group.add(put(g, a.s, a.side * 6.7, floorH(a.s)));
+      add(g, box(0.1, 0.1, 0.5, darkWood), 0, 2.75, 0.4 * c.side);
+      add(g, ball(0.2, lampMat, null, 8, 6), 0, 2.5, 0.5 * c.side);
+      group.add(put(g, c.lamp, 4.7 * c.side, floorH(c.lamp)));
     }
     // dead-end sign: a red cross by the branch tunnel mouth
     const sign = new THREE.Group();
@@ -835,7 +854,7 @@ const BasaltMines = (() => {
     S.rescued = false; S.rescueT = 0; S.rescueCount = 0; S.beamWarnT = 0; S.beamWarns = 0; S.knockT = 9;
     S.freedTalk = null; S.digTalk = null; S.digLine = -1;
     for (const p of postSolids) p.gone = true;
-    pileSolid.s0 = 125.2; pileSolid.l1 = -2.6;
+    pileSolid.s0 = 125.4; pileSolid.l1 = -2.6;
     S.rocks = PILE.map((p, i) => ({ s: p.pin[0], l: p.pin[1], h: floorH(p.pin[0]) + p.pin[2], spin: 1.7 * i, roll: 0, state: "pin", fly: null }));
     S.rocks.push({ s: 0, l: 0, h: 0, spin: 0, roll: 0, state: "hand", fly: null });        // the stone in his stuck hand
     // the checks that test something else mark the three talks on the way as heard (debug.heard)
@@ -846,7 +865,7 @@ const BasaltMines = (() => {
     S.stones = []; S.monkeys = LAYOUT.monkeys.map(() => ({ t: 1.0, fled: false, fleeT: 0 }));
     for (const b of breakables) { b.solid.gone = false; if (b.mesh) b.mesh.visible = true; }
     spurWall.broken = 0; refreshSpurWall();
-    rubbleSolid.gone = false;
+    rubbleSolid.gone = false; rubbleRocks.forEach(o => { o.gone = false; });
     if (S.rubbleMesh) {
       S.rubbleMesh.visible = true;
       S.rubbleMesh.children.forEach(rock => { rock.visible = true; rock.position.copy(rock.userData.home); rock.rotation.set(0,0,0); rock.userData.flight = null; });
@@ -1845,7 +1864,7 @@ const BasaltMines = (() => {
     ctx.shake(n === 2 ? 0.40 : 0.19);
     Characters.startle();
     ctx.Particles.spawn(at, 0x8a8070, n === 2 ? 26 : 12, 4);
-    if (n === 2) rubbleSolid.gone = true;
+    if (n === 2) { rubbleSolid.gone = true; rubbleRocks.forEach(o => { o.gone = true; }); }
   }
   // Simulate the actual nine meshes, in the wall's local frame. +Z faces the chamber.
   function updateRubble(dt) {
