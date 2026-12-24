@@ -53,6 +53,19 @@ It is the same friend in the same pose, drawn once more by a camera of its own: 
 
 Cost: no meshes. With all four at the hero's side and Bowser in the picture, 71 to 74 draw calls and about 156k triangles. Check: `node tools/mates-check.js`; frames: `node tools/mates-frames.js <label>`.
 
+## On the other stars
+
+| Star | Who | What the player sees |
+|---|---|---|
+| 1 | the brother | Found on the balcony, he runs to the hero, their hands meet, and only then he jumps down to the cart (`updateRescue` in `js/wind-gardens.js`). |
+| 2 | the brother | The wall open, he no longer runs past the beetle: he stands beside the hero, warns him when it scrapes the ground, runs out of its line, calls him to strike when it is stuck, and claps hands when it is down. Then he runs ahead to the switch (`fightBeetle` in `js/basalt-mines.js`). If the hero goes on without a fight, so does he. At the launch pad he and the big ape shrink from the young villain's brush. |
+| 3 | the mushroom friend | He gets off the raft and stays through the fight (`toadInFight` in `js/ink-swamp.js`): away from each charge, a hand on the riders after a wound (`seat`), a cheer for every mushroom. |
+| 4 | the young villain | On the slope and on his pillar he is the hero's rival (`rival` in `NATURE`): what is bad for the hero is good for him. He laughs when the hero is hurt, stamps when his paint rolls past (`missed`), is thrown when it comes back at him or when he is punched (`stung`), and is more afraid after each blow (`pain`). |
+
+![The brother, the mushroom friend and the young villain, star by star](frames/crew-stars-fight.jpg)
+
+Check: `node tools/crew-stars-check.js` (all four stars in less than a minute; add numbers to run some of them; `--sheet <label>` writes the picture above).
+
 ## Adding it to a level
 
 The level returns who is there from `crew(P)`, read every frame, or `null` when it is over:

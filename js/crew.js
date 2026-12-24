@@ -30,7 +30,9 @@ const Crew = (() => {
     luigi: { delay: 0.16, fear: 1.15, hope: 0.9, base: 0.3,  afraid: "clutch", eager: "ready", body: 1 },
     dk:    { delay: 0.26, fear: 0.6,  hope: 1,   base: 0.1,  afraid: "grip",   eager: "pound", body: 0.6 },
     yoshi: { delay: 0.1,  fear: 0.9,  hope: 1.2, base: 0.15, afraid: "clutch", eager: "ready", body: 1.1 },
-    toad:  { delay: 0.13, fear: 1.3,  hope: 1.1, base: 0.35, afraid: "clutch", eager: "ready", body: 1.3 }
+    toad:  { delay: 0.13, fear: 1.3,  hope: 1.1, base: 0.35, afraid: "clutch", eager: "ready", body: 1.3 },
+    // the young villain, on the other side: what is bad for the hero is good for him (rival)
+    jr:    { delay: 0.12, fear: 1,    hope: 1.1, base: 0.1,  afraid: "clutch", eager: "ready", body: 1.2, rival: true }
   };
 
   // One performance each: s seconds, arms (a gesture of js/characters.js), face, and the body over
@@ -68,6 +70,9 @@ const Crew = (() => {
     relief:  { s: 1.7, arms: "relief", face: "joy",      body: t => ({ y: 0, rx: -0.08 * smooth(0, 0.5, t) + 0.16 * smooth(0.5, 1, t), sy: 1.04 - 0.09 * smooth(0.45, 1, t) }) },   // a breath in, and out
     pound:   { s: 1.6, arms: "pound",  face: "joy",      body: t => ({ rx: -0.1, y: hop(t, 11, 0.04), sy: 1.03 }) },
     urge:    { s: 1.5, arms: "point",  face: "focus",    body: t => ({ rx: 0.14, y: hop(t, 10, 0.14) }), eye: "foe" },                       // now! go!
+    // the young villain
+    gloat:   { s: 1.5, arms: "belly",  face: "joy",      body: t => ({ y: hop(t, 10, 0.1), rx: -0.16 + 0.08 * sin(t * 20) }), eye: "hero" },         // he laughs and holds his belly
+    stamp:   { s: 1.3, arms: "fist",   face: "anger",    body: t => ({ y: hop(t, 12, 0.18), rz: 0.08 * sin(t * 12), rx: 0.12 }), eye: "hero" },     // it is not fair
     // with the hero
     hello:   { s: 1.8, arms: "wave",   face: "joy",      body: t => ({ y: hop(t, 5.5, 0.06), rz: 0.05 * sin(t * 5.5) }), eye: "hero" },
     plead:   { s: 1.8, arms: "grip",   face: "worry",    body: t => ({ rx: 0.12, z: 0.1 }), eye: "hero" },
@@ -91,6 +96,8 @@ const Crew = (() => {
     breath:  { threat: 1 },
     crouch:  { threat: 0.5, say: { luigi: ["clutch", "warn", "duck"], dk: ["fists", "slam", "rattle"], yoshi: ["duck", "warn", "startle"], toad: ["startle", "duck", "clutch"] } },
     jump:    { threat: 0.9 },
+    // the young villain points his brush at them (stars 1 and 2)
+    aim:     { threat: 0.6, say: { luigi: ["shield", "point", "clutch"], dk: ["roar", "fists", "slam"], yoshi: ["startle", "shield", "warn"], toad: ["duck", "shield", "turn"] } },
     rain:    { threat: 0.8, say: { luigi: ["lookup", "warn", "duck"], dk: ["lookup", "roar", "fists"], yoshi: ["lookup", "duck", "startle"], toad: ["duck", "lookup", "turn"] } },
     fissure: { threat: 0.8, say: { luigi: ["dance", "warn", "point"], dk: ["slam", "dance", "fists"], yoshi: ["dance", "startle", "warn"], toad: ["dance", "startle", "duck"] } },
     roar:    { threat: 0.7, say: { luigi: ["duck", "clutch", "shield"], dk: ["roar", "rattle", "fists"], yoshi: ["startle", "clutch", "duck"], toad: ["turn", "duck", "startle"] } }
@@ -98,12 +105,13 @@ const Crew = (() => {
   // What happened: fear and hope it brings at once, how it weighs against what they are doing, and
   // the moves. own: when it happened to him himself.
   const EVENTS = {
-    hurt:  { fear: 0.4,  hope: -0.25, rank: 3, say: { luigi: ["reach", "wince", "palm"], dk: ["slam", "reach", "rattle"], yoshi: ["reach", "droop", "wince"], toad: ["wince", "startle", "droop"] } },
-    fall:  { fear: 0.6,  hope: -0.4,  rank: 4, say: { luigi: ["reach", "palm", "droop"], dk: ["reach", "slam", "droop"], yoshi: ["droop", "reach", "palm"], toad: ["droop", "turn", "wince"] } },
+    hurt:  { fear: 0.4,  hope: -0.25, rank: 3, say: { luigi: ["reach", "wince", "palm"], dk: ["slam", "reach", "rattle"], yoshi: ["reach", "droop", "wince"], toad: ["wince", "startle", "droop"], jr: ["gloat", "hooray", "spin"] } },
+    fall:  { fear: 0.6,  hope: -0.4,  rank: 4, say: { luigi: ["reach", "palm", "droop"], dk: ["reach", "slam", "droop"], yoshi: ["droop", "reach", "palm"], toad: ["droop", "turn", "wince"], jr: ["gloat", "spin", "hooray"] } },
     safe:  { fear: -0.2, hope: 0.12,  rank: 1, say: { luigi: ["relief", "pump", "clap"], dk: ["pound", "pump", "relief"], yoshi: ["pump", "hooray", "relief"], toad: ["relief", "hooray", "pump"] } },
     crack: { fear: -0.25, hope: 0.3,  rank: 3, own: ["thrown"], say: { luigi: ["pump", "clap", "hooray"], dk: ["pound", "hooray", "pump"], yoshi: ["hooray", "spin", "clap"], toad: ["spin", "hooray", "clap"] } },
     open:  { fear: -0.1, hope: 0.1,   rank: 2, say: { luigi: ["urge", "jab", "pump"], dk: ["jab", "urge", "pound"], yoshi: ["urge", "jab", "hooray"], toad: ["urge", "hooray", "jab"] } },
     freed: { fear: -0.3, hope: 0.35,  rank: 4, own: ["hooray"], say: { luigi: ["clap", "hooray", "pump"], dk: ["pound", "hooray", "clap"], yoshi: ["spin", "hooray", "clap"], toad: ["hooray", "spin", "clap"] } },
+    beat:  { fear: -0.5, hope: 0.4,   rank: 4, say: { luigi: ["hooray", "pump", "relief"], dk: ["pound", "pump", "hooray"], yoshi: ["spin", "hooray", "pump"], toad: ["hooray", "relief", "clap"] } },   // a smaller enemy is down
     won:   { fear: -1,   hope: 1,     rank: 5, say: { luigi: ["hooray", "pump", "clap"], dk: ["pound", "hooray", "roar"], yoshi: ["spin", "hooray", "clap"], toad: ["hooray", "spin", "clap"] } },
     jolt:  { fear: 0.12, hope: 0,     rank: 3, own: ["bounced"], say: {} },
     five:  { fear: -0.25, hope: 0.3,  rank: 5, own: ["five"], say: {} },
@@ -111,13 +119,16 @@ const Crew = (() => {
     leap:  { fear: 0.1,  hope: 0,     rank: 4, own: ["leap"], say: {} },
     dodge: { fear: 0.2,  hope: 0,     rank: 3, own: ["dodge"], say: {} },
     visit: { fear: -0.1, hope: 0.1,   rank: 1, own: true, say: { luigi: ["hello", "plead", "reach"], dk: ["plead", "reach", "hello"], yoshi: ["hello", "plead", "reach"], toad: ["hello", "plead", "reach"] } },
+    // the young villain: the hero got away from his paint; it came back at him; he was punched
+    missed: { fear: 0.08, hope: -0.08, rank: 2, own: ["stamp", "fists", "pump"], say: {} },
+    stung: { fear: 0.45, hope: -0.3,  rank: 5, own: ["thrown"], say: {} },
     stand: { fear: 0,    hope: 0.1,   rank: 3, own: ["brace"], say: {} }
   };
 
   // The close-up (js/friend-view.js): one friend's face when something big happens and the player
   // cannot see him well: far, or out of the picture. For each: the colour of the feeling, how long,
   // and how long since the last one. A villain's wind-up shows only the first time he does it.
-  const CLOSE = { hurt: ["hurt", 1.9, 4], crack: ["joy", 1.7, 2.5], open: ["joy", 1.4, 6], safe: ["joy", 1.4, 14], tell: ["fear", 1.6, 3] };
+  const CLOSE = { hurt: ["hurt", 1.9, 4], crack: ["joy", 1.7, 2.5], open: ["joy", 1.4, 6], stung: ["joy", 1.5, 3], safe: ["joy", 1.4, 14], tell: ["fear", 1.6, 3] };
   let shownAt = -99, shownTells = {}, close = null;
   const states = new Map();             // obj -> what he feels and does
   let state = null, stateT = 0, hurtSince = false, waveWas = 0, log = [], time = 0;
@@ -202,11 +213,12 @@ const Crew = (() => {
       if (stage.wave) { const d = stage.waveAt(m); const lead = m.caged ? 0 : 0.26 * (stage.wave.speed || 0); if (waveWas + lead < d && stage.wave.r + lead >= d) event(m.caged ? "jolt" : "leap", m.who); }
       const near = _to.copy(P.pos).sub(o.getWorldPosition(_up)).length();
       if (m.caged && m.cracked && near < 4 && P.charge > 0.12) { if (s.move !== "brace" && !s.queue.some(q => q.name === "stand")) event("stand", m.who); }
-      else if (!m.busy && near < 4.6 && threat < 0.3 && time - s.visited > 9 && !paused) { s.visited = time; event("visit", m.who); Mates.lookAt(o, 1.8); }
+      else if (!m.busy && !n.rival && near < 4.6 && threat < 0.3 && time - s.visited > 9 && !paused) { s.visited = time; event("visit", m.who); Mates.lookAt(o, 1.8); }
 
       // what he feels: it moves toward what the moment is worth
       const hearts = clamp((3 - P.health) / 2, 0, 1);
-      const fear = clamp(n.base + 0.3 * hearts + 0.42 * threat * n.fear, 0, 1), hope = clamp(0.25 + 0.16 * (stage.freed || 0) - 0.2 * hearts + (stage.open ? 0.25 : 0), 0, 1);
+      // a rival worries with every blow he took (stage.pain, 0..1) and cheers up with every heart the hero lost
+      const fear = n.rival ? clamp(n.base + 0.55 * (stage.pain || 0), 0, 1) : clamp(n.base + 0.3 * hearts + 0.42 * threat * n.fear, 0, 1), hope = n.rival ? clamp(0.4 + 0.4 * hearts - 0.35 * (stage.pain || 0), 0, 1) : clamp(0.25 + 0.16 * (stage.freed || 0) - 0.2 * hearts + (stage.open ? 0.25 : 0), 0, 1);
       const up = 1 - Math.exp(-dt * 2.2), down = 1 - Math.exp(-dt * 0.55);
       s.fear += (fear - s.fear) * (fear > s.fear ? up : down);
       s.hope += (hope - s.hope) * (hope > s.hope ? up : down);
@@ -216,7 +228,8 @@ const Crew = (() => {
       if (Q && time >= Q.at) {
         s.queue.shift();
         if (!s.move || Q.rank >= s.rank || s.t > MOVES[s.move].s * 0.6) {
-          if (Q.E) { s.fear = clamp(s.fear + Q.E.fear * (Q.E.fear > 0 ? n.fear : 1), 0, 1); s.hope = clamp(s.hope + Q.E.hope * (Q.E.hope > 0 ? n.hope : 1), 0, 1); }
+          const side = n.rival && Q.E && !Array.isArray(Q.E.own) ? -1 : 1;             // the hero's bad moment is a rival's good one
+          if (Q.E) { s.fear = clamp(s.fear + side * Q.E.fear * (Q.E.fear > 0 ? n.fear : 1), 0, 1); s.hope = clamp(s.hope + side * Q.E.hope * (Q.E.hope > 0 ? n.hope : 1), 0, 1); }
           s.from = s.k > 0.05 && s.move ? { move: s.move, t: s.t, k: s.k } : null;
           s.move = pick(s, Q.name, Q.list); s.t = 0; s.k = 0; s.rank = Q.rank; s.why = Q.name;
           log.push({ t: +time.toFixed(2), who: s.who, why: Q.name, move: s.move }); if (log.length > 80) log.shift();
@@ -265,6 +278,7 @@ const Crew = (() => {
       if (s.from) add(MOVES[s.from.move].body(s.from.t), s.from.k * (MOVES[s.from.move].full ? 1 : size));
       if (M) { const b = M.body(s.t); if (M.whole) { B.ry += b.ry; b.ry = 0; } add(b, M.full ? 1 : s.k * size); }
       if (m.caged) B.z = clamp(B.z, -0.25, 0.16);                            // inside the bars
+      else if (near < 1.6) B.z = Math.min(B.z, Math.max(0, near - 1.05 * Math.max(1, s.base.s.x)));      // no step into the hero
       _up.set(0, 1, 0).applyQuaternion(s.base.q);
       _q.setFromAxisAngle(_fw.set(0, 1, 0), s.yaw + B.ry);
       o.quaternion.copy(s.base.q).multiply(_q).multiply(_q.setFromEuler(_e.set(B.rx, 0, B.rz)));
@@ -297,9 +311,9 @@ const Crew = (() => {
   const _c1 = new V3();
   function openClose(P, stage) {
     // whoever it happened to, else the brother (he has a face that moves) or another one by turns
-    const all = [...states.values()], mine = all.find(s => s.who === close.who), by = all.filter(s => s.who !== close.who || !mine);
+    const all = [...states.values()], mine = all.find(s => s.who === close.who), by = all.filter(s => !FriendView.seen(s.obj, s.who));      // one the player does not already see well
     const s = mine || (Math.random() < 0.5 && by.find(s => s.who === "luigi")) || by[Math.floor(Math.random() * by.length)];
-    if (!s || FriendView.seen(s.obj, s.who)) return;
+    if (!s || (mine && FriendView.seen(s.obj, s.who))) return;
     const tone = s.move && MOVES[s.move].face === "anger" ? "anger" : close.tone;
     if (FriendView.show(s.obj, s.who, tone, close.s, close.name === "tell" ? stage.foe : _c1.copy(P.pos))) shownAt = time;
   }

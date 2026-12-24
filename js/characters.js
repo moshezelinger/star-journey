@@ -515,6 +515,7 @@ const Characters = (() => {
     jab:    (main, t, s) => { const p = Math.max(0, Math.sin(t * 9 + (s > 0 ? 0 : Math.PI))); return { x: -0.85 - 0.65 * p, z: -s * 0.14, e: -1.9 + 1.8 * p }; },
     clap:   (main, t, s) => ({ x: -1.3, z: -s * (0.16 + 0.24 * Math.sin(t * 15)), e: -0.75 }),
     five:   (main, t, s) => main ? { x: t < 0.24 ? -2.7 : -1.7, z: s * 0.1, e: t < 0.24 ? -0.6 : -0.12 } : { x: 0.15, z: s * 0.2, e: -0.4 },   // the hand up, then forward (js/mates.js)
+    belly:  (main, t, s) => ({ x: -0.6 + 0.07 * Math.sin(t * 20), z: -s * 0.38, e: -1.35 }),                  // both hands on a laughing belly
     pat:    (main, t, s) => main ? { x: -1.5 + 0.08 * Math.sin(t * 13), z: -s * 0.05, e: -0.2 } : { x: -0.5, z: s * 0.05, e: -0.9 },
     relief: (main, t, s) => main ? { x: -0.75, z: -s * 0.42, e: -1.75 } : { x: 0.05, z: s * 0.1, e: -0.25 },  // a hand on the heart
     pound:  (main, t, s) => { const p = Math.max(0, Math.sin(t * 11 + (s > 0 ? 0 : Math.PI))); return { x: -0.95 - 0.35 * p, z: s * (0.5 - 0.75 * p), e: -1.75 }; }

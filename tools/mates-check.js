@@ -60,7 +60,7 @@ const enter = async h => {
     }
     // the hero is far away: no chase
     free("yoshi"); put(125, 5);
-    let n = 0; for (; n < 400 && f.state.met.yoshi !== "done"; n++) { d.setInvuln(9); go(1); }
+    let n = 0; for (; n < 400 && !(f.state.met.yoshi && f.state.met.yoshi.met === "done"); n++) { d.setInvuln(9); go(1); }
     out.gaveUp = [+(n / 60).toFixed(2), !!Mates.meeting];
     for (let i = 0; i < 60 * 20 && !(f.delivered && f.slabsUp === 3); i += 4) { d.setInvuln(2); d.step(4); }
     out.work = [f.lit, f.marked, f.delivered, f.slabsUp];
@@ -126,7 +126,7 @@ const enter = async h => {
     const who = Mates.meeting && Mates.meeting.who, p = new V();
     for (let i = 0; i < 100 && Mates.meeting; i++) { f.setBowser("idle"); go(1); if (Mates.meeting && Mates.meeting.t > 0.5 && Mates.meeting.t < 1.2) { Characters.palm(models[who], p); p.sub(d.P.pos); out.high = +p.dot(d.P.up).toFixed(2); out.touch = Math.min(out.touch, p.addScaledVector(d.P.up, -p.dot(d.P.up)).length()); } }
     // the last round: outside the ring of fire
-    f.state.met = Object.assign(f.state.met); free("dk");
+    free("dk");
     for (let i = 0; i < 900 && (Drama.locked || f.slabsUp < 3); i++) { d.setInvuln(2); go(1); }
     out.ring = 99; const spin = [[94, 0], [103, 9.5], [112, 0], [103, -9.5]];
     for (const [s, l] of spin) { put(s, l); for (let i = 0; i < 200; i++) { d.setInvuln(2); go(1); if (i > 60) for (const k of WHO) if (f.isMate(k)) out.ring = Math.min(out.ring, apart(f.state.friendAt[k], L.arena)); } }

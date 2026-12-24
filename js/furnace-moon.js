@@ -967,7 +967,7 @@ const FurnaceMoon = (() => {
     S.hazard = null;
     clearAttackMarks();
     S.caged = false; S.cages = LAYOUT.cages.map(() => "none");   // none | locked | cracked | open
-    S.freed = {}; S.friendT = {}; S.friendAt = {}; S.atWork = {}; S.met = {}; S.warned = {}; S.care = null; S.hearts = 3; Mates.clear();
+    S.freed = {}; S.friendT = {}; S.friendAt = {}; S.atWork = {}; S.met = {}; S.leapt = {}; Mates.clear();
     S.lit = false; S.marked = false; S.delivered = false; S.shroomBack = 0; S.shroomTaken = false;
     S.slabsUp = 0; S.dkT = 0;
     S.shieldT = 0; S.final = false; S.beaten = false; S.beatenT = 0; S.burnT = -1; S.burnPuff = 0; S.kick = null; if (env && env.P) env.P.cine = null;
@@ -1015,68 +1015,42 @@ const FurnaceMoon = (() => {
 
   // ---- free, with the hero (js/mates.js) ----
   // his work is done and he is at the hero's side
-  const isMate = k => FX.mates && S.caged && !!S.freed[k] && !S.hanging && !S.fate && !S.beaten && S.met[k] === "done" &&
+  const isMate = k => FX.mates && S.caged && !!S.freed[k] && !S.hanging && !S.fate && !S.beaten && !!S.met[k] && S.met[k].met === "done" &&
     (k === "dk" ? S.slabsUp >= LAYOUT.slabs.length : S.delivered && !S.pullT);
   // what a friend keeps away from: the villain or his ring of fire, a cage, a slab, the camera, the other
   // friends, the marks where fire will fall
-  function keepOff(k, hero) {
-    const Bw = S.bowser, L = LAYOUT, out = [S.final && !S.beaten ? [L.arena.s, L.arena.l, L.fireRing + 1.2] : [Bw.s, Bw.l, 4.3]];
+  function keepOff(k) {
+    const Bw = S.bowser, L = LAYOUT, out = [S.final && !S.beaten ? [L.arena.s, L.arena.l, L.fireRing + 1.2] : [Bw.s, Bw.l, 4.3], Mates.lens(coordsAt)];
     L.cages.forEach((c, i) => { if (S.cages[i] !== "open") out.push([c.s, c.l, 2.2]); });
     L.slabs.forEach((c, i) => { if (!slabSolids[i].gone) out.push([c.s, c.l, 2.1]); });
-    if (hero) out.push([hero.s, hero.l, 1.1]);
-    if (Mates.eye) { const c = coordsAt(Mates.eye.position); out.push([c.s, c.l, 1.7]); }
     for (const o in friends) if (o !== k && S.freed[o]) out.push([S.friendAt[o].s, S.friendAt[o].l, o === "dk" || k === "dk" ? 1.7 : 1.15]);
     if (S.hazard && (Bw.state === "rain" || Bw.state === "fissure")) for (const q of S.hazard.spots) if (!q.hit) out.push([q.s, q.l, S.hazard.kind === "rain" ? RAIN_RADIUS + 0.6 : CRACK_WIDTH + 0.9]);
     return out;
   }
   const MATE_BOX = [85, 128.4, -11.2, 12.6];                              // the arena, short of the lava channel and the chasm
-  function moveMate(k, goal, dt, o) {
-    const a = S.friendAt[k], r = Mates.step(k, a, goal, dt, Object.assign({ box: MATE_BOX }, o));
+  function putMate(k, r) {
+    const a = S.friendAt[k];
     S.atWork[k] = r.on;
     placeAt(friends[k], a.s, a.l, floorAt(a.s, a.l, 2), r.fs, r.fl);
-    return r;
   }
   // just out of the cage he runs to the hero and they clap hands; then to his work. true: still at it
   function greetHero(k, dt, hs, hl) {
-    if (S.met[k] === "done" || !FX.mates) return false;
-    const W = Mates.WHO[k], a = S.friendAt[k], d = dist(a.s, a.l, hs, hl) || 1, M = Mates.meeting;
-    if (Drama.locked && !M) { S.friendT[k] -= dt; moveMate(k, a, dt, {}); return true; }      // a scene or a talk first
-    if (S.met[k] === "clap") { if (!M || M.who !== k) { S.met[k] = "done"; return false; } }
-    else if (S.friendT[k] > 3 || d > 14) { S.met[k] = "done"; return false; }
-    moveMate(k, { s: hs + (a.s - hs) / d * W.near, l: hl + (a.l - hl) / d * W.near }, dt, { keep: 0.05, speed: 8.5, avoid: S.final ? keepOff(k) : [] });
-    if (S.met[k] !== "clap" && Math.abs(d - W.near) < 0.3 && Mates.begin("five", k, friends[k])) S.met[k] = "clap";
-    return true;
+    const r = Mates.greet(k, friends[k], S.friendAt[k], { s: hs, l: hl }, S.met[k] || (S.met[k] = {}), dt, { box: MATE_BOX, avoid: S.final ? keepOff(k) : [] });
+    if (r) putMate(k, r);
+    return !!r;
   }
   function standWithHero(k, dt, hs, hl) {
-    const Bw = S.bowser, a = S.friendAt[k], hero = { s: hs, l: hl }, W = Mates.WHO[k];
-    // he runs up to the hero who was hit, and puts a hand on his shoulder
-    if (S.care && S.care.who === k) {
-      const d = dist(a.s, a.l, hs, hl) || 1, M = Mates.meeting;
-      S.care.t += dt;
-      if (S.care.on ? !M : S.care.t > 3.5) S.care = null;
-      else {
-        const near = W.near - 0.18;                                          // the hand lies on him: closer than for a clap
-        moveMate(k, { s: hs + (a.s - hs) / d * near, l: hl + (a.l - hl) / d * near }, dt, { keep: 0.05, speed: 9, avoid: keepOff(k) });
-        if (!S.care.on && Math.abs(d - near) < 0.3 && Mates.begin("care", k, friends[k])) S.care.on = true;
-        return;
-      }
-    }
-    if (Drama.locked) { moveMate(k, a, dt, {}); return; }                   // a talk: he stays out of its pictures
-    let goal = Mates.place(k, hero, Bw, Crew.feels(k)), speed, keep;
-    // a charge comes his way: aside, out of its line
+    const Bw = S.bowser, a = S.friendAt[k], o = { box: MATE_BOX, avoid: keepOff(k) };
     if ((Bw.state === "snort" && Bw.t > 0.45) || Bw.state === "charge") {
-      const d = dist(Bw.s, Bw.l, Bw.ts, Bw.tl) || 1, us = Bw.state === "charge" ? Bw.ds : (Bw.ts - Bw.s) / d, ul = Bw.state === "charge" ? Bw.dl : (Bw.tl - Bw.l) / d;
-      const rs = a.s - Bw.s, rl = a.l - Bw.l, along = rs * us + rl * ul, off = rl * us - rs * ul, sg = off < 0 ? -1 : 1;
-      if (along > -1 && Math.abs(off) < 3.6) {
-        goal = { s: a.s - ul * sg * (4 - Math.abs(off)), l: a.l + us * sg * (4 - Math.abs(off)) }; speed = 9.5; keep = 0.1;
-        if (Bw.state === "charge" && S.warned[k] !== "charge" && Math.abs(off) < 2.8) { S.warned[k] = "charge"; Crew.event("dodge", k); }
-      }
-    } else if (Bw.state === "breath") {                  // over the sweep of fire with a jump
+      const d = dist(Bw.s, Bw.l, Bw.ts, Bw.tl) || 1, on = Bw.state === "charge";
+      o.charge = { s: Bw.s, l: Bw.l, ds: on ? Bw.ds : (Bw.ts - Bw.s) / d, dl: on ? Bw.dl : (Bw.tl - Bw.l) / d, on };
+    }
+    if (Bw.state === "breath") {                         // over the sweep of fire with a jump
       const w = (Bw.fireTo - Bw.fireFrom) / (1.5 - 0.15 * Bw.rage), by = Math.atan2(a.l - Bw.l, a.s - Bw.s) - Bw.fireA, when = Math.atan2(Math.sin(by), Math.cos(by)) / w;
-      if (S.warned[k] !== "breath" && when > 0 && when < 0.3 && dist(a.s, a.l, Bw.s, Bw.l) < 2 + FLAME_REACH) { S.warned[k] = "breath"; Crew.event("leap", k); }
-      goal = a;
-    } else S.warned[k] = null;
-    moveMate(k, goal, dt, { speed, keep, avoid: keepOff(k, hero) });
+      if (!S.leapt[k] && when > 0 && when < 0.3 && dist(a.s, a.l, Bw.s, Bw.l) < 2 + FLAME_REACH) { S.leapt[k] = true; Crew.event("leap", k); }
+      o.stay = true;
+    } else S.leapt[k] = false;
+    putMate(k, Mates.company(k, friends[k], a, { s: hs, l: hl }, Bw, dt, o));
   }
 
   // ---- coins ----
@@ -1164,6 +1138,9 @@ const FurnaceMoon = (() => {
           ctx.hurt(away(hs, hl, b.s, b.l)); gone = true;
           ctx.Particles.spawn(worldPos(b.s, b.l, b.ph + 0.7), 0xb040ff, 18, 3);
         }
+        // it rolled past him: the young villain stamps his feet (js/crew.js)
+        const by = (hs - b.s) * b.ds + (hl - b.l) * b.dl;
+        if (!gone && !b.past && by < -0.6 && dist(b.s, b.l, hs, hl) < 5) { b.past = true; Crew.event("missed", "jr"); }
         if (b.t > 6 || Math.abs(b.l) > 26 || lavaDepth(b.s, b.l) > 0.5) gone = true;
       }
       if (gone) S.balls.splice(i, 1);
@@ -1184,6 +1161,7 @@ const FurnaceMoon = (() => {
   function blindJr(ctx) {
     const J = S.jr;
     J.state = "blind"; J.t = 0; jr.paint.visible = true;
+    Crew.event("stung", "jr");
     ctx.Audio.tone(260, 0.5, "sawtooth", 0.12, 100);
     ctx.Particles.spawn(worldPos(J.s, J.l, J.h + 1.4), 0xb040ff, 24, 3);
     once("blind", ctx, "הצבע מכסה לו את העיניים! הוא מועד ונופל.\nזה הזמן לתת לו אגרוף!", 5000);
@@ -1405,6 +1383,7 @@ const FurnaceMoon = (() => {
   function hitJr(ctx, up, fwd) {
     const J = S.jr;
     J.hp--; J.state = "hit"; J.t = 0;
+    Crew.event("stung", "jr");
     ctx.Audio.bossHit ? ctx.Audio.bossHit() : ctx.Audio.boom();
     ctx.shake(0.2);
     ctx.strike(worldPos(J.s, J.l, J.h + 0.8), true);      // knocked off his feet: the fight slows down (issue #90)
@@ -2145,12 +2124,7 @@ const FurnaceMoon = (() => {
       return;
     }
     // the hero was hit: the nearest friend at his side comes to him
-    const P = env.P;
-    if (P.health < S.hearts && P.health > 0) {
-      const near = Object.keys(friends).filter(isMate).sort((x, y) => dist(S.friendAt[x].s, S.friendAt[x].l, hs, hl) - dist(S.friendAt[y].s, S.friendAt[y].l, hs, hl))[0];
-      if (near) S.care = { who: near, t: 0, on: false };
-    }
-    S.hearts = P.health;
+    Mates.watch(env.P, { s: hs, l: hl }, Object.keys(friends).filter(isMate).map(k => [k, S.friendAt[k]]));
     for (const k in friends) {
       if (!S.freed[k]) { const c = L.cages.find(x => x.who === k); S.friendAt[k] = { s: c.s, l: c.l }; placeAt(friends[k], c.s, c.l, terrainH(c.s, c.l) + 0.25, L.arena.s, L.arena.l); continue; }
       S.friendT[k] += dt;
@@ -2983,6 +2957,12 @@ const FurnaceMoon = (() => {
   // The friends in the crater, for js/crew.js (issue #174): who is there, caged or free, at his
   // work or not, and what Bowser is doing. From the closing of the last cage until he has fallen.
   function crew() {
+    // the young villain on the slope and on his pillar: he laughs, stamps, and worries more with each blow
+    const J = S.jr;
+    if (jr && jr.g.visible && (J.phase === "slope" || J.phase === "fly" || (J.phase === "pillar" && !Drama.talking))) {
+      return { foe: _foe.copy(env.P.pos).addScaledVector(env.P.up, 1), state: "paint", pain: (3 - J.hp) / 3,
+        members: [{ who: "jr", obj: jr.g, busy: J.state === "swing" || J.state === "blind" || J.state === "climb" || J.phase === "fly" }] };
+    }
     if (!S.caged || S.hanging || S.fate || !friends.luigi) return null;
     const Bw = S.bowser;
     return {
@@ -2994,6 +2974,7 @@ const FurnaceMoon = (() => {
     };
   }
 
+  const _foe = new V3();
   function attach(e) { env = e; reset(); }
 
   return {

@@ -94,6 +94,60 @@ const Mates = (() => {
     return { on: v > 0.7, fs: a.s + 2 * Math.cos(m.h), fl: a.l + 2 * Math.sin(m.h), there: d < 0.3 };
   }
 
+  // ---- one friend, one frame ----
+  const dist = (p, q) => Math.hypot(p.s - q.s, p.l - q.l);
+  // beside the hero, at arm's length, on the side he comes from
+  const beside = (a, hero, near) => { const d = dist(a, hero) || 1; return { s: hero.s + (a.s - hero.s) / d * near, l: hero.l + (a.l - hero.l) / d * near }; };
+  // the hero was hit (his hearts went down since the last frame): the nearest of the friends at his
+  // side, near = [[name, { s, l }], ...], will come to him
+  let hearts = 3, care = null;
+  function watch(P, hero, near) {
+    if (P.health < hearts && P.health > 0 && near.length) care = { who: near.reduce((x, y) => dist(x[1], hero) <= dist(y[1], hero) ? x : y)[0], t: 0, on: false };
+    hearts = P.health;
+  }
+  // he runs to the hero and they clap hands. S: { t (seconds since he may), met }, kept by the level.
+  // null: it is over (or the hero is too far, or it took too long)
+  function greet(k, obj, a, hero, S, dt, o) {
+    if (S.met === "done" || !FX.mates) return null;
+    const W = WHO[k], d = dist(a, hero);
+    if (Drama.locked && !now) return step(k, a, a, dt, {});                               // a scene or a talk first
+    S.t = (S.t || 0) + dt;
+    if (S.met === "clap") { if (!now || now.who !== k) { S.met = "done"; return null; } }
+    else if (S.t > 3 || d > 14) { S.met = "done"; return null; }
+    const r = step(k, a, beside(a, hero, W.near), dt, Object.assign({ keep: 0.05, speed: 8.5 }, o));
+    if (S.met !== "clap" && Math.abs(d - W.near) < 0.3 && begin("five", k, obj)) S.met = "clap";
+    return r;
+  }
+  // at the hero's side. o: { avoid (the hero not in it), box, charge: { s, l (where it starts), ds, dl (its
+  // way), on (it is running) }, stay (he keeps his place), seat (the hero rides: { h, out }, where a hand
+  // reaches him) }
+  function company(k, obj, a, hero, foe, dt, o) {
+    const W = WHO[k];
+    if (care && care.who === k) {                         // to the hero who was hit: a hand on him
+      care.t += dt;
+      if (care.on ? !now : care.t > 3.5) care = null;
+      else {
+        const near = W.near + (o.seat ? o.seat.out - 0.3 : -0.18), r = step(k, a, beside(a, hero, near), dt, { keep: 0.05, speed: 9, avoid: o.avoid, box: o.box });      // closer than for a clap
+        if (!care.on && Math.abs(dist(a, hero) - near) < 0.3 && begin("care", k, obj, o.seat)) care.on = true;
+        return r;
+      }
+    }
+    if (Drama.locked) return step(k, a, a, dt, {});       // a talk: he stays out of its pictures
+    let goal = place(k, hero, foe, Crew.feels(k)), speed, keep;
+    const c = o.charge, m = of(k);
+    if (o.stay) goal = a;
+    if (c) {                                              // a charge comes his way: aside, out of its line
+      const rs = a.s - c.s, rl = a.l - c.l, along = rs * c.ds + rl * c.dl, off = rl * c.ds - rs * c.dl, sg = off < 0 ? -1 : 1;
+      if (along > -1 && Math.abs(off) < 3.6) {
+        goal = { s: a.s - c.dl * sg * (4 - Math.abs(off)), l: a.l + c.ds * sg * (4 - Math.abs(off)) }; speed = 9.5; keep = 0.1;
+        if (c.on && !m.dodged && Math.abs(off) < 2.8) { m.dodged = true; Crew.event("dodge", k); }
+      }
+    } else m.dodged = false;
+    return step(k, a, goal, dt, { speed, keep, box: o.box, avoid: (o.avoid || []).concat([[hero.s, hero.l, 1.1]]) });
+  }
+  // the camera, so nobody stands before it: [s, l, r] through the level's own coordinates
+  const lens = coords => { if (!api.eye) return [0, 0, 0]; const c = coords(api.eye.position); return [c.s, c.l, 1.7]; };
+
   // ---- hands ----
   // far: he gives up when the hero is farther than this; s: how long the whole thing takes;
   // touch, let: when the hands meet and when they part
@@ -104,9 +158,9 @@ const Mates = (() => {
   let now = null;                       // the meeting going on: { kind, who, obj, t, hit }
   let onTouch = null;                   // the game's own spark and sound: (kind, point)
   const _h = new V3(), _p = new V3(), _to = new V3(), _hand = new V3(), _look = new V3();
-  function begin(kind, who, obj) {
+  function begin(kind, who, obj, seat) {
     if (!FX.mates || now || Drama.locked) return false;
-    now = { kind, who, obj, t: 0, hit: false };
+    now = { kind, who, obj, seat, t: 0, hit: false };
     if (typeof Crew !== "undefined") Crew.event(kind, who);
     return true;
   }
@@ -131,6 +185,7 @@ const Mates = (() => {
         const k = smooth(M.touch - 0.2, M.touch, t) * (1 - smooth(M.let, M.let + 0.25, t));
         _to.copy(_p).sub(P.pos); _to.addScaledVector(P.up, -_to.dot(P.up)).normalize();       // from the hero to him
         if (now.kind === "five") _h.copy(P.pos).addScaledVector(P.up, W.palm).addScaledVector(_to, 0.42);
+        else if (now.seat) _h.copy(P.pos).addScaledVector(P.up, Math.min(now.seat.h, W.palm + 0.1)).addScaledVector(_to, now.seat.out);     // his knee, up on the dinosaur
         else _h.copy(P.pos).addScaledVector(P.up, Math.min(1.08, W.palm)).addScaledVector(_to, 0.2);   // his shoulder
         Characters.touch(now.obj, { to: _h, k });
         const palm = Characters.palm(now.obj, _hand);
@@ -141,7 +196,8 @@ const Mates = (() => {
     }
     if (look.k > 0.02 && look.obj && !busy) P.meet = { hand: null, w: 0, toward: null, look: head(look.obj, _look), lookW: look.k, turn: 0, nod: 0 };
   }
-  function clear() { stop(); state.clear(); look.obj = null; look.t = 0; }
-  return { eye: null, WHO, MEET, place, step, begin, stop, lookAt, update, clear, set onTouch(f) { onTouch = f; },
-    get meeting() { return now ? { kind: now.kind, who: now.who, t: now.t, hit: now.hit } : null; }, speed: k => (state.get(k) || {}).speed || 0 };
+  function clear() { stop(); state.clear(); look.obj = null; look.t = 0; care = null; hearts = 3; }
+  const api = { eye: null, WHO, MEET, place, step, greet, company, watch, lens, begin, stop, lookAt, update, clear, set onTouch(f) { onTouch = f; },
+    get meeting() { return now ? { kind: now.kind, who: now.who, t: now.t, hit: now.hit } : null; }, speed: k => (state.get(k) || {}).speed || 0, get care() { return care && care.who; } };
+  return api;
 })();

@@ -17,10 +17,10 @@ const FriendView = (() => {
   // the colours behind him: the middle and the rays
   const TONES = { fear: [0x6a3cc8, 0x3a1d86], hurt: [0xff6a4a, 0xb8242a], joy: [0xffd65a, 0xf29a2c], anger: [0xff8a3a, 0xc23a1a] };
   // how much of him the picture takes in, and how high in him it looks (in parts of that)
-  const SIZE = { luigi: [1.4, 0.94], dk: [3.2, 0.56], yoshi: [1.6, 0.62], toad: [1.15, 0.58] };
+  const SIZE = { luigi: [1.4, 0.94], dk: [3.2, 0.56], yoshi: [1.6, 0.62], toad: [1.15, 0.58], jr: [1.55, 0.72] };
   let R = null, scene = null, eye = null, target = null, disc = null, over = null, flat = null, cam = null, place = null;
   let obj = null, who = "", t = -1, len = 0, calls = 0;
-  const at = new V3(), up = new V3(), dir = new V3(), side = new V3(), size = new THREE.Vector2();
+  const at = new V3(), up = new V3(), dir = new V3(), side = new V3(), turn = new THREE.Quaternion(), size = new THREE.Vector2();
 
   function init(o) { R = o.renderer; scene = o.scene; eye = o.camera; place = o.place; }
   function make() {
@@ -38,7 +38,7 @@ const FriendView = (() => {
           float ray = smoothstep(-0.25, 0.25, sin(atan(p.y, p.x) * 11.0 + time * 1.5)) * smoothstep(0.15, 0.6, r);
           vec3 col = mix(mix(a, b, 0.75 * r), b, 0.6 * ray);
           vec4 s = texture2D(map, clamp(p / 0.9 * 0.5 + 0.5, 0.0, 1.0));
-          col = mix(col, s.rgb / max(s.a, 0.001), s.a);
+          col = mix(col, pow(s.rgb / max(s.a, 0.001), vec3(0.72)), s.a);      // his face reads at night too
           col = mix(col, vec3(1.0), smoothstep(0.9 - soft, 0.9 + soft, r));
           gl_FragColor = vec4(col, 1.0 - smoothstep(1.0 - soft * 2.0, 1.0, r));
         }` }));
@@ -66,7 +66,9 @@ const FriendView = (() => {
     return true;
   }
   // from where he looks, a little to the side, so his face and his hands both show; it goes with him
-  function aim() {
+  // and turns after him
+  function aim(dt) {
+    if (dt) dir.lerp(side.set(0, 0, 1).applyQuaternion(obj.getWorldQuaternion(turn)), Math.min(1, dt * 3)).normalize();
     obj.getWorldPosition(at); up.copy(at).sub(obj.parent.getWorldPosition(side)).normalize();
     dir.addScaledVector(up, -dir.dot(up)).normalize();
     side.crossVectors(up, dir);
@@ -82,7 +84,7 @@ const FriendView = (() => {
     if (t < 0) return;
     t += dt;
     if (t >= len || !obj) { t = -1; if (obj) obj.traverse(m => m.layers.disable(LAYER)); obj = null; return; }
-    aim();
+    aim(dt);
     const auto = R.autoClear, shade = R.shadowMap.autoUpdate, bg = scene.background, fog = scene.fog, alpha = R.getClearAlpha();
     R.shadowMap.autoUpdate = false; scene.background = null; scene.fog = null;
     R.setClearAlpha(0); R.setRenderTarget(target); R.clear(); R.render(scene, cam); calls = R.info.render.calls;

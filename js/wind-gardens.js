@@ -1385,7 +1385,7 @@ const WindGardens = (() => {
     S.gustT = 0;
     S.cp = 0;
     S.blades = { angle: 0.5, w: TUNE.mill.bladeSpeed, state: "spin", heldT: 0 };
-    S.rescued = false; S.rescueT = 0; S.locked = false; S.climb = null;
+    S.rescued = false; S.rescueT = 0; S.luigiAt = null; S.luigiMet = null; S.hopT = undefined; S.locked = false; S.climb = null;
     S.hints = {};
     S.talks = {}; S.lampT = 0; S.lampSteady = false;
     S.fade = 0;
@@ -1830,17 +1830,25 @@ const WindGardens = (() => {
     const at = k => t >= k && t - dt < k;
     if (at(0.5) && ctx.say) ctx.say("brother", "ידעתי שתראה את העששית בלילה!", luigi.g);
     if (at(5.0) && ctx.say) ctx.say("hero", "אמרתי לך שאמצא אותך. קטן עליי!", ctx.hero);
-    // Luigi turns to face Mario, waves, then joins him at the cart
+    // Luigi turns to face Mario, waves, runs to him and they clap hands (js/mates.js); then he joins him at the cart
     const lw = luigi.g.getWorldPosition(new V3());
     const up = lw.clone().sub(center).normalize();
-    if (t < 3.2) {
+    const B = LAYOUT.balcony, me = S.luigiAt || (S.luigiAt = { s: LUIGI_SPOT.s, l: LUIGI_SPOT.l });
+    const run = t < 6 && S.hopT === undefined ? Mates.greet("luigi", luigi.g, me, coordsOf(tmpV.copy(P.pos).sub(center).normalize()), S.luigiMet || (S.luigiMet = {}), dt, { box: [B.s0 + 0.5, B.s1 - 0.5, B.l0 + 0.5, B.l1 - 0.5] }) : null;
+    if (S.hopT === undefined && t >= 3.2 && !run) S.hopT = t;
+    if (run && (run.on || Mates.meeting)) {
+      put(luigi.g, me.s, me.l, bal.top);
+      const at = luigi.g.position.clone(), aup = at.clone().normalize();
+      faceObj(luigi.g, aup, GameShared.projectTangent(localPos(run.fs, run.fl, bal.top).sub(at), aup));
+      luigi.armR.rotation.z = 0.3;
+    } else if (S.hopT === undefined) {
       const toM = GameShared.projectTangent(P.pos.clone().sub(lw), up);
       faceObj(luigi.g, up, toM);
       luigi.armR.rotation.z = Math.PI * 0.8 + Math.sin(t * 9) * 0.3;
       luigi.g.position.y += 0;
-    } else if (t < 5.4) {
-      const k = smooth(0, 1, (t - 3.2) / 2.2);
-      const from = localPos(LUIGI_SPOT.s, LUIGI_SPOT.l, bal.top), to = localPos(LAYOUT.cart.s - 2, LAYOUT.cart.l + 3, 0);
+    } else if (t < S.hopT + 2.2) {
+      const k = smooth(0, 1, (t - S.hopT) / 2.2);
+      const from = localPos(me.s, me.l, bal.top), to = localPos(LAYOUT.cart.s - 2, LAYOUT.cart.l + 3, 0);
       const mid = from.clone().lerp(to, k);
       const arc = Math.sin(k * Math.PI) * 6;
       luigi.g.position.copy(mid).addScaledVector(mid.clone().normalize(), arc);
@@ -2262,6 +2270,8 @@ const WindGardens = (() => {
     configure, windShown, shapeGround, smoothGround, wantsSmooth, dayAxis, hudText, exitDir, build, attach, reset, update, query, surfaceAt, drift, constrain,
     worldPos, windmillView: () => worldPos(mill.hubS, 0, mill.hubH + 6), arrivalDetail, advanceMill,
     punchHit, aim, scripted, climbContact, objective, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, biome: () => bio,
+    // the brother, found: he is part of it from here (js/crew.js)
+    crew: () => S.rescued && luigi && luigi.g.visible && env ? { foe: env.P.pos, state: "calm", freed: 2, members: [{ who: "luigi", obj: luigi.g, busy: S.hopT !== undefined && S.rescueT < S.hopT + 2.3 }] } : null,
     folk: () => luigi ? [[luigi.g, 0.4, 2.2, 0.3]] : null,        // who stands in the hero's way (js/folk.js)
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),
     isLocked: () => S.locked,

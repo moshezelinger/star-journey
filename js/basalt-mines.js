@@ -840,7 +840,7 @@ const BasaltMines = (() => {
     // the checks that test something else mark the three talks on the way as heard (debug.heard)
     S.talked = debug.heard ? { landing: true, wall: true, junction: true, switch: true } : {};
     S.jr = { state: "off", t: 0 }; S.gateOpen = false;
-    S.luigi = { state: "landing", t: 0, go: !!debug.heard };
+    S.luigi = { state: "landing", t: 0, go: !!debug.heard }; Mates.clear();
     S.dk = { state: "holding", s: LAYOUT.dk.s, l: LAYOUT.dk.l, hits: 0 };
     S.stones = []; S.monkeys = LAYOUT.monkeys.map(() => ({ t: 1.0, fled: false, fleeT: 0 }));
     for (const b of breakables) { b.solid.gone = false; if (b.mesh) b.mesh.visible = true; }
@@ -1219,6 +1219,44 @@ const BasaltMines = (() => {
     }
     if (d > 3.6) S.luigiLatch = false;
   }
+  // beetle valley: the brother stands with the hero, keeps out of the beetle's way, and claps hands with
+  // him when it is down; then, or when the hero goes on without a fight, he runs ahead to the switch
+  const VALLEY = [36.8, 54, -8.6, 8.6];
+  function fightBeetle(st, dt, P, hs, hl) {
+    const e = S.beetle, a = st.at, hero = { s: hs, l: hl }, box = VALLEY;
+    let r;
+    if (e.dead) {
+      if (!st.beat) { st.beat = true; Crew.event("beat"); }
+      r = Mates.greet("luigi", luigi.g, a, hero, st.met, dt, { box });
+    } else if (hs < 55) {
+      Mates.watch(P, hero, [["luigi", a]]);
+      const o = { box, avoid: [[e.s, e.l, e.state === "stuck" ? 2.6 : 3.4], Mates.lens(coordsAt)] };
+      if (e.state === "alert" || e.state === "charge") {
+        const on = e.state === "charge", d = Math.hypot(hs - e.s, hl - e.l) || 1;
+        o.charge = { s: e.s, l: e.l, ds: on ? e.lockS : (hs - e.s) / d, dl: on ? e.lockL : (hl - e.l) / d, on };
+      }
+      r = Mates.company("luigi", luigi.g, a, hero, e, dt, o);
+    }
+    if (!r) { st.state = "run"; st.t = 0; st.fought = true; st.s = a.s; st.l = a.l; st.busy = true; return; }
+    st.busy = r.on;
+    placeAt(luigi.g, a.s, a.l, terrainH(a.s, a.l), r.fs, r.fl);
+  }
+  // who is there and what the villain does (js/crew.js): the beetle, and the young villain at the launch pad
+  const BEETLE_DOES = { alert: "snort", charge: "charge", stuck: "stuck", idle: "idle", recover: "recover" };
+  function crew() {
+    if (!luigi || !luigi.g.visible) return null;
+    const st = S.luigi, e = S.beetle, j = S.jr;
+    if (st.state === "with" || (st.state === "run" && st.fought && st.t < 3)) {
+      return { foe: worldPos(e.s, e.l, terrainH(e.s, e.l) + 0.8), state: e.dead ? "beaten" : BEETLE_DOES[e.state], open: !e.dead && e.state === "stuck",
+        members: [{ who: "luigi", obj: luigi.g, mate: true, busy: st.state === "run" || st.busy }] };
+    }
+    if (st.state === "exit") {                            // he aims his brush at them, then laughs and flies off
+      const members = [{ who: "luigi", obj: luigi.g }];
+      if (S.dk.state === "waiting") members.push({ who: "dk", obj: dk.g });
+      return { foe: j.state === "off" || j.state === "gone" ? worldPos(LAYOUT.gate.s, LAYOUT.gate.l, 2) : jr.g.getWorldPosition(new V3()), state: j.state === "aim" && !Drama.locked ? "aim" : "away", freed: 2, members };
+    }
+    return null;
+  }
   function updateLuigi(dt, P, ctx, hs, hl) {
     const st = S.luigi; st.t += dt;
     if (S.rescued && S.dk.state === "holding") {
@@ -1240,9 +1278,14 @@ const BasaltMines = (() => {
       const W = LAYOUT.luigiWall, open = spurWall.solid.gone;
       st.s += 7 * dt;
       if (!open && st.s >= W.s) { st.state = "wall"; st.s = W.s; }
-      const l = open ? 2.6 : 2.6 + (W.l - 2.6) * smooth(W.s - 4, W.s, st.s);
+      // the beetle is still there: they face it together (js/mates.js)
+      if (FX.mates && open && !S.beetle.dead && !st.fought && st.s >= VALLEY[0] && st.s < 50) { st.state = "with"; st.t = 0; st.at = { s: st.s, l: st.l === undefined ? 2.6 : st.l }; st.met = {}; }
+      if (st.l !== undefined) st.l += clamp(2.6 - st.l, -3 * dt, 3 * dt);
+      const l = open ? st.l === undefined ? 2.6 : st.l : 2.6 + (W.l - 2.6) * smooth(W.s - 4, W.s, st.s);
       placeAt(luigi.g, st.s, l, terrainH(st.s, l), st.s + 2, l);
       if (open && (st.s > 56 || st.s > hs + 18)) { st.state = "switch"; st.t = 0; }
+    } else if (st.state === "with") {
+      fightBeetle(st, dt, P, hs, hl);
     } else if (st.state === "wall") {                 // by the wall: he listens to it, and turns to the hero to talk
       const W = LAYOUT.luigiWall;
       placeAt(luigi.g, W.s, W.l, terrainH(W.s, W.l), hs < W.s - 6 ? W.s + 3 : hs, hs < W.s - 6 ? 0 : hl);
@@ -2570,7 +2613,7 @@ const BasaltMines = (() => {
     get luigiState() { return S.luigi.state; },
     heard: false,
     setSwitch(v) { S.switchStraight = !!v; },
-    luigiReady() { S.luigi.state = "switch"; },
+    luigiReady() { S.luigi.state = "switch"; }, get brother() { return S.luigi; },
     models: () => ({ luigi: luigi && luigi.g, dk: dk && dk.g, beetle: beetle && beetle.g, jr: jr && jr.g, monkey: monkeys[0] && monkeys[0].g })
   };
 
@@ -2595,6 +2638,7 @@ const BasaltMines = (() => {
     configure, shapeGround, smoothGround, wantsSmooth, exitDir, build, biome: () => bio, attach, reset, update, query, surfaceAt, acoustics, drift, constrain,
     punchHit, aim, scripted() {}, objective, hudText, makeVillain, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, dayAxis,
     // who stands in the hero's way (js/folk.js); the big ape has his own solid while he is pinned
+    crew,
     folk: () => luigi ? [[luigi.g, 0.36, 1.9, 0.4]].concat(S.rescued && S.dk.state !== "holding" ? [[dk.g, 0.85, 2.3, 0.4]] : []) : null,
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),
     isLocked: () => false,
