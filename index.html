@@ -351,6 +351,7 @@ body.story-scene #storyCueCard { padding-left: 160px; padding-right: 160px; }   
 <script src="js/hero-face.js"></script>
 <script src="js/folk.js"></script>
 <script src="js/walls.js"></script>
+<script src="js/crew.js"></script>
 <script src="js/slowmo.js"></script>
 <script>
 "use strict";
@@ -1896,6 +1897,7 @@ function hurtWind(away, kind = "impact") {
   Audio.hurt();
   camShake = 0.3;
   const fatal = P.health <= 0;
+  Crew.event(fatal ? "fall" : "hurt");
   injuryScene(kind, fatal, () => {
     if (fatal) {
       toast("בחזרה לדגל האחרון.", 1600);
@@ -3713,9 +3715,13 @@ function updatePlayFrame(dt, gameDt = dt) {
   SlowMo.tick(dt);
   if (Drama.locked) SlowMo.clear();        // a story scene has its own slow motion and camera
   Footprints.update(gameDt);
+  Crew.before();
   updatePlaying(gameDt);
   if (state === S.PLAYING) updateCameraFollow(dt, P.grounded ? 0 : 1.2);
   Drama.tick(dt);
+  // the friends who are there feel what happens and take part in it (js/crew.js, issue #174)
+  const crewLevel = state === S.PLAYING ? levelOf(active) : null;
+  Crew.update(gameDt, crewLevel && crewLevel.crew ? crewLevel.crew(P) : null, P, Drama.pauseWorld);
   Dialogue.update(dt);                     // the bubbles of a talking scene in a level (issue #117)
   if (state === S.PLAYING) updateGateTrail(dt);
 }

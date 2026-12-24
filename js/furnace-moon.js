@@ -967,7 +967,7 @@ const FurnaceMoon = (() => {
     S.hazard = null;
     clearAttackMarks();
     S.caged = false; S.cages = LAYOUT.cages.map(() => "none");   // none | locked | cracked | open
-    S.freed = {}; S.friendT = {}; S.friendAt = {};
+    S.freed = {}; S.friendT = {}; S.friendAt = {}; S.atWork = {};
     S.lit = false; S.marked = false; S.delivered = false; S.shroomBack = 0; S.shroomTaken = false;
     S.slabsUp = 0; S.dkT = 0;
     S.shieldT = 0; S.final = false; S.beaten = false; S.beatenT = 0; S.burnT = -1; S.burnPuff = 0; S.kick = null; if (env && env.P) env.P.cine = null;
@@ -1008,6 +1008,7 @@ const FurnaceMoon = (() => {
     const a = S.friendAt[k], d = dist(a.s, a.l, ts, tl), step = Math.min(d, (speed || 5) * dt);
     if (d > 1e-3) { a.s += (ts - a.s) / d * step; a.l += (tl - a.l) / d * step; }
     const hop = d > 0.05 ? Math.abs(Math.sin(S.t * 10)) * 0.15 : 0;
+    S.atWork[k] = d > 0.05;                                              // on his way: his body stays with his feet (crew)
     placeAt(friends[k], a.s, a.l, floorAt(a.s, a.l, 2) + hop, d > 0.05 ? ts : fs, d > 0.05 ? tl : fl);
     return d - step < 0.05;
   }
@@ -1719,6 +1720,7 @@ const FurnaceMoon = (() => {
         GameFx.debris(worldPos(LAYOUT.cages[ci].s, LAYOUT.cages[ci].l, 1.6), 0x3a3436, 6, 5, 0.9);          // bits knocked off the cage
         if (S.cages[ci] === "locked") {
           S.cages[ci] = "cracked"; S.cageMeshes[ci].cracks.material.opacity = 0.7;
+          Crew.event("crack", LAYOUT.cages[ci].who);
           once("cracked", ctx, "באוזר סדק את הכלוב בעצמו!\nהחזיקו את כפתור האגרוף לטעינה ושחררו ליד הכלוב.", 7000);
         }
       } else if (Bw.left <= 0 || Math.abs(Bw.l) > 21) {
@@ -2025,6 +2027,7 @@ const FurnaceMoon = (() => {
     S.cages[i] = "open"; cageSolids[i].gone = true; S.cageMeshes[i].g.visible = false;
     GameFx.debris(worldPos(c.s, c.l, 1.4), 0x3a3436, 22, 7, 1.5); GameFx.debris(worldPos(c.s, c.l, 1.2), 0xff6a20, 5, 5, 0.7);   // the cage bursts
     S.freed[c.who] = true; S.friendT[c.who] = 0;
+    Crew.event("freed", c.who);
     S.bowser.rage++;
     if (!ctx.scene("cage-" + c.who, {
       score: "solve", heading: "כלוב הבזלת נשבר", text: "חבר יצא לחופשי",
@@ -2194,7 +2197,7 @@ const FurnaceMoon = (() => {
       complete: () => S.hanging || !!S.fate,
       progress(k) {
         if (S.kick) S.kick.real = k * bossFallDuration;
-        if (!cheered && S.kick && S.kick.hit) { cheered = true; Characters.cheer(); }
+        if (!cheered && S.kick && S.kick.hit) { cheered = true; Characters.cheer(); Crew.event("won"); }
       },
       frame: k => kickFrame(k * bossFallDuration)
     });
@@ -2900,12 +2903,27 @@ const FurnaceMoon = (() => {
     return s < LAYOUT.wall.s && s > 48 ? "rock" : "ash";
   }
 
+  // The friends in the crater, for js/crew.js (issue #174): who is there, caged or free, at his
+  // work or not, and what Bowser is doing. From the closing of the last cage until he has fallen.
+  function crew() {
+    if (!S.caged || S.hanging || S.fate || !friends.luigi) return null;
+    const Bw = S.bowser;
+    return {
+      foe: bowserHead(), state: S.beaten ? "beaten" : Bw.state, freed: Object.keys(S.freed).length,
+      open: S.final && Bw.state === "recover",                        // the moment to strike him
+      wave: S.wave, waveAt: m => dist(S.wave.cs, S.wave.cl, S.friendAt[m.who].s, S.friendAt[m.who].l),
+      members: Object.keys(friends).map(who => ({ who, obj: friends[who], caged: !S.freed[who], cracked: S.cages[LAYOUT.cages.findIndex(c => c.who === who)] === "cracked",
+        busy: !!S.freed[who] && (S.atWork[who] || (who === "yoshi" && S.pullT > 0)) }))
+    };
+  }
+
   function attach(e) { env = e; reset(); }
 
   return {
     configure, shapeGround, smoothGround, wantsSmooth, exitDir, build, attach, reset, update, query, surfaceAt, drift, constrain,
     punchHit, aim, scripted() {}, objective, hudText, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, dayAxis,
     avatar, abilities, music, bossSky, firePunchReady: () => S.shieldT > 0,
+    crew,
     folk: () => friends.luigi ? [[friends.luigi, 0.36, 1.8, 0.4], [friends.yoshi, 0.5, 1.7, 0.4], [friends.toad, 0.42, 1.2, 0.4], [friends.dk, 0.85, 2.3, 0.4]] : null,   // who stands in the hero's way (js/folk.js)
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),
     isLocked: () => false,

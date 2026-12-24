@@ -166,8 +166,8 @@ const Story = (() => {
   };
   const WAVE_AT = 31.9;                            // the homecoming: everyone waves as the camera pulls away
   // the whole body under each gesture (the body pivot of each character, the hero's rig): y lifts,
-  // rx leans forward, rz sways; t in seconds. The mushroom friend's model has no skeleton, so this
-  // is all of his gestures; his talking and waving sway a little more (BODY_TOAD).
+  // rx leans forward, rz sways; t in seconds. The mushroom friend
+  // is small and round: his talking and waving sway a little more (BODY_TOAD).
   const BODY = {
     hop:   t => ({ y: Math.abs(Math.sin(t * 8.5)) * 0.32 }),
     up:    t => ({ y: Math.abs(Math.sin(t * 9)) * 0.16, rz: 0.05 * Math.sin(t * 4.5) }),
@@ -181,7 +181,7 @@ const Story = (() => {
     flail: t => ({ rz: 0.35 * Math.sin(t * 9), rx: 0.25 * Math.sin(t * 7) }),
     wide:  () => ({ rx: -0.06 })
   };
-  const BODY_TOAD = { talk: 3, show: 3, wave: 2.5, wide: 2 };
+  const BODY_TOAD = { talk: 2, show: 2, wave: 1.6, wide: 1.5 };
   // how long a voice takes to say a sentence (at rate 0.85, about 2.2 words a second); also the
   // fallback when the browser never says it has finished
   const speakTime = (text, rate) => 0.4 + text.split(/\s+/).length / (2.2 * (rate || 0.85) / 0.85);

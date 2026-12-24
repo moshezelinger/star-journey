@@ -54,7 +54,7 @@ const Models = (() => {
           ["armL", [-0.88, 1.95, -0.2], [-0.95, 0.8, -0.18], 0.33], ["armR", [0.88, 1.95, -0.2], [0.95, 0.8, -0.18], 0.33],
           ["hipL", [-0.4, 1.2, -0.88], [-0.42, 0.2, -0.92], 0.3], ["hipR", [0.4, 1.2, -0.88], [0.42, 0.2, -0.92], 0.3]
         ],
-        walk: { legs: [["hipL"], ["hipR"]], arms: ["armL", "armR"], stride: 1.7, full: 5, amp: 0.5, bobAmt: 0.07, sway: 0.05 },
+        walk: { legs: [["hipL"], ["hipR"]], arms: ["armL", "armR"], gestElbows: ["elbowL", "elbowR"], stride: 1.7, full: 5, amp: 0.5, bobAmt: 0.07, sway: 0.05 },
         head: "head", breathe: "body", breatheAmt: 0.012, lookFar: 1.6,
         follow: { armL: { z0: 2.8 }, armR: { z0: -2.8 }, elbowL: { direct: true, sign: -1 }, elbowR: { direct: true, sign: -1 } }        // the stand-in's arms hang at +-2.8 when lowered
       }
@@ -111,7 +111,31 @@ const Models = (() => {
     toad: {
       title: "TOAD", author: "ijosephpinta", authorUrl: "https://sketchfab.com/ijosephpinta",
       url: "https://sketchfab.com/3d-models/toad-be009511be534d3e9da798f120dcd295",
-      license: "CC-BY-4.0", triangles: 14458, height: 1.15, yaw: 0, clip: 0, ready: true
+      license: "CC-BY-4.0", triangles: 14458, height: 1.15, yaw: 0, clip: 0, ready: true,
+      // the file is frozen in a run: arms out in a T, the right leg up in front with its sole ahead,
+      // the left heel up. legR and legL stand under the hips and set both shoes flat on the floor
+      // (rest), and the walk cycle moves the hips (issue #174); the arms are turned down to the sides
+      rig: {
+        friend: true,                // cheers with the hero (Characters.cheer)
+        blend: 0.14,
+        whole: [["body", [0.005, 0.41, 0.07]], ["body", [0.005, 0.41, 0.095]], ["body", [0.005, 0.225, 0.09]], ["legR", [0.205, 0.255, 0.275]], ["legL", [-0.14, 0.1, -0.025]]],   // the vest, its lining, the trousers, the shoes
+        bones: {
+          body: { at: [0, 0.3, 0.05] },
+          head: { parent: "body", at: [0, 0.54, 0.05] },
+          armL: { parent: "body", at: [-0.14, 0.48, 0.07] }, armR: { parent: "body", at: [0.14, 0.48, 0.07] },
+          hipL: { at: [-0.1, 0.25, 0.03] }, hipR: { at: [0.1, 0.25, 0.03] },
+          legL: { parent: "hipL", at: [-0.14, 0.12, -0.02] }, legR: { parent: "hipR", at: [0.1, 0.375, 0.02] }
+        },
+        segs: [
+          ["body", [0, 0.3, 0.07], [0, 0.46, 0.07], 0.16],
+          ["head", [0, 0.62, 0.07], [0, 0.72, 0.07], 0.17], ["head", [0, 0.84, -0.02], [0, 0.95, -0.02], 0.3],
+          ["armL", [-0.18, 0.48, 0.08], [-0.44, 0.48, 0.08], 0.05], ["armR", [0.18, 0.48, 0.08], [0.44, 0.48, 0.08], 0.05],
+          ["hipL", [-0.12, 0.17, -0.01], [-0.14, 0.05, -0.02], 0.09], ["legR", [0.15, 0.25, 0.2], [0.2, 0.25, 0.28], 0.1]
+        ],
+        rest: { armL: [0, 0, 1.05], armR: [0, 0, -1.05], legR: [1.2, 0, 0], legL: [-0.5, 0, 0] },
+        walk: { legs: [["hipL"], ["hipR"]], arms: ["armL", "armR"], stride: 0.5, full: 3, amp: 0.7, bobAmt: 0.035, noPunch: true, dip: 0.04 },
+        head: "head", breathe: "body", breatheAmt: 0.015
+      }
     },
     piranha: {
       title: "Piranha Plant", author: "Marcus Vinicius", authorUrl: "https://sketchfab.com/ramosmarcus17",
@@ -274,6 +298,23 @@ const Models = (() => {
     return moved;
   }
 
+  // rig.whole: [bone, centre of a piece]: a separate piece of the file (a vest, a shoe) that belongs
+  // to one bone, whatever its corners are near. Pieces are joined by their points, so a texture
+  // seam does not cut them; the centre is that of the piece's box, in the fitted model's space.
+  function wholePieces(P, I, si, sw, list) {
+    const n = P.count, par = new Int32Array(n), at = new Map(); for (let i = 0; i < n; i++) par[i] = i;
+    const find = (a) => { while (par[a] !== a) { par[a] = par[par[a]]; a = par[a]; } return a; };
+    for (let i = 0; i < n; i++) { const k = P.getX(i).toFixed(4) + "," + P.getY(i).toFixed(4) + "," + P.getZ(i).toFixed(4); if (at.has(k)) par[find(i)] = find(at.get(k)); else at.set(k, i); }
+    for (let t = 0, m = I ? I.count : n; t < m; t += 3) { const a = I ? I.getX(t) : t, b = I ? I.getX(t + 1) : t + 1, c = I ? I.getX(t + 2) : t + 2; par[find(a)] = find(b); par[find(b)] = find(c); }
+    const box = new Map(), v = new THREE.Vector3();
+    for (let i = 0; i < n; i++) { const r = find(i); if (!box.has(r)) box.set(r, new THREE.Box3()); box.get(r).expandByPoint(v.fromBufferAttribute(P, i)); }
+    const bone = new Map();
+    for (const [r, b] of box) { b.getCenter(v); const hit = list.find(([, c]) => Math.hypot(v.x - c[0], v.y - c[1], v.z - c[2]) < 0.03); if (hit) bone.set(r, hit[0]); }
+    let moved = 0;
+    for (let i = 0; i < n; i++) { const b = bone.get(find(i)); if (b === undefined) continue; if (si[i * 4] !== b) moved++; si[i * 4] = b; sw[i * 4] = 1; si[i * 4 + 1] = 0; sw[i * 4 + 1] = 0; }
+    return moved;
+  }
+
   // DK's original arm assignment is deliberately retained. A new nearest-segment
   // competition at the elbow can steal vertices from the tie, belly or feet.
   // Subdivide only the existing arm weights, keeping the fist rigid and the
@@ -345,6 +386,7 @@ const Models = (() => {
         assigned[n1] = (assigned[n1] || 0) + 1;
       }
       if (rig.islands) moved += wholeIslands(geo, si, sw, rig.islands);
+      if (rig.whole) moved += wholePieces(P, geo.index, si, sw, rig.whole.map(([n, at]) => [idx[n], at]));
       if (rig.elbowSplit) splitApeElbows(P, si, sw, idx, rig);
       geo.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(si, 4));
       geo.setAttribute("skinWeight", new THREE.Float32BufferAttribute(sw, 4));
