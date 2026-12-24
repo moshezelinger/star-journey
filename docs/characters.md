@@ -131,6 +131,20 @@ A thing can also give way. `Press.shove` moves a heavy one by its mass: it start
 
 ![His palms on a crate, the brake stand, a boulder, a cracked wall and the shrine](frames/press-hands.jpg)
 
+**The brake on star 1.** The red knob is 2.75 high, above his reach, so his blow at it met the air. The stick now carries a bar at the height of his chest. When he strikes near it he steps up, both hands go to the bar and throw the lever over with it, and then let go (`takeBrake`, `pullBrake` in `js/wind-gardens.js`; `P.hold` with `lean`). From further away it is the same punch as before. The puzzle did not change.
+
+## Things that roll (`js/loose.js`, issue #172)
+
+Weight shows when two things of the same shape answer him differently. Straw balls on star 1, round stones on stars 2 and 4 and puffballs in the swamp lie beside the way, three or four on each star.
+
+- **A light one** jumps away from his feet, rolls, knocks on walls and on the others, and comes to rest after 7 to 12 units. A blow sends it flying.
+- **A heavy one** (mass 2 and more, a radius of 0.62) stops him. He leans on it with both hands; it starts slowly, goes where he pushes, at about a tenth of his running speed, and rolls on 0.2 to 0.4 after he stopped. He keeps to the middle of it, or walks round it as he turns.
+- **A lost one** (in the lava, in the ink, or 16 from its place) shrinks and comes back to its place.
+
+A level needs nothing: `Loose.step` runs after the hero's step and asks the level's own `query()`; `Loose.hit` is what makes a heavy one a wall for `js/walls.js` and `js/press.js`. Places, sizes and masses are in `SETS`. Cost: one instanced mesh per star, one or two draw calls, only while he is within 70 of it; a thing at rest costs one distance a step. Switch: `?fx=-loose`. Check: `node tools/loose-check.js`.
+
+![A straw ball, a round stone in the jungle, puffballs in the swamp, a stone by the lava](frames/loose.jpg)
+
 ## The faces of the brother and the young villain (`features()` in `js/characters.js`, issue #172)
 
 They smiled through everything, because the brows and the mouth were part of the head. Now these are one mesh of their own (`features()`), and `drawFace` moves its vertices: the brows rise and tilt, the mouth bends and opens and slides along the skin. `FACES` in `js/characters.js` holds the feelings, with the names of the hero's faces. Where a face comes from, a later one over the ones before:
@@ -142,6 +156,10 @@ They smiled through everything, because the brows and the mouth were part of the
 The cost is one draw call for each of the two when he is on screen, and a write to the mesh only while the face changes (none at rest). Another friend built in code gets a face with a call to `features()` in his builder. The big ape and the dinosaur keep the face of their file; the mushroom friend has one of his own (below). Switch: `?fx=-face`, shared with the hero. Check: `node tools/friend-face-check.js`.
 
 ![Rest, joy, worry, fear, surprise, think, focus, strain, anger](frames/body/friends-faces.jpg)
+
+**The mushroom friend** (`faceOfModel`, issue #174) laughed in every scene, also in the cage: his face is one piece with his head in the file. Now the same feelings move the points of his mouth, his tongue and his eyes, in the space of the model at rest: as the smile turns over the mouth closes, unless the feeling opens it, and the tops of his eyes lean in when he worries and out when he is angry. He blinks, and his mouth moves while he speaks. At rest he is exactly the file. `face` in his `rig` (`js/models.js`) says where the mouth and the eyes are; the file is untouched, there is nothing more to draw, and the mesh is written only while the face changes or blinks.
+
+![The mushroom friend: rest, worry, fear, surprise, anger](frames/toad-faces.jpg)
 
 ## Behaviour: noticing the hero
 
@@ -158,10 +176,6 @@ Measured with the hero about 34° to the side, 3 units away (angle between the h
 **Cheering** (`Characters.cheer()`, called by the victory jingle in `index.html`, so every rescue, every friend freed and the win). The friends on screen (`c.friend`: the brother, the big ape, the dinosaur, the mushroom friend, and the rigged models) throw their arms up and hop for 2.4 seconds; the brother lifts his lantern over his head. An arm the level already holds up (the big ape under the beam) stays as the level has it, and the character the player drives does not cheer.
 
 ![Cheering: the brother, the mushroom friend, the dinosaur, the big ape](frames/cheer.jpg)
-
-**The mushroom friend** (`faceOfModel`, issue #174) laughed in every scene, also in the cage: his face is one piece with his head in the file. Now the same feelings move the points of his mouth, his tongue and his eyes, in the space of the model at rest: as the smile turns over the mouth closes, unless the feeling opens it, and the tops of his eyes lean in when he worries and out when he is angry. He blinks, and his mouth moves while he speaks. At rest he is exactly the file. `face` in his `rig` (`js/models.js`) says where the mouth and the eyes are; the file is untouched, there is nothing more to draw, and the mesh is written only while the face changes or blinks.
-
-![The mushroom friend: rest, worry, fear, surprise, anger](frames/toad-faces.jpg)
 
 **Gestures** (`Characters.gesture(obj, layers)`, issue #92; the story scenes use them, see `docs/story.md`). `[[name, k], ...]`: layers blended in order, with weights the caller computes on its own clock (`gesture(obj, name, k)` puts one; null clears them). Each gesture gives the main arm (the brother's free right arm, the right arm of the others) an angle forward, an angle out and an elbow bend, and the head a nod or a tilt: `talk` (a hand rising and moving with the words), `show` (holding out what is in the hand: the brother's lantern), `wave`, `point`, `fist` (shaken up), `up` (both arms up), `wide` (open arms), `shy` (arms in, head down), `flail` (both arms windmilling, for the friends flung into space). `cower` raises the startle guard (arms before the face) for as long as it is held. The layers go over the walk cycle and the idle (a character with a gesture is not calm), under the startle, through the same parts as before: the brother's lantern follows his hand; the big ape's and the dinosaur's arms and heads move through their skeletons; the mushroom friend's model has no skeleton, so a story turns, lifts and sways his whole body instead. `Characters.look(p, story, skip)` leaves out the character `skip` (the speaker, so he does not look at himself). Rotations only: no cost.
 
