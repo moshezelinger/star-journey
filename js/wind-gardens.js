@@ -1732,7 +1732,7 @@ const WindGardens = (() => {
         const d = Math.abs(angDiff(b.angle, Math.PI)) * 180 / Math.PI;       // ladder blade vs pointing straight down
         S.ladderOff = d;
         if (d <= TUNE.mill.stopWindowDeg) {
-          S.climbReady = true;
+          S.climbReady = true; Crew.event("open");
           ladderRungMaterial.emissiveIntensity = 1.4;
           ctx.hint("הלהב עם הסולם נעצר. התקרבו לקצה הזוהר שלו.", 6000);
           const look = worldPos(mill.hubS, 0, Math.max(2, mill.hubH - 4.5));
@@ -1741,7 +1741,7 @@ const WindGardens = (() => {
             duration: 1.25, frame: () => ({ pos: worldPos(mill.hubS - 13, -6, 7), look })
           })) ctx.Audio.gate();
         } else {
-          ctx.cue("wrong");
+          ctx.cue("wrong"); Crew.event("wrong");
           ctx.toast("זה הלהב הלא נכון!", 1600);
           ctx.hint("רק הלהב עם הסולם הזוהר מגיע ללואיג׳י.\nהבלם ישתחרר ותוכלו לנסות שוב עם הידית.", 5000);
         }
@@ -2313,7 +2313,9 @@ const WindGardens = (() => {
     worldPos, windmillView: () => worldPos(mill.hubS, 0, mill.hubH + 6), arrivalDetail, advanceMill,
     push, punchHit, aim, scripted, climbContact, objective, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, biome: () => bio,
     // the brother, found: he is part of it from here (js/crew.js)
-    crew: () => S.rescued && luigi && luigi.g.visible && env ? { foe: env.P.pos, state: "calm", freed: 2, members: [{ who: "luigi", obj: luigi.g, busy: S.hopT !== undefined && S.rescueT < S.hopT + 2.3 }] } : null,
+    // and before that, from the moment they saw each other at the mill, he follows the hero from the balcony
+    crew: () => luigi && luigi.g.visible && env && (S.rescued || (S.talks && S.talks.mill && !Drama.talking)) ? { foe: env.P.pos, state: S.climb ? "climb" : "calm", freed: S.rescued ? 2 : S.climbReady ? 1 : 0,
+      members: [{ who: "luigi", obj: luigi.g, busy: S.hopT !== undefined && S.rescueT < S.hopT + 2.3 }] } : null,
     folk: () => luigi ? [[luigi.g, 0.4, 2.2, 0.3]] : null,        // who stands in the hero's way (js/folk.js)
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),
     isLocked: () => S.locked,

@@ -17,7 +17,7 @@ const FriendView = (() => {
   // the colours behind him: the middle and the rays
   const TONES = { fear: [0x6a3cc8, 0x3a1d86], hurt: [0xff6a4a, 0xb8242a], joy: [0xffd65a, 0xf29a2c], anger: [0xff8a3a, 0xc23a1a] };
   // how much of him the picture takes in, and how high in him it looks (in parts of that)
-  const SIZE = { luigi: [1.4, 0.94], dk: [3.2, 0.56], yoshi: [1.6, 0.62], toad: [1.15, 0.58], jr: [1.55, 0.72] };
+  const SIZE = { luigi: [1.4, 0.94], dk: [3.2, 0.56], yoshi: [1.6, 0.62], toad: [1.15, 0.58], jr: [1.55, 0.72], rider: [1.4, 0.44] };      // rider: the brother sitting on the dinosaur
   let R = null, scene = null, eye = null, target = null, disc = null, over = null, flat = null, cam = null, place = null;
   let obj = null, who = "", t = -1, len = 0, calls = 0;
   const at = new V3(), up = new V3(), dir = new V3(), side = new V3(), turn = new THREE.Quaternion(), size = new THREE.Vector2();
@@ -44,6 +44,12 @@ const FriendView = (() => {
         }` }));
     disc.frustumCulled = false; over.add(disc);
   }
+  // his back is to the player: his face does not show
+  function away(o) {
+    if (!eye) return false;
+    o.getWorldPosition(at); side.set(0, 0, 1).applyQuaternion(o.getWorldQuaternion(turn));
+    return side.dot(at.sub(eye.position).normalize()) > 0.3;
+  }
   // the player already sees him well: in the picture, and at least a fifth of its height
   function seen(o, name) {
     if (!eye) return false;
@@ -51,17 +57,19 @@ const FriendView = (() => {
     at.project(eye);
     return tall > 0.2 && at.z < 1 && Math.abs(at.x) < 0.85 && Math.abs(at.y) < 0.9;
   }
-  // show(friend, his name, the tone, for how long); facing: the point he looks at
-  function show(o, name, tone, secs, facing) {
+  // show(friend, his name, the tone, for how long); facing: the point he looks at; more: { scale (how big
+  // the level made him), up (the way up, for one who hangs on something else than the star), size (another line of SIZE) }
+  let big = 1, upward = null, fit = "";
+  function show(o, name, tone, secs, facing, more) {
     if (!FX.friendView || !R || !o) return false;
     if (!target) make();
     if (obj && obj !== o) obj.traverse(m => m.layers.disable(LAYER));
-    obj = o; who = name; t = 0; len = secs;
+    obj = o; who = name; t = 0; len = secs; big = more && more.scale || 1; upward = more && more.up || null; fit = more && more.size || name;
     const T = TONES[tone] || TONES.fear;
     disc.material.uniforms.a.value.setHex(T[0]); disc.material.uniforms.b.value.setHex(T[1]);
     o.traverse(m => m.layers.enable(LAYER));
     scene.traverse(m => { if (m.isLight) m.layers.enable(LAYER); });
-    o.getWorldPosition(at); dir.copy(facing).sub(at);
+    o.getWorldPosition(at); if (facing) dir.copy(facing).sub(at); else dir.set(0, 0, 1).applyQuaternion(o.getWorldQuaternion(turn));      // no point: straight at his face
     aim();
     return true;
   }
@@ -69,10 +77,10 @@ const FriendView = (() => {
   // and turns after him
   function aim(dt) {
     if (dt) dir.lerp(side.set(0, 0, 1).applyQuaternion(obj.getWorldQuaternion(turn)), Math.min(1, dt * 3)).normalize();
-    obj.getWorldPosition(at); up.copy(at).sub(obj.parent.getWorldPosition(side)).normalize();
+    obj.getWorldPosition(at); if (upward) up.copy(upward); else up.copy(at).sub(obj.parent.getWorldPosition(side)).normalize();
     dir.addScaledVector(up, -dir.dot(up)).normalize();
     side.crossVectors(up, dir);
-    const [h, look] = SIZE[who] || SIZE.luigi;
+    const look = (SIZE[fit] || SIZE.luigi)[1], h = (SIZE[fit] || SIZE.luigi)[0] * big;
     cam.up.copy(up);
     cam.position.copy(at).addScaledVector(dir, h * 1.75).addScaledVector(side, h * 0.55).addScaledVector(up, h * (look + 0.1));
     cam.lookAt(side.copy(at).addScaledVector(up, h * look));
@@ -99,5 +107,5 @@ const FriendView = (() => {
     R.autoClear = false; R.render(over, flat); calls += R.info.render.calls;
     R.autoClear = auto; R.shadowMap.autoUpdate = shade;
   }
-  return { init, show, seen, hide, render, get on() { return t >= 0 ? who : null; }, get calls() { return calls; }, box: () => place(), get obj() { return obj; } };
+  return { init, show, seen, away, hide, render, get on() { return t >= 0 ? who : null; }, get calls() { return calls; }, box: () => place(), get obj() { return obj; } };
 })();

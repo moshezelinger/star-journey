@@ -100,6 +100,8 @@ const Crew = (() => {
     aim:     { threat: 0.6, say: { luigi: ["shield", "point", "clutch"], dk: ["roar", "fists", "slam"], yoshi: ["startle", "shield", "warn"], toad: ["duck", "shield", "turn"] } },
     rain:    { threat: 0.8, say: { luigi: ["lookup", "warn", "duck"], dk: ["lookup", "roar", "fists"], yoshi: ["lookup", "duck", "startle"], toad: ["duck", "lookup", "turn"] } },
     fissure: { threat: 0.8, say: { luigi: ["dance", "warn", "point"], dk: ["slam", "dance", "fists"], yoshi: ["dance", "startle", "warn"], toad: ["dance", "startle", "duck"] } },
+    // the hero climbs the ladder on the windmill's blade to him (star 1)
+    climb:   { threat: 0.5, say: { luigi: ["warn", "clutch", "reach"], dk: ["reach", "rattle", "warn"], yoshi: ["warn", "reach", "startle"], toad: ["warn", "clutch", "startle"] } },
     roar:    { threat: 0.7, say: { luigi: ["duck", "clutch", "shield"], dk: ["roar", "rattle", "fists"], yoshi: ["startle", "clutch", "duck"], toad: ["turn", "duck", "startle"] } }
   };
   // What happened: fear and hope it brings at once, how it weighs against what they are doing, and
@@ -112,6 +114,7 @@ const Crew = (() => {
     open:  { fear: -0.1, hope: 0.1,   rank: 2, say: { luigi: ["urge", "jab", "pump"], dk: ["jab", "urge", "pound"], yoshi: ["urge", "jab", "hooray"], toad: ["urge", "hooray", "jab"] } },
     freed: { fear: -0.3, hope: 0.35,  rank: 4, own: ["hooray"], say: { luigi: ["clap", "hooray", "pump"], dk: ["pound", "hooray", "clap"], yoshi: ["spin", "hooray", "clap"], toad: ["hooray", "spin", "clap"] } },
     beat:  { fear: -0.5, hope: 0.4,   rank: 4, say: { luigi: ["hooray", "pump", "relief"], dk: ["pound", "pump", "hooray"], yoshi: ["spin", "hooray", "pump"], toad: ["hooray", "relief", "clap"] } },   // a smaller enemy is down
+    wrong: { fear: 0.12, hope: -0.15, rank: 2, say: { luigi: ["palm", "droop", "warn"], dk: ["palm", "slam", "droop"], yoshi: ["droop", "palm", "warn"], toad: ["droop", "palm", "turn"] } },   // a try that failed at a puzzle
     won:   { fear: -1,   hope: 1,     rank: 5, say: { luigi: ["hooray", "pump", "clap"], dk: ["pound", "hooray", "roar"], yoshi: ["spin", "hooray", "clap"], toad: ["hooray", "spin", "clap"] } },
     jolt:  { fear: 0.12, hope: 0,     rank: 3, own: ["bounced"], say: {} },
     five:  { fear: -0.25, hope: 0.3,  rank: 5, own: ["five"], say: {} },
@@ -124,18 +127,29 @@ const Crew = (() => {
     stung: { fear: 0.45, hope: -0.3,  rank: 5, own: ["thrown"], say: {} },
     stand: { fear: 0,    hope: 0.1,   rank: 3, own: ["brace"], say: {} }
   };
+  // The one the player moves himself (self, star 3: the brother and the dinosaur under him): what
+  // happens happens to him, so he does not reach out to the hero. Only his arms, his head and his face
+  // answer; where he stands and how he turns stay with the player.
+  const SELF = {
+    tell:  { luigi: ["shield", "clutch", "warn"], yoshi: ["shield", "startle", "clutch"] },
+    hurt:  { luigi: ["startle", "palm", "wince"], yoshi: ["startle", "droop", "wince"] },
+    fall:  { luigi: ["palm", "droop", "startle"], yoshi: ["droop", "wince", "startle"] },
+    safe:  { luigi: ["relief", "pump", "clap"], yoshi: ["hooray", "pump", "relief"] },
+    open:  { luigi: ["urge", "jab", "pump"], yoshi: ["jab", "hooray", "pump"] }
+  };
+  const SELF_SAFE = 8;                   // seconds between two sighs of relief of his
 
   // The close-up (js/friend-view.js): one friend's face when something big happens and the player
   // cannot see him well: far, or out of the picture. For each: the colour of the feeling, how long,
   // and how long since the last one. A villain's wind-up shows only the first time he does it.
-  const CLOSE = { hurt: ["hurt", 1.9, 4], crack: ["joy", 1.7, 2.5], open: ["joy", 1.4, 6], stung: ["joy", 1.5, 3], safe: ["joy", 1.4, 14], tell: ["fear", 1.6, 3] };
+  const CLOSE = { hurt: ["hurt", 1.9, 4], crack: ["joy", 1.7, 2.5], open: ["joy", 1.4, 6], stung: ["joy", 1.5, 3], beat: ["joy", 1.4, 6], safe: ["joy", 1.4, 14], wrong: ["fear", 1.5, 3], tell: ["fear", 1.6, 3] };
   let shownAt = -99, shownTells = {}, close = null;
   const states = new Map();             // obj -> what he feels and does
   let state = null, stateT = 0, hurtSince = false, waveWas = 0, log = [], time = 0;
 
   function enter(m) {
     const n = NATURE[m.who] || NATURE.luigi;
-    const s = { who: m.who, obj: m.obj, n, fear: n.base, hope: 0.25, move: null, t: 0, rank: 0, queue: [], last: {}, yaw: 0, visited: -99,
+    const s = { who: m.who, obj: m.obj, self: !!m.self, n, fear: n.base, hope: 0.25, move: null, t: 0, rank: 0, queue: [], last: {}, yaw: 0, visited: -99, sighed: -99, run: 0,
       base: { p: new V3(), q: new THREE.Quaternion(), s: m.obj.scale.clone() }, put: { p: new V3(NaN), q: new THREE.Quaternion(), on: false }, eye: new V3(), eyeFor: "", afraid: 0, eager: 0, k: 0, seed: states.size * 1.7,
       act: { layers: [], gaze: new V3(), gazeK: 0, face: null, faceK: 0, gait: { afraid: 0, eager: 0 } } };
     states.set(m.obj, s);
@@ -165,7 +179,8 @@ const Crew = (() => {
     for (const s of states.values()) {
       const mine = s.who === who;
       if (E.own === true || !Object.keys(E.say).length) { if (!mine) continue; }
-      const list = mine && Array.isArray(E.own) ? E.own : E.say[s.who];
+      const list = mine && Array.isArray(E.own) ? E.own : (s.self && SELF[name] || E.say)[s.who];
+      if (s.self && name === "safe") { if (time - s.sighed < SELF_SAFE) continue; s.sighed = time; }
       if (list) tell(s, name, list, E.rank, E, mine && Array.isArray(E.own) ? 0 : undefined);
     }
   }
@@ -196,7 +211,10 @@ const Crew = (() => {
     // the villain changed what he is doing
     if (stage.state !== state) {
       const was = TELLS[state], now = TELLS[stage.state];
-      if (now && now.say) { closeUp("tell", null, stage.state); hurtSince = false; for (const s of states.values()) tell(s, "tell:" + stage.state, now.say[s.who] || now.say.luigi, 1); }
+      if (now && now.say) { closeUp("tell", null, stage.state); hurtSince = false; for (const s of states.values()) {
+        const list = s.self ? SELF.tell[s.who] : now.say[s.who] || (!s.n.rival && now.say.luigi);
+        if (list) tell(s, "tell:" + stage.state, list, 1);
+      } }
       else if (!now && was && !hurtSince && state !== "roar" && stage.state !== "dazed") event("safe");
       if (stage.open && !now) event("open");
       state = stage.state; stateT = 0;
@@ -205,7 +223,7 @@ const Crew = (() => {
     const threat = TELLS[state] ? TELLS[state].threat : 0;
 
     for (const m of stage.members) {
-      const s = states.get(m.obj), n = s.n, o = m.obj;
+      const s = states.get(m.obj), n = s.n, o = m.obj, foe = m.foe || stage.foe;
       takeBack(s);
       s.base.p.copy(o.position); s.base.q.copy(o.quaternion);
 
@@ -213,7 +231,7 @@ const Crew = (() => {
       if (stage.wave) { const d = stage.waveAt(m); const lead = m.caged ? 0 : 0.26 * (stage.wave.speed || 0); if (waveWas + lead < d && stage.wave.r + lead >= d) event(m.caged ? "jolt" : "leap", m.who); }
       const near = _to.copy(P.pos).sub(o.getWorldPosition(_up)).length();
       if (m.caged && m.cracked && near < 4 && P.charge > 0.12) { if (s.move !== "brace" && !s.queue.some(q => q.name === "stand")) event("stand", m.who); }
-      else if (!m.busy && !n.rival && near < 4.6 && threat < 0.3 && time - s.visited > 9 && !paused) { s.visited = time; event("visit", m.who); Mates.lookAt(o, 1.8); }
+      else if (!m.busy && !m.self && !n.rival && near < 4.6 && threat < 0.3 && time - s.visited > 9 && !paused) { s.visited = time; event("visit", m.who); Mates.lookAt(o, 1.8); }
 
       // what he feels: it moves toward what the moment is worth
       const hearts = clamp((3 - P.health) / 2, 0, 1);
@@ -254,12 +272,25 @@ const Crew = (() => {
       // with a glance at the villain now and then
       let eye = M && M.eye || (M && EVENTS[s.why] && s.why !== "crack" && s.why !== "freed" ? "hero" : threat > 0.3 ? "foe" : sin(time * 0.7 + s.seed) > 0.72 ? "foe" : "hero");
       if (eye === "sky") { _sky.copy(P.pos).addScaledVector(P.up, 9 - 5 * smooth(0.6, 1.3, s.t)); s.eye.copy(_sky); }
-      else if (eye === "ground") s.eye.copy(stage.foe).add(P.pos).multiplyScalar(0.5).addScaledVector(P.up, -1.5);
-      else s.eye.copy(eye === "foe" ? stage.foe : P.pos).addScaledVector(P.up, eye === "foe" ? 0 : 1);
+      else if (eye === "ground") s.eye.copy(foe).add(P.pos).multiplyScalar(0.5).addScaledVector(P.up, -1.5);
+      else s.eye.copy(eye === "foe" ? foe : P.pos).addScaledVector(P.up, eye === "foe" ? 0 : 1);
       s.eyeFor = eye;
+      const A = s.act;
+      if (m.self) {                                                            // the player's own: a gesture over his walk, less of it while he runs
+        s.run += ((m.speed || 0) / 6 - s.run) * Math.min(1, dt * 6);
+        const still = 1 - 0.75 * clamp(s.run, 0, 1), free = m.hands === false ? 0 : 1;
+        A.layers.length = 0;
+        if (s.afraid > 0.01) A.layers.push({ name: n.afraid, k: s.afraid * 0.7 * still * free });
+        if (s.from && MOVES[s.from.move].arms) A.layers.push({ name: MOVES[s.from.move].arms, k: s.from.k * free, t: s.from.t });
+        if (M && M.arms) A.layers.push({ name: M.arms, k: s.k * free, t: s.t });
+        A.gazeK = 0; A.gait.afraid = 0.6 * s.afraid; A.gait.eager = 0.6 * s.eager;
+        A.face = M ? M.face : s.afraid > 0.3 ? "worry" : s.eager > 0.3 ? "joy" : null;
+        A.faceK = M ? s.k : Math.max(s.afraid, s.eager * 0.7);
+        Characters.act(o, A);
+        continue;
+      }
 
       // the body turns after the eyes, unless he is walking or at his work
-      const A = s.act;
       o.parent.updateWorldMatrix(true, false);
       _to.copy(s.eye); o.parent.worldToLocal(_to).sub(s.base.p).applyQuaternion(_q.copy(s.base.q).invert());
       let turn = m.busy ? 0 : Math.atan2(_to.x, _to.z);
@@ -308,14 +339,15 @@ const Crew = (() => {
     if (tell) { if (shownTells[tell]) return; shownTells[tell] = true; }
     close = { name, who, at: time + (name === "crack" ? 0.05 : 0.3), tone: C[0], s: C[1] };
   }
-  const _c1 = new V3();
+  const _c1 = new V3(), foeOf = (stage, s) => { const m = stage.members.find(x => x.obj === s.obj); return m && m.foe || stage.foe; };
   function openClose(P, stage) {
     // whoever it happened to, else the brother (he has a face that moves) or another one by turns
-    const all = [...states.values()], mine = all.find(s => s.who === close.who), by = all.filter(s => !FriendView.seen(s.obj, s.who));      // one the player does not already see well
+    const all = [...states.values()], mine = all.find(s => s.who === close.who), by = all.filter(s => !(s.n.rival && close.name !== "hurt" && close.name !== "stung") && (s.self ? FriendView.away(s.obj) : !FriendView.seen(s.obj, s.who)));      // one the player does not already see well; his own character runs with his back to him
     const s = mine || (Math.random() < 0.5 && by.find(s => s.who === "luigi")) || by[Math.floor(Math.random() * by.length)];
-    if (!s || (mine && FriendView.seen(s.obj, s.who))) return;
+    if (!s || (mine && !s.self && FriendView.seen(s.obj, s.who))) return;
     const tone = s.move && MOVES[s.move].face === "anger" ? "anger" : close.tone;
-    if (FriendView.show(s.obj, s.who, tone, close.s, close.name === "tell" ? stage.foe : _c1.copy(P.pos))) shownAt = time;
+    if (FriendView.show(s.obj, s.who, tone, close.s, s.self ? null : close.name === "tell" ? foeOf(stage, s) : _c1.copy(P.pos),
+      { scale: s.base.s.y, up: s.self ? P.up : null, size: (stage.members.find(x => x.obj === s.obj) || s).view })) shownAt = time;
   }
   function clear() { for (const s of [...states.values()]) leave(s); state = null; waveWas = 0; hurtSince = false; close = null; shownTells = {}; FriendView.hide(); Mates.clear(); }
 

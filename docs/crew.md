@@ -58,13 +58,16 @@ Cost: no meshes. With all four at the hero's side and Bowser in the picture, 71 
 | Star | Who | What the player sees |
 |---|---|---|
 | 1 | the brother | Found on the balcony, he runs to the hero, their hands meet, and only then he jumps down to the cart (`updateRescue` in `js/wind-gardens.js`). |
+| 1 | the brother on the balcony | From the moment they saw each other at the mill until the hero reaches him: he waves when the hero comes to a quiet stop below, is sorry when the wrong blade comes to rest (`wrong`), calls him when the ladder does (`open`), and worries while he climbs (`climb`). |
 | 2 | the brother | The wall open, he no longer runs past the beetle: he stands beside the hero, warns him when it scrapes the ground, runs out of its line, calls him to strike when it is stuck, and claps hands when it is down. Then he runs ahead to the switch (`fightBeetle` in `js/basalt-mines.js`). If the hero goes on without a fight, so does he. At the launch pad he and the big ape shrink from the young villain's brush. |
 | 3 | the mushroom friend | He gets off the raft and stays through the fight (`toadInFight` in `js/ink-swamp.js`): away from each charge, a hand on the riders after a wound (`seat`), a cheer for every mushroom. |
+| 3 | the brother and the dinosaur the player moves | From the landing on: they shrink when the squid puffs up, when a plant bends and when the painted hero winds up, start when they are hurt, are glad when the squid or a plant is swallowed and when the mushroom friend is free, and sorry at a painted hut. Until the brother mounts him, the dinosaur waits and greets him. |
+| 4 | the four friends at the landing | They watch from the rim: afraid when the young villain swings his brush and while his paint rolls, relieved when it rolled past, sorry when it hits the hero, glad when it flies back at him. |
 | 4 | the young villain | On the slope and on his pillar he is the hero's rival (`rival` in `NATURE`): what is bad for the hero is good for him. He laughs when the hero is hurt, stamps when his paint rolls past (`missed`), is thrown when it comes back at him or when he is punched (`stung`), and is more afraid after each blow (`pain`). |
 
 ![The brother, the mushroom friend and the young villain, star by star](frames/crew-stars-fight.jpg)
 
-Check: `node tools/crew-stars-check.js` (all four stars in less than a minute; add numbers to run some of them; `--sheet <label>` writes the picture above).
+Check: `node tools/crew-stars-check.js` (all four stars in a minute and a half; add numbers to run some of them; `--sheet <label>` writes the picture above).
 
 ## Adding it to a level
 
@@ -74,6 +77,12 @@ The level returns who is there from `crew(P)`, read every frame, or `null` when 
 { foe: V3, state: "snort", freed: 2, open: false, wave: { r }, waveAt: m => distance,
   members: [{ who, obj, caged, cracked, busy }] }
 ```
+
+A member may also have:
+
+- `foe`: an opponent of his own. On star 4 the friends look at the young villain while he looks at the hero.
+- `self`: a character the player moves himself (star 3). His feelings show only on his arms, his head and his face (`SELF` in `js/crew.js` lists the moves that make sense for him); his body stays where the player put it. `speed` lowers his stance while he runs, and `hands: false` frees his arms for a punch or the tongue. The close-up shows him when his back is to the player.
+- `view`: another line of `SIZE` in `js/friend-view.js`, for one who sits.
 
 `state` is a key of `Crew.TELLS`, or anything else for a quiet moment. `busy` is a friend on his way or at his work. For things only the level knows it calls `Crew.event(name, who)`; `hurt` and `fall` come from `index.html` on every star.
 
