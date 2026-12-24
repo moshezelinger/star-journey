@@ -1,6 +1,6 @@
 # Brief for the next session: star 1 only (Wind Gardens)
 
-Scope: only the first star. Do not start stars 2 to 4. Characters, their names and the current models stay as they are; do not replace or rename them. Read first: `README.md`, `docs/wind-gardens.md`, `docs/shared-foundation.md`, and the open issues #1, #3, #4, #5, #6, #8. Branch: continue on `claude/stoic-johnson-3vt03y`. No merge to `main` without play-testing and approval from Moshe.
+Scope: only the first star. Do not start stars 2 to 4. Characters, their names and the current models stay as they are; do not replace or rename them. Read first: `README.md`, `docs/wind-gardens.md`, `docs/shared-foundation.md`, and the open issues #1, #3, #4, #5, #6, #8. Branch: continue on `claude/stoic-johnson-3vt03y`. Merging follows the rule in `CLAUDE.md` (automatic once the checks pass).
 
 Working rules (unchanged): register in issue #1 before starting. After each finished subtask write one follow-up record on the relevant issue (done | branch and commit | what was tested and on what | what remains | first next step | exit condition). Tick a checkbox only with evidence, and keep "implemented", "integrated" and "tested on a device" separate. When the fixes below are done, continue through the open issues (#3, #4, #5, #6, #8) in that order and update each one.
 
