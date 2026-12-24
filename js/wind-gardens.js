@@ -880,9 +880,13 @@ const WindGardens = (() => {
     const leaf = Grain.surface(H.mat(0x8fb898, { roughness: 1 }), "foliage");
     for (let i = 0; i < 12; i++) {
       const g = new THREE.Group();
-      const r = 5 + rand() * 9;
+      const r = 5 + rand() * 9, spots = [];
       // Keep the random stream unchanged: all chips and strata are deterministic.
       // Four rings break up the straight cone silhouette without extra meshes.
+      if (FX.buildings) {                                    // js/buildings.js; the dice below are thrown as before
+        g.add(Buildings.island(r, 211 + i * 7));
+        for (let k = 0; k < 9; k++) spots.push(rand());
+      } else {
       const geo = new THREE.ConeGeometry(r, r * 1.6, 12, 4).toNonIndexed();
       const pos = geo.attributes.position, colors = new Float32Array(pos.count * 3);
       for (let v = 0; v < pos.count; v++) {
@@ -898,6 +902,7 @@ const WindGardens = (() => {
       add(g, new THREE.Mesh(geo, rock), 0, -r * 0.8, 0).rotation.x = Math.PI;
       add(g, new THREE.Mesh(new THREE.CylinderGeometry(r * 1.02, r, 1.2, 12), top), 0, 0.6, 0);
       for (let k = 0; k < 3; k++) add(g, new THREE.Mesh(new THREE.IcosahedronGeometry(1.4 + rand() * 1.4, 0), leaf), (rand() - 0.5) * r, 2.2, (rand() - 0.5) * r);
+      }
       g.rotation.y = rand() * 6;
       const s = -40 + rand() * 300, l = (rand() < 0.5 ? -1 : 1) * (70 + rand() * 90);
       const holder = new THREE.Group(); holder.add(g);
@@ -1169,6 +1174,7 @@ const WindGardens = (() => {
         group.add(put(rail, (a + b) / 2, p.l + side * (bridgeHalf + 0.05), plankTop + 1.35));
       }
     }
+    if (FX.buildings) group.add(Buildings.windBridge({ planks, half: bridgeHalf, top: plankTop, pos: localPos }));
     if (stripeIndices.length) {
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute("position", new THREE.Float32BufferAttribute(stripePositions, 3));
@@ -1233,6 +1239,7 @@ const WindGardens = (() => {
       roof.position.y = TH + 0.9 + 3.4; roof.rotation.y = ROT; towerG.add(roof);
       add(towerG, cyl(0.12, 0.12, 2.2, 6, 0x5a3a22), 0, TH + 0.9 + 6.8 + 0.9, 0);
       add(towerG, new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), H.mat(0xf2c24a, { emissive: 0x8a5a10, emissiveIntensity: 0.3, roughness: 0.4 })), 0, TH + 0.9 + 6.8 + 2.1, 0);
+      if (FX.buildings) towerG.add(Buildings.windmill({ TR, TH, rAt, OCT, ROT }));
     } else {
       tower = cyl(TR - 1.4, TR, TH, 14, 0xf0e2c0);
       tower.position.y = TH / 2; towerG.add(tower);

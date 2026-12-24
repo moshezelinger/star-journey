@@ -285,6 +285,55 @@ const InkSwamp = (() => {
 
   // the paint (and water) surfaces: one curved sheet per pool, slightly below the banks
   const surfaces = [];
+  // Slow waves, darker and lighter swirls, and a bright rim where the paint laps at the bank. All of it is
+  // worked out in the shader from the spot on the star, so it costs no triangles and never repeats in tiles.
+  const liquidTime = { value: 0 };
+  function liquid(m, water) {
+    m.onBeforeCompile = sh => {
+      sh.uniforms.liquidTime = liquidTime;
+      sh.vertexShader = sh.vertexShader
+        .replace("#include <common>", "#include <common>\nattribute vec3 aFlow;\nvarying vec3 vFlow;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvFlow = aFlow;");
+      sh.fragmentShader = sh.fragmentShader
+        .replace("#include <common>", `#include <common>
+          uniform float liquidTime;
+          varying vec3 vFlow;
+          // the height of the surface in x, its slope along and across the route in yz
+          vec3 liquidWave(vec2 p, float t) {
+            vec2 bend = vec2(sin(p.y * 0.31 + t * 0.17), sin(p.x * 0.27 - t * 0.13)) * 1.7;
+            vec3 w = vec3(0.0);
+            vec2 d; float a;
+            d = vec2(0.62, 0.41); a = dot(p + bend, d) + t * 0.8; w += vec3(sin(a), d * cos(a)) * 0.42;
+            d = vec2(-0.53, 0.87); a = dot(p + bend.yx, d) - t * 0.65; w += vec3(sin(a), d * cos(a)) * 0.3;
+            d = vec2(1.9, 0.7); a = dot(p + bend * 0.6, d) - t * 1.1; w += vec3(sin(a), d * cos(a)) * 0.14;
+            d = vec2(-1.1, 2.3); a = dot(p + bend.yx * 0.6, d) + t * 1.3; w += vec3(sin(a), d * cos(a)) * 0.12;
+            return w;
+          }`)
+        .replace("#include <color_fragment>", `#include <color_fragment>
+          float liquidNear = 1.0 - smoothstep(0.35, 1.6, length(fwidth(vFlow.xy)));
+          vec3 liquidW = liquidWave(vFlow.xy, liquidTime);
+          float liquidSwirl = sin(dot(vFlow.xy, vec2(0.21, 0.13)) + 2.3 * sin(vFlow.y * 0.16 + liquidTime * 0.05) + 1.9 * sin(vFlow.x * 0.33 - liquidTime * 0.07));
+          float liquidEdge = vFlow.z + 0.22 * liquidW.x + 0.1 * sin(liquidTime * 0.9 + vFlow.y * 0.5) + 0.08 * sin(vFlow.y * 3.1 + 2.0 * sin(vFlow.y * 0.9));
+          float liquidFoam = (1.0 - smoothstep(0.32, 0.4, liquidEdge)) + 0.5 * smoothstep(0.72, 0.8, liquidEdge) * (1.0 - smoothstep(0.86, 0.96, liquidEdge)) * liquidNear;
+          liquidFoam = clamp(liquidFoam, 0.0, 1.0);
+          float liquidShade = clamp(0.8 + 0.3 * liquidW.x * liquidNear + 0.24 * liquidSwirl, 0.45, 1.3);
+          float liquidCrest = smoothstep(0.42, 0.85, liquidW.x) * liquidNear;
+          diffuseColor.rgb = diffuseColor.rgb * liquidShade + liquidCrest * ${water ? "vec3(0.1, 0.14, 0.16)" : "(diffuse * 0.12 + vec3(0.07))"};
+          diffuseColor.rgb = mix(diffuseColor.rgb, ${water ? "vec3(0.93, 0.98, 1.0)" : "min(diffuse * 0.75 + vec3(0.42), vec3(1.0))"}, liquidFoam * ${water ? "0.8" : "0.62"});`)
+        .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+          {
+            vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition);
+            vec2 dh = vec2(dot(liquidW.yz, dFdx(vFlow.xy)), dot(liquidW.yz, dFdy(vFlow.xy))) * ${water ? "0.3" : "0.42"} * liquidNear;
+            vec3 r1 = cross(py, normal), r2 = cross(normal, px);
+            float det = dot(px, r1) * (gl_FrontFacing ? 1.0 : -1.0);
+            normal = normalize(abs(det) * normal - sign(det) * (dh.x * r1 + dh.y * r2));
+          }`)
+        .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+          totalEmissiveRadiance *= liquidShade;
+          totalEmissiveRadiance += ${water ? "vec3(0.62, 0.78, 0.9)" : "(diffuse * 0.5 + vec3(0.3))"} * pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.0) * ${water ? "0.3" : "0.14"};`);
+    };
+    m.customProgramCacheKey = () => "liquid" + (water ? "W" : "P");
+  }
   function sheet(s0, s1, l0, l1, h, color, opts) {
     const ds = 1, dl = l1 - l0 > 120 ? 4 : 2, cols = Math.max(2, Math.ceil((s1 - s0) / ds) + 1), rows = Math.max(2, Math.ceil((l1 - l0) / dl) + 1);
     const pos = [], idx = [];
@@ -294,6 +343,12 @@ const InkSwamp = (() => {
     const nrm = g.attributes.normal;
     if (nrm.getX(0) * pos[0] + nrm.getY(0) * pos[1] + nrm.getZ(0) * pos[2] < 0) { for (let k = 0; k < idx.length; k += 3) { const t = idx[k + 1]; idx[k + 1] = idx[k + 2]; idx[k + 2] = t; } g.setIndex(idx); g.computeVertexNormals(); }
     const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.25, metalness: 0.1, emissive: color, emissiveIntensity: 0.25 }, opts || {})));
+    if (FX.liquid) {
+      const at = [], side = l1 - l0 < 60;                     // where the vertex lies, and how far the bank is (a sheet ends in its banks)
+      for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) { const s = s0 + (s1 - s0) * i / (cols - 1), l = l0 + (l1 - l0) * j / (rows - 1); at.push(s, l, Math.min(s - s0, s1 - s, side ? Math.min(l - l0, l1 - l) : 1e3)); }
+      g.setAttribute("aFlow", new THREE.Float32BufferAttribute(at, 3));
+      liquid(m.material, !!(opts && opts.transparent));
+    }
     m.userData.noCast = true;
     group.add(H.cells.ground(m));
     return m;
@@ -510,15 +565,19 @@ const InkSwamp = (() => {
     // hollow roots: arches of dark wood with coins tucked behind them
     for (const r of LAYOUT.roots) {
       const g = new THREE.Group();
-      add(g, box(2.4, 2.6, 3.2, 0x4a3828), 0, 1.3, 0);
-      add(g, box(1.6, 1.4, 3.3, 0x1a120c), 0, 0.7, 0);
+      if (FX.buildings) g.add(Buildings.hollowRoot(Math.round(r.s * 7)));
+      else {
+        add(g, box(2.4, 2.6, 3.2, 0x4a3828), 0, 1.3, 0);
+        add(g, box(1.6, 1.4, 3.3, 0x1a120c), 0, 0.7, 0);
+      }
       group.add(put(g, r.s, r.l, terrainH(r.s, r.l) - 0.1));
     }
     // stepping stones
-    S.stoneMeshes = LAYOUT.stones.map(st => {
+    S.stoneMeshes = LAYOUT.stones.map((st, i) => {
       const g = new THREE.Group();
       const top = add(g, new THREE.Mesh(kitGeometry("stone", () => new THREE.CylinderGeometry(1.7, 1.9, 1.4, 9)), kitMaterial(0x6a6470)), 0, -0.4, 0);
-      const ink = add(g, new THREE.Mesh(new THREE.CircleGeometry(1.8, 16), new THREE.MeshBasicMaterial({ color: 0x0a0814, transparent: true, opacity: 0 })), 0, 0.32, 0);
+      if (FX.buildings) { top.geometry = Buildings.steppingStone(31 + i * 12).geometry.translate(0, 0.4, 0); top.material = Buildings.material("stone"); }
+      const ink = add(g, new THREE.Mesh(new THREE.CircleGeometry(FX.buildings ? 1.6 : 1.8, 16), new THREE.MeshBasicMaterial({ color: 0x0a0814, transparent: true, opacity: 0 })), 0, 0.32, 0);
       ink.rotation.x = -Math.PI / 2;
       group.add(put(g, st.s, st.l, 0));
       return { g, top, ink };
@@ -527,6 +586,7 @@ const InkSwamp = (() => {
     const br = new THREE.Group();
     const bd = LAYOUT.bridge, len = bd.l1 - bd.l0;
     for (let k = 0; k < 8; k++) add(br, box(2.4, 0.25, len / 8 - 0.1, 0x8a6a40), 0, 0.2, -len / 2 + (k + 0.5) * len / 8);
+    if (FX.buildings) br.add(Buildings.plankWay({ len, half: 1.2, y: 0.32, seed: 71 }));
     br.rotation.y = 0;
     const brh = new THREE.Group(); brh.add(br); br.rotation.y = Math.PI / 2;
     group.add(put(brh, bd.s, (bd.l0 + bd.l1) / 2, 0));
@@ -535,7 +595,8 @@ const InkSwamp = (() => {
     S.huts = LAYOUT.huts.map((h, i) => {
       const g = new THREE.Group();
       add(g, cyl(2.5, 2.9, 14, 10, 0x4a3828), 0, 7, 0);
-      const face = new THREE.Group(); face.position.set(0, 0, 2.55); g.add(face);
+      const face = new THREE.Group(); face.position.set(0, 0, FX.buildings ? 2.86 : 2.55); g.add(face);
+      if (FX.buildings) { const B = Buildings.maker(300 + i * 13); B.into(new THREE.Matrix4().makeTranslation(0, 0, 2.86), () => Buildings.hutFront(B)); Buildings.trunk({ B, r0: 2.9, r1: 2.5, h: 14, front: Math.PI / 2, wide: 0.72, seed: 300 + i }); g.add(B.mesh("bark", "hut detail")); }
       add(face, box(3.2, 2.6, 0.1, 0xc89a5a), 0, 2.3, 0);
       add(face, box(1.0, 1.6, 0.12, 0x5a3a22), 0, 1.6, 0.02);
       const roof = add(face, new THREE.Mesh(new THREE.ConeGeometry(2.4, 1.4, 4), Grain.surface(H.mat(0xa04030), "masonry")), 0, 4.2, -0.6); roof.rotation.y = Math.PI / 4;
@@ -569,7 +630,7 @@ const InkSwamp = (() => {
       S.bedShrooms.push({ g, s, l, t: 0, taken: false });
     }
     // the trunks in the arena
-    S.trunkMeshes = LAYOUT.trunks.map(t => { const g = new THREE.Group(); add(g, cyl(1.4, 1.8, 12, 10, 0x4a3828), 0, 6, 0); group.add(put(g, t.s, t.l, terrainH(t.s, t.l) - 0.2)); colliders.push(g); return g; });
+    S.trunkMeshes = LAYOUT.trunks.map(t => { const g = new THREE.Group(); add(g, cyl(1.4, 1.8, 12, 10, 0x4a3828), 0, 6, 0); if (FX.buildings) g.add(Buildings.trunk({ r0: 1.8, r1: 1.4, h: 12, ribs: 11, root: 0.7, seed: Math.round(t.s) })); group.add(put(g, t.s, t.l, terrainH(t.s, t.l) - 0.2)); colliders.push(g); return g; });
   }
 
   function buildFerry() {
@@ -607,6 +668,7 @@ const InkSwamp = (() => {
     for (const s of [near, far]) {
       const dock = new THREE.Group();
       add(dock, box(2 * dockHalfWidth, 0.3, dockLength, 0x7a5a36), 0, dockY - 0.15, 0);
+      if (FX.buildings) dock.add(Buildings.plankWay({ len: dockLength, half: dockHalfWidth, y: dockY, seed: Math.round(s) }));
       group.add(put(dock, s, fe.l, 0));
       addSolid({ s0: s - dockLength / 2, s1: s + dockLength / 2,
         l0: fe.l - dockHalfWidth, l1: fe.l + dockHalfWidth, bottom: -0.15, top: dockY });
@@ -1477,7 +1539,7 @@ const InkSwamp = (() => {
   function updateNight() {
     const night = (GameShared.sky && GameShared.sky.night) || 0;
     if (glowMat) glowMat.emissiveIntensity = 0.45 + 1.1 * night;
-    floraGlow.value = 0.3 + 0.9 * night; floraTime.value = S.t;
+    floraGlow.value = 0.3 + 0.9 * night; floraTime.value = liquidTime.value = S.t;
     if (S.reflection) S.reflection.material.opacity = 0.4 + 0.25 * Math.sin(S.t * 2) + 0.2 * night;
   }
 
@@ -1615,6 +1677,7 @@ const InkSwamp = (() => {
   function attach(e) { env = e; reset(); }
 
   return {
+    cells: { near: 17 },                       // the haze hides what a detailed tree adds further off
     configure, landH: dir => { const c = coordsOf(dir); return land.height(dir, c.s, c.l); }, shapeGround, smoothGround, wantsSmooth, exitDir, build, biome: () => bio, attach, reset, arrival, update, query, surfaceAt, drift, constrain,
     punchHit, aim, scripted() {}, objective, hudText, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, dayAxis,
     avatar, abilities, fogDensity,

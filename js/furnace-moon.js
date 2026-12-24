@@ -335,7 +335,29 @@ const FurnaceMoon = (() => {
     return new THREE.ShaderMaterial({
       uniforms: { time: { value: 0 } },
       vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-      fragmentShader: [
+      // plates of dark crust that drift on the hot rock, with a bright seam round each (issue #173)
+      fragmentShader: FX.liquid ? `
+        uniform float time; varying vec2 vUv;
+        vec2 spot(vec2 c) { vec3 q = fract(vec3(c.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
+        void main() {
+          vec2 p = vUv * 0.42 + vec2(time * 0.035, 0.0);
+          p += 0.28 * sin(p.yx * 1.9 + vec2(time * 0.13, -time * 0.1));
+          vec2 cell = floor(p), f = fract(p), id = vec2(0.0);
+          float a = 9.0, b = 9.0;                                   // the two nearest plates
+          for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+            vec2 o = vec2(float(i), float(j)), h = spot(cell + o), d = o + 0.5 + 0.36 * sin(time * 0.17 + 6.2831 * h) - f;
+            float r = dot(d, d);
+            if (r < a) { b = a; a = r; id = h; } else if (r < b) b = r;
+          }
+          float seam = sqrt(b) - sqrt(a);
+          float n = sin(vUv.x * 1.1 + time * 0.6) * sin(vUv.y * 0.8 - time * 0.4) + 0.5 * sin((vUv.x + vUv.y) * 2.0 + time * 0.9);
+          float plate = smoothstep(0.42, 0.62, id.x + 0.1 * n) * smoothstep(0.1, 0.24, seam + 0.03 * n);
+          float rim = smoothstep(0.42, 0.62, id.x + 0.1 * n) * (1.0 - smoothstep(0.02, 0.2, abs(seam - 0.1)));
+          vec3 hot = mix(vec3(1.0, 0.40, 0.06), vec3(1.0, 0.80, 0.28), clamp(0.45 + 0.3 * n + 0.2 * sin(vUv.x * 0.6 - time), 0.0, 1.0));
+          hot += vec3(0.0, 0.16, 0.12) * rim;
+          vec3 crust = mix(vec3(0.20, 0.07, 0.05), vec3(0.42, 0.13, 0.05), id.y * 0.6 + 0.25 * sin(vUv.x * 5.0 + 3.0 * sin(vUv.y * 4.0)));
+          gl_FragColor = vec4(mix(hot, crust, plate * 0.9), 1.0);
+        }` : [
         "uniform float time; varying vec2 vUv;",
         "void main(){",
         "  vec2 p = vUv * 0.35;",
@@ -441,6 +463,7 @@ const FurnaceMoon = (() => {
     add(g, cyl(3, 3.6, 16, 8, 0x241e22), 0, 8, -2);
     add(g, new THREE.Mesh(kitGeometry("roofBig", () => new THREE.ConeGeometry(4, 4, 8)), kitMaterial(0x8a1a14)), 0, 18, -2);
     for (const x of [-5, -2, 2, 5]) add(g, box(1, 1.6, 0.2, 0xffa040, { emissive: 0xff6010, emissiveIntensity: 1.4 }), x, 3.5, 5.05);
+    if (FX.buildings) g.add(Buildings.citadel());
     group.add(put(g, C.s, C.l, terrainH(C.s, C.l) - 0.2));
   }
 
@@ -776,6 +799,7 @@ const FurnaceMoon = (() => {
         slab.rotation.y = (k % 3 - 1) * 0.03;
       }
       for (let k = 0; k <= 4; k++) for (const x of [-1.4, 1.4]) add(g, cyl(0.16, 0.2, 1.1, 6, 0x2a2428), x, 0.55, -len / 2 + k * len / 4);
+      if (FX.buildings) { S.bridgeDetail = S.bridgeDetail || Buildings.basaltBridge(len); g.add(S.bridgeDetail.clone()); }      // all three alike: which one is real shows only in the lava
       const holder = new THREE.Group(); holder.add(g); g.rotation.y = Math.PI;    // planks run along +s
       group.add(put(holder, (L.lake.s0 + L.lake.s1) / 2, b.l, 0));
       return holder;
@@ -793,11 +817,13 @@ const FurnaceMoon = (() => {
     add(S.glove, ball(0.38, 0xffffff, { emissive: 0x80c0ff, emissiveIntensity: 0.8, flatShading: false }), 0, 0, 0);
     for (let k = 0; k < 4; k++) add(S.glove, ball(0.14, 0xffffff, { emissive: 0x80c0ff, emissiveIntensity: 0.8 }, 8, 6), -0.24 + k * 0.16, 0.32, 0.12);
     S.gloveHalo = add(sh, glowMesh(new THREE.SphereGeometry(0.9, 12, 10), 0x80c0ff, 0.25), 0, 2.1, 0);
+    if (FX.buildings) sh.add(Buildings.shrine(0.95, [0x4a4248, 0x584e55, 0x3d363b], 0x9ad0ff));
     group.add(put(sh, L.shrine.s, L.shrine.l, terrainH(L.shrine.s, L.shrine.l)));
     S.shrine = sh;
     // the pillar the young villain fights from
     const pl = new THREE.Group(), ground = terrainH(L.pillar.s, L.pillar.l);
     add(pl, cyl(1.6, 2.1, L.pillar.top - ground + 1, 8, 0x2e282c), 0, (L.pillar.top - ground + 1) / 2 - 1, 0);
+    if (FX.buildings) pl.add(Buildings.pillar(2.1, 1.6, L.pillar.top - ground));
     group.add(put(pl, L.pillar.s, L.pillar.l, ground));
     colliders.push(pl);
     // the paint wall that closes the way to the villain's side until his son flees
@@ -3029,6 +3055,7 @@ const FurnaceMoon = (() => {
   return {
     configure, landH: dir => { const c = coordsOf(dir); return walkH(dir, c.s, c.l); }, shapeGround, smoothGround, wantsSmooth, exitDir, build, attach, reset, update, query, surfaceAt, drift, constrain,
     punchHit, aim, scripted() {}, objective, hudText, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, dayAxis,
+    air: { sky: 0x7d5058, fog: 0xdba88c, day: 0.82, night: 0.35 },      // ash and dust from the volcano (js/day-cycle.js)
     avatar, abilities, music, bossSky, firePunchReady: () => S.shieldT > 0,
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),
     isLocked: () => false,

@@ -328,6 +328,7 @@ body.story-scene #storyCueCard { padding-left: 160px; padding-right: 160px; }   
 <script src="js/cells.js"></script>
 <script src="js/roam.js"></script>
 <script src="js/flora.js"></script>
+<script src="js/buildings.js"></script>
 <script src="js/swamp-fog.js"></script>
 <script src="js/day-cycle.js"></script>
 <script src="js/cosmos.js"></script>
@@ -554,11 +555,11 @@ function mat(color, opts) {
 const PLANET_DEFS = [
   {
     name: "Wind Gardens", label: "גני הרוח", center: new THREE.Vector3(0, 0, 0), radius: 22 * WORLD_SCALE, gravity: 24, detail: 60,
-    ground: 0x76c862, low: 0x58ad54, key: 220, theme: "wind", hearts: true, spawnDir: new THREE.Vector3(0, 1, 0.2)
+    ground: 0x7cb25a, low: 0x5a9850, key: 220, theme: "wind", hearts: true, spawnDir: new THREE.Vector3(0, 1, 0.2)
   },
   {
     name: "Basalt Mines", label: "מכרות הבזלת", center: new THREE.Vector3(74, 16, -46).multiplyScalar(WORLD_SCALE), radius: 15 * WORLD_SCALE, gravity: 24, detail: 42,
-    ground: 0x3f9a3a, low: 0x2c6e30, key: 233, theme: "mines", hearts: true, spawnDir: new THREE.Vector3(-0.3, 1, 0.3)
+    ground: 0x4a883a, low: 0x305f30, key: 233, theme: "mines", hearts: true, spawnDir: new THREE.Vector3(-0.3, 1, 0.3)
   },
   {
     name: "Ink Swamp", label: "ביצת הדיו", center: new THREE.Vector3(6, 52, -122).multiplyScalar(WORLD_SCALE), radius: 14 * WORLD_SCALE, gravity: 24, detail: 40,
@@ -719,7 +720,7 @@ function buildPlanet(def, index) {
   // ---- decorations per theme ----
   if (LV) {
     LV.build(p, group, { mat: mat, rng: rng, makeBeam: makeBeam, tint: tint, cells: cells });
-    cells.ground(body);
+    cells.ground(body, true);
     // streams and lakes off the route (js/biomes.js): one mesh of water for the star
     const water = bio && bio.buildWater ? bio.buildWater(bodyGeo) : null;
     if (water) { group.add(water); p.water = water; }
@@ -831,6 +832,7 @@ function buildPlanet(def, index) {
   for (const c of group.children.slice()) if (c !== body && c !== glow) lod.add(c);
   group.add(lod);
   p.body = body; p.detail = lod;
+  if (cells) cells.sky(body, detail);                  // and further off the sphere itself is a lighter one
 
   planets.push(p);
   return p;
@@ -883,7 +885,7 @@ function configureDay(p) {
   const L = levelOf(p);
   if (!L) return;
   const a = L.dayAxis();
-  DayCycle.configure(a.up, a.forward);
+  DayCycle.configure(a.up, a.forward, L.air);
 }
 configureDay(planets[0]);
 

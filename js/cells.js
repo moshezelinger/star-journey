@@ -23,6 +23,7 @@
      F.wild(fn)                                          fn(cell, put): fills an area far
                                                          from the route the first time it is seen
      F.ground(mesh)                                      cuts a mesh of ground into areas
+     F.sky(mesh, detail)                                 a light globe for while the star is far off in the sky
      F.space(geometry, list)                             what stands for the plants seen from space
      F.update(cameraPosition, near)                      each frame
      F.things(fn)                                        for the checks: fn(name, position, matrix)
@@ -86,6 +87,29 @@ const Cells = (() => {
     };
   }
 
+  // The same globe with far fewer triangles, for a star that hangs far off in the sky: corners about
+  // `edge` units apart, each at the height, colour and normal of the ground there.
+  function lightGlobe(geometry, R, detail, edge) {
+    const n = detail + 1, k = Math.max(6, Math.round(R * 1.107 / edge));
+    if (k * 2 > n) return null;                                   // it is light already
+    const out = new THREE.IcosahedronGeometry(R, k - 1), pos = out.attributes.position, height = groundOf(geometry, R, detail), u = new V3(), v = new V3();
+    const rest = ["color", "normal"].filter(a => geometry.attributes[a] && geometry.attributes[a].count === geometry.attributes.position.count);
+    const took = rest.map(() => new Float32Array(pos.count * 3)), from = geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      u.fromBufferAttribute(pos, i).normalize();
+      const t = 3 * triangleAt(u.x, u.y, u.z, n);
+      let best = t, dot = -Infinity;
+      for (let j = t; j < t + 3; j++) { const d = v.fromBufferAttribute(from, j).normalize().dot(u); if (d > dot) { dot = d; best = j; } }
+      rest.forEach((a, q) => { const s = geometry.attributes[a]; took[q][3 * i] = s.getX(best); took[q][3 * i + 1] = s.getY(best); took[q][3 * i + 2] = s.getZ(best); });
+      u.multiplyScalar(R + height(u));
+      pos.setXYZ(i, u.x, u.y, u.z);
+    }
+    rest.forEach((a, q) => out.setAttribute(a, new THREE.BufferAttribute(took[q], 3)));
+    out.deleteAttribute("uv");
+    out.computeBoundingSphere();
+    return out;
+  }
+
   // ---- the areas ----
   // centre direction and angular reach of each triangle, in the same numbering
   function areas(n) {
@@ -104,6 +128,7 @@ const Cells = (() => {
 
   const EDGE = 38, GROUND_EDGE = 110;         // the side of an area of plants and of an area of ground, in units
   const HIGH = 95;                            // above this height the star is seen from space
+  const AWAY = 2.8, LIGHT_EDGE = 8;          // this many radii off, a star in the sky is drawn as a light globe
   const TALL = 12;                            // room over the ground for the tallest thing in an area
   // from the camera to the edge of an area: detailed trees, small plants, anything at all; where the
   // detailed meshes are thrown away; for how many frames out of sight the light ones are
@@ -182,7 +207,9 @@ const Cells = (() => {
     // ground: pieces of a big mesh that share its vertices, each with its own list of triangles
     const plots = areas(gn).map(a => Object.assign(a, { list: [], on: false, high: null }));
     const wholes = [];
-    function ground(mesh) {
+    // The ground is the dearest thing on the screen, so it is drawn after what stands on it, and the sphere
+    // after the finer ground of the route: what is hidden is never lit. (three.js sorts by material first.)
+    function ground(mesh, last) {
       const geo = mesh.geometry, pos = geo.attributes.position, idx = geo.index ? geo.index.array : null;
       const tris = (idx ? idx.length : pos.count) / 3, lists = new Map(), m = new V3(), p = new V3();
       for (let t = 0; t < tris; t++) {
@@ -202,7 +229,7 @@ const Cells = (() => {
         for (const i of list) box.expandByPoint(p.fromBufferAttribute(pos, i));
         g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
         const piece = new THREE.Mesh(g, mesh.material);
-        piece.name = (mesh.name || "ground") + " piece"; piece.renderOrder = mesh.renderOrder;
+        piece.name = (mesh.name || "ground") + " piece"; piece.renderOrder = mesh.renderOrder || (mesh.material.transparent ? 0 : last ? 2 : 1);
         piece.receiveShadow = FX.shadows && !mesh.userData.noReceive; piece.castShadow = false; piece.userData.noCast = true;
         piece.userData.piece = true;
         piece.matrixAutoUpdate = false;
@@ -210,6 +237,15 @@ const Cells = (() => {
       }
       wholes.push(mesh);
       return mesh;
+    }
+    // the light globe that stands for the ground while the star is far off in the sky
+    let globe = null, body = null;
+    function sky(mesh, detail) {
+      const geo = lightGlobe(mesh.geometry, R, detail, LIGHT_EDGE);
+      if (!geo) return;
+      body = mesh; globe = new THREE.Mesh(geo, mesh.material);
+      globe.name = "light globe"; globe.visible = false; globe.userData.noCast = true; globe.receiveShadow = false; globe.matrixAutoUpdate = false;
+      group.add(globe);
     }
 
     function space(geo, list) {
@@ -237,6 +273,7 @@ const Cells = (() => {
         high = up; root.visible = !up; far.visible = up;
         for (const w of wholes) w.visible = up;
       }
+      if (globe) { const small = up && d > R * AWAY; if (globe.visible !== small) globe.visible = small; if (body.visible !== (up && !small)) body.visible = up && !small; }
       if (up) return;
       const sight = Math.acos(clamp(low / d, -1, 1));
       let written = 0;
@@ -251,7 +288,7 @@ const Cells = (() => {
         c.on = true; c.idle = 0;
         if (!c.grown) { if (written > 2 && away > 40) continue; grow(c); written++; }
         // the detailed mesh a little sooner than it is needed, and one or two a frame, so nothing stops for it
-        const want = { near: c.has.near && (away < near || (!c.has.far && away < SEEN)), small: c.has.small && away < SMALL * F.reach, far: false };
+        const want = { near: c.has.near && (away < near * F.reach || (!c.has.far && away < SEEN)), small: c.has.small && away < SMALL * F.reach, far: false };
         if (want.near && !c.sets.near && written > 1 && away > 8) want.near = false;
         want.far = c.has.far && !want.near;
         for (const k in want) {
@@ -260,7 +297,7 @@ const Cells = (() => {
             if (!m) { if (k === "small" && written > 1 && away > 8) continue; m = c.sets[k] = write(c, k); written++; }
             if (!m.parent) root.add(m);
             const kinds = F.mat.userData;
-            m.material = (k === "near" ? away < OPENS ? kinds.open : F.mat : away < OPENS ? kinds.lightOpen : kinds.light) || F.mat;
+            m.material = (k === "near" && away < OPENS ? kinds.open : away < OPENS ? kinds.lightOpen : kinds.light) || F.mat;
             if (k === "small") m.geometry.setDrawRange(0, F.density < 1 ? Math.floor(m.userData.full * F.density / 3) * 3 : Infinity);
           } else if (m && m.parent) root.remove(m);
           if (!want[k] && k !== "far" && m && away > DROP) drop(c, k);
@@ -277,7 +314,7 @@ const Cells = (() => {
       const p = new V3();
       for (const c of cells) { grow(c); for (const i of c.items) fn(i.L.name, p.setFromMatrixPosition(i.m), i.m, c); }
     }
-    const F = { layer, ground, space, update, things, trunk, trunkAt, wild: fn => { wild = fn; }, cells, layers, root, far, R, n, mat: null,
+    const F = { layer, ground, sky, space, update, things, trunk, trunkAt, wild: fn => { wild = fn; }, cells, layers, root, far, R, n, mat: null,
       density: 1,                              // of the small plants (a landing scene shows fewer of them)
       reach: QUALITY.grass < 0.8 ? 0.75 : 1,   // a weaker device draws them less far
       cellAt: d => cells[triangleAt(d.x, d.y, d.z, n)], area: 4 * Math.PI * R * R / cells.length };

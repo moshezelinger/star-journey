@@ -451,7 +451,7 @@ const BasaltMines = (() => {
       R, coordsOf, height: (dir, s, l, any) => { if (any) { const c = coordsOf(dir); s = c.s; l = c.l; } return terrainH(s, l); } });
     const TREES = ["tree kapok", "tree fig", "tree palm"], FERNS = ["plant fern", "plant fern", "plant bigleaf", "plant orchid"], COLS = ["columns 0", "columns 1", "columns 2"];
     const treeTint = (s, l) => { const n = 0.5 + 0.5 * Math.sin(s * 0.8 + l * 1.3), m = 0.5 + 0.5 * Math.sin(s * 0.11 - l * 0.08); return new THREE.Color(0.82 + 0.26 * m, 0.88 + 0.18 * n, 0.82 + 0.16 * (1 - m)); };
-    const leafy = (c) => c.clone().multiplyScalar(1.75);                        // the leaves are painted light, so the colour of the place is brighter
+    const leafy = (c) => c.clone().multiplyScalar(1.38);                        // the leaves are painted light, so the colour of the place is brighter
     for (const t of trees) G.add(TREES, dirAt(t.s, t.l), t.h, t.k, t.ky, t.rot, { color: treeTint(t.s, t.l), space: true });
     for (const f of ferns) G.add(FERNS, dirAt(f.s, f.l), f.h, f.k * 1.15, 1, f.rot, { color: leafy(f.color) });
     for (const c of cols) G.add(COLS, dirAt(c.s, c.l), c.h, c.k * 0.92, c.ky, c.rot, { color: c.color.clone().multiplyScalar(1.9) });
@@ -471,7 +471,7 @@ const BasaltMines = (() => {
       { kinds: TREES, per: 9, size: [0.9, 2.4], where: (s, l) => grows(s, l) && sample(s, l).open < 0.5, trunk: 0.34, tint: treeTint, sink: 0.05 },
       { kinds: ["tree fig", "tree palm"], per: 1.6, size: [0.9, 1.7], where: (s, l) => grows(s, l) && sample(s, l).open >= 0.5, trunk: 0.3, tint: treeTint, sink: 0.05 },
       { kinds: ["plant bush"], per: 4, size: [1.2, 2.8], where: grows, tint: treeTint, sink: 0.08 },
-      { kinds: FERNS, per: 26 * QUALITY.grass, size: [0.6, 1.2], where: (s, l) => grows(s, l) && sample(s, l).open < 0.6, tint: (s, l, c, r) => c.setHSL(0.27 + r() * 0.07, 0.55, 0.5 + r() * 0.16) },
+      { kinds: FERNS, per: 26 * QUALITY.grass, size: [0.6, 1.2], where: (s, l) => grows(s, l) && sample(s, l).open < 0.6, tint: (s, l, c, r) => c.setHSL(0.27 + r() * 0.07, 0.46, 0.42 + r() * 0.14) },
       { kinds: ["plant meadow", "plant grass"], per: 30 * QUALITY.grass, size: [1, 2.2], where: grows, tint: (s, l, c, r) => sample(s, l).open > 0.5 ? c.setRGB(1, 0.92 + 0.1 * r(), 0.62) : c.setRGB(0.9, 1, 0.85) },
       { kinds: ["rock basalt 0", "rock basalt 1", "rock basalt 2", "rock basalt 3"], per: 3, size: [0.8, 5], where: stands, trunk: 0.42, solidFrom: 1.8, top: 0.5, sink: 0.06 },
       { kinds: COLS, per: 1.5, size: [0.8, 1.9], tall: 1, where: (s, l) => stands(s, l) && sample(s, l).high > 0.2, trunk: 0.95, top: 2.2, sink: 0.4, tint: (s, l, c, r) => c.setHex(0x8c86a0).multiplyScalar(0.85 + 0.3 * r()) },
@@ -482,6 +482,7 @@ const BasaltMines = (() => {
 
   // ---- cracked basalt: a dark rock with glowing orange cracks; gold veins for the rich ones ----
   function crackLines(parent, w, h, d, n, seed) {
+    if (FX.buildings) { parent.add(new THREE.Mesh(Buildings.cracks(w, h, Math.ceil(n * 0.6), seed, d / 2 + 0.012), crackMat)); return; }
     let sd = seed;
     const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
     for (let i = 0; i < n; i++) {
@@ -492,13 +493,15 @@ const BasaltMines = (() => {
       const c2 = c.clone(); c2.position.z = -d / 2 - 0.01; c2.rotation.z = -c.rotation.z; parent.add(c2);
     }
   }
+  const boulderGeo = () => FX.buildings ? Buildings.boulder(1.25, 17) : new THREE.DodecahedronGeometry(1.25, 0);
   function buildBreakables() {
     for (const b of breakables) {
       const g = new THREE.Group();
       if (b.kind === "boulder") {
-        const rock = add(g, new THREE.Mesh(kitGeometry("boulder", () => new THREE.DodecahedronGeometry(1.25, 0)), kitMaterial(0x4f4a5a)), 0, 1.05, 0);
+        const rock = add(g, new THREE.Mesh(kitGeometry("boulder", boulderGeo), kitMaterial(0x4f4a5a)), 0, 1.05, 0);
         rock.scale.set(1, 0.9, 1);
-        for (let k = 0; k < 4; k++) {
+        if (FX.buildings) add(rock, new THREE.Mesh(kitGeometry("boulder cracks", () => Buildings.boulderCracks(rock.geometry, 7, 23)), crackMat), 0, 0, 0);
+        else for (let k = 0; k < 4; k++) {
           const c = add(g, box(0.09, 0.9, 0.09, crackMat), Math.sin(k * 1.7) * 0.6, 1.1 + Math.cos(k * 2.3) * 0.3, 0);
           c.rotation.set(k * 0.8, k * 1.57, 0.5 * Math.sin(k));
           c.translateZ(1.05);
@@ -576,21 +579,25 @@ const BasaltMines = (() => {
     add(portal, box(0.7, 6.2, 0.7, darkWood), 5, 3.1, 0);
     add(portal, box(11.6, 0.8, 0.9, wood), 0, 6.3, 0);
     add(portal, box(3.6, 1.2, 0.2, 0x3a2a1c), 0, 7.3, 0.2);
+    if (FX.buildings) portal.add(Buildings.minePortal());
     group.add(put(portal, 57.2, 0, floorH(57.2)));
     // timber frames along the climb, the junction and the exit; a lamp on every second one
     const frameAt = [];
     for (let s = 61; s < 99; s += 6) frameAt.push(s);
     frameAt.push(LAYOUT.monkeys[0].s, LAYOUT.monkeys[1].s, 120, 140, 146, 152);
     let lamp = 0;
+    const dressed = [];
     for (const s of frameAt) {
       const hw = Math.min(halfWidth(s, 1), halfWidth(s, -1)) + 0.2, f = floorH(s);
       const fr = new THREE.Group();
       add(fr, box(0.5, 7.4, 0.5, darkWood), -hw, 3.7, 0);
       add(fr, box(0.5, 7.4, 0.5, darkWood), hw, 3.7, 0);
       add(fr, box(2 * hw + 0.8, 0.55, 0.6, wood), 0, 7.3, 0);
+      dressed.push({ s, hw, f, lamp: lamp % 2 === 0, side: !LAYOUT.alcoves.some(a => Math.abs(a.s - s) < 5) && s < 98 && halfWidth(s, 1) > 3.4 ? (lamp % 4 < 2 ? 1 : -1) : 0 });
       if (lamp++ % 2 === 0) { add(fr, box(0.08, 0.5, 0.08, 0x2a2a30), hw - 0.6, 6.8, 0.35); add(fr, ball(0.22, lampMat, null, 8, 6), hw - 0.6, 6.45, 0.35); }
       group.add(put(fr, s, 0, f));
     }
+    if (FX.buildings) { const at = new THREE.Object3D(); group.add(Buildings.mineFrames(dressed, { frame: (s, f) => { put(at, s, 0, f); at.updateMatrix(); return at.matrix.clone(); } })); }
     // rails: the main line from the entrance to DK's chamber, and the dead-end branch
     const main = [];
     for (let s = LAYOUT.mineS + 0.5; s <= 128.6; s += 1.5) main.push({ s, l: 0 });
@@ -652,7 +659,7 @@ const BasaltMines = (() => {
     // rubble that closes the exit until DK clears it
     const rub = new THREE.Group();
     for (let k = 0; k < 9; k++) {
-      const r = add(rub, new THREE.Mesh(kitGeometry("boulder", () => new THREE.DodecahedronGeometry(1.25, 0)), kitMaterial(0x4f4a5a)), (k % 3 - 1) * 3, 1.0 + Math.floor(k / 3) * 1.9, (k % 2) * 0.3);
+      const r = add(rub, new THREE.Mesh(kitGeometry("boulder", boulderGeo), kitMaterial(0x4f4a5a)), (k % 3 - 1) * 3, 1.0 + Math.floor(k / 3) * 1.9, (k % 2) * 0.3);
       r.scale.setScalar(1.1 + 0.3 * Math.sin(k * 3.1));
       r.userData.home = r.position.clone();
     }
@@ -663,6 +670,7 @@ const BasaltMines = (() => {
     const pad = new THREE.Group();
     add(pad, cyl(3.2, 3.6, 0.5, 20, 0x5a5f78), 0, 0.25, 0);
     add(pad, cyl(2.4, 2.4, 0.08, 20, 0x8fd8ff, { emissive: 0x38c6ff, emissiveIntensity: 0.6 }), 0, 0.54, 0);
+    if (FX.buildings) pad.add(Buildings.pad(3.2));
     group.add(put(pad, LAYOUT.pad.s, LAYOUT.pad.l, 0));
   }
 
@@ -676,6 +684,7 @@ const BasaltMines = (() => {
     const halo = new THREE.Mesh(new THREE.SphereGeometry(0.9, 14, 10), new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false }));
     glove.add(halo);
     g.add(H.makeBeam(0xffa040, 40));
+    if (FX.buildings) g.add(Buildings.shrine(0.98, [0x5a5566, 0x6a6476, 0x4c4858], 0xffb050));
     group.add(put(g, LAYOUT.shrine.s, LAYOUT.shrine.l, 0));
     S.glove = glove; S.shrine = g;
   }

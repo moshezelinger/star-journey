@@ -28,9 +28,8 @@ const SIZES = [{ name: "desktop", width: 1280, height: 720 }, { name: "phone-lan
         d.place(v.s, v.l, v.h); d.step(v.settle);
         d.DayCycle.setMoment(m);
       }, [v, m]);
-      if (v.lantern) {       // wait for the long flash of the lantern, then let its glow build up
-        await h.page.waitForFunction(() => (clock.elapsedTime % 6) > 0.1 && (clock.elapsedTime % 6) < 0.5, null, { timeout: 15000, polling: 16 });
-        await h.page.evaluate(() => window.__dbg.step(12));
+      if (v.lantern) {       // go to the long flash of the lantern, then let its glow build up (a slow machine can sleep through it)
+        await h.page.evaluate(() => { clock.elapsedTime = Math.ceil(clock.elapsedTime / 6) * 6 + 0.15; window.__dbg.step(12); });
       }
       await h.page.evaluate(() => { hint("", 1); });
       await h.page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));

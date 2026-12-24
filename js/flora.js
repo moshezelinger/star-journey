@@ -371,12 +371,12 @@ const Flora = (() => {
     },
     meadow(S) {                      // taller grass with heads of seed, and clover at its foot
       PLANTS.grass(S, { blades: 5, h: 0.56, w: 0.036 });
-      for (let i = 0; i < 3; i++) {
-        const a = i * 2.2 + S.rand(), d = V(Math.cos(a) * 0.13, 0, Math.sin(a) * 0.13), h = 0.62 + 0.16 * S.rand(), s = V(-Math.sin(a), 0, Math.cos(a)), stem = C(0x8cbf5c), seed = C(0xead79a);
+      for (let i = 0; i < 2; i++) {
+        const a = i * 3 + S.rand(), d = V(Math.cos(a) * 0.13, 0, Math.sin(a) * 0.13), h = 0.62 + 0.16 * S.rand(), s = V(-Math.sin(a), 0, Math.cos(a)), stem = C(0x8cbf5c), seed = C(0xead79a);
         S.strip(t => V(d.x * (0.4 + t), h * t, d.z * (0.4 + t)), s, () => 0.007, 1, () => stem, { sway: 0.17 });
         S.strip(t => V(d.x * (1.4 + 0.35 * t), h * (0.97 + 0.24 * t), d.z * (1.4 + 0.35 * t)), s, t => 0.028 * Math.sin(Math.PI * (0.2 + 0.8 * t)) + 0.0001, 2, () => seed, { sway: 0.2 });
       }
-      for (let i = 0; i < 4; i++) { const a = i * 1.6 + 0.4; S.petals(V(Math.cos(a) * 0.17, 0.07, Math.sin(a) * 0.17), 3, 0.055, 0.026, 0.01, C(0x3c9a48), C(0x74c860), 0.02); }
+      for (let i = 0; i < 2; i++) { const a = i * 2.7 + 0.4; S.petals(V(Math.cos(a) * 0.17, 0.07, Math.sin(a) * 0.17), 3, 0.055, 0.026, 0.01, C(0x3c9a48), C(0x74c860), 0.02); }
     },
     daisy(S) { bunch(S, 3, 0.36, (p, k) => { S.petals(p, 8, 0.115, 0.036, 0.016, C(0xffe9a8), C(0xffffff), 0.05); knob(S, p, 0.036, C(0xffb524), C(0xffe06a)); }); },
     poppy(S) { bunch(S, 3, 0.4, p => { S.petals(p, 5, 0.105, 0.07, 0.075, C(0x8a1420), C(0xff6a4a), 0.05); S.petals(p, 4, 0.07, 0.05, 0.085, C(0x6a0c1c), C(0xf04434), 0.05); knob(S, p, 0.024, C(0x2a2028), C(0x5a5a3a)); }); },

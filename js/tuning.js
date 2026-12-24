@@ -111,7 +111,9 @@ const TUNE = (() => {
 /* Visual effects that can be switched off one by one, to measure what each costs:
    index.html?fx=-canyon,-islands   (a leading minus turns that effect off).
    Names also include ripples, embers, debris, streaks, fireflies, swampMist (height fog and drifting mist on star 3), roam (issue #175: the hero walks the whole star; off, the old edge of the route stops him, js/roam.js),
-   flora (detailed trees, plants and rocks over the whole star, drawn by area, js/flora.js, js/cells.js), softLight (issue #173: at noon bright ground keeps its colour and its grain, where it used to burn to a flat patch; js/day-cycle.js), trail, punchStreaks and punchFlash (the star burst at a punch's contact),
+   flora (detailed trees, plants and rocks over the whole star, drawn by area, js/flora.js, js/cells.js), buildings (shingles, beams, stones and ropes on the structures, js/buildings.js),
+   liquid (waves, swirls and a rim of foam on the swamp's paint and water, js/ink-swamp.js, and plates of crust on the lava, js/furnace-moon.js), ashSky (the Furnace Moon's day sky is dusty red, js/day-cycle.js),
+   softLight (issue #173: at noon bright ground keeps its colour and its grain, where it used to burn to a flat patch; js/day-cycle.js), trail, punchStreaks and punchFlash (the star burst at a punch's contact),
    slowmo (the fight's slow motion, camera cut and black bands when a blow lands on an opponent, js/slowmo.js),
    flame (Bowser's fire breath as a stream of fire and smoke, js/effects.js; off, it is the old row of glowing balls),
    biomes (deserts, mountains and plains off the route on the three green stars, js/biomes.js), water (their streams and lakes) and volcano (the Furnace Moon volcano).
@@ -120,7 +122,7 @@ const FX = (() => {
   const fx = { clouds: true, footprints: true, dust: true, day: true, cosmos: true, canyon: true, windmill: true, markers: true, lampLight: true, islands: true, stones: true, path: true, shadows: true, sky: true, merge: true, grain: true, sceneryGrain: true, relief: true, jungle: true, drama: true, reactions: true,
     ripples: true, embers: true, debris: true, streaks: true, fireflies: true, trail: true, punchStreaks: true, punchFlash: true, bossSky: true, slowmo: true, flame: true, asteroidTexture: true,
     biomes: true, water: true, volcano: true, swampMist: true,
-    softLight: true, roam: true, flora: true };
+    softLight: true, roam: true, flora: true, buildings: true, liquid: true, ashSky: true };
   try {
     const m = /[?&]fx=([^&]*)/.exec(location.search);
     if (m) decodeURIComponent(m[1]).split(",").forEach(k => { k = k.trim(); if (k[0] === "-" && k.slice(1) in fx) fx[k.slice(1)] = false; });
