@@ -66,9 +66,10 @@ const InkSwamp = (() => {
 
   // ---- sphere frame (same as the other levels) ----
   let R = 140, center = new V3(), N = new V3(0, 1, 0), T = new V3(0, 0, 1), B = new V3(1, 0, 0);
+  let detail = 40;
   let bio = null;   // deserts, mountains and plains off the route (js/biomes.js, issue #93)
   function configure(def) {
-    R = def.radius; center = def.center.clone();
+    R = def.radius; center = def.center.clone(); detail = def.detail;
     N = def.spawnDir.clone().normalize();
     T = GameShared.projectTangent(new V3(0, 0, 1), N);
     B = new V3().crossVectors(T, N).normalize();
@@ -103,12 +104,23 @@ const InkSwamp = (() => {
   function poolDepth(s, l) {
     let d = 0;
     for (const p of LAYOUT.pools) d = Math.max(d, 6 * band(s, p.s0, p.s1, 1.4));
+    if (FX.roam && d > 0) d *= 1 - smooth(POOL_END, POOL_END + 8, Math.abs(l));
     const rv = LAYOUT.river;
     if (s > rv.s0 - 2 && s < rv.s1 + 2) d = Math.max(d, 6 * band(s, rv.s0, rv.s1, 2) * band(l, rv.l0, rv.l1, 1.2));
     return d;
   }
   // the ground of the route, then the land around it (zero inside the play belt)
-  function terrainH(s, l) { return routeH(s, l) + (bio ? bio.height(s, l) : 0); }
+  // The pools stay rings the hero cannot walk round: where one meets the hills it cuts a gorge
+  // through them (issue #175).
+  function terrainH(s, l) {
+    const land = bio ? bio.height(s, l) : 0;
+    return routeH(s, l) + (land && FX.roam ? land * gorge(s) : land);
+  }
+  function gorge(s) {
+    let k = 1;
+    for (const p of LAYOUT.pools) k = Math.min(k, smooth(1, 13, Math.max(p.s0 - s, s - p.s1)));
+    return k;
+  }
   function routeH(s, l) {
     const flat = 1 - band(s, 175, 188, 3) * (1 - smooth(6, 9, Math.abs(l)));      // level ground at the gate
     const bumps = flat * (0.35 * Math.sin(s * 0.23 + l * 0.17) + 0.25 * Math.sin(l * 0.41 - s * 0.11));
@@ -158,13 +170,20 @@ const InkSwamp = (() => {
     return false;
   }
 
+  // Off the fine ground the hero stands on what he sees (issue #175, js/roam.js).
+  const land = Roam.land({ get R() { return R; }, get detail() { return detail; }, get bio() { return bio; }, exact: terrainH, fine: fineH });
+  function fineH(s, l) {
+    if (s > STRIP.s0 && s < STRIP.s1 && Math.abs(l) < STRIP.maxL) return terrainH(s, l);
+    for (const d of DITCH) if (d.covers(s, l)) return d.height(s, l, terrainH);
+    return null;
+  }
   function query(pos, curH) {
     _u.copy(pos).sub(center).normalize();
     const c = coordsOf(_u);
-    let ground = terrainH(c.s, c.l), blocked = false;
+    let ground = land.height(_u, c.s, c.l), blocked = false;
     let isVoid = ground < LAYOUT.voidBelow;
     if (ground > curH + STEP) blocked = true;
-    if (treeAt(c.s, c.l)) blocked = true;
+    if (treeAt(c.s, c.l) || (FX.roam && planet && Math.abs(c.l) > LAYOUT.edgeL && planet.cells.trunkAt(_u, curH))) blocked = true;
     for (const o of solids) {
       if (o.gone || !inFoot(o, c.s, c.l)) continue;
       if (o.top <= curH + STEP) { if (isVoid || o.top > ground) { ground = o.top; isVoid = false; } }
@@ -176,7 +195,12 @@ const InkSwamp = (() => {
 
   // ---- ground mesh ----
   const STRIP = { s0: -24, s1: 190, maxL: 50, hideS0: -20, hideS1: 186, hideL: 46, ds: 0.6, rows: 111 };
-  const inHide = (c) => c.s > STRIP.hideS0 && c.s < STRIP.hideS1 && Math.abs(c.l) < STRIP.hideL;
+  // The pools run on far to both sides of the strip (only a jump, the stones or the raft cross them;
+  // walking round one is a long way), each as a ditch of fine ground of its own (issue #175).
+  const POOL_END = 150;                        // from here to 8 further each pool ends in a bank
+  const ditch = (a, b) => Roam.ditch({ s0: a, s1: b, R, l0: STRIP.maxL - 2, hideFrom: STRIP.hideL - 1, maxL: POOL_END + 18, pad: 5.2, ds: 0.8, rows: 36 });
+  const DITCH = FX.roam ? [ditch(LAYOUT.pools[0].s0, LAYOUT.pools[1].s1), ...LAYOUT.pools.slice(2).map(p => ditch(p.s0, p.s1))] : [];     // the first two lie side by side
+  const inHide = (c) => (c.s > STRIP.hideS0 && c.s < STRIP.hideS1 && Math.abs(c.l) < STRIP.hideL) || DITCH.some(d => d.hides(c.s, c.l));
   function shapeGround(geo) {
     const pos = geo.attributes.position, v = new V3();
     for (let i = 0; i < pos.count; i++) {
@@ -186,6 +210,7 @@ const InkSwamp = (() => {
       pos.setXYZ(i, v.x, v.y, v.z);
     }
     pos.needsUpdate = true;
+    land.shaped(geo);
   }
   function smoothGround(geo, tint) {
     const pos = geo.attributes.position, col = geo.attributes.color, v = new V3(), c = new THREE.Color();
@@ -222,15 +247,16 @@ const InkSwamp = (() => {
   function add(parent, obj, x, y, z) { obj.position.set(x || 0, y || 0, z || 0); parent.add(obj); return obj; }
   let glowMat = null, coinMat = null, footMat = null;
 
-  function buildStrip() {
-    const cols = Math.round((STRIP.s1 - STRIP.s0) / STRIP.ds) + 1, rows = STRIP.rows;
+  // the strip along the route, or a ditch (d) on one side of it
+  function buildStrip(d, side) {
+    const cols = d ? d.cols : Math.round((STRIP.s1 - STRIP.s0) / STRIP.ds) + 1, rows = d ? d.rows : STRIP.rows;
     const pos = new Float32Array(cols * rows * 3), colA = new Float32Array(cols * rows * 3);
     const mud = new THREE.Color(0x4a3a2e), bankC = new THREE.Color(0x5a6a3a), c = new THREE.Color(), v = new V3();
     let n = 0;
     for (let j = 0; j < rows; j++) {
-      const u = j / (rows - 1) * 2 - 1, l = Math.sign(u) * Math.pow(Math.abs(u), 1.4) * STRIP.maxL;
+      const u = j / (rows - 1) * 2 - 1, l = d ? side * d.l(j) : Math.sign(u) * Math.pow(Math.abs(u), 1.4) * STRIP.maxL;
       for (let i = 0; i < cols; i++, n++) {
-        const s = STRIP.s0 + i * STRIP.ds, h = terrainH(s, l);
+        const s = d ? d.s(i, l) : STRIP.s0 + i * STRIP.ds, h = terrainH(s, l);
         localPos(s, l, h).toArray(pos, n * 3);
         H.tint(dirAt(s, l, v), c);
         if (h < -0.6) c.copy(mud).lerp(new THREE.Color(0x1a1420), Math.min(1, -h / 6));
@@ -253,13 +279,63 @@ const InkSwamp = (() => {
     const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
     Grain.apply(m.material);
     m.userData.noCast = true;
-    group.add(m);
+    m.name = "strip";
+    group.add(H.cells.ground(m));
   }
 
   // the paint (and water) surfaces: one curved sheet per pool, slightly below the banks
   const surfaces = [];
+  // Slow waves, darker and lighter swirls, and a bright rim where the paint laps at the bank. All of it is
+  // worked out in the shader from the spot on the star, so it costs no triangles and never repeats in tiles.
+  const liquidTime = { value: 0 };
+  function liquid(m, water) {
+    m.onBeforeCompile = sh => {
+      sh.uniforms.liquidTime = liquidTime;
+      sh.vertexShader = sh.vertexShader
+        .replace("#include <common>", "#include <common>\nattribute vec3 aFlow;\nvarying vec3 vFlow;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvFlow = aFlow;");
+      sh.fragmentShader = sh.fragmentShader
+        .replace("#include <common>", `#include <common>
+          uniform float liquidTime;
+          varying vec3 vFlow;
+          // the height of the surface in x, its slope along and across the route in yz
+          vec3 liquidWave(vec2 p, float t) {
+            vec2 bend = vec2(sin(p.y * 0.31 + t * 0.17), sin(p.x * 0.27 - t * 0.13)) * 1.7;
+            vec3 w = vec3(0.0);
+            vec2 d; float a;
+            d = vec2(0.62, 0.41); a = dot(p + bend, d) + t * 0.8; w += vec3(sin(a), d * cos(a)) * 0.42;
+            d = vec2(-0.53, 0.87); a = dot(p + bend.yx, d) - t * 0.65; w += vec3(sin(a), d * cos(a)) * 0.3;
+            d = vec2(1.9, 0.7); a = dot(p + bend * 0.6, d) - t * 1.1; w += vec3(sin(a), d * cos(a)) * 0.14;
+            d = vec2(-1.1, 2.3); a = dot(p + bend.yx * 0.6, d) + t * 1.3; w += vec3(sin(a), d * cos(a)) * 0.12;
+            return w;
+          }`)
+        .replace("#include <color_fragment>", `#include <color_fragment>
+          float liquidNear = 1.0 - smoothstep(0.35, 1.6, length(fwidth(vFlow.xy)));
+          vec3 liquidW = liquidWave(vFlow.xy, liquidTime);
+          float liquidSwirl = sin(dot(vFlow.xy, vec2(0.21, 0.13)) + 2.3 * sin(vFlow.y * 0.16 + liquidTime * 0.05) + 1.9 * sin(vFlow.x * 0.33 - liquidTime * 0.07));
+          float liquidEdge = vFlow.z + 0.22 * liquidW.x + 0.1 * sin(liquidTime * 0.9 + vFlow.y * 0.5) + 0.08 * sin(vFlow.y * 3.1 + 2.0 * sin(vFlow.y * 0.9));
+          float liquidFoam = (1.0 - smoothstep(0.32, 0.4, liquidEdge)) + 0.5 * smoothstep(0.72, 0.8, liquidEdge) * (1.0 - smoothstep(0.86, 0.96, liquidEdge)) * liquidNear;
+          liquidFoam = clamp(liquidFoam, 0.0, 1.0);
+          float liquidShade = clamp(0.8 + 0.3 * liquidW.x * liquidNear + 0.24 * liquidSwirl, 0.45, 1.3);
+          float liquidCrest = smoothstep(0.42, 0.85, liquidW.x) * liquidNear;
+          diffuseColor.rgb = diffuseColor.rgb * liquidShade + liquidCrest * ${water ? "vec3(0.1, 0.14, 0.16)" : "(diffuse * 0.12 + vec3(0.07))"};
+          diffuseColor.rgb = mix(diffuseColor.rgb, ${water ? "vec3(0.93, 0.98, 1.0)" : "min(diffuse * 0.75 + vec3(0.42), vec3(1.0))"}, liquidFoam * ${water ? "0.8" : "0.62"});`)
+        .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+          {
+            vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition);
+            vec2 dh = vec2(dot(liquidW.yz, dFdx(vFlow.xy)), dot(liquidW.yz, dFdy(vFlow.xy))) * ${water ? "0.3" : "0.42"} * liquidNear;
+            vec3 r1 = cross(py, normal), r2 = cross(normal, px);
+            float det = dot(px, r1) * (gl_FrontFacing ? 1.0 : -1.0);
+            normal = normalize(abs(det) * normal - sign(det) * (dh.x * r1 + dh.y * r2));
+          }`)
+        .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+          totalEmissiveRadiance *= liquidShade;
+          totalEmissiveRadiance += ${water ? "vec3(0.62, 0.78, 0.9)" : "(diffuse * 0.5 + vec3(0.3))"} * pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.0) * ${water ? "0.3" : "0.14"};`);
+    };
+    m.customProgramCacheKey = () => "liquid" + (water ? "W" : "P");
+  }
   function sheet(s0, s1, l0, l1, h, color, opts) {
-    const ds = 1, dl = 2, cols = Math.max(2, Math.ceil((s1 - s0) / ds) + 1), rows = Math.max(2, Math.ceil((l1 - l0) / dl) + 1);
+    const ds = 1, dl = l1 - l0 > 120 ? 4 : 2, cols = Math.max(2, Math.ceil((s1 - s0) / ds) + 1), rows = Math.max(2, Math.ceil((l1 - l0) / dl) + 1);
     const pos = [], idx = [];
     for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) localPos(s0 + (s1 - s0) * i / (cols - 1), l0 + (l1 - l0) * j / (rows - 1), h).toArray(pos, pos.length);
     for (let j = 0; j < rows - 1; j++) for (let i = 0; i < cols - 1; i++) { const a = j * cols + i; idx.push(a, a + cols, a + 1, a + 1, a + cols, a + cols + 1); }
@@ -267,12 +343,19 @@ const InkSwamp = (() => {
     const nrm = g.attributes.normal;
     if (nrm.getX(0) * pos[0] + nrm.getY(0) * pos[1] + nrm.getZ(0) * pos[2] < 0) { for (let k = 0; k < idx.length; k += 3) { const t = idx[k + 1]; idx[k + 1] = idx[k + 2]; idx[k + 2] = t; } g.setIndex(idx); g.computeVertexNormals(); }
     const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.25, metalness: 0.1, emissive: color, emissiveIntensity: 0.25 }, opts || {})));
+    if (FX.liquid) {
+      const at = [], side = l1 - l0 < 60;                     // where the vertex lies, and how far the bank is (a sheet ends in its banks)
+      for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) { const s = s0 + (s1 - s0) * i / (cols - 1), l = l0 + (l1 - l0) * j / (rows - 1); at.push(s, l, Math.min(s - s0, s1 - s, side ? Math.min(l - l0, l1 - l) : 1e3)); }
+      g.setAttribute("aFlow", new THREE.Float32BufferAttribute(at, 3));
+      liquid(m.material, !!(opts && opts.transparent));
+    }
     m.userData.noCast = true;
-    group.add(m);
+    group.add(H.cells.ground(m));
     return m;
   }
   function buildSurfaces() {
-    for (const p of LAYOUT.pools) surfaces.push(sheet(p.s0 + 0.6, p.s1 - 0.6, -STRIP.maxL, STRIP.maxL, -0.7, p.color, p.water ? { transparent: true, opacity: 0.85, emissiveIntensity: 0.12 } : null));
+    const reach = FX.roam ? POOL_END + 8 : STRIP.maxL;
+    for (const p of LAYOUT.pools) surfaces.push(sheet(p.s0 + 0.6, p.s1 - 0.6, -reach, reach, -0.7, p.color, p.water ? { transparent: true, opacity: 0.85, emissiveIntensity: 0.12 } : null));
     const rv = LAYOUT.river;
     surfaces.push(sheet(rv.s0 + 1, rv.s1 - 1, rv.l0 + 0.6, rv.l1 - 0.6, -0.7, 0xd04090));
   }
@@ -426,6 +509,7 @@ const InkSwamp = (() => {
       reeds.push({ s, l, h: terrainH(s, l) - 0.1, k: 0.7 + rand() * 0.6, ky: 1 + rand(), rot: rand() * 6.28 });
     }
     treeList = trees;
+    if (FX.flora) return plantSwamp(trees, shrooms, reeds);
     const trunkG = new THREE.CylinderGeometry(0.35, 0.7, 5, 7); trunkG.translate(0, 2.5, 0);
     const crownG = new THREE.IcosahedronGeometry(2.2, 0); crownG.scale(1.3, 0.55, 1.3); crownG.translate(0, 5.4, 0);
     const mossG = new THREE.ConeGeometry(1.6, 2.2, 6, 1, true); mossG.rotateX(Math.PI); mossG.translate(0, 4.2, 0);
@@ -440,20 +524,60 @@ const InkSwamp = (() => {
     const ri = placeInstanced(reedG, Grain.surface(H.mat(0x6a7a3a), "foliage"), reeds); ri.userData.noCast = true;
   }
 
+  // the same places with the kinds of js/flora.js, and swamp over the rest of the star (issue #173)
+  const floraTime = { value: 0 }, floraGlow = { value: 0.45 };
+  function plantSwamp(trees, shrooms, reeds) {
+    const G = Flora.grower(planet.cells, Flora.material({ time: floraTime, glow: floraGlow, wind: { value: 0.45 } }), {
+      R, coordsOf, height: (dir, s, l, any) => { if (any) { const c = coordsOf(dir); s = c.s; l = c.l; } return terrainH(s, l); } });
+    const TREES = ["tree mangrove", "tree cypress", "tree mangrove", "tree snag"], ROCKS = ["rock swamp 0", "rock swamp 1", "rock swamp 2", "rock swamp 3"];
+    const treeTint = (s, l) => { const n = 0.5 + 0.5 * Math.sin(s * 0.7 + l * 1.1), m = 0.5 + 0.5 * Math.sin(s * 0.12 - l * 0.07); return new THREE.Color(0.88 + 0.3 * m, 0.95 + 0.2 * n, 0.9 + 0.22 * (1 - m)); };
+    const cap = (r, c) => (c || new THREE.Color()).setHSL((r() < 0.5 ? 0.5 : 0.83) + r() * 0.08, 0.75, 0.62);
+    for (const t of trees) G.add(TREES, dirAt(t.s, t.l), t.h, t.k, t.ky, t.rot, { color: treeTint(t.s, t.l), space: true });
+    for (const m of shrooms) G.add(["plant shroom"], dirAt(m.s, m.l), m.h, m.k, 1, m.rot, { color: m.color.clone().multiplyScalar(1.15) });
+    for (const r of reeds) G.add(["plant cattail", "plant sedge", "plant cattail"], dirAt(r.s, r.l), r.h, r.k, r.ky * 0.8, r.rot, {});
+    G.fromSpace("tree cypress");
+    const dice = H.rng(359);
+    for (let i = 0; i < 620; i++) {
+      const s = -20 + dice() * 205, l = (dice() * 2 - 1) * 44, k = 0.5 + Math.pow(dice(), 3) * 1.4, rot = dice() * 6.28, kind = i % 5;
+      if (Math.abs(l) < 3.6 || poolDepth(s, l) > 0.05 || (kind === 4 && k > 0.8 && Math.abs(l) < 10)) continue;
+      G.add(kind === 4 ? ROCKS : ["plant sedge", "plant fern", "plant sedge"], dirAt(s, l), terrainH(s, l) - 0.04, kind === 4 ? Math.min(k, 1.2) : 0.7 + 0.5 * k, 1, rot, { color: kind === 4 ? null : new THREE.Color(0.62 + 0.2 * dice(), 0.74 + 0.16 * dice(), 0.5) });
+    }
+    // lilies on the pond and along the banks of the lakes, clear of the stones and the raft
+    for (const p of LAYOUT.pools) for (let i = 0; i < 34; i++) {
+      const edge = dice() < 0.5, s = p.water ? p.s0 + 1.2 + dice() * (p.s1 - p.s0 - 2.4) : edge ? p.s0 + 1.4 + dice() * 1.6 : p.s1 - 1.4 - dice() * 1.6, l = (dice() * 2 - 1) * 46, k = 0.8 + dice() * 0.9;
+      if (Math.abs(l) < 6.5) continue;
+      G.add(["plant lily"], dirAt(s, l), -0.7, k, 1, dice() * 6.28, {});
+    }
+    const sample = (s, l) => { const m = bio ? bio.sample(s, l) : { desert: 0, mountain: 0, mask: 0 }; m.dry = m.desert * m.mask; m.high = m.mountain * m.mask; return m; };
+    const dryLand = (s, l) => poolDepth(s, l) < 0.02 && terrainH(s, l) > -0.4;
+    const grows = (s, l) => dryLand(s, l) && (!bio || bio.allows(s, l, "plant")), stands = (s, l) => dryLand(s, l) && (!bio || bio.allows(s, l, "rock"));
+    G.wild([
+      { kinds: TREES, per: 7, size: [1, 2.2], where: grows, trunk: 0.7, tint: treeTint, sink: 0.12, top: 5 },
+      { kinds: ["tree snag"], per: 1.6, size: [0.8, 1.5], where: (s, l) => stands(s, l) && sample(s, l).dry > 0.3, trunk: 0.5, sink: 0.1, top: 4 },
+      { kinds: ["plant shroom"], per: 9 * QUALITY.grass + 2, size: [0.35, 1.5], where: grows, tint: (s, l, c, r) => cap(r, c) },
+      { kinds: ["plant sedge", "plant fern", "plant cattail"], per: 34 * QUALITY.grass, size: [0.7, 1.4], where: grows, tint: (s, l, c, r) => c.setRGB(0.64 + 0.2 * r(), 0.76 + 0.16 * r(), 0.5) },
+      { kinds: ROCKS, per: 3, size: [0.7, 4], where: stands, trunk: 0.42, solidFrom: 1.8, top: 0.5, sink: 0.06 }
+    ], (s, l) => s > -22 && s < 188 && Math.abs(l) < 48);
+  }
+
   // ---- props ----
   function buildProps() {
     // hollow roots: arches of dark wood with coins tucked behind them
     for (const r of LAYOUT.roots) {
       const g = new THREE.Group();
-      add(g, box(2.4, 2.6, 3.2, 0x4a3828), 0, 1.3, 0);
-      add(g, box(1.6, 1.4, 3.3, 0x1a120c), 0, 0.7, 0);
+      if (FX.buildings) g.add(Buildings.hollowRoot(Math.round(r.s * 7)));
+      else {
+        add(g, box(2.4, 2.6, 3.2, 0x4a3828), 0, 1.3, 0);
+        add(g, box(1.6, 1.4, 3.3, 0x1a120c), 0, 0.7, 0);
+      }
       group.add(put(g, r.s, r.l, terrainH(r.s, r.l) - 0.1));
     }
     // stepping stones
-    S.stoneMeshes = LAYOUT.stones.map(st => {
+    S.stoneMeshes = LAYOUT.stones.map((st, i) => {
       const g = new THREE.Group();
       const top = add(g, new THREE.Mesh(kitGeometry("stone", () => new THREE.CylinderGeometry(1.7, 1.9, 1.4, 9)), kitMaterial(0x6a6470)), 0, -0.4, 0);
-      const ink = add(g, new THREE.Mesh(new THREE.CircleGeometry(1.8, 16), new THREE.MeshBasicMaterial({ color: 0x0a0814, transparent: true, opacity: 0 })), 0, 0.32, 0);
+      if (FX.buildings) { top.geometry = Buildings.steppingStone(31 + i * 12).geometry.translate(0, 0.4, 0); top.material = Buildings.material("stone"); }
+      const ink = add(g, new THREE.Mesh(new THREE.CircleGeometry(FX.buildings ? 1.6 : 1.8, 16), new THREE.MeshBasicMaterial({ color: 0x0a0814, transparent: true, opacity: 0 })), 0, 0.32, 0);
       ink.rotation.x = -Math.PI / 2;
       group.add(put(g, st.s, st.l, 0));
       return { g, top, ink };
@@ -462,6 +586,7 @@ const InkSwamp = (() => {
     const br = new THREE.Group();
     const bd = LAYOUT.bridge, len = bd.l1 - bd.l0;
     for (let k = 0; k < 8; k++) add(br, box(2.4, 0.25, len / 8 - 0.1, 0x8a6a40), 0, 0.2, -len / 2 + (k + 0.5) * len / 8);
+    if (FX.buildings) br.add(Buildings.plankWay({ len, half: 1.2, y: 0.32, seed: 71 }));
     br.rotation.y = 0;
     const brh = new THREE.Group(); brh.add(br); br.rotation.y = Math.PI / 2;
     group.add(put(brh, bd.s, (bd.l0 + bd.l1) / 2, 0));
@@ -470,7 +595,8 @@ const InkSwamp = (() => {
     S.huts = LAYOUT.huts.map((h, i) => {
       const g = new THREE.Group();
       add(g, cyl(2.5, 2.9, 14, 10, 0x4a3828), 0, 7, 0);
-      const face = new THREE.Group(); face.position.set(0, 0, 2.55); g.add(face);
+      const face = new THREE.Group(); face.position.set(0, 0, FX.buildings ? 2.86 : 2.55); g.add(face);
+      if (FX.buildings) { const B = Buildings.maker(300 + i * 13); B.into(new THREE.Matrix4().makeTranslation(0, 0, 2.86), () => Buildings.hutFront(B)); Buildings.trunk({ B, r0: 2.9, r1: 2.5, h: 14, front: Math.PI / 2, wide: 0.72, seed: 300 + i }); g.add(B.mesh("bark", "hut detail")); }
       add(face, box(3.2, 2.6, 0.1, 0xc89a5a), 0, 2.3, 0);
       add(face, box(1.0, 1.6, 0.12, 0x5a3a22), 0, 1.6, 0.02);
       const roof = add(face, new THREE.Mesh(new THREE.ConeGeometry(2.4, 1.4, 4), Grain.surface(H.mat(0xa04030), "masonry")), 0, 4.2, -0.6); roof.rotation.y = Math.PI / 4;
@@ -504,7 +630,7 @@ const InkSwamp = (() => {
       S.bedShrooms.push({ g, s, l, t: 0, taken: false });
     }
     // the trunks in the arena
-    S.trunkMeshes = LAYOUT.trunks.map(t => { const g = new THREE.Group(); add(g, cyl(1.4, 1.8, 12, 10, 0x4a3828), 0, 6, 0); group.add(put(g, t.s, t.l, terrainH(t.s, t.l) - 0.2)); colliders.push(g); return g; });
+    S.trunkMeshes = LAYOUT.trunks.map(t => { const g = new THREE.Group(); add(g, cyl(1.4, 1.8, 12, 10, 0x4a3828), 0, 6, 0); if (FX.buildings) g.add(Buildings.trunk({ r0: 1.8, r1: 1.4, h: 12, ribs: 11, root: 0.7, seed: Math.round(t.s) })); group.add(put(g, t.s, t.l, terrainH(t.s, t.l) - 0.2)); colliders.push(g); return g; });
   }
 
   function buildFerry() {
@@ -542,6 +668,7 @@ const InkSwamp = (() => {
     for (const s of [near, far]) {
       const dock = new THREE.Group();
       add(dock, box(2 * dockHalfWidth, 0.3, dockLength, 0x7a5a36), 0, dockY - 0.15, 0);
+      if (FX.buildings) dock.add(Buildings.plankWay({ len: dockLength, half: dockHalfWidth, y: dockY, seed: Math.round(s) }));
       group.add(put(dock, s, fe.l, 0));
       addSolid({ s0: s - dockLength / 2, s1: s + dockLength / 2,
         l0: fe.l - dockHalfWidth, l1: fe.l + dockHalfWidth, bottom: -0.15, top: dockY });
@@ -666,6 +793,7 @@ const InkSwamp = (() => {
     planet = p; group = grp; H = helpers;
     makeMaterials();
     buildStrip();
+    for (const d of DITCH) for (const side of [-1, 1]) buildStrip(d, side);
     buildSurfaces();
     if (FX.jungle) buildSwamp(H.rng(5151));
     buildProps();
@@ -1461,13 +1589,14 @@ const InkSwamp = (() => {
   function updateNight() {
     const night = (GameShared.sky && GameShared.sky.night) || 0;
     if (glowMat) glowMat.emissiveIntensity = 0.45 + 1.1 * night;
+    floraGlow.value = 0.3 + 0.9 * night; floraTime.value = liquidTime.value = S.t;
     if (S.reflection) S.reflection.material.opacity = 0.4 + 0.25 * Math.sin(S.t * 2) + 0.2 * night;
   }
 
   function update(dt, ctx) {
     const P = ctx.P;
     S.t += dt;
-    const c = coordsAt(P.pos), hh = heightAt(P.pos);
+    const at = coordsAt(P.pos), c = view(at), hh = heightAt(P.pos);
     updateNight();
     updateMount(P, ctx, c.s, c.l);
     updateMarioScenes(dt, P, ctx, c.s, c.l);
@@ -1488,19 +1617,17 @@ const InkSwamp = (() => {
     updateHints(P, ctx, c.s, c.l);
     updateHelp(dt, ctx, c.s, hh);
     checkpointUpdate(P, ctx, c.s, c.l, hh);
-    if ((poolDepth(c.s, c.l) > .05 && hh < -.75) || hh < LAYOUT.fallRespawn) {
+    if ((poolDepth(at.s, at.l) > .05 && hh < -.75) || hh < LAYOUT.fallRespawn) {
       if (!S.fell && S.mounted && c.s > 22 && c.s < 41) poolHelp.miss(ctx);   // Yoshi saw the fall
       S.fell = true;
       ctx.die("water", -.7);
     } else S.fell = false;
   }
 
+  const view = Roam.view(LAYOUT.edgeL);
   function constrain(P, curH) {
     const c = coordsAt(P.pos);
-    if (Math.abs(c.l) > LAYOUT.edgeL) {
-      P.pos.copy(worldPos(c.s, clamp(c.l, -LAYOUT.edgeL, LAYOUT.edgeL), curH));
-      P.vel.addScaledVector(B, -P.vel.dot(B));
-    }
+    Roam.fence(P, c, LAYOUT.edgeL, curH, worldPos, B);
   }
 
   // ---- camera ----
@@ -1508,7 +1635,7 @@ const InkSwamp = (() => {
     const u = _c.copy(pos).sub(center);
     const h = u.length() - R; u.normalize();
     const c = coordsOf(u);
-    let f = Math.max(terrainH(c.s, c.l), -0.7);           // the paint surface counts as the floor for the camera
+    let f = Math.max(land.height(u, c.s, c.l), -0.7);           // the paint surface counts as the floor for the camera
     for (const o of solids) { if (o.gone || o.top > 20 || h < o.bottom - 0.3 || !inFoot(o, c.s, c.l)) continue; if (o.top > f) f = o.top; }
     return { floor: f, h };
   }
@@ -1600,10 +1727,12 @@ const InkSwamp = (() => {
   function attach(e) { env = e; reset(); }
 
   return {
-    configure, shapeGround, smoothGround, wantsSmooth, exitDir, build, biome: () => bio, attach, reset, arrival, update, query, surfaceAt, drift, constrain,
+    cells: { near: 17 },                       // the haze hides what a detailed tree adds further off
+    configure, landH: dir => { const c = coordsOf(dir); return land.height(dir, c.s, c.l); }, shapeGround, smoothGround, wantsSmooth, exitDir, build, biome: () => bio, attach, reset, arrival, update, query, surfaceAt, drift, constrain,
     punchHit, aim, scripted() {}, objective, hudText, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, dayAxis,
     avatar, abilities, fogDensity,
     crew,
+    edge: LAYOUT.edgeL,                                    // from here on he roams, off the route (js/roam.js)
     folk: () => toad ? [[toad, 0.42, 1.2, 0.25]] : null,          // who stands in the hero's way (js/folk.js)
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),
     isLocked: () => false,

@@ -22,6 +22,16 @@
 const DayCycle = (() => {
   const V3 = THREE.Vector3;
   const col = (h) => new THREE.Color(h);
+  // Light that does not burn (FX.softLight, issue #173): the sun and the sky together light a pale
+  // surface up to 1.6 at noon, and the screen shows nothing above 1, so grass and paths turned into a
+  // flat bright stain. Lit materials now bend the light above KNEE towards 1 instead of cutting it
+  // off, all three channels by the same factor so the hue stays. Below KNEE nothing changes: night,
+  // dusk and every darker surface look exactly as before. Unlit glows are left alone.
+  const KNEE = 0.62;
+  if (FX.softLight) for (const lit of [THREE.ShaderLib.physical, THREE.ShaderLib.lambert]) lit.fragmentShader = lit.fragmentShader.replace("#include <tonemapping_fragment>", `
+    float litPeak = max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b));
+    if (litPeak > ${KNEE}) gl_FragColor.rgb *= (${KNEE} + ${(1 - KNEE).toFixed(2)} * (1.0 - exp((${KNEE} - litPeak) / ${(1 - KNEE).toFixed(2)}))) / litPeak;
+    #include <tonemapping_fragment>`);
   // key frames by sun elevation (degrees) over the middle of the route
   const KEYS = [
     { e: -34, name: "night",   sky: col(0x0b1230), fog: col(0x0d1433), sun: col(0x000000), sunI: 0,    hs: col(0x8a9ce8), hg: col(0x1c2244), hI: 0.72, rimI: 0.46, stars: 1 },
@@ -102,7 +112,15 @@ const DayCycle = (() => {
     if (FX.shadows) setupShadows();
   }
   // up: unit direction of the middle of the route; forward: the route's +s direction there
-  function configure(up, forward) { C.copy(up).normalize(); F.copy(forward).projectOnPlane(C).normalize(); }
+  // air: what hangs in this star's air, { sky, fog, day, night } (the Furnace Moon's ash): how far the sky
+  // and the haze go to those colours by day and by night. The lights stay as they are, so the route reads the same.
+  let air = null;
+  const airSky = new THREE.Color(), airFog = new THREE.Color();
+  function configure(up, forward, a) {
+    air = FX.ashSky && a || null;
+    if (air) { airSky.setHex(air.sky); airFog.setHex(air.fog); }
+    C.copy(up).normalize(); F.copy(forward).projectOnPlane(C).normalize();
+  }
   function reset() { t = 0; }
   function update(dt) { t += dt; }
   function setEnabled(v) { on = v && FX.day; }
@@ -171,6 +189,11 @@ const DayCycle = (() => {
     if (sunPosition && focus) lightDir.lerp(_spaceDir.copy(sunPosition).sub(focus).normalize(), space).normalize();
     scene.background.copy(k.sky).lerp(KEYS[1].sky, nightK * (1 - nd));
     scene.fog.color.copy(k.fog).lerp(KEYS[1].fog, nightK * (1 - nd));
+    if (air && !swampFog) {
+      const w = THREE.MathUtils.lerp(air.day, air.night, nightK), low = 1 - 0.8 * nightK;       // the same ash, unlit at night
+      scene.background.lerp(_glow.copy(airSky).multiplyScalar(low), w);
+      scene.fog.color.lerp(_glow.copy(airFog).multiplyScalar(low), w);
+    }
     // haze: far in daylight, closer at night so the far planet side fades into the dark
     scene.background.lerp(spaceSky, space);
     scene.fog.color.lerp(spaceSky, space);

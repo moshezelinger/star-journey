@@ -252,7 +252,13 @@ const H = require("./harness");
       c.ok("the first mushroom knocks Mario flat for 10 seconds without ending the fight", r.horizontal && r.stillDown && r.rising && r.unchangedHealth && !r.gate, r);
       await shot("fallen");
       // the cost of a frame while he lies down, halfway up and as a giant (renderer.info, one render each)
-      const cost = () => ev(() => { renderer.render(scene, camera); const { calls, triangles } = renderer.info.render; return { calls, triangles }; });
+      // without the areas of ground and plants (js/cells.js): the camera moves back for the giant, and how
+      // many of them it sees says nothing about him
+      const cost = () => ev(() => {
+        const areas = window.__dbg.active.cells.root;
+        areas.visible = false; renderer.render(scene, camera); areas.visible = true;
+        const { calls, triangles } = renderer.info.render; return { calls, triangles };
+      });
       const costs = { fallen: await cost() };
       if (shots) {
         await ev(() => window.__dbg.step(60));

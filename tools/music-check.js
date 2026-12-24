@@ -67,6 +67,12 @@ const H = require("./harness");
   const h = await H.open({ play: false });
   const page = h.page;
   const wait = ms => page.waitForTimeout(ms);
+  // Software rendering spends seconds on the first frames of a star, and the file opens only after
+  // them. So: the time it takes on a real machine, and then until the song sounds (20 s at most).
+  const song = async (name, ms = 3500, vol = 0) => {
+    await wait(ms);
+    await page.waitForFunction(([n, v]) => Music.current === n && Music.playing && Music.element.duration > 0 && Music.element.volume > v, [name, vol], { timeout: 20000 }).catch(() => {});
+  };
   await page.waitForFunction(() => window.__dbg && window.__dbg.state === "MENU");
   await page.mouse.click(640, 100);
   await wait(2500);
@@ -98,15 +104,14 @@ const H = require("./harness");
   const stars = [[1, "knock", 148.8], [2, "mushroom", 200.0], [3, "volcanic", 179.6]];
   for (const [i, name, dur] of stars) {
     await page.evaluate(i => goToStar(i), i);
-    await wait(3500);
-    await page.waitForFunction(() => Music.element.duration > 0 && Music.element.currentTime > 0 && Music.playing, null, { timeout: 15000 }).catch(() => {});      // a slow machine loads the file later, and its first drawn frame raises the volume
+    await song(name);
     s = await state(page);
     const d = await page.evaluate(() => Music.element.duration);
     c.ok("star " + (i + 1) + " plays " + name + " (" + dur + " s)", s.playing && s.cur === name && Math.abs(d - dur) < 1, Object.assign({ dur: d }, s));
     c.ok("star " + (i + 1) + ": the arpeggio waits", s.quiet === true && s.gen < 0.05, s);
   }
   await page.evaluate(() => goToStar(1));
-  await wait(3500);
+  await song("knock", 3500, 0.3);
   s = await state(page);
   c.ok("Basalt Mines starts from the three knocks, at once", s.playing && s.t < 4 && s.vol > 0.3, s);
 
@@ -114,10 +119,10 @@ const H = require("./harness");
   await page.evaluate(() => goToStar(3));
   await wait(3000);
   await page.evaluate(() => { const f = window.__dbg.FurnaceMoon; f.debug.skipToBowser(); });
-  await page.waitForFunction(() => window.__dbg.FurnaceMoon.debug.bowser.state !== "off", null, { timeout: 15000 });
+  await page.waitForFunction(() => window.__dbg.FurnaceMoon.debug.bowser.state !== "off", null, { timeout: 45000 });
   s = await state(page);
   c.ok("Bowser leaps down: The Volcano's Call is wanted", s.want === "fight", s);
-  await wait(4500);
+  await song("fight", 4500);
   s = await state(page);
   const fd = await page.evaluate(() => Music.element.duration);
   c.ok("the fight song plays (2:49)", s.playing && s.cur === "fight" && Math.abs(fd - 169) < 1, Object.assign({ dur: fd }, s));
@@ -129,13 +134,13 @@ const H = require("./harness");
   s = await state(page);
   c.ok("Bowser falls: the fight song fades and the arpeggio returns", !s.playing && s.want === null && s.quiet === false, s);
   await page.evaluate(() => { window.__dbg.FurnaceMoon.reset(); });
-  await wait(3500);
+  await song("volcanic");
   s = await state(page);
   c.ok("a restart of star 4 brings back The Volcanic Path", s.playing && s.cur === "volcanic", s);
 
   // back to star 1, the flight, the menu
   await page.evaluate(() => goToStar(0));
-  await wait(3500);
+  await song("lantern");
   s = await state(page);
   c.ok("it returns on star 1", s.playing && s.cur === "lantern", s);
   await page.evaluate(() => { const p = window.__dbg.planets[1]; window.__dbg.P.pos.copy(p.center).addScaledVector(new THREE.Vector3(0, 1, 0), p.radius + 30); });
@@ -143,7 +148,7 @@ const H = require("./harness");
   s = await state(page);
   c.ok("the hero on another planet: star 1's song is gone", s.cur !== "lantern" || !s.playing, s);
   await page.evaluate(() => { document.getElementById("menuBtn").click(); });
-  await wait(3500);
+  await song("lantern");
   s = await state(page);
   c.ok("Main Menu brings The Lantern Signal back", s.playing && s.cur === "lantern", s);
 

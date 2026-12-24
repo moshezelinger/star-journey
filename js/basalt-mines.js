@@ -68,9 +68,10 @@ const BasaltMines = (() => {
 
   // ---- sphere frame ----
   let R = 150, center = new V3(), N = new V3(0, 1, 0), T = new V3(0, 0, 1), B = new V3(1, 0, 0);
+  let detail = 42;
   let bio = null;   // deserts, mountains and plains off the route (js/biomes.js, issue #93)
   function configure(def) {
-    R = def.radius; center = def.center.clone();
+    R = def.radius; center = def.center.clone(); detail = def.detail;
     N = def.spawnDir.clone().normalize();
     T = GameShared.projectTangent(new V3(0, 0, 1), N);
     B = new V3().crossVectors(T, N).normalize();
@@ -254,13 +255,16 @@ const BasaltMines = (() => {
     return false;
   }
 
+  // Off the strip of fine ground the hero stands on what he sees (issue #175, js/roam.js).
+  const land = Roam.land({ get R() { return R; }, get detail() { return detail; }, get bio() { return bio; }, exact: groundH,
+    fine: (s, l) => s > STRIP.s0 && s < STRIP.s1 && Math.abs(l) < STRIP.maxL ? groundH(s, l) : null });
   function query(pos, curH) {
     _u.copy(pos).sub(center).normalize();
     const c = coordsOf(_u);
-    let ground = groundH(c.s, c.l), blocked = false;
+    let ground = land.height(_u, c.s, c.l), blocked = false;
     if (ground > curH + STEP) blocked = true;
     else if (ground > curH + 0.2 && slopeAt(c.s, c.l).mag > 1.25) blocked = true;    // too steep to walk up
-    if (treeAt(c.s, c.l)) blocked = true;
+    if (treeAt(c.s, c.l) || (FX.roam && planet && Math.abs(c.l) > LAYOUT.edgeL && planet.cells.trunkAt(_u, curH))) blocked = true;
     for (const o of solids) {
       if (o.gone || !inFoot(o, c.s, c.l)) continue;
       if (o.top <= curH + STEP) { if (o.top > ground) ground = o.top; }
@@ -282,6 +286,7 @@ const BasaltMines = (() => {
       pos.setXYZ(i, v.x, v.y, v.z);
     }
     pos.needsUpdate = true;
+    land.shaped(geo);
   }
   function smoothGround(geo, tint) {
     const pos = geo.attributes.position, col = geo.attributes.color, v = new V3(), c = new THREE.Color();
@@ -385,7 +390,8 @@ const BasaltMines = (() => {
       polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
     Grain.apply(m.material);
     m.userData.noCast = true;
-    group.add(m);
+    m.name = "strip";
+    group.add(H.cells.ground(m));
   }
 
   // ---- jungle: trees, ferns, basalt columns (instanced) ----
@@ -447,6 +453,7 @@ const BasaltMines = (() => {
         color: new THREE.Color(0x4a4655).multiplyScalar(0.85 + rand() * 0.3) });
     }
     treeList = trees;
+    if (FX.flora) return plantJungle(trees, ferns, cols);
     const trunkG = new THREE.CylinderGeometry(0.22, 0.34, 4.2, 6); trunkG.translate(0, 2.1, 0);
     const crownG = new THREE.IcosahedronGeometry(1.7, 0); crownG.scale(1.25, 0.7, 1.25); crownG.translate(0, 4.6, 0);
     const crown2 = new THREE.IcosahedronGeometry(1.2, 0); crown2.scale(1.1, 0.8, 1.1); crown2.translate(0.6, 5.5, -0.3);
@@ -460,8 +467,45 @@ const BasaltMines = (() => {
     placeInstanced(colG, Grain.surface(H.mat(0xffffff, { roughness: 0.8 }), "stone"), cols);
   }
 
+  // the same places with the kinds of js/flora.js, and jungle over the rest of the star (issue #173)
+  const floraTime = { value: 0 };
+  function plantJungle(trees, ferns, cols) {
+    const G = Flora.grower(planet.cells, Flora.material({ time: floraTime }), {
+      R, coordsOf, height: (dir, s, l, any) => { if (any) { const c = coordsOf(dir); s = c.s; l = c.l; } return terrainH(s, l); } });
+    const TREES = ["tree kapok", "tree fig", "tree palm"], FERNS = ["plant fern", "plant fern", "plant bigleaf", "plant orchid"], COLS = ["columns 0", "columns 1", "columns 2"];
+    const treeTint = (s, l) => { const n = 0.5 + 0.5 * Math.sin(s * 0.8 + l * 1.3), m = 0.5 + 0.5 * Math.sin(s * 0.11 - l * 0.08); return new THREE.Color(0.82 + 0.26 * m, 0.88 + 0.18 * n, 0.82 + 0.16 * (1 - m)); };
+    const leafy = (c) => c.clone().multiplyScalar(1.38);                        // the leaves are painted light, so the colour of the place is brighter
+    for (const t of trees) G.add(TREES, dirAt(t.s, t.l), t.h, t.k, t.ky, t.rot, { color: treeTint(t.s, t.l), space: true });
+    for (const f of ferns) G.add(FERNS, dirAt(f.s, f.l), f.h, f.k * 1.15, 1, f.rot, { color: leafy(f.color) });
+    for (const c of cols) G.add(COLS, dirAt(c.s, c.l), c.h, c.k * 0.92, c.ky, c.rot, { color: c.color.clone().multiplyScalar(1.9) });
+    G.fromSpace("tree kapok");
+    // moss and stones on the floor of the jungle and in the valley, with dice of their own
+    const dice = H.rng(613);
+    for (let i = 0; i < 420; i++) {
+      const s = -20 + dice() * 196, l = (dice() * 2 - 1) * 44, k = 0.5 + Math.pow(dice(), 3) * 1.6, rot = dice() * 6.28, grass = i % 2 === 0;
+      if (Math.abs(l) < 4 || onRoute(s, l) || (s > 42 && openness(s, l) > 0.15) || (!grass && k > 0.9 && Math.abs(l) < 9)) continue;
+      const h = terrainH(s, l); if (grass && h > 4) continue;
+      G.add(grass ? ["plant grass", "plant meadow"] : ["rock basalt 0", "rock basalt 1", "rock basalt 2", "rock basalt 3"], dirAt(s, l), h - (grass ? 0.02 : 0.1 * k), grass ? 1 + k : Math.min(k, 1.3), 1, rot, {});
+    }
+    const sample = (s, l) => { const m = bio ? bio.sample(s, l) : { desert: 0, mountain: 0, mask: 0 }; m.dry = m.desert * m.mask; m.high = m.mountain * m.mask; m.open = m.plain * m.mask; return m; };
+    const grows = (s, l) => !bio || bio.allows(s, l, "plant"), stands = (s, l) => !bio || bio.allows(s, l, "rock");
+    const mount = (s, l) => s > LAYOUT.mineS - 14 && s < 178 && Math.abs(l) < 66;                                  // the mountain of the mine keeps what it has
+    G.wild([
+      { kinds: TREES, per: 9, size: [0.9, 2.4], where: (s, l) => grows(s, l) && sample(s, l).open < 0.5, trunk: 0.34, tint: treeTint, sink: 0.05 },
+      { kinds: ["tree fig", "tree palm"], per: 1.6, size: [0.9, 1.7], where: (s, l) => grows(s, l) && sample(s, l).open >= 0.5, trunk: 0.3, tint: treeTint, sink: 0.05 },
+      { kinds: ["plant bush"], per: 4, size: [1.2, 2.8], where: grows, tint: treeTint, sink: 0.08 },
+      { kinds: FERNS, per: 26 * QUALITY.grass, size: [0.6, 1.2], where: (s, l) => grows(s, l) && sample(s, l).open < 0.6, tint: (s, l, c, r) => c.setHSL(0.27 + r() * 0.07, 0.46, 0.42 + r() * 0.14) },
+      { kinds: ["plant meadow", "plant grass"], per: 30 * QUALITY.grass, size: [1, 2.2], where: grows, tint: (s, l, c, r) => sample(s, l).open > 0.5 ? c.setRGB(1, 0.92 + 0.1 * r(), 0.62) : c.setRGB(0.9, 1, 0.85) },
+      { kinds: ["rock basalt 0", "rock basalt 1", "rock basalt 2", "rock basalt 3"], per: 3, size: [0.8, 5], where: stands, trunk: 0.42, solidFrom: 1.8, top: 0.5, sink: 0.06 },
+      { kinds: COLS, per: 1.5, size: [0.8, 1.9], tall: 1, where: (s, l) => stands(s, l) && sample(s, l).high > 0.2, trunk: 0.95, top: 2.2, sink: 0.4, tint: (s, l, c, r) => c.setHex(0x8c86a0).multiplyScalar(0.85 + 0.3 * r()) },
+      { kinds: ["plant cactus"], per: 1.8, size: [1.4, 3], where: (s, l) => stands(s, l) && sample(s, l).dry > 0.5, trunk: 0.16, top: 1.4 },
+      { kinds: ["plant drybush"], per: 7, size: [1, 2], where: (s, l) => stands(s, l) && sample(s, l).dry > 0.3 }
+    ], (s, l) => mount(s, l) || (s > -20 && s < 180 && Math.abs(l) < 62));
+  }
+
   // ---- cracked basalt: a dark rock with glowing orange cracks; gold veins for the rich ones ----
   function crackLines(parent, w, h, d, n, seed) {
+    if (FX.buildings) { parent.add(new THREE.Mesh(Buildings.cracks(w, h, Math.ceil(n * 0.6), seed, d / 2 + 0.012), crackMat)); return; }
     let sd = seed;
     const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
     for (let i = 0; i < n; i++) {
@@ -472,13 +516,15 @@ const BasaltMines = (() => {
       const c2 = c.clone(); c2.position.z = -d / 2 - 0.01; c2.rotation.z = -c.rotation.z; parent.add(c2);
     }
   }
+  const boulderGeo = () => FX.buildings ? Buildings.boulder(1.25, 17) : new THREE.DodecahedronGeometry(1.25, 0);
   function buildBreakables() {
     for (const b of breakables) {
       const g = new THREE.Group();
       if (b.kind === "boulder") {
-        const rock = add(g, new THREE.Mesh(kitGeometry("boulder", () => new THREE.DodecahedronGeometry(1.25, 0)), kitMaterial(0x4f4a5a)), 0, 1.05, 0);
+        const rock = add(g, new THREE.Mesh(kitGeometry("boulder", boulderGeo), kitMaterial(0x4f4a5a)), 0, 1.05, 0);
         rock.scale.set(1, 0.9, 1);
-        for (let k = 0; k < 4; k++) {
+        if (FX.buildings) add(rock, new THREE.Mesh(kitGeometry("boulder cracks", () => Buildings.boulderCracks(rock.geometry, 7, 23)), crackMat), 0, 0, 0);
+        else for (let k = 0; k < 4; k++) {
           const c = add(g, box(0.09, 0.9, 0.09, crackMat), Math.sin(k * 1.7) * 0.6, 1.1 + Math.cos(k * 2.3) * 0.3, 0);
           c.rotation.set(k * 0.8, k * 1.57, 0.5 * Math.sin(k));
           c.translateZ(1.05);
@@ -556,18 +602,22 @@ const BasaltMines = (() => {
     add(portal, box(0.7, 6.2, 0.7, darkWood), 5, 3.1, 0);
     add(portal, box(11.6, 0.8, 0.9, wood), 0, 6.3, 0);
     add(portal, box(3.6, 1.2, 0.2, 0x3a2a1c), 0, 7.3, 0.2);
+    if (FX.buildings) portal.add(Buildings.minePortal());
     group.add(put(portal, 57.2, 0, floorH(57.2)));
     // timber frames along the climb, the junction and the exit; a lamp on every second one
     let lamp = 0;
+    const dressed = [];
     for (const { s, hw } of FRAMES) {
       const f = floorH(s);
       const fr = new THREE.Group();
       add(fr, box(0.5, 7.4, 0.5, darkWood), -hw, 3.7, 0);
       add(fr, box(0.5, 7.4, 0.5, darkWood), hw, 3.7, 0);
       add(fr, box(2 * hw + 0.8, 0.55, 0.6, wood), 0, 7.3, 0);
+      dressed.push({ s, hw, f, lamp: lamp % 2 === 0, side: !LAYOUT.alcoves.some(a => Math.abs(a.s - s) < 5) && s < 98 && halfWidth(s, 1) > 3.4 ? (lamp % 4 < 2 ? 1 : -1) : 0 });
       if (lamp++ % 2 === 0) { add(fr, box(0.08, 0.5, 0.08, 0x2a2a30), hw - 0.6, 6.8, 0.35); add(fr, ball(0.22, lampMat, null, 8, 6), hw - 0.6, 6.45, 0.35); }
       group.add(put(fr, s, 0, f));
     }
+    if (FX.buildings) { const at = new THREE.Object3D(); group.add(Buildings.mineFrames(dressed, { frame: (s, f) => { put(at, s, 0, f); at.updateMatrix(); return at.matrix.clone(); } })); }
     // rails: the main line from the entrance to DK's chamber, and the dead-end branch
     const main = [];
     for (let s = LAYOUT.mineS + 0.5; s <= 128.6; s += 1.5) main.push({ s, l: 0 });
@@ -629,7 +679,7 @@ const BasaltMines = (() => {
     // rubble that closes the exit until DK clears it
     const rub = new THREE.Group();
     for (let k = 0; k < 9; k++) {
-      const r = add(rub, new THREE.Mesh(kitGeometry("boulder", () => new THREE.DodecahedronGeometry(1.25, 0)), kitMaterial(0x4f4a5a)), (k % 3 - 1) * 3, 1.0 + Math.floor(k / 3) * 1.9, (k % 2) * 0.3);
+      const r = add(rub, new THREE.Mesh(kitGeometry("boulder", boulderGeo), kitMaterial(0x4f4a5a)), (k % 3 - 1) * 3, 1.0 + Math.floor(k / 3) * 1.9, (k % 2) * 0.3);
       r.scale.setScalar(1.1 + 0.3 * Math.sin(k * 3.1));
       r.userData.home = r.position.clone();
     }
@@ -640,6 +690,7 @@ const BasaltMines = (() => {
     const pad = new THREE.Group();
     add(pad, cyl(3.2, 3.6, 0.5, 20, 0x5a5f78), 0, 0.25, 0);
     add(pad, cyl(2.4, 2.4, 0.08, 20, 0x8fd8ff, { emissive: 0x38c6ff, emissiveIntensity: 0.6 }), 0, 0.54, 0);
+    if (FX.buildings) pad.add(Buildings.pad(3.2));
     group.add(put(pad, LAYOUT.pad.s, LAYOUT.pad.l, 0));
   }
 
@@ -653,6 +704,7 @@ const BasaltMines = (() => {
     const halo = new THREE.Mesh(new THREE.SphereGeometry(0.9, 14, 10), new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false }));
     glove.add(halo);
     g.add(H.makeBeam(0xffa040, 40));
+    if (FX.buildings) g.add(Buildings.shrine(0.98, [0x5a5566, 0x6a6476, 0x4c4858], 0xffb050));
     group.add(put(g, LAYOUT.shrine.s, LAYOUT.shrine.l, 0));
     S.glove = glove; S.shrine = g;
   }
@@ -2459,8 +2511,8 @@ const BasaltMines = (() => {
   function update(dt, ctx) {
     ctx0 = ctx;
     const P = ctx.P;
-    S.t += dt;
-    const c = coordsAt(P.pos), hh = heightAt(P.pos);
+    S.t += dt; floraTime.value = S.t;
+    const c = view(coordsAt(P.pos)), hh = heightAt(P.pos);
     updateNight();
     updateThuds(dt, ctx, c.s, c.l);
     updateLuigi(dt, P, ctx, c.s, c.l);
@@ -2483,6 +2535,7 @@ const BasaltMines = (() => {
     checkpointUpdate(P, ctx, c.s, c.l, hh);
   }
 
+  const view = Roam.view(LAYOUT.edgeL);
   // slide down steep flanks, keep inside the walkable belt, and under the chamber roof
   function constrain(P, curH) {
     const c = coordsAt(P.pos);
@@ -2492,15 +2545,11 @@ const BasaltMines = (() => {
       if (sl.mag > 1.25 && !onSolid && curH > floorH(c.s) + 0.8) {
         const k = 7 * (1 / 60) / sl.mag;
         const s2 = c.s - sl.gs * k, l2 = c.l - sl.gl * k;
-        P.pos.copy(worldPos(s2, l2, Math.max(curH - 0.12, terrainH(s2, l2))));
+        P.pos.copy(worldPos(s2, l2, Math.max(curH - 0.12, land.height(dirAt(s2, l2, _u), s2, l2))));
         P.grounded = false;
       }
     }
-    if (Math.abs(c.l) > LAYOUT.edgeL) {
-      const l = clamp(c.l, -LAYOUT.edgeL, LAYOUT.edgeL);
-      P.pos.copy(worldPos(c.s, l, curH));
-      P.vel.addScaledVector(B, -P.vel.dot(B));
-    }
+    Roam.fence(P, c, LAYOUT.edgeL, curH, worldPos, B);
     const roof = roofAt(c.s, c.l);
     if (roof !== null && curH < roof && curH > roof - 1.75) {
       P.pos.copy(worldPos(c.s, c.l, roof - 1.75));
@@ -2514,7 +2563,7 @@ const BasaltMines = (() => {
     const u = _c.copy(pos).sub(center);
     const h = u.length() - R; u.normalize();
     const c = coordsOf(u);
-    let f = terrainH(c.s, c.l);
+    let f = land.height(u, c.s, c.l);
     for (const o of solids) {
       if (o.gone || o === cartSolid || o === dkSolid || h < o.bottom - 0.3 || !inFoot(o, c.s, c.l)) continue;
       if (o.top > f) f = o.top;
@@ -2656,10 +2705,12 @@ const BasaltMines = (() => {
   function attach(e) { env = e; reset(); }
 
   return {
-    configure, shapeGround, smoothGround, wantsSmooth, exitDir, build, biome: () => bio, attach, reset, update, query, surfaceAt, acoustics, drift, constrain,
+    cells: { edge: 28, near: 18 },              // the jungle is dense: smaller areas, and detailed trees only close by
+    configure, landH: dir => { const c = coordsOf(dir); return land.height(dir, c.s, c.l); }, shapeGround, smoothGround, wantsSmooth, exitDir, build, biome: () => bio, attach, reset, update, query, surfaceAt, acoustics, drift, constrain,
     punchHit, aim, scripted() {}, objective, hudText, makeVillain, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, dayAxis,
     // who stands in the hero's way (js/folk.js); the big ape has his own solid while he is pinned
     crew,
+    edge: LAYOUT.edgeL,                                    // from here on he roams, off the route (js/roam.js)
     folk: () => luigi ? [[luigi.g, 0.36, 1.9, 0.4]].concat(S.rescued && S.dk.state !== "holding" ? [[dk.g, 0.85, 2.3, 0.4]] : []) : null,
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),
     isLocked: () => false,

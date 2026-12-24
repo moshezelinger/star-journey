@@ -17,34 +17,49 @@ const Grain = (() => {
   const grainNoise = `
     varying vec3 vGrainPosition;
 
-    float grainHash(vec3 p) {
-      p = fract(p * 0.1031);
-      p += dot(p, p.yzx + 33.33);
-      return fract((p.x + p.y) * p.z);
-    }
-
-    float grainNoise(vec3 p) {
+    // the noise, and in yzw its slope. The slope used to be measured between neighbouring pixels,
+    // which come in blocks of two by two, so close up the relief looked like coarse pixels
+    vec4 grainNoise4(vec3 p) {
       vec3 cell = floor(p);
-      vec3 f = fract(p);
-      f = f * f * (3.0 - 2.0 * f);
-      float a = mix(grainHash(cell), grainHash(cell + vec3(1.0, 0.0, 0.0)), f.x);
-      float b = mix(grainHash(cell + vec3(0.0, 1.0, 0.0)), grainHash(cell + vec3(1.0, 1.0, 0.0)), f.x);
-      float c = mix(grainHash(cell + vec3(0.0, 0.0, 1.0)), grainHash(cell + vec3(1.0, 0.0, 1.0)), f.x);
-      float d = mix(grainHash(cell + vec3(0.0, 1.0, 1.0)), grainHash(cell + vec3(1.0, 1.0, 1.0)), f.x);
-      return mix(mix(a, b, f.y), mix(c, d, f.y), f.z) - 0.5;
+      vec3 w = fract(p);
+      vec3 f = w * w * (3.0 - 2.0 * w), df = 6.0 * w * (1.0 - w);
+      // the eight corners at once, from six numbers (Brian Sharpe's FAST32 hash): the ground covers most of
+      // the screen, and hashing corner by corner cost a fifth of a frame. The pattern repeats every 69 cells
+      cell -= floor(cell / 69.0 + 0.001) * 69.0;
+      vec3 next = step(cell, vec3(67.5)) * (cell + 1.0);
+      vec4 xy = vec4(cell.xy, next.xy) + vec4(50.0, 161.0, 50.0, 161.0);
+      xy *= xy; xy = xy.xzxz * xy.yyww;
+      vec2 z = 1.0 / (635.298681 + vec2(cell.z, next.z) * 48.500388);
+      vec4 lo = fract(xy * z.x), hi = fract(xy * z.y);
+      vec4 x0 = vec4(lo.xz, hi.xz), x1 = vec4(lo.yw, hi.yw);
+      vec4 x = mix(x0, x1, f.x), dx = x1 - x0;                     // along x, on the four edges
+      vec2 y = mix(x.xz, x.yw, f.y);
+      return vec4(mix(y.x, y.y, f.z) - 0.5,
+        df.x * mix(mix(dx.x, dx.y, f.y), mix(dx.z, dx.w, f.y), f.z),
+        df.y * mix(x.y - x.x, x.w - x.z, f.z),
+        df.z * (y.y - y.x));
+    }
+    // The noise lies in cells, and on a flat wall that runs along them it shows as a grid of squares:
+    // turned out of the way, and with a finer layer over it, it reads as broken stone
+    const mat3 GRAIN_TURN = mat3(0.612, 0.707, -0.354, -0.354, 0.655, 0.667, 0.707, -0.267, 0.655);
+    vec4 grainTurned(vec3 p, float fine) {
+      vec3 q = GRAIN_TURN * p;
+      vec4 n = grainNoise4(q);
+      if (fine > 0.0) { vec4 m = grainNoise4(q.zxy * 2.17 + 5.3) * fine; n = n * 0.8 + vec4(m.x, m.zwy * 2.17) * 0.45; }
+      return vec4(n.x, n.yzw * GRAIN_TURN);                        // the slope turned back
     }
 
     uniform float grainRelief;
     uniform float grainStrength;
     uniform float grainReach;
 
-    // Tilt the normal by the slope of a height given per pixel (Mikkelsen's
-    // surface gradient, as in three.js perturbNormalArb). The facing comes from
+    // Tilt the normal by the slope of a height, given in the space the grain is sampled in
+    // (Mikkelsen's surface gradient, as in three.js perturbNormalArb). The facing comes from
     // gl_FrontFacing because the grass shader drops three.js faceDirection.
-    vec3 grainTilt(vec3 surfPos, vec3 surfNorm, float height) {
+    vec3 grainTilt(vec3 surfPos, vec3 surfNorm, vec3 slope, vec3 samplePos) {
       vec3 sx = vec3(dFdx(surfPos.x), dFdx(surfPos.y), dFdx(surfPos.z));
       vec3 sy = vec3(dFdy(surfPos.x), dFdy(surfPos.y), dFdy(surfPos.z));
-      vec2 dh = vec2(dFdx(height), dFdy(height)) * grainRelief;
+      vec2 dh = vec2(dot(slope, dFdx(samplePos)), dot(slope, dFdy(samplePos))) * grainRelief;
       if (dh.x == 0.0 && dh.y == 0.0) return surfNorm;   // no grain here: leave the normal bit for bit
       vec3 r1 = cross(sy, surfNorm), r2 = cross(surfNorm, sx);
       float det = dot(sx, r1) * (gl_FrontFacing ? 1.0 : -1.0);
@@ -65,9 +80,9 @@ const Grain = (() => {
       `);
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", "#include <common>\n" + grainNoise)
-      .replace("#include <color_fragment>", "#include <color_fragment>\nfloat grainHeight = 0.0;\n" + grainColor)
+      .replace("#include <color_fragment>", "#include <color_fragment>\nvec3 grainSlope = vec3(0.0);\n" + grainColor)
       .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" +
-        (FX.relief ? "normal = grainTilt(-vViewPosition, normal, grainHeight);" : ""));
+        (FX.relief ? "normal = grainTilt(-vViewPosition, normal, grainSlope, vGrainPosition);" : ""));
   }
 
   function compile(shader) {
@@ -87,10 +102,12 @@ const Grain = (() => {
                       * (1.0 - smoothstep(16.0 * grainReach, 40.0 * grainReach, grainDepth))
                       * (1.0 - smoothstep(0.25, 0.65, grainFootprint * 3.0));
         if (patchFade > 0.0 || gritFade > 0.0 || midFade > 0.0) {
-          float grit = 0.0, mid = 0.0;
-          if (gritFade > 0.0) grit = grainNoise(vGrainPosition * 9.0) * gritFade;
-          if (midFade > 0.0) mid = grainNoise(vGrainPosition * 3.0 + 17.0) * midFade;
-          float shadeVariation = grainNoise(vGrainPosition * 0.85) * patchFade;
+          vec3 turned = GRAIN_TURN * vGrainPosition;            // out of line with walls and floors
+          vec4 grit4 = vec4(0.0), mid4 = vec4(0.0);
+          if (gritFade > 0.0) grit4 = grainNoise4(turned * 9.0) * gritFade;
+          if (midFade > 0.0) mid4 = grainNoise4(turned * 3.0 + 17.0) * midFade;
+          vec4 shade4 = grainNoise4(turned * 0.85) * patchFade;
+          float grit = grit4.x, mid = mid4.x, shadeVariation = shade4.x;
           vec3 base = diffuseColor.rgb;
           float green = smoothstep(0.03, 0.16, base.g - max(base.r, base.b));
           // Soil and rock get light and dark grains. Grass also shifts from
@@ -99,7 +116,7 @@ const Grain = (() => {
           diffuseColor.rgb = base * (1.0 + grainStrength * (0.44 * grit + 0.34 * mid + (0.22 + tint) * shadeVariation));
           // height in world units: pebbles of a few centimetres on a gentle swell.
           // Its fade is squared, so the relief is gone before the colour at the far edge.
-          grainHeight = 0.08 * grit * gritFade + 0.1 * mid * midFade + 0.12 * shadeVariation * patchFade;
+          grainSlope = (0.72 * grit4.yzw * gritFade + 0.3 * mid4.yzw * midFade + 0.102 * shade4.yzw * patchFade) * GRAIN_TURN;
         }
       `);
   }
@@ -173,9 +190,10 @@ const Grain = (() => {
         float sceneryFade = (1.0 - smoothstep(14.0 * grainReach * sceneryGrainReach, 36.0 * grainReach * sceneryGrainReach, vViewPosition.z))
                           * (1.0 - smoothstep(0.24, 0.66, sceneryFootprint));
         if (sceneryFade > 0.0) {
-          float sceneryGrain = grainNoise(samplePosition) * sceneryFade;
+          vec4 sceneryGrain4 = grainTurned(samplePosition, 1.0 - smoothstep(0.12, 0.33, sceneryFootprint)) * sceneryFade;
+          float sceneryGrain = sceneryGrain4.x;
           diffuseColor.rgb *= 1.0 + sceneryGrainTint * sceneryGrain * grainStrength;
-          grainHeight = sceneryGrain * sceneryFade * sceneryGrainHeight;   // squared fade, as above
+          grainSlope = sceneryGrain4.yzw * sceneryGrainScale * sceneryFade * sceneryGrainHeight;   // squared fade, as above
         }
       `);
     };

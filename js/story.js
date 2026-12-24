@@ -356,7 +356,7 @@ const Story = (() => {
   function buildGround() {
     const geo = new THREE.SphereGeometry(R, 72, 48);
     const p = geo.attributes.position, n = p.count, col = new Float32Array(n * 3);
-    const grass = new THREE.Color(0x6cc35a), deep = new THREE.Color(0x4a9a48), sand = new THREE.Color(0xe2c88e);
+    const grass = new THREE.Color(0x78ae56), deep = new THREE.Color(0x4f8c48), sand = new THREE.Color(0xe2c88e);
     const rock = new THREE.Color(0xa08654), marsh = new THREE.Color(0x2a6e82), c = new THREE.Color(), d = new V3();
     for (let i = 0; i < n; i++) {
       d.fromBufferAttribute(p, i).normalize();
@@ -409,6 +409,11 @@ const Story = (() => {
     for (const wx of [-1.4, 1.4]) piece(box(0.8, 0.75, 0.12), 0xffe08a, hx, hz, 0, wx, 1.75, 1.82);
     piece(box(0.55, 1.4, 0.55), 0xa0523d, hx, hz, 0, 1.2, 4.2, -0.6);
     piece(box(4.6, 0.25, 3.8), 0xb8a88a, hx, hz, 0, 0, 0.1, 0);
+    if (FX.buildings) {                                                 // its shingles, beams, shutters and porch (js/buildings.js)
+      const g = Buildings.home().geometry();
+      stand(tmp, hx, hz, terrainH(hx, hz), hx, hz + 1); tmp.updateMatrix(); g.applyMatrix4(tmp.matrix);
+      g.userData.homeSurface = "masonry"; out.push(g);
+    }
     // the lantern post by the path (the brother's signal, at home)
     piece(new THREE.CylinderGeometry(0.08, 0.11, 2.3, 8), 0x3a3040, 2.4, -2.4, 0, 0, 1.15, 0);
     piece(box(0.36, 0.42, 0.36), 0x3a3040, 2.4, -2.4, 0, 0, 2.45, 0);
@@ -451,6 +456,12 @@ const Story = (() => {
       piece(box(0.6, 1.1, 0.12), 0x7a4a2a, x, z, 0, 1.17 * Math.sin(r), 0.55, 1.17 * Math.cos(r), r);
     }
     out = parts;
+    // a geometry that already has its colours, standing at a spot: [x, z] or a direction
+    const pieceOf = (g, x, z) => {
+      if (x instanceof V3) { tmp.position.copy(C).addScaledVector(x, R + terrainH(x.dot(SIDE) * R, x.dot(FRONT) * R)); let fwd = new V3().crossVectors(x, SIDE); if (fwd.lengthSq() < 1e-6) fwd.crossVectors(x, FRONT); orient(tmp, x, fwd); }
+      else stand(tmp, x, z, terrainH(x, z), x, z + 1);
+      tmp.updateMatrix(); g.applyMatrix4(tmp.matrix); g.userData.homeSurface = "foliage"; out.push(g);
+    };
     // trees: a few close to the village, more around the little planet
     const trees = [];
     // anchor is [x, z] near the village, or a direction (THREE.Vector3) anywhere on the globe
@@ -458,6 +469,11 @@ const Story = (() => {
       const dir = anchor instanceof V3, ax = dir ? anchor : anchor[0], az = dir ? null : anchor[1];
       const lx = dir ? anchor.dot(SIDE) * R : anchor[0], lz = dir ? anchor.dot(FRONT) * R : anchor[1];
       trees.push([lx, lz]);
+      if (FX.flora) {                                                  // the kinds of js/flora.js, detailed near the village
+        const names = ["oak", "blossom", "birch", "poplar", "oak"], t = Flora.tree(names[(trees.length * 3) % 5]), g = (dir ? t.far : t.near).clone();
+        g.deleteAttribute("fx"); g.rotateY(lx); g.scale(2 * s, 2 * s, 2 * s);
+        pieceOf(g, ax, az); return;
+      }
       piece(new THREE.CylinderGeometry(0.22, 0.32, 1.6, 7), 0x7a5232, ax, az, 0, 0, 0.8 * s, 0, 0, s, "bark");
       piece(new THREE.IcosahedronGeometry(1.35, 0), tint || 0x3f9a45, ax, az, 0, 0, 2.3 * s, 0, lx, s, "foliage");
       piece(new THREE.IcosahedronGeometry(0.95, 0), tint || 0x4fae52, ax, az, 0, 0.15, 3.25 * s, 0.1, lz, s, "foliage");
