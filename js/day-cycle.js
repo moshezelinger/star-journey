@@ -22,6 +22,16 @@
 const DayCycle = (() => {
   const V3 = THREE.Vector3;
   const col = (h) => new THREE.Color(h);
+  // Light that does not burn (FX.softLight, issue #173): the sun and the sky together light a pale
+  // surface up to 1.6 at noon, and the screen shows nothing above 1, so grass and paths turned into a
+  // flat bright stain. Lit materials now bend the light above KNEE towards 1 instead of cutting it
+  // off, all three channels by the same factor so the hue stays. Below KNEE nothing changes: night,
+  // dusk and every darker surface look exactly as before. Unlit glows are left alone.
+  const KNEE = 0.62;
+  if (FX.softLight) THREE.ShaderLib.physical.fragmentShader = THREE.ShaderLib.physical.fragmentShader.replace("#include <tonemapping_fragment>", `
+    float litPeak = max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b));
+    if (litPeak > ${KNEE}) gl_FragColor.rgb *= (${KNEE} + ${(1 - KNEE).toFixed(2)} * (1.0 - exp((${KNEE} - litPeak) / ${(1 - KNEE).toFixed(2)}))) / litPeak;
+    #include <tonemapping_fragment>`);
   // key frames by sun elevation (degrees) over the middle of the route
   const KEYS = [
     { e: -34, name: "night",   sky: col(0x0b1230), fog: col(0x0d1433), sun: col(0x000000), sunI: 0,    hs: col(0x8a9ce8), hg: col(0x1c2244), hI: 0.72, rimI: 0.46, stars: 1 },
