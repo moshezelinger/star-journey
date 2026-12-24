@@ -13,7 +13,7 @@ Basalt Mines replaces the old "Crystal Planet" as the second of four stars. Stor
 | 30..35 | Rock spur; three 1.2-unit-deep cracked slabs fill the 8-unit-high gap; one Power Punch each | What to break |
 | 37..52 | Beetle valley: one basalt beetle, armoured in front | Make it miss; hit the cracked back when it is stuck |
 | 50..56, l -10..-19 | Side grotto behind a cracked wall with gold (8 coins) | Leaving the path pays |
-| 57..100 | Mine track climbing 9 units. Monkeys on the beams at s 82 and 99 roll waves of three stones; four alcoves with lanterns | Move from cover to cover |
+| 57..100 | Mine track climbing 9 units. Monkeys on the beams at s 82 and 99 roll waves of three stones; four alcoves, each with a lantern on the timber post at its mouth and a crate at its back (the way in is free) | Move from cover to cover |
 | 100..118 | Junction: the beam cart held by a basalt block, Luigi at the switch, two tunnels; the big ape answers from the straight tunnel (below) | Why he cannot leave, and what he needs |
 | 112 | Switch: straight to DK, right to a dead end (red cross sign); a bright tongue on the rails shows the line it is set to | Walk up to Luigi to switch it; the first time he explains the arrow |
 | 124..136 | DK's chamber under a cracked, sagging roof; DK (s 126.8, l -2, beside the track, facing it) holds the last beam | Do not break the beam |

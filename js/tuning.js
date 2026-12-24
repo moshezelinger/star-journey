@@ -121,7 +121,7 @@ const TUNE = (() => {
 const FX = (() => {
   const fx = { clouds: true, footprints: true, dust: true, day: true, cosmos: true, canyon: true, windmill: true, markers: true, lampLight: true, islands: true, stones: true, path: true, shadows: true, sky: true, merge: true, grain: true, sceneryGrain: true, relief: true, jungle: true, drama: true, reactions: true, face: true, folk: true, walls: true,
     ripples: true, embers: true, debris: true, streaks: true, fireflies: true, trail: true, punchStreaks: true, punchFlash: true, bossSky: true, slowmo: true, flame: true, asteroidTexture: true,
-    biomes: true, water: true, volcano: true, swampMist: true, crew: true, friendView: true, mates: true, press: true };
+    biomes: true, water: true, volcano: true, swampMist: true, crew: true, friendView: true, mates: true, press: true, loose: true };
   try {
     const m = /[?&]fx=([^&]*)/.exec(location.search);
     if (m) decodeURIComponent(m[1]).split(",").forEach(k => { k = k.trim(); if (k[0] === "-" && k.slice(1) in fx) fx[k.slice(1)] = false; });

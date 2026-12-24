@@ -75,6 +75,16 @@ const at = process.argv.indexOf("--sheet"), label = at >= 0 ? process.argv[at + 
     walk(4, 0, 5, 0, 30); return { most: +most.toFixed(2), open: Press.w };
   });
   c.ok("a run along it, and a run in the open, leave his arms alone", r.most < 0.05 && r.open === 0, r);
+  // his blow at the brake is a pull: both hands on the bar while the lever goes over, then they let go
+  r = await p.evaluate(() => {
+    const x = L.layout.lever, k = L.state.blades, out = []; for (const [ds, dl] of [[-1.5, 0], [1.5, 0], [0.2, -1.5]]) {
+      k.state = "spin"; k.w = 0.6; L.state.pull = null; walk(x.s + ds, x.l + dl, x.s, x.l, 1); d.step(40); P.pos.copy(L.worldPos(x.s + ds, x.l + dl, L.terrainH(x.s + ds, x.l + dl) + 0.03)); P.vel.set(0, 0, 0); P.face.copy(way); d.step(2);
+      d.punch(); let best = 9, seen = 0; for (let i = 0; i < 70; i++) { d.step(1); const Q = L.state.pull; if (!Q || Q.t < 0.3 || Q.t > 0.5) continue; seen++; player.updateMatrixWorld(true); const g = L.brakeAt(), m = Math.max(...["HandR_028", "HandL_020"].map(n => { const q = player.userData.bones[n].getWorldPosition(new THREE.Vector3()); return Math.min(q.distanceTo(g[0]), q.distanceTo(g[1])); })); best = Math.min(best, m); }
+      out.push({ far: +best.toFixed(3), seen, braked: k.state !== "spin", after: !L.state.pull });
+    }
+    return out;
+  });
+  c.ok("his blow at the brake: both hands on its bar, the lever goes over, and he lets go", r.every(x => x.seen > 5 && x.far < 0.2 && x.braked && x.after), r);
   // the crate is heavy: it starts slowly, slides straight, keeps on the ground, stops with him, and takes him along
   r = await p.evaluate(() => {
     L.resetCrate(); const x = L.crate, s0 = x.s, me = () => L.coordsOf(P.pos.clone().sub(active.center).normalize());

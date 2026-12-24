@@ -113,6 +113,8 @@ The big ape counts once he is free (pinned, he has his own solid); the young vil
 
 A level's `query()` answers for one point, his axis, so he went into every wall up to the middle of his body (0.01 to 0.05 from the axis, and his belly reaches 0.24), and a step into it at any angle stopped him dead. `Walls.part`, inside the hero's step, asks the same question on a circle of 0.25 round him (0.4 with the dinosaur's look) and takes from the step only the part that goes into the wall. Between two walls the pushes cancel, so a passage he stands in he walks through; a gap narrower than his body stops him. The levels, their solids and `query()` did not change. Switch: `?fx=-walls`.
 
+On star 2 the hero stands on, and is stopped by, the triangles of the drawn rock (`groundH` in `js/basalt-mines.js`): the formula put a rock wall up to 0.9 away from where it is drawn. The portal, the timber frames, the crates in the alcoves, the bumper and the fronts of the rubble stop him too. In 45 places in the mine, 96% are within 0.15 of the drawing (57% before).
+
 `node tools/wall-check.js`: 16 walls on every star, found by a seeded search: how near they come, how far a diagonal run slides (3.1 in half a second on star 1, 0.08 before), and that he can always walk away. The "blocks the way" lines in `furnace-check.js` and `swamp-check.js` now measure the nearest he comes to the rock or the tree on the whole way: he goes round it, so the place where he ends proves nothing.
 
 Four solids now have the shape that is drawn: the windmill's stone foot on star 1 (he stood 0.76 inside it), the cart on star 2 (a circle before, a box that turns with it now), the hollow roots on star 3 (their length and width were swapped) and the boulders on star 2. Measured by rays at 70 seeded places on each star, the drawn surface lies within 0.15 of the blocking one at 99% of them on star 1, 98% on star 4, 61% on star 3 (never more than 0.28 off) and 43% on star 2. What this does not cover: on star 2 the rough rocks at the edge of the way still block up to 0.9 before the picture or up to 0.6 inside it.
@@ -129,6 +131,20 @@ A thing can also give way. `Press.shove` moves a heavy one by its mass: it start
 
 ![His palms on a crate, the brake stand, a boulder, a cracked wall and the shrine](frames/press-hands.jpg)
 
+**The brake on star 1.** The red knob is 2.75 high, above his reach, so his blow at it met the air. The stick now carries a bar at the height of his chest. When he strikes near it he steps up, both hands go to the bar and throw the lever over with it, and then let go (`takeBrake`, `pullBrake` in `js/wind-gardens.js`; `P.hold` with `lean`). From further away it is the same punch as before. The puzzle did not change.
+
+## Things that roll (`js/loose.js`, issue #172)
+
+Weight shows when two things of the same shape answer him differently. Straw balls on star 1, round stones on stars 2 and 4 and puffballs in the swamp lie beside the way, three or four on each star.
+
+- **A light one** jumps away from his feet, rolls, knocks on walls and on the others, and comes to rest after 7 to 12 units. A blow sends it flying.
+- **A heavy one** (mass 2 and more, a radius of 0.62) stops him. He leans on it with both hands; it starts slowly, goes where he pushes, at about a tenth of his running speed, and rolls on 0.2 to 0.4 after he stopped. He keeps to the middle of it, or walks round it as he turns.
+- **A lost one** (in the lava, in the ink, or 16 from its place) shrinks and comes back to its place.
+
+A level needs nothing: `Loose.step` runs after the hero's step and asks the level's own `query()`; `Loose.hit` is what makes a heavy one a wall for `js/walls.js` and `js/press.js`. Places, sizes and masses are in `SETS`. Cost: one instanced mesh per star, one or two draw calls, only while he is within 70 of it; a thing at rest costs one distance a step. Switch: `?fx=-loose`. Check: `node tools/loose-check.js`.
+
+![A straw ball, a round stone in the jungle, puffballs in the swamp, a stone by the lava](frames/loose.jpg)
+
 ## The faces of the brother and the young villain (`features()` in `js/characters.js`, issue #172)
 
 They smiled through everything, because the brows and the mouth were part of the head. Now these are one mesh of their own (`features()`), and `drawFace` moves its vertices: the brows rise and tilt, the mouth bends and opens and slides along the skin. `FACES` in `js/characters.js` holds the feelings, with the names of the hero's faces. Where a face comes from, a later one over the ones before:
@@ -137,9 +153,13 @@ They smiled through everything, because the brows and the mouth were part of the
 2. a cheer: joy; a start: surprise;
 3. the line he is saying: its `mood`, through the bubble (`Dialogue.speaker`, `Characters.speaker`). His mouth moves while the line is typed.
 
-The cost is one draw call for each of the two when he is on screen, and a write to the mesh only while the face changes (none at rest). Another friend built in code gets a face with a call to `features()` in his builder. The installed models (the big ape, the dinosaur, the mushroom friend) keep their own. Switch: `?fx=-face`, shared with the hero. Check: `node tools/friend-face-check.js`.
+The cost is one draw call for each of the two when he is on screen, and a write to the mesh only while the face changes (none at rest). Another friend built in code gets a face with a call to `features()` in his builder. The big ape and the dinosaur keep the face of their file; the mushroom friend has one of his own (below). Switch: `?fx=-face`, shared with the hero. Check: `node tools/friend-face-check.js`.
 
 ![Rest, joy, worry, fear, surprise, think, focus, strain, anger](frames/body/friends-faces.jpg)
+
+**The mushroom friend** (`faceOfModel`, issue #174) laughed in every scene, also in the cage: his face is one piece with his head in the file. Now the same feelings move the points of his mouth, his tongue and his eyes, in the space of the model at rest: as the smile turns over the mouth closes, unless the feeling opens it, and the tops of his eyes lean in when he worries and out when he is angry. He blinks, and his mouth moves while he speaks. At rest he is exactly the file. `face` in his `rig` (`js/models.js`) says where the mouth and the eyes are; the file is untouched, there is nothing more to draw, and the mesh is written only while the face changes or blinks.
+
+![The mushroom friend: rest, worry, fear, surprise, anger](frames/toad-faces.jpg)
 
 ## Behaviour: noticing the hero
 

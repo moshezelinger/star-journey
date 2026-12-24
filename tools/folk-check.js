@@ -32,6 +32,7 @@ const FRIENDS = [[0, "WindGardens", "luigi"], [1, "BasaltMines", "luigi"], [2, "
         g.visible = true; g.position.copy(g.parent.worldToLocal(active.center.clone().addScaledVector(n, q.radius))); g.quaternion.setFromUnitVectors(new V(0, 1, 0), g.position.clone().normalize()); }
       const entry = () => L.folk().find(x => x[0] === g), F = () => g.getWorldPosition(new V());
       if (!entry()) { out[name] = { missing: true }; continue; }
+      Crew.before();                         // his place, without the lean or the hop of what he feels (js/crew.js)
       const room = entry()[1] + 0.3, home = F(), up = home.clone().sub(active.center).normalize();
       const a0 = new V(1, 0, 0).cross(up).normalize(), b0 = new V().crossVectors(up, a0), R = { room, closest: 9, runs: 0, stuck: 0, slowest: 0, gave: 0, back: 0 };
       for (let i = 0; i < 8; i++) {
@@ -56,6 +57,7 @@ const FRIENDS = [[0, "WindGardens", "luigi"], [1, "BasaltMines", "luigi"], [2, "
         if (past < 0) R.stuck++; else R.slowest = Math.max(R.slowest, past);
         P.pos.copy(home).addScaledVector(dir, 5).addScaledVector(up, 0.3); P.vel.set(0, 0, 0);
         for (let f = 0, n = 0; f < 2400 && n < 130; f++) { d.step(1); if (!Drama.locked) n++; }     // a scene stops the world, and him with it
+        Crew.before();
         R.back = Math.max(R.back, flatDist(F(), home, up));
       }
       for (const k of ["closest", "gave", "back"]) R[k] = +R[k].toFixed(3);

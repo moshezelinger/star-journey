@@ -244,6 +244,64 @@ const Characters = (() => {
     strain:   { raise: -0.5, tilt: -0.5, one: 0, bend: 0.8, open: 0.25, eye: 0.6 },
     anger:    { raise: -0.5, tilt: -1, one: 0, bend: 0.9, open: 0.1, eye: 0.82 }
   };
+  // The same faces on a model whose face is one piece with his head (the mushroom friend: he laughed
+  // in every scene). The points of the mouth and of the eyes move in the model's own rest space, only
+  // while the face changes; nothing is added to draw and the file is untouched. As the smile turns
+  // over the mouth closes, unless the feeling opens it; the eyes tilt where the others move a brow
+  // (worried: their tops lean in).
+  function faceOfModel(c, mesh, S) {
+    const A = mesh.geometry.attributes.position, U = mesh.geometry.attributes.uv;
+    if (!U) return;
+    const inBox = (b, i) => U.getX(i) > b[0] && U.getX(i) < b[2] && U.getY(i) > b[1] && U.getY(i) < b[3];
+    const eyes = S.eyes.map(() => ({ at: [], c: new V3() })), skin = [], [mx, my, w] = S.mouth;
+    for (let i = 0; i < A.count; i++) {
+      const x = A.getX(i), y = A.getY(i), z = A.getZ(i), e = S.eyes.findIndex(b => inBox(b, i));
+      if (e >= 0) { eyes[e].at.push(i, x, y, z); eyes[e].c.x += x; eyes[e].c.y += y; eyes[e].c.z += z; continue; }
+      const tongue = inBox(S.tongue, i);
+      if (z < S.skin.c[2] || y > S.skin.c[1] + S.skin.r[1] || y < S.skin.c[1] - S.skin.r[1]) continue;
+      const u = (x - mx) / w, v = (y - my - S.smile * 0.2) / (S.smile * 0.85), far = Math.hypot(u, v);
+      const k = tongue ? 1 : 1 - THREE.MathUtils.smoothstep(far, 1.1, 3);
+      if (k > 0) skin.push(i, x, y, z, k, tongue ? 1 : 0);
+    }
+    for (const e of eyes) {
+      if (!e.at.length) return;
+      e.c.multiplyScalar(4 / e.at.length); e.side = Math.sign(e.c.x - mx);
+      e.n = new V3((e.c.x - S.skin.c[0]) / S.skin.r[0] ** 2, (e.c.y - S.skin.c[1]) / S.skin.r[1] ** 2, (e.c.z - S.skin.c[2]) / S.skin.r[2] ** 2).normalize();   // out of the head
+      e.up = new V3(0, 1, 0).addScaledVector(e.n, -e.n.y).normalize(); e.across = new V3().crossVectors(e.up, e.n);
+    }
+    A.usage = THREE.DynamicDrawUsage;
+    const eyeG = new THREE.Object3D();                              // a blink squashes it, as the eyes of the others
+    c.face = { mesh, eyeG, spec: S, eyes, skin, now: Object.assign({}, FACES.rest), drawn: null, name: "rest", drawnN: 0, draw: drawModelFace };
+    addBlink(c, eyeG);
+    c.face.drawn = Object.assign({ lid: 1 }, c.face.now);
+  }
+  const _f = new THREE.Vector3();
+  function drawModelFace(F) {
+    const S = F.spec, q = F.now, A = F.mesh.geometry.attributes.position, V = A.array, [mx, my, w] = S.mouth, lid = F.eyeG.scale.y;
+    const deep = (x, y) => { const a = (x - S.skin.c[0]) / S.skin.r[0], b = (y - S.skin.c[1]) / S.skin.r[1]; return S.skin.r[2] * Math.sqrt(Math.max(0.05, 1 - a * a - b * b)); };
+    const turned = clamp(q.bend * 2.5, 0, 1), laugh = F.talking ? 0.25 + 1.4 * q.open : 1 + 0.25 * clamp(-q.bend, 0, 1);
+    const gap = laugh + (0.04 + 1.1 * q.open - laugh) * turned, wide = 1 - 0.32 * turned - 0.16 * turned * clamp(q.open, 0, 1);
+    for (let j = 0; j < F.skin.length; j += 6) {
+      const i = F.skin[j] * 3, x = F.skin[j + 1], y = F.skin[j + 2], k = F.skin[j + 4], u = clamp((x - mx) / w, -1, 1), uu = u * u;
+      const half = S.gap * Math.max(0.4, 1 - uu), line = my + S.smile * uu;
+      const nx = x + (clamp(x, mx - w, mx + w) - mx) * (wide - 1) * k;
+      const ny = y + (S.smile * -1.45 * q.bend * (uu - 0.4) + (gap - 1) * clamp(y - line, -half, half)) * k;
+      V[i] = nx; V[i + 1] = ny; V[i + 2] = F.skin[j + 3] + deep(nx, ny) - deep(x, y) - (F.skin[j + 5] ? 0.07 * clamp(1 - gap, 0, 1) : 0);
+    }
+    // an eye turns whole on the skin, about the line out of the head, so it stays the shape it is
+    for (const e of F.eyes) {
+      const a = e.side * q.tilt * 0.5, C = Math.cos(a), N = Math.sin(a), up = 0.008 * q.raise + 0.006 * q.one * -e.side, off = 0.004 * Math.min(1, Math.abs(q.tilt) + Math.abs(q.raise));
+      for (let j = 0; j < e.at.length; j += 4) {
+        const i = e.at[j] * 3;
+        _f.set(e.at[j + 1], e.at[j + 2], e.at[j + 3]).sub(e.c);
+        const s0 = _f.dot(e.across) * (1 + (q.eye - 1) * 0.6), t0 = _f.dot(e.up) * lid, n0 = _f.dot(e.n) + off;
+        _f.copy(e.c).addScaledVector(e.across, s0 * C - t0 * N).addScaledVector(e.up, s0 * N + t0 * C + up).addScaledVector(e.n, n0);
+        V[i] = _f.x; V[i + 1] = _f.y; V[i + 2] = _f.z;
+      }
+    }
+    A.needsUpdate = true;
+    F.drawn = Object.assign({ lid }, q); F.drawnN++;
+  }
   // what a gesture says about how he feels, when nobody names it
   const FEELS = { wave: "joy", up: "joy", fist: "focus", shy: "worry", heave: "strain", flail: "fear", cower: "fear" };
   const FKEYS = Object.keys(FACES.rest);
@@ -309,7 +367,14 @@ const Characters = (() => {
     let moved = 0;
     for (const q of FKEYS) { F.now[q] += (want[q] - F.now[q]) * (q === "open" ? lips : k); moved = Math.max(moved, Math.abs(F.now[q] - F.drawn[q])); }
     F.eyeG.scale.y *= F.now.eye;                                  // over the blink, which sets it every frame
-    if (moved > 0.015) drawFace(F);
+    if (F.draw) {                                                 // a model's face: the lids are points of it too
+      F.talking = mine && speaking.talking;
+      let left = 0; for (const q of FKEYS) left = Math.max(left, Math.abs(want[q] - F.now[q]));
+      const there = left < 0.002 && F.eyeG.scale.y === F.now.eye;      // arrived: written once more, exactly, so at rest he is the file again
+      if (there) { for (const q of FKEYS) moved = Math.max(moved, Math.abs((F.now[q] = want[q]) - F.drawn[q])); F.eyeG.scale.y = F.now.eye; }
+      const lid = Math.abs(F.eyeG.scale.y - F.drawn.lid);
+      if (moved > 0.015 || lid > 0.03 || (there && (moved > 0 || lid > 0))) F.draw(F);
+    } else if (moved > 0.015) drawFace(F);
   }
   // a little ring of spinning stars over a dazed head; hidden until the level shows it
   function dazedStars(parent, y, r) {
@@ -913,6 +978,7 @@ const Characters = (() => {
     if (o.breathe) { c.breathe = bones[o.breathe]; c.breatheAmt = o.breatheAmt || 0.015; }     // the chest rises and falls
     const tail = o.tail && bones[o.tail], head = o.head && bones[o.head];
     if (head) c.head = head;
+    if (o.face && rigged.meshes && rigged.meshes[0] && (typeof FX === "undefined" || FX.face)) faceOfModel(c, rigged.meshes[0], o.face);
     c.tick = (t, dt) => {
       const k = clamp(c.speed / (W.full || 4), 0, 1);
       if (tail) {

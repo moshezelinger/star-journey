@@ -574,7 +574,7 @@ const InkSwamp = (() => {
   // the characters themselves are built in js/characters.js (original designs)
   function makeLuigiStand(o) { return Characters.brother(Object.assign({ height: 1.8, lantern: true, lit: true, carry: true }, o || {})).g; }
   function makeYoshiStand() { return Characters.dinosaur().g; }
-  let luigiFoot = null, rider = null, tongue = null, tongueCoin = null, yoshiNpc = null, toad = null, mario = null, squid = null, piranhas = [];
+  let luigiFoot = null, rider = null, riderSeat = null, riderDino = null, tongue = null, tongueCoin = null, yoshiNpc = null, toad = null, mario = null, squid = null, piranhas = [];
   let mb = null, mRest = null, mPrev = null, mPhase = 0, mMove = 0, mFist = 0;   // the painted hero's pose (poseMario)
   function buildCharacters() {
     // Luigi on foot (the player before the dinosaur comes)
@@ -582,9 +582,10 @@ const InkSwamp = (() => {
     luigiFoot.model = withModel("luigi", luigiFoot, []);
     // the rider: the dinosaur with Luigi on his back; the tongue comes out of the snout
     rider = new THREE.Group();
-    const y = new THREE.Group(); y.add(makeYoshiStand()); y.model = withModel("yoshi", y, []); rider.add(y);
+    const y = new THREE.Group(); y.add(makeYoshiStand()); y.model = withModel("yoshi", y, []); rider.add(y); riderDino = y;
     const seat = new THREE.Group(); seat.position.set(0, 0.95, -0.35); seat.scale.setScalar(0.82); seat.add(makeLuigiStand({ sit: true })); rider.add(seat);
     seat.model = withModel("luigi", seat, []);
+    riderSeat = seat;
     Characters.mount(seat, y);                 // the seat rises and falls with the dinosaur's steps
     tongue = Characters.tongue(y); rider.add(tongue.g);   // it comes out of the mouth, under the round nose
     tongueCoin = new THREE.Mesh(kitGeometry("coin", () => { const g = new THREE.CylinderGeometry(0.42, 0.42, 0.1, 16); g.rotateX(Math.PI / 2); return g; }), coinMat);
@@ -1224,11 +1225,11 @@ const InkSwamp = (() => {
     for (const c of coins) if (!c.taken) cands.push({ d: reach(localPos(c.s, c.l, c.h + 1), 2.6), go: () => takeCoin(c, ctx) });
     S.huts.forEach((h, i) => { if (S.hutState[i] === "closed") cands.push({ d: reach(localPos(LAYOUT.leverS, LAYOUT.huts[i].l, 1.4), 1.6), go: () => pullLever(i, ctx) }); });
     S.bedShrooms.forEach(b => { if (!b.taken && !S.holding) cands.push({ d: reach(localPos(b.s, b.l, terrainH(b.s, b.l) + 0.6), 1.6), go: () => pickShroom(b, ctx) }); });
-    if (!S.squid.dead) cands.push({ d: reach(localPos(LAYOUT.squid.s, LAYOUT.squid.l, 1.4), 1.8), go: () => { S.squid.dead = true; S.squid.t = 0; if (!ctx.cue("pop")) ctx.Audio.collect(); ctx.toast("גלופ! יושי בלע את הדיונון.", 1500); } });
+    if (!S.squid.dead) cands.push({ d: reach(localPos(LAYOUT.squid.s, LAYOUT.squid.l, 1.4), 1.8), go: () => { S.squid.dead = true; S.squid.t = 0; Crew.event("beat"); if (!ctx.cue("pop")) ctx.Audio.collect(); ctx.toast("גלופ! יושי בלע את הדיונון.", 1500); } });
     LAYOUT.piranhas.forEach((pp, i) => {
       const st = S.piranha[i]; if (st.dead) return;
       cands.push({ d: reach(localPos(pp.s, pp.l, 0.6), 1.8), go: () => {
-        if (st.state === "stuck") { st.dead = true; st.t = 0; if (!ctx.cue("pop")) ctx.Audio.collect(); ctx.Particles.spawn(worldPos(pp.s, pp.l, 0.6), 0x3a9a3a, 16, 3); }
+        if (st.state === "stuck") { st.dead = true; st.t = 0; Crew.event("beat"); if (!ctx.cue("pop")) ctx.Audio.collect(); ctx.Particles.spawn(worldPos(pp.s, pp.l, 0.6), 0x3a9a3a, 16, 3); }
         else { ctx.Audio.tone(900, 0.08, "square", 0.1); once("piranhaTongue", ctx, "חכו עד שהוא ינסה לנשוך ויפספס."); }
       } });
     });
@@ -1251,7 +1252,7 @@ const InkSwamp = (() => {
     h.stick.rotation.z = 0.9;
     ctx.Audio.effect("lever", { pos: worldPos(LAYOUT.leverS, LAYOUT.huts[i].l, 1) });
     if (h.real) {
-      S.hutState[i] = "open"; S.toadFree = true; S.toadT = 0;
+      S.hutState[i] = "open"; S.toadFree = true; S.toadT = 0; Crew.event("freed");
       if (!ctx.scene("true-hut", {
         score: "solve", heading: "ההשתקפות הובילה לבקתה האמיתית", text: "הבקתה נפתחת",
         color: "green", duration: 1.25,
@@ -1260,7 +1261,7 @@ const InkSwamp = (() => {
       ctx.toast("הדלת נפתחת!", 1800);
       split("toad");
     } else {                                    // a painted fake: the paint runs off and the trunk is bare
-      S.hutState[i] = "fake"; S.wrongHuts++;
+      S.hutState[i] = "fake"; S.wrongHuts++; Crew.event("wrong");
       if (!ctx.cue("wrong")) ctx.Audio.tone(300, 0.3, "sawtooth", 0.1, 120);
       ctx.Particles.spawn(worldPos(LAYOUT.hutS + 1.2, LAYOUT.huts[i].l, 2.5), 0x9a40ff, 26, 4);
       h.g.children.forEach(c => { if (c.position.z > 2) c.visible = false; });
@@ -1329,13 +1330,31 @@ const InkSwamp = (() => {
   }
   // who is there and what the painted hero does (js/crew.js)
   const FIGHT_DOES = { prowl: "idle", windup: "snort", dash: "charge", stuck: "stuck", rising: "roar" };
+  // The brother and the dinosaur are the player's own here (self): what happens shows on their arms,
+  // heads and faces, all the way from the landing.
   function crew() {
-    if (!toad || !toad.visible || !S.toadAt || S.ferry.state !== "arrived") return null;
-    const f = S.fight, on = S.marioScene === "fight";
-    return { foe: mario.visible ? mario.getWorldPosition(new V3()).addScaledVector(dirAt(f.s, f.l), 1.1 * mario.scale.x) : worldPos(LAYOUT.gate.s, 0, 1.5),
-      state: on ? FIGHT_DOES[f.state] || "calm" : "calm", open: on && f.state === "stuck", freed: f.cured || 0,
-      members: [{ who: "toad", obj: toad, mate: true, busy: S.toadBusy }] };
+    if (!toad || !env || S.marioScene === "intro") return null;
+    const P = env.P, f = S.fight, on = S.marioScene === "fight", members = [], c = coordsAt(P.pos);
+    const speed = _c1.copy(P.vel).addScaledVector(P.up, -P.vel.dot(P.up)).length(), hands = !(P.punchT > 0) && !(P.charge > 0);
+    if (S.mounted) members.push({ who: "luigi", obj: riderSeat, self: true, view: "rider" }, { who: "yoshi", obj: riderDino, self: true, speed, hands });
+    else {
+      members.push({ who: "luigi", obj: luigiFoot, self: true, speed, hands });
+      if (yoshiNpc.visible) members.push({ who: "yoshi", obj: yoshiNpc });
+    }
+    if (toad.visible && S.toadSpoke) members.push({ who: "toad", obj: toad, mate: true, busy: S.toadAt ? S.toadBusy : false });
+    let foe = mario.visible ? mario.getWorldPosition(_c2).addScaledVector(dirAt(f.s, f.l), 1.1 * mario.scale.x) : worldPos(LAYOUT.gate.s, 0, 1.5), state = "calm", open = false;
+    if (on) { state = FIGHT_DOES[f.state] || "calm"; open = f.state === "stuck"; }
+    else {                                               // the squid on the lake, the plants on the way
+      const q = S.squid;
+      if (!q.dead && c.s > 40 && c.s < 64) { foe = worldPos(LAYOUT.squid.s, LAYOUT.squid.l, 1.5); if (q.state === "puff" || q.state === "spit") state = "aim"; }
+      LAYOUT.piranhas.forEach((pp, i) => {
+        const st = S.piranha[i]; if (st.dead || st.state === "idle" || Math.hypot(c.s - pp.s, c.l - pp.l) > 7) return;
+        foe = worldPos(pp.s, pp.l, 1); state = st.state === "bend" ? "snort" : st.state === "bite" ? "charge" : "stuck"; open = state === "stuck";
+      });
+    }
+    return { foe, state, open, freed: f.cured || (S.toadFree ? 1 : 0), members };
   }
+  const _c1 = new V3(), _c2 = new V3();
   function placeRaft() {
     const s = S.ferry.s;
     put(S.raft, s, fe.l, 0);

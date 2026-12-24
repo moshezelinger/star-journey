@@ -135,6 +135,14 @@ const Models = (() => {
         ],
         rest: { armL: [0, 0, 1.05], armR: [0, 0, -1.05], legR: [1.2, 0, 0], legL: [-0.5, 0, 0] },
         walk: { legs: [["hipL"], ["hipR"]], arms: ["armL", "armR"], stride: 0.5, full: 3, amp: 0.7, bobAmt: 0.035, noPunch: true, dip: 0.04 },
+        // the laughing face of the file, moved point by point (faceOfModel in js/characters.js): the
+        // ball of his head, his mouth (the middle, half its width, how far its corners are above the
+        // middle, half its opening), and where his eyes and his tongue are on the texture
+        face: {
+          skin: { c: [-0.007, 0.656, 0.068], r: [0.1875, 0.157, 0.17] },
+          mouth: [-0.007, 0.609, 0.085], smile: 0.045, gap: 0.031,
+          eyes: [[0.575, 0.525, 0.6095, 0.579], [0.6095, 0.58, 0.638, 0.632]], tongue: [0.638, 0.525, 0.712, 0.605]
+        },
         head: "head", breathe: "body", breatheAmt: 0.015
       }
     },
@@ -403,7 +411,7 @@ const Models = (() => {
     fit.updateMatrixWorld(true);
     const skel = new THREE.Skeleton(list);
     for (const sm of skinned) sm.bind(skel);
-    return { bones, root, assigned, moved };
+    return { bones, root, assigned, moved, meshes: skinned };
   }
 
   function update(dt) { for (const m of mixers) m.update(dt); }

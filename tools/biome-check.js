@@ -32,6 +32,7 @@ function sampleRoute([LV, THEMES]) {
   // every instanced decoration of Wind Gardens that stands inside the play belt
   const W = d.WindGardens.debug, g = d.planets[0].group, b = Biomes.MAPS.wind.belt, lists = [];
   out.meshes = instancesOf(g, (m, k, p) => {
+    if (m.userData.turns) return;                          // the ladder's rungs go round with the mill
     const c = W.coordsOf(p);
     if (c.s < b.s0 || c.s > b.s1 || Math.abs(c.l) > b.l) return;
     (lists[k] = lists[k] || []).push([c.s.toFixed(3), c.l.toFixed(3), p.distanceTo(d.planets[0].center).toFixed(3)].join(","));

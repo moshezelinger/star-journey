@@ -23,7 +23,7 @@ Desktop controls: `WASD` or arrows move, `Space` jumps (press again in the air),
 | 57..66 | Training trench, 3 deep, net floor | Safe place to miss; walk or jump out |
 | 66..69 | Wind path with cloth flags | Read the wind |
 | 69..125 | Bridge over a canyon ring: three wind passages (below) | Read each gust from its flag, then double jump |
-| 124 | Red brake lever | Punch to stop the mill |
+| 124 | Red brake lever | Punch to stop the mill (near it he pulls it with both hands, `docs/characters.md`) |
 | 129.5 | Four blades; only blade 0 has a ladder | Stop it pointing down (within 22°) |
 | 131..135, l 2..10 | Balcony with the brother | Landing here triggers the rescue once |
 | 150, 152 | הסימן הצבוע cart rolls in, gate opens | Leads on to the next star |

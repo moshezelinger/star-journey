@@ -352,6 +352,7 @@ body.story-scene #storyCueCard { padding-left: 160px; padding-right: 160px; }   
 <script src="js/folk.js"></script>
 <script src="js/walls.js"></script>
 <script src="js/press.js"></script>
+<script src="js/loose.js"></script>
 <script src="js/friend-view.js"></script>
 <script src="js/crew.js"></script>
 <script src="js/mates.js"></script>
@@ -948,6 +949,7 @@ Mates.onTouch = (kind, at) => {
   Particles.spawn(at, 0xfff0a0, 5, 1.6);
 };
 // a friend's face close up, in a round picture under the hearts (js/friend-view.js)
+Loose.init(scene);
 FriendView.init({ renderer, scene, camera, place() {
   const r = document.getElementById("hearts").getBoundingClientRect(), size = clamp(Math.min(window.innerWidth, window.innerHeight) * 0.24, 84, 150);
   const x = Math.max(r.left, 10), m = ui.toast.classList.contains("show") ? ui.toast.getBoundingClientRect() : null;
@@ -2907,7 +2909,7 @@ function poseHero(dt, up, climb) {
     }
     heroMeet(b, dt, climb);
     HeroFace.update(dt, heroFeelings(up, climb), Dialogue.talking === "hero");
-    if (P.hold) { holdHands(b, P.hold); P.hold = null; }
+    if (P.hold) { if (P.hold.lean) playerRig.rotation.x += P.hold.lean * P.hold.w; holdHands(b, P.hold); P.hold = null; }      // lean: how far he bends to it
   }
 }
 // What he feels now, for his face (js/hero-face.js): a list of [face, how much], a later one over the
@@ -2963,7 +2965,7 @@ function heroMeet(b, dt, climb) {
     setFist(Hd, E, M.toward, M.w * meetK, meetRight ? -1 : 1);        // the palm to the friend
   } else if (!M.hand) meetRight = null;
 }
-// Hands on a thing (star 2: a heavy rock carried with the brother): a level sets P.hold = { at: [two
+// Hands on a thing (star 1: the bar of the brake; star 2: a heavy rock carried with the brother): a level sets P.hold = { at: [two
 // world points], center, w } each frame, the wrists' places on its surface; each arm reaches the point on
 // its own side with two-bone IK, the elbow down and out. Read once, so it lets go when the level stops.
 const _hsR = new THREE.Vector3(), _hsL = new THREE.Vector3(), _hsM = new THREE.Vector3(), _hsP = new THREE.Vector3(), _hsC = new THREE.Vector3();
@@ -3342,7 +3344,7 @@ function updatePlaying(dt) {
   let press = false;
   if (wg) {
     // his body stops at a wall and slides along it (js/walls.js)
-    const into = Walls.part({ pos: P.pos, prev: prevPos, vel: P.vel, up, dt, r: ab?.flutter ? 0.4 : 0.25, hit: at => wg.query(at, prevH).blocked });
+    const into = Walls.part({ pos: P.pos, prev: prevPos, vel: P.vel, up, dt, r: ab?.flutter ? 0.4 : 0.25, hit: at => wg.query(at, prevH).blocked || Loose.hit(at, prevH) });
     if (into) {
       blocked = true;
       press = moving && moveDir.dot(Walls.n) < -0.86;
@@ -3369,9 +3371,11 @@ function updatePlaying(dt) {
   }
   wallContact = blocked;
   // he keeps walking into it: his hands go to it (js/press.js). A solid counts when it is a step higher than the asked height
-  Press.step(dt, { busy: P.punchT > 0 || P.charge > 0, on: press && P.grounded && P.punchT <= 0 && !(P.charge > 0) && !P.meet && !P.gesture && !P.hold && !(wg && wg.avatar && wg.avatar()),
-    n: Walls.n, pos: P.pos, up, hit: (at, h) => wg.query(at, prevH + h - 0.65).blocked });
+  Press.step(dt, { busy: P.punchT > 0 || P.charge > 0, on: press && P.grounded && P.punchT <= 0 && !(P.charge > 0) && !(P.meet && P.meet.turn) && !P.gesture && !P.hold && !(wg && wg.avatar && wg.avatar()),
+    n: Walls.n, pos: P.pos, up, hit: (at, h) => wg.query(at, prevH + h - 0.65).blocked || Loose.hit(at, prevH + h - 0.65) });
   if (wg && wg.push) wg.push(dt, Press.w > 0.5 && press ? Press : null);      // something heavy may give way
+  // the things that roll (js/loose.js)
+  Loose.step(dt, { key: active.def.theme, lv: wg, center: active.center, radius: active.radius, gravity: active.gravity, P, up, r: ab?.flutter ? 0.4 : 0.25, press: Press.w > 0.5 && press ? Press : null });
   const distToCenter = P.pos.distanceTo(active.center);
   if (distToCenter <= groundR) {
     const newUp = surfaceUp(P.pos, active);
@@ -3440,7 +3444,7 @@ function updatePlaying(dt) {
     P.punchT -= dt;
     if (!P.punchHit && P.punchDuration - P.punchT >= strikeContact(P.punchStyle)) {
       P.punchHit = true;
-      if (wg) wg.punchHit(P, P.punchDir, up);
+      if (wg) { wg.punchHit(P, P.punchDir, up); Loose.strike(P, P.punchDir); }
     }
     // a combo strike that ends leaves a short window to continue the combo
     if (P.punchT <= 0) { comboLast = P.punchStyle; comboGrace = COMBO[comboLast] && COMBO[comboLast].next ? COMBO_GRACE : 0; }

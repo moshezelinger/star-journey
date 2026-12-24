@@ -41,12 +41,38 @@ function run([star, lv, want]) {
   return out;
 }
 
+// star 2: the rock, the timber and the crates stop him where they are drawn (rays from him to what is drawn, at
+// three heights), and he still runs into each alcove from every place on the track near it
+function mine() {
+  const d = __dbg, V = THREE.Vector3, L = d.BasaltMines, b = L.debug; let seed = 5; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  goToStar(1); d.step(20); const g = b.models().dk.parent; g.updateMatrixWorld(true);
+  const seen = []; g.traverse(o => { let q = o, ok = o.isMesh && !o.material.transparent; for (; q && q !== g; q = q.parent) if (!q.visible || q === b.models().luigi) ok = false; if (ok) seen.push(o); });
+  const rc = new THREE.Raycaster(), off = []; rc.far = 3;
+  for (let i = 0; i < 20000 && off.length < 45; i++) {
+    const s = 44 + rnd() * 60, l = (rnd() - 0.5) * 18, f = b.floorH(s), at = b.worldPos(s, l, f + 0.05); if (Math.abs(b.terrainH(s, l) - f) > 0.3 || L.query(at, f + 0.05).blocked) continue;
+    const u = at.clone().sub(active.center).normalize(), a = rnd() * 6.283, t = GameShared.projectTangent(b.worldPos(s + Math.cos(a), l + Math.sin(a), f).sub(at), u).normalize(), hit = (p, v, k) => L.query(p.clone().addScaledVector(v, k), f + 0.05).blocked;
+    let far = 0; for (let k = 0.3; k < 1.5 && !far; k += 0.03) if (hit(at, t, k)) far = k; if (!far) continue;
+    const w = at.clone().addScaledVector(t, far - 0.2), side = new V().crossVectors(u, t), n = new V();       // straight at it
+    for (let j = 0; j < 24; j++) { const v = t.clone().multiplyScalar(Math.cos(j * 0.2618)).addScaledVector(side, Math.sin(j * 0.2618)); if (hit(w, v, 0.3)) n.add(v); }
+    if (!n.lengthSq() || n.normalize().dot(t) < 0.8) continue;
+    let solid = 9; for (let k = 0; k < 0.6; k += 0.02) if (hit(w, n, k)) { solid = k; break; } if (solid > 0.5) continue;
+    let near = 9; for (const h of [0.25, 0.55, 0.9]) { rc.set(w.clone().addScaledVector(u, h).addScaledVector(n, -0.6), n); const x = rc.intersectObjects(seen, false)[0]; if (x) near = Math.min(near, x.distance - 0.6); }
+    off.push([+Math.abs(near - solid).toFixed(2), +s.toFixed(1), +l.toFixed(1)]);
+  }
+  const ways = []; for (const A of b.layout.alcoves) for (let ds = -4; ds <= 4; ds += 2) {
+    d.setInvuln(99); d.place(A.s + ds, 0, b.floorH(A.s + ds) + 0.05); P.vel.set(0, 0, 0); P.grounded = true; let n = 0;
+    for (; n < 120 && b.coordsOf(P.pos).l * A.side < 5.6; n++) { const to = b.worldPos(A.s, 6.4 * A.side, b.floorH(A.s)).sub(P.pos); camDir.copy(to).addScaledVector(P.up, -to.dot(P.up)).normalize(); keys.KeyW = true; d.step(1); }
+    keys.KeyW = false; ways.push(n);
+  }
+  return { off: off.sort((x, y) => x[0] - y[0]), ways };
+}
+
 (async () => {
   const c = H.checker("walls");
   const all = async q => {
     const h = await H.open({ viewport: { width: 320, height: 240 }, query: q }), r = {};
     for (const [star, lv] of STARS) r[star + 1] = await h.page.evaluate(run, [star, lv, 16]);
-    const errors = h.errors.slice(); await h.close(); return { r, errors };
+    const m = q ? null : await h.page.evaluate(mine), errors = h.errors.slice(); await h.close(); return { r, m, errors };
   };
   const [now, was] = await Promise.all([all(""), all("?fx=-walls")]);
   const sorted = a => a.slice().sort((x, y) => x - y), mid = a => +sorted(a)[a.length >> 1].toFixed(2), low = a => +sorted(a)[0].toFixed(2);
@@ -57,6 +83,9 @@ function run([star, lv, want]) {
   c.ok("without it the wall came to his axis (the check sees it)", Object.values(was.r).every(v => mid(v.near) < 0.12), show(was, mid, "near"));
   c.ok("a diagonal run slides along the wall, in half a second (middle value)", every(v => mid(v.along) > 0.8), { now: show(now, mid, "along"), before: show(was, mid, "along") });
   c.ok("he can always walk away (least, in half a second)", every(v => low(v.leave) > 0.5), { now: show(now, low, "leave"), before: show(was, low, "leave") });
+  const m = now.m, k = m.off.filter(x => x[0] <= 0.15).length / m.off.length;
+  c.ok("in the mines he stops where the rock, the timber and the crates are drawn", m.off.length >= 40 && k > 0.85 && m.off[m.off.length - 1][0] < 0.45, { places: m.off.length, within015: +k.toFixed(2), "most, at": m.off.slice(-3) });
+  c.ok("and runs into each alcove from any place on the track near it (frames)", m.ways.length === 20 && Math.max(...m.ways) < 75, m.ways);
   c.ok("no page errors", !now.errors.length && !was.errors.length, now.errors.concat(was.errors));
   process.exit(c.report() ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
