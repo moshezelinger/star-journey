@@ -15,6 +15,7 @@ const GameSfx = (() => {
   const loops = {
     rockRoll: { band: 340, rate: 0.78, strength: 0.27, pulse: 9 },
     cartRoll: { band: 740, rate: 1.1, strength: 0.20, pulse: 11, tick: true },
+    scrape: { band: 260, rate: 0.6, strength: 0.24, pulse: 5 },          // something heavy pushed over the ground (js/press.js)
     mill: { band: 540, rate: 0.7, strength: 0.14, pulse: 3, tick: true },
     gust: { band: 620, rate: 0.85, strength: 0.24, pulse: 1.3 }   // the bridge gusts (issue #134): a rush of air that swells
   };

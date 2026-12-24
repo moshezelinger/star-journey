@@ -1405,7 +1405,44 @@ const WindGardens = (() => {
     if (luigi) { luigi.g.quaternion.copy(luigi.base); put(luigi.g, LUIGI_SPOT.s, LUIGI_SPOT.l, bal.top); luigi.g.visible = true; luigi.g.scale.setScalar(1.15); }
     ladderRungMaterial.emissiveIntensity = 0.35;
   }
-  function crateSolidReset() { crateSolid.gone = false; if (crateMesh) crateMesh.visible = true; }
+  function crateSolidReset() {
+    crateSolid.gone = false; if (crateMesh) crateMesh.visible = true;
+    S.crate = { s: LAYOUT.crate.s, l: LAYOUT.crate.l, half: 0.9, mass: 1.15, v: 0, ds: 1, dl: 0, dust: 0 }; placeCrate();
+  }
+  // the crate is heavy, but he can push it (js/press.js): on flat ground near its place, clear of the straw post
+  const CRATE_AREA = [16, 30.5, -4.6, 4.6];
+  function placeCrate() {
+    const C = S.crate, h = terrainH(C.s, C.l);
+    crateSolid.s0 = C.s - C.half; crateSolid.s1 = C.s + C.half; crateSolid.l0 = C.l - C.half; crateSolid.l1 = C.l + C.half; crateSolid.bottom = h; crateSolid.top = h + 1.6;
+    if (crateMesh) put(crateMesh, C.s, C.l, h + 0.8);
+  }
+  function crateFits(s, l) {
+    const A = CRATE_AREA, h = terrainH(s, l), r = 1.05;
+    if (s < A[0] || s > A[1] || l < A[2] || l > A[3] || Math.hypot(s - LAYOUT.dummy.s, l - LAYOUT.dummy.l) < 1.7) return false;
+    for (let i = -1; i <= 1; i++) for (let k = -1; k <= 1; k++) {
+      if (Math.abs(terrainH(s + i * r, l + k * r) - h) > 0.22) return false;
+      for (const o of solids) if (o !== crateSolid && !o.gone && o.top > h + 0.1 && o.bottom < h + 1.5 && inFoot(o, s + i * r, l + k * r)) return false;
+    }
+    return true;
+  }
+  function push(dt, P) {
+    const C = S.crate;
+    if (!C || crateSolid.gone) { if (C && C.v) { C.v = 0; env.Audio.moveLoop("scrape", 0); } Press.load = 0; return; }
+    let at = null;
+    if (P) {
+      const p = tmpV.copy(P.at[0]).add(P.at[1]).multiplyScalar(0.5).sub(center), a = coordsOf(p.clone().normalize()), b = coordsOf(p.addScaledVector(P.n, -0.5).normalize());
+      at = { s: a.s, l: a.l, ds: b.s - a.s, dl: b.l - a.l };
+    }
+    const was = C.v, v = Press.shove(C, dt, at, crateFits);
+    if (!v && !was) return;
+    placeCrate();
+    env.Audio.moveLoop("scrape", v / 0.85, worldPos(C.s, C.l, crateSolid.bottom + 0.3));
+    if ((C.dust -= dt * v) < 0) {                       // a little dust from under its front edge
+      C.dust = 0.22;
+      const side = (Math.random() - 0.5) * 1.5, q = worldPos(C.s + C.ds * 0.95 + C.dl * side, C.l + C.dl * 0.95 + C.ds * side, crateSolid.bottom + 0.05);
+      Dust.step(q, q.clone().sub(center).normalize(), GameShared.projectTangent(worldPos(C.s + C.ds, C.l + C.dl, 0).sub(worldPos(C.s, C.l, 0)), q.clone().sub(center).normalize()).normalize(), 0, "dirt", 0.7, 1);
+    }
+  }
 
   // Orient so that local +Z faces direction f (an enemy's front).
   function faceObj(obj, dir, f) {
@@ -2240,7 +2277,7 @@ const WindGardens = (() => {
     mill: () => ({ angle: S.blades.angle, w: S.blades.w, state: S.blades.state, ladderOff: S.ladderOff, climbReady: S.climbReady }),
     setBladeAngle(a) { S.blades.angle = a; },
     models: () => ({ goomba: goomba && goomba.g, koopa: koopa && koopa.g, luigi: luigi && luigi.g }),
-    get crateGone() { return !!crateSolid.gone; },
+    get crate() { return S.crate; }, resetCrate: () => crateSolidReset(), get crateGone() { return !!crateSolid.gone; },
     get splits() { return S.splits || []; },
     get rescueCount() { return S.rescueCount || 0; },
     get gateOpen() { return !!(planet && planet.gate && planet.gate.holder.visible); },
@@ -2274,7 +2311,7 @@ const WindGardens = (() => {
   return {
     configure, windShown, shapeGround, smoothGround, wantsSmooth, dayAxis, hudText, exitDir, build, attach, reset, update, query, surfaceAt, drift, constrain,
     worldPos, windmillView: () => worldPos(mill.hubS, 0, mill.hubH + 6), arrivalDetail, advanceMill,
-    punchHit, aim, scripted, climbContact, objective, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, biome: () => bio,
+    push, punchHit, aim, scripted, climbContact, objective, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, biome: () => bio,
     // the brother, found: he is part of it from here (js/crew.js)
     crew: () => S.rescued && luigi && luigi.g.visible && env ? { foe: env.P.pos, state: "calm", freed: 2, members: [{ who: "luigi", obj: luigi.g, busy: S.hopT !== undefined && S.rescueT < S.hopT + 2.3 }] } : null,
     folk: () => luigi ? [[luigi.g, 0.4, 2.2, 0.3]] : null,        // who stands in the hero's way (js/folk.js)

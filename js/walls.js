@@ -10,6 +10,7 @@
 
      Walls.part(o)   inside the hero's step, after he moved and before the ground: o = { pos, prev, vel,
                      up, dt, r, hit(pos) (a wall at this point) }; returns how fast he ran into it
+                     (Walls.n: the way out of it)
 
    A point query costs little and there are 16 of them, plus 3 for each that met a wall. No meshes.
    Switch: ?fx=-walls. Check: node tools/wall-check.js. */
@@ -39,5 +40,5 @@ const Walls = (() => {
     o.pos.addScaledVector(_n, Math.min(deep, (into + EASE) * o.dt));
     return into;
   }
-  return { part };
+  return { part, n: _n };                            // n: out of the wall he met last
 })();

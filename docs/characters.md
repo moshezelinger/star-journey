@@ -119,6 +119,16 @@ Four solids now have the shape that is drawn: the windmill's stone foot on star 
 
 ![Before, into the rock and stuck; after, round it](frames/body/walls.jpg)
 
+## His hands on what stops him, and a heavy crate (`js/press.js`, issue #172)
+
+When he kept walking into a wall he stood before it with his arms down. `Press.step` sees that he walks straight into something (less than about 30 degrees off) and after 0.14 s both palms go to it: each hand looks for the surface on its own with the level's `query()`, at 0.84, 0.62 or 0.42 above his feet by the height of the thing. His body leans in, his feet keep pushing and his face strains. He lets go when he turns, stops or jumps, and at once when he strikes, so the fist is free before it lands.
+
+A thing can also give way. `Press.shove` moves a heavy one by its mass: it starts slowly, slides straight along one side and stops when he does; while it moves he bends further and does not slip off to its side. A level says what moves in `push(dt, Press)`. The crate on star 1 is the first: about 0.6 a second, on the flat ground round its place only (`CRATE_AREA`), with a scraping sound and a little dust, and it still breaks from one punch. Switch: `?fx=-press`.
+
+`node tools/press-check.js` walks him with the real input into a crate, the brake stand, a boulder, a cracked wall and the shrine and measures the wrists against the surface; `--sheet <label>` makes this picture:
+
+![His palms on a crate, the brake stand, a boulder, a cracked wall and the shrine](frames/press-hands.jpg)
+
 ## The faces of the brother and the young villain (`features()` in `js/characters.js`, issue #172)
 
 They smiled through everything, because the brows and the mouth were part of the head. Now these are one mesh of their own (`features()`), and `drawFace` moves its vertices: the brows rise and tilt, the mouth bends and opens and slides along the skin. `FACES` in `js/characters.js` holds the feelings, with the names of the hero's faces. Where a face comes from, a later one over the ones before:
