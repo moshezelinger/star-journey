@@ -369,7 +369,11 @@ const Characters = (() => {
     F.eyeG.scale.y *= F.now.eye;                                  // over the blink, which sets it every frame
     if (F.draw) {                                                 // a model's face: the lids are points of it too
       F.talking = mine && speaking.talking;
-      if (moved > 0.015 || Math.abs(F.eyeG.scale.y - F.drawn.lid) > 0.03) F.draw(F);
+      let left = 0; for (const q of FKEYS) left = Math.max(left, Math.abs(want[q] - F.now[q]));
+      const there = left < 0.002 && F.eyeG.scale.y === F.now.eye;      // arrived: written once more, exactly, so at rest he is the file again
+      if (there) { for (const q of FKEYS) moved = Math.max(moved, Math.abs((F.now[q] = want[q]) - F.drawn[q])); F.eyeG.scale.y = F.now.eye; }
+      const lid = Math.abs(F.eyeG.scale.y - F.drawn.lid);
+      if (moved > 0.015 || lid > 0.03 || (there && (moved > 0 || lid > 0))) F.draw(F);
     } else if (moved > 0.015) drawFace(F);
   }
   // a little ring of spinning stars over a dazed head; hidden until the level shows it
