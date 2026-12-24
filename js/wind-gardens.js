@@ -395,6 +395,7 @@ const WindGardens = (() => {
       const transform = new THREE.Matrix4();
       for (let i = 0; i < RUNG_COUNT; i++) rungs.setMatrixAt(i, transform.makeTranslation(0, rungY(i), RUNG_DEPTH));
       rungs.frustumCulled = false; // r128 culls using only the source geometry
+      rungs.userData.turns = true;                                    // with the blade: not a thing with one place (tools/biome-check.js)
       g.add(rungs);
       ladderRungMaterial = rungs.material;
       if (FX.windmill) {               // a red pennant at the tip: the one blade without a sail
