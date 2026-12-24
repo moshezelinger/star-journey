@@ -1302,7 +1302,7 @@ const FurnaceMoon = (() => {
   function blindJr(ctx) {
     const J = S.jr;
     J.state = "blind"; J.t = 0; jr.paint.visible = true;
-    Crew.event("stung", "jr");
+    Crew.event("stung", "jr"); Crew.event("beat");
     ctx.Audio.tone(260, 0.5, "sawtooth", 0.12, 100);
     ctx.Particles.spawn(worldPos(J.s, J.l, J.h + 1.4), 0xb040ff, 24, 3);
     once("blind", ctx, "הצבע מכסה לו את העיניים! הוא מועד ונופל.\nזה הזמן לתת לו אגרוף!", 5000);
@@ -1524,7 +1524,7 @@ const FurnaceMoon = (() => {
   function hitJr(ctx, up, fwd) {
     const J = S.jr;
     J.hp--; J.state = "hit"; J.t = 0;
-    Crew.event("stung", "jr");
+    Crew.event("stung", "jr"); Crew.event("beat");
     ctx.Audio.bossHit ? ctx.Audio.bossHit() : ctx.Audio.boom();
     ctx.shake(0.2);
     ctx.strike(worldPos(J.s, J.l, J.h + 0.8), true);      // knocked off his feet: the fight slows down (issue #90)
@@ -3110,8 +3110,11 @@ const FurnaceMoon = (() => {
     // the young villain on the slope and on his pillar: he laughs, stamps, and worries more with each blow
     const J = S.jr;
     if (jr && jr.g.visible && (J.phase === "slope" || J.phase === "fly" || (J.phase === "pillar" && !Drama.talking))) {
-      return { foe: _foe.copy(env.P.pos).addScaledVector(env.P.up, 1), state: "paint", pain: (3 - J.hp) / 3,
-        members: [{ who: "jr", obj: jr.g, busy: J.state === "swing" || J.state === "blind" || J.state === "climb" || J.phase === "fly" }] };
+      // and the four friends at the landing watch from the rim: his brush and his paint frighten them, until it rolled past
+      const c = coordsAt(env.P.pos), out = J.state === "swing" || S.balls.some(b => !b.back && !b.past && (c.s - b.s) * b.ds + (c.l - b.l) * b.dl > -0.6);
+      const members = [{ who: "jr", obj: jr.g, foe: _foe.copy(env.P.pos).addScaledVector(env.P.up, 1), busy: J.state === "swing" || J.state === "blind" || J.state === "climb" || J.phase === "fly" }];
+      if (!S.caged) for (const k in friends) if (friends[k].visible) members.push({ who: k, obj: friends[k] });
+      return { foe: jrHead(), state: J.phase !== "fly" && out ? "aim" : "paint", pain: (3 - J.hp) / 3, members };
     }
     if (!S.caged || S.hanging || S.fate || !friends.luigi) return null;
     const Bw = S.bowser;

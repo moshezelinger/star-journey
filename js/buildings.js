@@ -336,7 +336,7 @@ const Buildings = (() => {
       for (const x of [-1, 1]) {
         B.beam(WOOD, [x * (w - 0.1), 5.3, 0], [x * (w - 1.75), 7.1, 0], 0.32, 0.3);                       // knee brace
         B.box(IRON, [x * w, 6.75, 0], [0.62, 0.5, 0.64]); for (const y of [6.62, 6.88]) B.box(0x6a6670, [x * (w - 0.31), y, 0.16], [0.08, 0.1, 0.1]);
-        B.stone(0x5a5560, [x * w, 0.24, 0], [0.95, 0.5, 0.95], [0, 0.2 * x, 0], { jit: 0.12 });
+        B.stone(0x5a5560, [x * w, 0.24, 0], [0.64, 0.5, 0.64], [0, 0.08 * x, 0], { jit: 0.05 });
         if ((i + (x > 0 ? 1 : 0)) % 3 === 0) B.box(WOOD, [x * (w - 0.04), 2.2 + (i % 2), 0.02], [0.56, 0.3, 0.56], [0, 0, 0.12 * x]);    // a patch nailed on
       }
       for (const x of [-0.5, 0.32]) B.box(DARK, [x * w, 7.72, 0], [0.5, 0.3, 1.1 + 0.4 * B.rand()], [0, 0.1, 0]);       // wedges against the roof
@@ -355,7 +355,7 @@ const Buildings = (() => {
   function minePortal() {
     const B = maker(61), DARK = 0x6e4c2c, WOOD = 0x9a7046, IRON = 0x3a3840, STONE = [0x5a5560, 0x67616e, 0x4d4855];
     for (const x of [-1, 1]) {
-      for (let r = 0; r < 4; r++) B.stone(STONE[r % 3], [x * 5.05, 0.3 + r * 0.62, 0.05], [1.5 - r * 0.1, 0.6, 1.5 - r * 0.1], [0, 0.12 * (r % 2 ? 1 : -1), 0]);
+      for (let r = 0; r < 4; r++) B.stone(STONE[r % 3], [x * 5, 0.3 + r * 0.62, 0], [0.98 - r * 0.05, 0.6, 0.98 - r * 0.05], [0, 0.06 * (r % 2 ? 1 : -1), 0]);
       for (const y of [3.4, 5.4]) { B.box(IRON, [x * 5, y, 0], [0.8, 0.26, 0.8]); for (const z of [-0.2, 0.2]) B.box(0x6a6670, [x * 5 + z, y, 0.42], [0.1, 0.1, 0.06]); }
       B.beam(WOOD, [x * 4.75, 4.2, 0], [x * 2.9, 6.0, 0], 0.4, 0.38);
       B.box(DARK, [x * 6.0, 6.3, 0], [0.5, 0.9, 1.05]); B.box(0xc09a62, [x * 6.27, 6.3, 0], [0.05, 0.62, 0.74]);         // the ends of the lintel, sawn

@@ -96,6 +96,7 @@ function checker(title) {
       for (const r of rows) console.log((r.pass ? "PASS " : "FAIL ") + r.name + (r.detail !== "" ? "  (" + (typeof r.detail === "string" ? r.detail : JSON.stringify(r.detail)) + ")" : ""));
       const failed = rows.filter(r => !r.pass).length;
       console.log(failed ? failed + " failed" : "all passed");
+      if (failed) process.exitCode = 1;                    // a script that only prints the report still ends as failed
       return failed;
     }
   };

@@ -146,7 +146,7 @@ const WindGardens = (() => {
   if (FX.windmill) addSolid({ cs: mill.towerS, cl: 0, oct: (mill.towerR * 1.04 + 0.77) * Math.cos(Math.PI / 8), bottom: -1, top: 2.6 });   // and its stone foot, wider than the tower
   addSolid({ s0: bal.s0, s1: bal.s1, l0: bal.l0, l1: bal.l1, bottom: bal.top - 1, top: bal.top });  // balcony floor
   const crateSolid = addSolid({ s0: LAYOUT.crate.s - 0.9, s1: LAYOUT.crate.s + 0.9, l0: -0.9, l1: 0.9, bottom: 0, top: 1.6 });
-  addSolid({ s0: LAYOUT.lever.s - 0.4, s1: LAYOUT.lever.s + 0.4, l0: LAYOUT.lever.l - 0.4, l1: LAYOUT.lever.l + 0.4, bottom: 0, top: 1.0 });
+  addSolid({ s0: LAYOUT.lever.s - 0.4, s1: LAYOUT.lever.s + 0.4, l0: LAYOUT.lever.l - 0.4, l1: LAYOUT.lever.l + 0.4, bottom: 0, top: 0.72 });
   addSolid({ cs: LAYOUT.dummy.s, cl: LAYOUT.dummy.l, r: 0.35, bottom: -1, top: 1.9 });
 
   const STEP = 0.65;
@@ -400,6 +400,7 @@ const WindGardens = (() => {
       const transform = new THREE.Matrix4();
       for (let i = 0; i < RUNG_COUNT; i++) rungs.setMatrixAt(i, transform.makeTranslation(0, rungY(i), RUNG_DEPTH));
       rungs.frustumCulled = false; // r128 culls using only the source geometry
+      rungs.userData.turns = true;                                    // with the blade: not a thing with one place (tools/biome-check.js)
       g.add(rungs);
       ladderRungMaterial = rungs.material;
       if (FX.windmill) {               // a red pennant at the tip: the one blade without a sail
@@ -1331,10 +1332,12 @@ const WindGardens = (() => {
 
     // brake lever
     const lv = new THREE.Group();
-    add(lv, box(0.9, 1.0, 0.9, 0x44444e), 0, 0.5, 0);
-    const stick = new THREE.Group(); stick.position.y = 1.0; lv.add(stick);
-    add(stick, cyl(0.08, 0.08, 1.7, 6, 0x333340), 0, 0.85, 0);
-    const knob = add(stick, new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), H.mat(0xff4030, { emissive: 0xaa1000, emissiveIntensity: 0.5 })), 0, 1.75, 0);
+    add(lv, box(0.9, 0.72, 0.9, 0x44444e), 0, 0.36, 0);
+    const stick = new THREE.Group(); stick.position.y = 0.72; lv.add(stick);
+    add(stick, cyl(0.08, 0.08, 1.98, 6, 0x333340), 0, 0.99, 0);
+    const knob = add(stick, new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), H.mat(0xff4030, { emissive: 0xaa1000, emissiveIntensity: 0.5 })), 0, 2.03, 0);
+    add(stick, cyl(0.05, 0.05, 0.9, 6, 0x333340), 0, GRIP, 0).rotation.x = Math.PI / 2;      // the bar he takes hold of: the knob is above his reach (issue #172)
+    for (const z of [-0.3, 0.3]) add(stick, new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.34, 8), knob.material), 0, GRIP, z).rotation.x = Math.PI / 2;
     group.add(put(lv, LAYOUT.lever.s, LAYOUT.lever.l, 0));
     lever = { g: lv, stick, knob, angle: -0.5 };
 
@@ -1463,7 +1466,7 @@ const WindGardens = (() => {
     S.talks = {}; S.lampT = 0; S.lampSteady = false;
     S.fade = 0;
     S.climbReady = false;
-    S.puncherT = 0;
+    S.puncherT = 0; S.pull = null;
     brake.engaged = false;
     crateSolidReset();
     S.dummy = { tilt: new V3(), tiltV: new V3(), spin: 0, spinV: 0, spinTo: 0, chain: 0, last: -9, hits: 0, finals: 0 };
@@ -1777,6 +1780,7 @@ const WindGardens = (() => {
       if (kw.distanceTo(origin) < 2.6 && S.blades.state === "spin") {
         S.blades.state = "braking"; brake.engaged = true; hit++;
         env.Audio.effect("lever", { pos: kw });
+        takeBrake(P);
         Dust.impact(kw, up, fwd, 0.75);
       }
     }
@@ -1790,8 +1794,30 @@ const WindGardens = (() => {
     for (const bl of blades) bl.g.rotation.z = -(b.angle + bl.index * Math.PI / 2);
   }
 
+  // His blow at the brake is a pull (issue #172): he steps up to it, both hands go to the bar and throw the
+  // lever over with it. Only when he is near and looks at it.
+  const GRIP = 0.34, PULL = 0.72, brakeAt = [new V3(), new V3()], brakeMid = new V3();
+  function brakeWay(P, out) { out.copy(lever.g.position).add(center).sub(P.pos); return out.addScaledVector(P.up, -out.dot(P.up)); }
+  function takeBrake(P) {
+    const to = brakeWay(P, tmpV), far = to.length();
+    S.pull = far < 1.8 && to.dot(P.face) > 0.4 * far && P.grounded ? { t: 0 } : null;
+  }
+  function pullBrake(dt, P) {
+    const Q = S.pull; if (!Q) return;
+    const to = brakeWay(P, tmpV), far = to.length();
+    if ((Q.t += dt) > PULL || far > 1.9 || !P.grounded || S.locked) { S.pull = null; return; }
+    to.multiplyScalar(1 / far); P.face.lerp(to, Math.min(1, dt * 12)).normalize();
+    if (far > 0.8) P.vel.addScaledVector(to, Math.min(1, dt * 14) * (4.5 - P.vel.dot(to)));
+    // the end of the bar that points at him, or both sides of the lever when he stands beside it
+    const side = to.dot(lever.g.localToWorld(brakeMid.set(0, 0, 1)).sub(center).sub(lever.g.position)), end = Math.abs(side) > 0.6;
+    lever.stick.updateWorldMatrix(true, false);
+    [0.36, 0.45].forEach((z, i) => lever.stick.localToWorld(brakeAt[i].set(0, GRIP, end ? -Math.sign(side) * z : i ? 0.3 : -0.3)));
+    P.hold = { at: brakeAt, lean: end ? 0.1 : 0.2, center: lever.stick.localToWorld(brakeMid.set(0, GRIP, end ? -Math.sign(side) * 0.4 : 0)), w: smooth(0.06, 0.2, Q.t) * (1 - smooth(PULL - 0.16, PULL, Q.t)) };
+  }
+
   function updateMill(dt, P, ctx) {
     const b = S.blades;
+    pullBrake(dt, P);
     if (b.state === "spin") { b.w += (TUNE.mill.bladeSpeed - b.w) * Math.min(1, dt * 1.2); }
     else if (b.state === "braking") {
       b.w *= Math.exp(-dt * 5);
@@ -1800,7 +1826,7 @@ const WindGardens = (() => {
         const d = Math.abs(angDiff(b.angle, Math.PI)) * 180 / Math.PI;       // ladder blade vs pointing straight down
         S.ladderOff = d;
         if (d <= TUNE.mill.stopWindowDeg) {
-          S.climbReady = true;
+          S.climbReady = true; Crew.event("open");
           ladderRungMaterial.emissiveIntensity = 1.4;
           ctx.hint("הלהב עם הסולם נעצר. התקרבו לקצה הזוהר שלו.", 6000);
           const look = worldPos(mill.hubS, 0, Math.max(2, mill.hubH - 4.5));
@@ -1809,7 +1835,7 @@ const WindGardens = (() => {
             duration: 1.25, frame: () => ({ pos: worldPos(mill.hubS - 13, -6, 7), look })
           })) ctx.Audio.gate();
         } else {
-          ctx.cue("wrong");
+          ctx.cue("wrong"); Crew.event("wrong");
           ctx.toast("זה הלהב הלא נכון!", 1600);
           ctx.hint("רק הלהב עם הסולם הזוהר מגיע ללואיג׳י.\nהבלם ישתחרר ותוכלו לנסות שוב עם הידית.", 5000);
         }
@@ -1822,7 +1848,7 @@ const WindGardens = (() => {
     ctx.Audio.moveLoop("mill", Math.abs(b.w) / Math.max(0.1, TUNE.mill.bladeSpeed), worldPos(mill.hubS - 3, 0, 6));
     // lever pose follows the shared brake state
     const target = brake.engaged ? 0.75 : -0.5;
-    lever.angle += (target - lever.angle) * Math.min(1, dt * 10);
+    lever.angle += (target - lever.angle) * Math.min(1, dt * (S.pull ? S.pull.t < 0.16 ? 1 : 7 : 10));
     lever.stick.rotation.z = lever.angle;
 
     // climb trigger: walk to the lower end of the ladder blade
@@ -2346,6 +2372,7 @@ const WindGardens = (() => {
     get rescueCount() { return S.rescueCount || 0; },
     get gateOpen() { return !!(planet && planet.gate && planet.gate.holder.visible); },
     get checkpoint() { return LAYOUT.checkpoints[S.cp].name; },
+    brakeAt: () => brakeAt,
     leverPos() { return lever.g.position.clone().add(center); },
     bladeBase() { const th = S.blades.angle; return worldPos(mill.hubS - 0.6, mill.bladeLen * Math.sin(th), 0); },
     cameraShot: (P) => cameraShot(P),
@@ -2377,7 +2404,9 @@ const WindGardens = (() => {
     worldPos, windmillView: () => worldPos(mill.hubS, 0, mill.hubH + 6), arrivalDetail, advanceMill,
     push, punchHit, aim, scripted, climbContact, objective, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, biome: () => bio,
     // the brother, found: he is part of it from here (js/crew.js)
-    crew: () => S.rescued && luigi && luigi.g.visible && env ? { foe: env.P.pos, state: "calm", freed: 2, members: [{ who: "luigi", obj: luigi.g, busy: S.hopT !== undefined && S.rescueT < S.hopT + 2.3 }] } : null,
+    // and before that, from the moment they saw each other at the mill, he follows the hero from the balcony
+    crew: () => luigi && luigi.g.visible && env && (S.rescued || (S.talks && S.talks.mill && !Drama.talking)) ? { foe: env.P.pos, state: S.climb ? "climb" : "calm", freed: S.rescued ? 2 : S.climbReady ? 1 : 0,
+      members: [{ who: "luigi", obj: luigi.g, busy: S.hopT !== undefined && S.rescueT < S.hopT + 2.3 }] } : null,
     edge: EDGE_L,                                    // from here on he roams, off the route (js/roam.js)
     folk: () => luigi ? [[luigi.g, 0.4, 2.2, 0.3]] : null,        // who stands in the hero's way (js/folk.js)
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),
