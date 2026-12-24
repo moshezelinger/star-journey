@@ -350,6 +350,7 @@ body.story-scene #storyCueCard { padding-left: 160px; padding-right: 160px; }   
 <script src="js/hero-body.js"></script>
 <script src="js/hero-face.js"></script>
 <script src="js/folk.js"></script>
+<script src="js/walls.js"></script>
 <script src="js/slowmo.js"></script>
 <script>
 "use strict";
@@ -3285,12 +3286,18 @@ function updatePlaying(dt) {
   // ground clamp (Wind Gardens answers with its own terrain: trench, canyon, bridge, solids)
   let groundR = active.radius, blocked = false;
   if (wg) {
+    // his body stops at a wall and slides along it (js/walls.js)
+    const into = Walls.part({ pos: P.pos, prev: prevPos, vel: P.vel, up, dt, r: ab?.flutter ? 0.4 : 0.25, hit: at => wg.query(at, prevH).blocked });
+    if (into) {
+      blocked = true;
+      if (!wallContact && into > 2.6) Audio.effect("wall", { force: into / 12 });
+    }
     let q = wg.query(P.pos, prevH);
     // already inside something before this step (a respawn or a moving solid put him there): let him walk out
     if (q.blocked && wg.query(prevPos, prevH).blocked) q.blocked = false;
     if (q.blocked) {                      // a wall: keep the height gained, undo the sideways step
       blocked = true;
-      if (!wallContact && vTan.lengthSq() > 7) Audio.effect("wall", { force: vTan.length() / 12 });
+      if (!wallContact && !into && vTan.lengthSq() > 7) Audio.effect("wall", { force: vTan.length() / 12 });
 
       const keep = P.pos.distanceTo(active.center);
       P.pos.copy(active.center).addScaledVector(surfaceUp(prevPos, active), keep);

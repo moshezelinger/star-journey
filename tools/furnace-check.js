@@ -400,11 +400,13 @@ const H = require("./harness");
     const ts = t.cs , tl = t.cl ;
     const start = ts - t.r - 2.5;
     d.place(start, tl, Math.max(0.3, dbg.terrainH(start, tl) + 0.3)); d.step(20);
-    d.keys.KeyW = true; d.step(90); d.keys.KeyW = false;
-    const c = dbg.coordsOf(d.P.pos);
-    return { count: list.length, r: +t.r.toFixed(2), gap: +(Math.hypot(c.s - ts, c.l - tl) - t.r).toFixed(2), passed: c.s > ts + t.r };
+    // he slides round it (js/walls.js), so where he ends says nothing: the nearest he came on the way does
+    let gap = 9; d.keys.KeyW = true;
+    for (let f = 0; f < 90; f++) { d.step(1); const c = dbg.coordsOf(d.P.pos); gap = Math.min(gap, Math.hypot(c.s - ts, c.l - tl) - t.r); }
+    d.keys.KeyW = false;
+    return { count: list.length, r: +t.r.toFixed(2), gap: +gap.toFixed(2) };
   }, [3, "FurnaceMoon", "rockColliders"]);
-  c.ok("a big rock blocks the way", !r.none && r.gap > -0.15 && !r.passed, r);
+  c.ok("a big rock blocks the way", !r.none && r.gap > -0.02 && r.gap < 0.6, r);
   c.ok("no page errors", h.errors.length === 0, h.errors);
   const failed = c.report();
   await h.close();

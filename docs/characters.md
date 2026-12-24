@@ -109,6 +109,16 @@ The big ape counts once he is free (pinned, he has his own solid); the young vil
 
 ![Before, through the brother; after, round him](frames/body/friends-solid.jpg)
 
+## The hero's body stops at a wall and slides along it (`js/walls.js`, issue #172)
+
+A level's `query()` answers for one point, his axis, so he went into every wall up to the middle of his body (0.01 to 0.05 from the axis, and his belly reaches 0.24), and a step into it at any angle stopped him dead. `Walls.part`, inside the hero's step, asks the same question on a circle of 0.25 round him (0.4 with the dinosaur's look) and takes from the step only the part that goes into the wall. Between two walls the pushes cancel, so a passage he stands in he walks through; a gap narrower than his body stops him. The levels, their solids and `query()` did not change. Switch: `?fx=-walls`.
+
+`node tools/wall-check.js`: 16 walls on every star, found by a seeded search: how near they come, how far a diagonal run slides (3.1 in half a second on star 1, 0.08 before), and that he can always walk away. The "blocks the way" lines in `furnace-check.js` and `swamp-check.js` now measure the nearest he comes to the rock or the tree on the whole way: he goes round it, so the place where he ends proves nothing.
+
+What this does not cover: on stars 2 and 4 some solids are up to 0.5 larger or 0.2 smaller than what is drawn, and there he still stops a little before or inside the picture.
+
+![Before, into the rock and stuck; after, round it](frames/body/walls.jpg)
+
 ## Behaviour: noticing the hero
 
 Since 30.11.2026 (issue #29, stage 3) the characters notice the hero. `index.html` gives `Characters.look` the hero's head every frame, and each character with a head (`c.head`: the brother, the winged turtle, the mine monkey, the young villain, the big ape, the dinosaur, the swamp plant, and the head bones of the rigged models) turns it toward him when he is within 8 units (fully within 5; the big ape, twice as tall, from 1.6 times farther: `c.lookFar`): up to 0.9 rad to the side and 0.35 up or down, not over its shoulder, and back slowly when he leaves. The turn is added after the character's own head motion and taken back before it the next frame, so the two never fight. The character the player drives (`c.drive`) does not look at itself.
