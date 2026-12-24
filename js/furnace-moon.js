@@ -967,7 +967,7 @@ const FurnaceMoon = (() => {
     S.hazard = null;
     clearAttackMarks();
     S.caged = false; S.cages = LAYOUT.cages.map(() => "none");   // none | locked | cracked | open
-    S.freed = {}; S.friendT = {}; S.friendAt = {};
+    S.freed = {}; S.friendT = {}; S.friendAt = {}; S.atWork = {}; S.met = {}; S.leapt = {}; Mates.clear();
     S.lit = false; S.marked = false; S.delivered = false; S.shroomBack = 0; S.shroomTaken = false;
     S.slabsUp = 0; S.dkT = 0;
     S.shieldT = 0; S.final = false; S.beaten = false; S.beatenT = 0; S.burnT = -1; S.burnPuff = 0; S.kick = null; if (env && env.P) env.P.cine = null;
@@ -1008,8 +1008,49 @@ const FurnaceMoon = (() => {
     const a = S.friendAt[k], d = dist(a.s, a.l, ts, tl), step = Math.min(d, (speed || 5) * dt);
     if (d > 1e-3) { a.s += (ts - a.s) / d * step; a.l += (tl - a.l) / d * step; }
     const hop = d > 0.05 ? Math.abs(Math.sin(S.t * 10)) * 0.15 : 0;
+    S.atWork[k] = d > 0.05;                                              // on his way: his body stays with his feet (crew)
     placeAt(friends[k], a.s, a.l, floorAt(a.s, a.l, 2) + hop, d > 0.05 ? ts : fs, d > 0.05 ? tl : fl);
     return d - step < 0.05;
+  }
+
+  // ---- free, with the hero (js/mates.js) ----
+  // his work is done and he is at the hero's side
+  const isMate = k => FX.mates && S.caged && !!S.freed[k] && !S.hanging && !S.fate && !S.beaten && !!S.met[k] && S.met[k].met === "done" &&
+    (k === "dk" ? S.slabsUp >= LAYOUT.slabs.length : S.delivered && !S.pullT);
+  // what a friend keeps away from: the villain or his ring of fire, a cage, a slab, the camera, the other
+  // friends, the marks where fire will fall
+  function keepOff(k) {
+    const Bw = S.bowser, L = LAYOUT, out = [S.final && !S.beaten ? [L.arena.s, L.arena.l, L.fireRing + 1.2] : [Bw.s, Bw.l, 4.3], Mates.lens(coordsAt)];
+    L.cages.forEach((c, i) => { if (S.cages[i] !== "open") out.push([c.s, c.l, 2.2]); });
+    L.slabs.forEach((c, i) => { if (!slabSolids[i].gone) out.push([c.s, c.l, 2.1]); });
+    for (const o in friends) if (o !== k && S.freed[o]) out.push([S.friendAt[o].s, S.friendAt[o].l, o === "dk" || k === "dk" ? 1.7 : 1.15]);
+    if (S.hazard && (Bw.state === "rain" || Bw.state === "fissure")) for (const q of S.hazard.spots) if (!q.hit) out.push([q.s, q.l, S.hazard.kind === "rain" ? RAIN_RADIUS + 0.6 : CRACK_WIDTH + 0.9]);
+    return out;
+  }
+  const MATE_BOX = [85, 128.4, -11.2, 12.6];                              // the arena, short of the lava channel and the chasm
+  function putMate(k, r) {
+    const a = S.friendAt[k];
+    S.atWork[k] = r.on;
+    placeAt(friends[k], a.s, a.l, floorAt(a.s, a.l, 2), r.fs, r.fl);
+  }
+  // just out of the cage he runs to the hero and they clap hands; then to his work. true: still at it
+  function greetHero(k, dt, hs, hl) {
+    const r = Mates.greet(k, friends[k], S.friendAt[k], { s: hs, l: hl }, S.met[k] || (S.met[k] = {}), dt, { box: MATE_BOX, avoid: S.final ? keepOff(k) : [] });
+    if (r) putMate(k, r);
+    return !!r;
+  }
+  function standWithHero(k, dt, hs, hl) {
+    const Bw = S.bowser, a = S.friendAt[k], o = { box: MATE_BOX, avoid: keepOff(k) };
+    if ((Bw.state === "snort" && Bw.t > 0.45) || Bw.state === "charge") {
+      const d = dist(Bw.s, Bw.l, Bw.ts, Bw.tl) || 1, on = Bw.state === "charge";
+      o.charge = { s: Bw.s, l: Bw.l, ds: on ? Bw.ds : (Bw.ts - Bw.s) / d, dl: on ? Bw.dl : (Bw.tl - Bw.l) / d, on };
+    }
+    if (Bw.state === "breath") {                         // over the sweep of fire with a jump
+      const w = (Bw.fireTo - Bw.fireFrom) / (1.5 - 0.15 * Bw.rage), by = Math.atan2(a.l - Bw.l, a.s - Bw.s) - Bw.fireA, when = Math.atan2(Math.sin(by), Math.cos(by)) / w;
+      if (!S.leapt[k] && when > 0 && when < 0.3 && dist(a.s, a.l, Bw.s, Bw.l) < 2 + FLAME_REACH) { S.leapt[k] = true; Crew.event("leap", k); }
+      o.stay = true;
+    } else S.leapt[k] = false;
+    putMate(k, Mates.company(k, friends[k], a, { s: hs, l: hl }, Bw, dt, o));
   }
 
   // ---- coins ----
@@ -1097,6 +1138,9 @@ const FurnaceMoon = (() => {
           ctx.hurt(away(hs, hl, b.s, b.l)); gone = true;
           ctx.Particles.spawn(worldPos(b.s, b.l, b.ph + 0.7), 0xb040ff, 18, 3);
         }
+        // it rolled past him: the young villain stamps his feet (js/crew.js)
+        const by = (hs - b.s) * b.ds + (hl - b.l) * b.dl;
+        if (!gone && !b.past && by < -0.6 && dist(b.s, b.l, hs, hl) < 5) { b.past = true; Crew.event("missed", "jr"); }
         if (b.t > 6 || Math.abs(b.l) > 26 || lavaDepth(b.s, b.l) > 0.5) gone = true;
       }
       if (gone) S.balls.splice(i, 1);
@@ -1117,6 +1161,7 @@ const FurnaceMoon = (() => {
   function blindJr(ctx) {
     const J = S.jr;
     J.state = "blind"; J.t = 0; jr.paint.visible = true;
+    Crew.event("stung", "jr");
     ctx.Audio.tone(260, 0.5, "sawtooth", 0.12, 100);
     ctx.Particles.spawn(worldPos(J.s, J.l, J.h + 1.4), 0xb040ff, 24, 3);
     once("blind", ctx, "הצבע מכסה לו את העיניים! הוא מועד ונופל.\nזה הזמן לתת לו אגרוף!", 5000);
@@ -1138,7 +1183,7 @@ const FurnaceMoon = (() => {
     };
     const played = ctx.talk(id, {
       score: o.score, heading: o.heading, text: o.text, color: o.color, flash: o.flash, start: o.start,
-      lines: o.lines.map(L => ({ who: L.who, text: L.text, start: L.start, obj: L.voice ? null : () => speakerOf(L.who, ctx) })),
+      lines: o.lines.map(L => ({ who: L.who, text: L.text, mood: L.mood, start: L.start, obj: L.voice ? null : () => speakerOf(L.who, ctx) })),
       act(i, t, dt) {
         const L = o.lines[i], k = smooth(0, 0.35, t);
         if (L !== cur) { last = cur || {}; cur = L; }
@@ -1282,10 +1327,10 @@ const FurnaceMoon = (() => {
             score: "danger", heading: "ירח הכבשן", text: "באוזר ג׳וניור", color: "violet",
             start() { faceHero(ctx, jrHead()); },
             lines: [
-              { who: "jr", text: "עברת?! הגשרים שלי היו יצירות אמנות!", jr: "fist" },
-              { who: "hero", text: "שכחת לצייר להם רצפה! איפה החברים?", hero: "point" },
+              { who: "jr", mood: "focus", text: "עברת?! הגשרים שלי היו יצירות אמנות!", jr: "fist" },
+              { who: "hero", mood: "anger", text: "שכחת לצייר להם רצפה! איפה החברים?", hero: "point" },
               { who: "bowser", voice: true, text: "ג׳וניור! פחות דיבורים, יותר צבע!", jr: "up" },
-              { who: "jr", text: "אבא מסתכל! הפעם זה יהיה מושלם!", jr: "wave" }
+              { who: "jr", mood: "focus", text: "אבא מסתכל! הפעם זה יהיה מושלם!", jr: "wave" }
             ],
             frame(i, t) {
               if (i === 1) return faceShot(heroHead(ctx), jrHead(), 4.2, 0.9, 1.4);
@@ -1338,6 +1383,7 @@ const FurnaceMoon = (() => {
   function hitJr(ctx, up, fwd) {
     const J = S.jr;
     J.hp--; J.state = "hit"; J.t = 0;
+    Crew.event("stung", "jr");
     ctx.Audio.bossHit ? ctx.Audio.bossHit() : ctx.Audio.boom();
     ctx.shake(0.2);
     ctx.strike(worldPos(J.s, J.l, J.h + 0.8), true);      // knocked off his feet: the fight slows down (issue #90)
@@ -1417,9 +1463,9 @@ const FurnaceMoon = (() => {
           score: "boss", heading: "באוזר", text: "אבא של באוזר ג׳וניור", color: "warm",
           start() { faceHero(ctx, bowserHead()); },
           lines: [
-            { who: "bowser", text: "מי הבריון שהרגיז את הילד שלי?!", bowser: "point", friends: "cower" },
-            { who: "hero", text: "בריון? הבן שלך פיזר את החברים שלי!", hero: "fist", bowser: "talk" },
-            { who: "bowser", text: "חברים? אני אוהב חברים. בכלובים! מו־הא־הא!", bowser: "laugh", friends: "cower" }
+            { who: "bowser", mood: "surprise", text: "מי הבריון שהרגיז את הילד שלי?!", bowser: "point", friends: "cower" },
+            { who: "hero", mood: "anger", text: "בריון? הבן שלך פיזר את החברים שלי!", hero: "fist", bowser: "talk" },
+            { who: "bowser", mood: "anger", text: "חברים? אני אוהב חברים. בכלובים! מו־הא־הא!", bowser: "laugh", friends: "cower" }
           ],
           frame(i, t) {
             const chest = bowserHead().addScaledVector(dirAt(Bw.s, Bw.l), -0.8);
@@ -1719,6 +1765,7 @@ const FurnaceMoon = (() => {
         GameFx.debris(worldPos(LAYOUT.cages[ci].s, LAYOUT.cages[ci].l, 1.6), 0x3a3436, 6, 5, 0.9);          // bits knocked off the cage
         if (S.cages[ci] === "locked") {
           S.cages[ci] = "cracked"; S.cageMeshes[ci].cracks.material.opacity = 0.7;
+          Crew.event("crack", LAYOUT.cages[ci].who);
           once("cracked", ctx, "באוזר סדק את הכלוב בעצמו!\nהחזיקו את כפתור האגרוף לטעינה ושחררו ליד הכלוב.", 7000);
         }
       } else if (Bw.left <= 0 || Math.abs(Bw.l) > 21) {
@@ -2025,6 +2072,7 @@ const FurnaceMoon = (() => {
     S.cages[i] = "open"; cageSolids[i].gone = true; S.cageMeshes[i].g.visible = false;
     GameFx.debris(worldPos(c.s, c.l, 1.4), 0x3a3436, 22, 7, 1.5); GameFx.debris(worldPos(c.s, c.l, 1.2), 0xff6a20, 5, 5, 0.7);   // the cage bursts
     S.freed[c.who] = true; S.friendT[c.who] = 0;
+    Crew.event("freed", c.who);
     S.bowser.rage++;
     if (!ctx.scene("cage-" + c.who, {
       score: "solve", heading: "כלוב הבזלת נשבר", text: "חבר יצא לחופשי",
@@ -2056,8 +2104,8 @@ const FurnaceMoon = (() => {
       score: "boss", heading: "הסיבוב האחרון", text: "טבעת האש סוגרת עליכם", color: "warm",
       start() { Characters.startle(); faceHero(ctx, bowserHead()); },
       lines: [
-        { who: "bowser", text: "מספיק! בגללך הבן שלי בוכה!", bowser: "up" },
-        { who: "hero", text: "ובגללו כמעט שכחתי את אחי. עכשיו תורך!", hero: "fist", bowser: "fist" }
+        { who: "bowser", mood: "focus", text: "מספיק! בגללך הבן שלי בוכה!", bowser: "up" },
+        { who: "hero", mood: "anger", text: "ובגללו כמעט שכחתי את אחי. עכשיו תורך!", hero: "fist", bowser: "fist" }
       ],
       frame(i, t) {
         if (i === 1) return clearShot([[4.5, 0.8, -1.4], [4.5, 0.8, 1.4], [5, 2.2, -2.5], [4, 4, 0]].map(([b, hh, sd]) => faceShot(heroHead(ctx), bowserHead(), b, hh, sd)));
@@ -2075,9 +2123,13 @@ const FurnaceMoon = (() => {
       S.tongue.set(0);
       return;
     }
+    // the hero was hit: the nearest friend at his side comes to him
+    Mates.watch(env.P, { s: hs, l: hl }, Object.keys(friends).filter(isMate).map(k => [k, S.friendAt[k]]));
     for (const k in friends) {
       if (!S.freed[k]) { const c = L.cages.find(x => x.who === k); S.friendAt[k] = { s: c.s, l: c.l }; placeAt(friends[k], c.s, c.l, terrainH(c.s, c.l) + 0.25, L.arena.s, L.arena.l); continue; }
       S.friendT[k] += dt;
+      if (greetHero(k, dt, hs, hl)) continue;
+      if (isMate(k)) { standWithHero(k, dt, hs, hl); continue; }
       if (k === "luigi") {
         if (walkFriend(k, b.s, b.l + 0.5, dt, 5, L.shade.s, L.shade.l) && !S.lit) {
           S.lit = true; ctx.Audio.gate(); split("lit");
@@ -2194,7 +2246,7 @@ const FurnaceMoon = (() => {
       complete: () => S.hanging || !!S.fate,
       progress(k) {
         if (S.kick) S.kick.real = k * bossFallDuration;
-        if (!cheered && S.kick && S.kick.hit) { cheered = true; Characters.cheer(); }
+        if (!cheered && S.kick && S.kick.hit) { cheered = true; Characters.cheer(); Crew.event("won"); }
       },
       frame: k => kickFrame(k * bossFallDuration)
     });
@@ -2378,8 +2430,8 @@ const FurnaceMoon = (() => {
       score: "tension", heading: "שפת המצוק מתפוררת", text: "הושיטו לו יד", color: "warm",
       start() { faceHero(ctx, worldPos(E.s, E.l, edgeH)); },
       lines: [
-        { who: "jr", text: "אבא?! אבאאא!", jr: "flail" },
-        { who: "jr", text: "הצילו! אני מחליק!", jr: "flail" }
+        { who: "jr", mood: "surprise", text: "אבא?! אבאאא!", jr: "flail" },
+        { who: "jr", mood: "worry", text: "הצילו! אני מחליק!", jr: "flail" }
       ],
       frame(i, t) {
         const pos = i === 0 ? worldPos(E.s - 5 + 0.2 * t, E.l + 4, edgeH + 2.8) : worldPos(E.s + 2.4, E.l + 3.6, edgeH + 5);
@@ -2462,7 +2514,7 @@ const FurnaceMoon = (() => {
     talk(ctx, "bowser-small", {
       score: null, heading: "התהום", text: "באוזר?", color: "warm",
       lines: [
-        { who: "bowserSmall", text: "מה… מה קרה? למה הכול פה כל כך גדול?", bowser: "talk" },
+        { who: "bowserSmall", mood: "surprise", text: "מה… מה קרה? למה הכול פה כל כך גדול?", bowser: "talk" },
         { who: "bowserSmall", text: "אני המלך באוזר! גוואה… גווא… אפצ׳י!", bowser: "up" }
       ],
       act(i, t, dt) {
@@ -2632,12 +2684,12 @@ const FurnaceMoon = (() => {
         // issue #149: his father hangs small in his own cage over the chasm, and the three of them talk
         lines: [
           { who: "bowserSmall", text: "ג׳וניור! אל תדאג, הכול בשליטה! זה… זה הכלוב שלי. אני בניתי אותו!", bowser: "fist", jr: "shy", jrFace: "cage" },
-          { who: "jr", text: "אבא, אמרת לי שמריו הוא האויב. אז למה הוא חזר בשבילי?", jr: "shy", jrFace: "cage" },
+          { who: "jr", mood: "think", text: "אבא, אמרת לי שמריו הוא האויב. אז למה הוא חזר בשבילי?", jr: "shy", jrFace: "cage" },
           { who: "bowserSmall", text: "כי… כי הוא… אממ…", bowser: "down", jrFace: "cage" },
           { who: "bowserSmall", text: "תגיד לו תודה, ג׳וניור.", bowser: "down", jrFace: "cage" },
-          { who: "jr", text: "תודה, מריו. ומה יהיה עם אבא שלי?", jr: "shy", jrFace: "hero" },
-          { who: "hero", text: "זה תלוי בו.", jrFace: "hero" },
-          { who: "bowserSmall", text: "תלוי בי?! אני תלוי פה בשרשרת!", bowser: "fist", jrFace: "cage" },
+          { who: "jr", mood: "joy", text: "תודה, מריו. ומה יהיה עם אבא שלי?", jr: "shy", jrFace: "hero" },
+          { who: "hero", mood: "focus", text: "זה תלוי בו.", jrFace: "hero" },
+          { who: "bowserSmall", mood: "joy", text: "תלוי בי?! אני תלוי פה בשרשרת!", bowser: "fist", jrFace: "cage" },
           { who: "jr", text: "אבא, איך תצא מהכלוב?", jr: "shy", jrFace: "cage" },
           { who: "bowserSmall", text: "השומרים שלי במצודה. אקרא להם שיבואו לפתוח לי!", bowser: "talk", jrFace: "cage" },
           { who: "jr", text: "ואתה מבטיח שלא תרדוף אחרי מריו והחברים שלו?", jr: "talk", jrFace: "cage" },
@@ -2889,6 +2941,8 @@ const FurnaceMoon = (() => {
       for (const k in friends) S.friendAt[k] = { s: 86, l: 0, path: [[88, 0]] };
     },
     setBowser(state) { S.bowser.state = state; S.bowser.t = 0; },
+    free(i) { const c = LAYOUT.cages[i]; S.cages[i] = "cracked"; freeCage(i, env, dirAt(c.s, c.l), worldPos(LAYOUT.arena.s, 0, 0).sub(worldPos(c.s, c.l, 0)).normalize()); },
+    isMate,
     get bowserRig() { return bowserRig; },
     models: () => ({ jr: jr.g, bowser, luigi: friends.luigi, yoshi: friends.yoshi, toad: friends.toad, dk: friends.dk })
   };
@@ -2900,12 +2954,35 @@ const FurnaceMoon = (() => {
     return s < LAYOUT.wall.s && s > 48 ? "rock" : "ash";
   }
 
+  // The friends in the crater, for js/crew.js (issue #174): who is there, caged or free, at his
+  // work or not, and what Bowser is doing. From the closing of the last cage until he has fallen.
+  function crew() {
+    // the young villain on the slope and on his pillar: he laughs, stamps, and worries more with each blow
+    const J = S.jr;
+    if (jr && jr.g.visible && (J.phase === "slope" || J.phase === "fly" || (J.phase === "pillar" && !Drama.talking))) {
+      return { foe: _foe.copy(env.P.pos).addScaledVector(env.P.up, 1), state: "paint", pain: (3 - J.hp) / 3,
+        members: [{ who: "jr", obj: jr.g, busy: J.state === "swing" || J.state === "blind" || J.state === "climb" || J.phase === "fly" }] };
+    }
+    if (!S.caged || S.hanging || S.fate || !friends.luigi) return null;
+    const Bw = S.bowser;
+    return {
+      foe: bowserHead(), state: S.beaten ? "beaten" : Bw.state, freed: Object.keys(S.freed).length,
+      open: S.final && Bw.state === "recover",                        // the moment to strike him
+      wave: S.wave, waveAt: m => dist(S.wave.cs, S.wave.cl, S.friendAt[m.who].s, S.friendAt[m.who].l),
+      members: Object.keys(friends).map(who => ({ who, obj: friends[who], caged: !S.freed[who], cracked: S.cages[LAYOUT.cages.findIndex(c => c.who === who)] === "cracked", mate: isMate(who),
+        busy: !!S.freed[who] && (S.atWork[who] || (who === "yoshi" && S.pullT > 0)) }))
+    };
+  }
+
+  const _foe = new V3();
   function attach(e) { env = e; reset(); }
 
   return {
     configure, shapeGround, smoothGround, wantsSmooth, exitDir, build, attach, reset, update, query, surfaceAt, drift, constrain,
     punchHit, aim, scripted() {}, objective, hudText, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, dayAxis,
     avatar, abilities, music, bossSky, firePunchReady: () => S.shieldT > 0,
+    crew,
+    folk: () => friends.luigi ? [[friends.luigi, 0.36, 1.8, 0.4], [friends.yoshi, 0.5, 1.7, 0.4], [friends.toad, 0.42, 1.2, 0.4], [friends.dk, 0.85, 2.3, 0.4]] : null,   // who stands in the hero's way (js/folk.js)
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),
     isLocked: () => false,
     get layout() { return LAYOUT; }

@@ -121,7 +121,7 @@ const InkSwamp = (() => {
   const solids = [];
   function addSolid(o) { solids.push(o); return o; }
   const stoneSolids = LAYOUT.stones.map(st => addSolid({ cs: st.s, cl: st.l, r: 1.7, bottom: -7, top: 0.3 }));
-  const rootSolids = LAYOUT.roots.map(r => addSolid({ s0: r.s - 1.2, s1: r.s + 1.2, l0: r.l - 1.6, l1: r.l + 1.6, bottom: -1, top: 2.6 }));
+  const rootSolids = LAYOUT.roots.map(r => addSolid({ s0: r.s - 1.6, s1: r.s + 1.6, l0: r.l - 1.2, l1: r.l + 1.2, bottom: -1, top: 2.6 }));      // as it is drawn: long along the way
   for (const c of LAYOUT.rootCoins) if (c[2] > 2) addSolid({ cs: c[0], cl: c[1], r: 1.1, bottom: -1, top: c[2] - 0.6 });   // root stumps under the high coins
   const trunkSolids = LAYOUT.trunks.map(t => addSolid({ cs: t.s, cl: t.l, r: 1.5, bottom: -1, top: 30 }));
   const hutSolids = LAYOUT.huts.map(h => addSolid({ cs: LAYOUT.hutS + 1.2, cl: h.l, r: 2.6, bottom: -1, top: 30 }));
@@ -689,7 +689,7 @@ const InkSwamp = (() => {
     S.squid = { state: "idle", t: 0, target: -1, dead: false, h: 1.0 };
     S.inked = LAYOUT.stones.map(() => 0);
     S.piranha = LAYOUT.piranhas.map(() => ({ state: "idle", t: 0, dead: false, bs: 0, bl: 0 }));
-    S.bridgeBroken = false; S.hutState = LAYOUT.huts.map(() => "closed"); S.toadFree = false; S.toadT = 0; S.toadSpoke = false;
+    S.bridgeBroken = false; S.hutState = LAYOUT.huts.map(() => "closed"); S.toadFree = false; S.toadT = 0; S.toadSpoke = false; S.toadAt = null; S.toadBusy = false;
     S.ferry = { state: "dock", s: fe.s0, paid: false };
     S.fight = { state: "off", t: 0, cured: 0, ts: 0, tl: 0, s: LAYOUT.arena.s + 6, l: 0, ds: 0, dl: 0 };
     S.rescued = false; S.rescueT = 0; S.rescueCount = 0; S.wrongHuts = 0;
@@ -1069,6 +1069,7 @@ const InkSwamp = (() => {
     const f = S.fight;
     S.holding = false; S.held.visible = false;
     f.cured++; f.t = 0;
+    Crew.event("beat");
     ctx.Audio.collect(); ctx.Particles.spawn(worldPos(f.s, f.l, 1.4), 0x60ffd0, 30, 4);
     ctx.cue("heal");
     if (f.cured === 1) {
@@ -1087,6 +1088,7 @@ const InkSwamp = (() => {
     }
   }
   function startRescue(ctx) {
+    Crew.event("won");
     S.rescued = true; S.rescueT = 0; S.rescueCount++; S.fight.state = "done"; S.marioScene = "rescued";
     env.P.painted = false;
     split("rescue");
@@ -1304,6 +1306,35 @@ const InkSwamp = (() => {
         finish: reminder
       })) ctx.hint("טואד: ״" + lines[0].text + "\n" + lines[1].text + "״", 10000);
     } else if (S.toadT > 3 && S.ferry.state === "dock") { placeAt(toad, fe.s0 - 3, 3, 0.3, hs, hl); }   // he waits for you at the ferry dock
+    else if (S.ferry.state === "arrived" && FX.mates && S.toadSpoke) toadInFight(dt, hs, hl);
+  }
+  // across the lake the mushroom friend gets off the raft and stays with the brother and the dinosaur
+  // through the fight: behind them when he is afraid, aside when the painted hero charges (js/mates.js)
+  const MATE_BOX = [150.8, 178, -11, 11];
+  function toadInFight(dt, hs, hl) {
+    const f = S.fight, A = S.toadAt || (S.toadAt = { s: S.ferry.s - 1, l: 1.8 }), hero = { s: hs, l: hl };
+    const there = mario.visible && S.marioScene !== "away" && S.marioScene !== "waiting", foe = there ? f : { s: hs + 5, l: hl };
+    const o = { box: MATE_BOX, avoid: LAYOUT.trunks.map(t => [t.s, t.l, 1.9]).concat([Mates.lens(coordsAt)]) };
+    if (there) o.avoid.push([f.s, f.l, 1.6 + 1.4 * mario.scale.x]);
+    if (f.state === "windup" || f.state === "dash") {
+      const on = f.state === "dash", d = Math.hypot(hs - f.s, hl - f.l) || 1;
+      o.charge = { s: f.s, l: f.l, ds: on ? f.ds : (hs - f.s) / d, dl: on ? f.dl : (hl - f.l) / d, on };
+    }
+    if (S.mounted) o.seat = { h: 0.95, out: 0.42 };
+    Mates.watch(env.P, hero, [["toad", A]]);
+    const r = Mates.company("toad", toad, A, hero, foe, dt, o);
+    S.toadBusy = r.on;
+    const deck = inFoot(raftSolid, A.s, A.l) ? raftSolid.top : -9;
+    placeAt(toad, A.s, A.l, Math.max(deck, terrainH(A.s, A.l)), r.fs, r.fl);
+  }
+  // who is there and what the painted hero does (js/crew.js)
+  const FIGHT_DOES = { prowl: "idle", windup: "snort", dash: "charge", stuck: "stuck", rising: "roar" };
+  function crew() {
+    if (!toad || !toad.visible || !S.toadAt || S.ferry.state !== "arrived") return null;
+    const f = S.fight, on = S.marioScene === "fight";
+    return { foe: mario.visible ? mario.getWorldPosition(new V3()).addScaledVector(dirAt(f.s, f.l), 1.1 * mario.scale.x) : worldPos(LAYOUT.gate.s, 0, 1.5),
+      state: on ? FIGHT_DOES[f.state] || "calm" : "calm", open: on && f.state === "stuck", freed: f.cured || 0,
+      members: [{ who: "toad", obj: toad, mate: true, busy: S.toadBusy }] };
   }
   function placeRaft() {
     const s = S.ferry.s;
@@ -1553,6 +1584,8 @@ const InkSwamp = (() => {
     configure, shapeGround, smoothGround, wantsSmooth, exitDir, build, biome: () => bio, attach, reset, arrival, update, query, surfaceAt, drift, constrain,
     punchHit, aim, scripted() {}, objective, hudText, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, dayAxis,
     avatar, abilities, fogDensity,
+    crew,
+    folk: () => toad ? [[toad, 0.42, 1.2, 0.25]] : null,          // who stands in the hero's way (js/folk.js)
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),
     isLocked: () => false,
     get layout() { return LAYOUT; }

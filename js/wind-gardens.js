@@ -135,6 +135,7 @@ const WindGardens = (() => {
   const rungY = index => RUNG_BOTTOM - index * RUNG_SPACING;
   const LUIGI_SPOT = { s: bal.s1 - 1.0, l: 7.5 };   // deep in the balcony, clear of the tower (see balconyLanding)
   addSolid({ cs: mill.towerS, cl: 0, r: mill.towerR, bottom: -1, top: 60 });                        // tower
+  if (FX.windmill) addSolid({ cs: mill.towerS, cl: 0, oct: (mill.towerR * 1.04 + 0.77) * Math.cos(Math.PI / 8), bottom: -1, top: 2.6 });   // and its stone foot, wider than the tower
   addSolid({ s0: bal.s0, s1: bal.s1, l0: bal.l0, l1: bal.l1, bottom: bal.top - 1, top: bal.top });  // balcony floor
   const crateSolid = addSolid({ s0: LAYOUT.crate.s - 0.9, s1: LAYOUT.crate.s + 0.9, l0: -0.9, l1: 0.9, bottom: 0, top: 1.6 });
   addSolid({ s0: LAYOUT.lever.s - 0.4, s1: LAYOUT.lever.s + 0.4, l0: LAYOUT.lever.l - 0.4, l1: LAYOUT.lever.l + 0.4, bottom: 0, top: 1.0 });
@@ -142,6 +143,10 @@ const WindGardens = (() => {
 
   const STEP = 0.65;
   function inFoot(o, s, l) {
+    if (o.oct) {                                       // eight-sided, a flat side toward the landing; oct: to the middle of a side
+      const d = Math.hypot(s - o.cs, l - o.cl), a = Math.atan2(l - o.cl, s - o.cs) + Math.PI / 8;
+      return d * Math.cos(a - Math.floor(a / (Math.PI / 4)) * (Math.PI / 4) - Math.PI / 8) < o.oct;
+    }
     if (o.r !== undefined) return Math.hypot(s - o.cs, l - o.cl) < o.r;
     return s >= o.s0 && s <= o.s1 && l >= o.l0 && l <= o.l1;
   }
@@ -1385,7 +1390,7 @@ const WindGardens = (() => {
     S.gustT = 0;
     S.cp = 0;
     S.blades = { angle: 0.5, w: TUNE.mill.bladeSpeed, state: "spin", heldT: 0 };
-    S.rescued = false; S.rescueT = 0; S.locked = false; S.climb = null;
+    S.rescued = false; S.rescueT = 0; S.luigiAt = null; S.luigiMet = null; S.hopT = undefined; S.locked = false; S.climb = null;
     S.hints = {};
     S.talks = {}; S.lampT = 0; S.lampSteady = false;
     S.fade = 0;
@@ -1400,7 +1405,44 @@ const WindGardens = (() => {
     if (luigi) { luigi.g.quaternion.copy(luigi.base); put(luigi.g, LUIGI_SPOT.s, LUIGI_SPOT.l, bal.top); luigi.g.visible = true; luigi.g.scale.setScalar(1.15); }
     ladderRungMaterial.emissiveIntensity = 0.35;
   }
-  function crateSolidReset() { crateSolid.gone = false; if (crateMesh) crateMesh.visible = true; }
+  function crateSolidReset() {
+    crateSolid.gone = false; if (crateMesh) crateMesh.visible = true;
+    S.crate = { s: LAYOUT.crate.s, l: LAYOUT.crate.l, half: 0.9, mass: 1.15, v: 0, ds: 1, dl: 0, dust: 0 }; placeCrate();
+  }
+  // the crate is heavy, but he can push it (js/press.js): on flat ground near its place, clear of the straw post
+  const CRATE_AREA = [16, 30.5, -4.6, 4.6];
+  function placeCrate() {
+    const C = S.crate, h = terrainH(C.s, C.l);
+    crateSolid.s0 = C.s - C.half; crateSolid.s1 = C.s + C.half; crateSolid.l0 = C.l - C.half; crateSolid.l1 = C.l + C.half; crateSolid.bottom = h; crateSolid.top = h + 1.6;
+    if (crateMesh) put(crateMesh, C.s, C.l, h + 0.8);
+  }
+  function crateFits(s, l) {
+    const A = CRATE_AREA, h = terrainH(s, l), r = 1.05;
+    if (s < A[0] || s > A[1] || l < A[2] || l > A[3] || Math.hypot(s - LAYOUT.dummy.s, l - LAYOUT.dummy.l) < 1.7) return false;
+    for (let i = -1; i <= 1; i++) for (let k = -1; k <= 1; k++) {
+      if (Math.abs(terrainH(s + i * r, l + k * r) - h) > 0.22) return false;
+      for (const o of solids) if (o !== crateSolid && !o.gone && o.top > h + 0.1 && o.bottom < h + 1.5 && inFoot(o, s + i * r, l + k * r)) return false;
+    }
+    return true;
+  }
+  function push(dt, P) {
+    const C = S.crate;
+    if (!C || crateSolid.gone) { if (C && C.v) { C.v = 0; env.Audio.moveLoop("scrape", 0); } Press.load = 0; return; }
+    let at = null;
+    if (P) {
+      const p = tmpV.copy(P.at[0]).add(P.at[1]).multiplyScalar(0.5).sub(center), a = coordsOf(p.clone().normalize()), b = coordsOf(p.addScaledVector(P.n, -0.5).normalize());
+      at = { s: a.s, l: a.l, ds: b.s - a.s, dl: b.l - a.l };
+    }
+    const was = C.v, v = Press.shove(C, dt, at, crateFits);
+    if (!v && !was) return;
+    placeCrate();
+    env.Audio.moveLoop("scrape", v / 0.85, worldPos(C.s, C.l, crateSolid.bottom + 0.3));
+    if ((C.dust -= dt * v) < 0) {                       // a little dust from under its front edge
+      C.dust = 0.22;
+      const side = (Math.random() - 0.5) * 1.5, q = worldPos(C.s + C.ds * 0.95 + C.dl * side, C.l + C.dl * 0.95 + C.ds * side, crateSolid.bottom + 0.05);
+      Dust.step(q, q.clone().sub(center).normalize(), GameShared.projectTangent(worldPos(C.s + C.ds, C.l + C.dl, 0).sub(worldPos(C.s, C.l, 0)), q.clone().sub(center).normalize()).normalize(), 0, "dirt", 0.7, 1);
+    }
+  }
 
   // Orient so that local +Z faces direction f (an enemy's front).
   function faceObj(obj, dir, f) {
@@ -1830,17 +1872,25 @@ const WindGardens = (() => {
     const at = k => t >= k && t - dt < k;
     if (at(0.5) && ctx.say) ctx.say("brother", "ידעתי שתראה את העששית בלילה!", luigi.g);
     if (at(5.0) && ctx.say) ctx.say("hero", "אמרתי לך שאמצא אותך. קטן עליי!", ctx.hero);
-    // Luigi turns to face Mario, waves, then joins him at the cart
+    // Luigi turns to face Mario, waves, runs to him and they clap hands (js/mates.js); then he joins him at the cart
     const lw = luigi.g.getWorldPosition(new V3());
     const up = lw.clone().sub(center).normalize();
-    if (t < 3.2) {
+    const B = LAYOUT.balcony, me = S.luigiAt || (S.luigiAt = { s: LUIGI_SPOT.s, l: LUIGI_SPOT.l });
+    const run = t < 6 && S.hopT === undefined ? Mates.greet("luigi", luigi.g, me, coordsOf(tmpV.copy(P.pos).sub(center).normalize()), S.luigiMet || (S.luigiMet = {}), dt, { box: [B.s0 + 0.5, B.s1 - 0.5, B.l0 + 0.5, B.l1 - 0.5] }) : null;
+    if (S.hopT === undefined && t >= 3.2 && !run) S.hopT = t;
+    if (run && (run.on || Mates.meeting)) {
+      put(luigi.g, me.s, me.l, bal.top);
+      const at = luigi.g.position.clone(), aup = at.clone().normalize();
+      faceObj(luigi.g, aup, GameShared.projectTangent(localPos(run.fs, run.fl, bal.top).sub(at), aup));
+      luigi.armR.rotation.z = 0.3;
+    } else if (S.hopT === undefined) {
       const toM = GameShared.projectTangent(P.pos.clone().sub(lw), up);
       faceObj(luigi.g, up, toM);
       luigi.armR.rotation.z = Math.PI * 0.8 + Math.sin(t * 9) * 0.3;
       luigi.g.position.y += 0;
-    } else if (t < 5.4) {
-      const k = smooth(0, 1, (t - 3.2) / 2.2);
-      const from = localPos(LUIGI_SPOT.s, LUIGI_SPOT.l, bal.top), to = localPos(LAYOUT.cart.s - 2, LAYOUT.cart.l + 3, 0);
+    } else if (t < S.hopT + 2.2) {
+      const k = smooth(0, 1, (t - S.hopT) / 2.2);
+      const from = localPos(me.s, me.l, bal.top), to = localPos(LAYOUT.cart.s - 2, LAYOUT.cart.l + 3, 0);
       const mid = from.clone().lerp(to, k);
       const arc = Math.sin(k * Math.PI) * 6;
       luigi.g.position.copy(mid).addScaledVector(mid.clone().normalize(), arc);
@@ -1935,7 +1985,7 @@ const WindGardens = (() => {
     const played = ctx.talk(id, {
       heading: o.heading, text: o.text, color: "blue",
       start: o.start,
-      lines: o.lines.map(L => ({ who: L.who, text: L.text, obj: () => L.who === "hero" ? ctx.hero : luigi.g })),
+      lines: o.lines.map(L => ({ who: L.who, text: L.text, mood: L.mood, obj: () => L.who === "hero" ? ctx.hero : luigi.g })),
       act(i, t, dt) {
         const L = o.lines[i], k = smooth(0, 0.35, t);
         if (L !== cur) { last = cur || {}; cur = L; }
@@ -1977,9 +2027,9 @@ const WindGardens = (() => {
       heading: "גני הרוח", text: "איפה לואיג׳י?",
       start() { faceHeroToward(P, lampPos()); },
       lines: [
-        { who: "hero", hero: "think", shot: "face", text: "לואיג׳י? איפה אתה? היית ממש לידי!" },
+        { who: "hero", hero: "worry", shot: "face", text: "לואיג׳י? איפה אתה? היית ממש לידי!" },
         { who: "hero", hero: "shade", shot: "around", text: "הוא מפחד מהחושך... בטח הדליק את העששית!" },
-        { who: "hero", hero: "point", shot: "lamp", text: "הנה האור! ארוך, קצר, קצר... זה הסימן שלנו!" },
+        { who: "hero", hero: "point", mood: "joy", shot: "lamp", text: "הנה האור! ארוך, קצר, קצר... זה הסימן שלנו!" },
         { who: "hero", hero: "think", shot: "mill", text: "הוא על תחנת הרוח! אולי הוא טיפס לחפש אותי ונתקע שם?" },
         { who: "hero", hero: "fist", shot: "face", text: "אני בא, אחי!" }
       ],
@@ -2227,7 +2277,7 @@ const WindGardens = (() => {
     mill: () => ({ angle: S.blades.angle, w: S.blades.w, state: S.blades.state, ladderOff: S.ladderOff, climbReady: S.climbReady }),
     setBladeAngle(a) { S.blades.angle = a; },
     models: () => ({ goomba: goomba && goomba.g, koopa: koopa && koopa.g, luigi: luigi && luigi.g }),
-    get crateGone() { return !!crateSolid.gone; },
+    get crate() { return S.crate; }, resetCrate: () => crateSolidReset(), get crateGone() { return !!crateSolid.gone; },
     get splits() { return S.splits || []; },
     get rescueCount() { return S.rescueCount || 0; },
     get gateOpen() { return !!(planet && planet.gate && planet.gate.holder.visible); },
@@ -2261,7 +2311,10 @@ const WindGardens = (() => {
   return {
     configure, windShown, shapeGround, smoothGround, wantsSmooth, dayAxis, hudText, exitDir, build, attach, reset, update, query, surfaceAt, drift, constrain,
     worldPos, windmillView: () => worldPos(mill.hubS, 0, mill.hubH + 6), arrivalDetail, advanceMill,
-    punchHit, aim, scripted, climbContact, objective, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, biome: () => bio,
+    push, punchHit, aim, scripted, climbContact, objective, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, biome: () => bio,
+    // the brother, found: he is part of it from here (js/crew.js)
+    crew: () => S.rescued && luigi && luigi.g.visible && env ? { foe: env.P.pos, state: "calm", freed: 2, members: [{ who: "luigi", obj: luigi.g, busy: S.hopT !== undefined && S.rescueT < S.hopT + 2.3 }] } : null,
+    folk: () => luigi ? [[luigi.g, 0.4, 2.2, 0.3]] : null,        // who stands in the hero's way (js/folk.js)
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),
     isLocked: () => S.locked,
     get layout() { return LAYOUT; }

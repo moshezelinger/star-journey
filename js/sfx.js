@@ -15,6 +15,7 @@ const GameSfx = (() => {
   const loops = {
     rockRoll: { band: 340, rate: 0.78, strength: 0.27, pulse: 9 },
     cartRoll: { band: 740, rate: 1.1, strength: 0.20, pulse: 11, tick: true },
+    scrape: { band: 260, rate: 0.6, strength: 0.24, pulse: 5 },          // something heavy pushed over the ground (js/press.js)
     mill: { band: 540, rate: 0.7, strength: 0.14, pulse: 3, tick: true },
     gust: { band: 620, rate: 0.85, strength: 0.24, pulse: 1.3 }   // the bridge gusts (issue #134): a rush of air that swells
   };
@@ -150,6 +151,12 @@ const GameSfx = (() => {
           grit(560, 95, 0.95, 0.5, 0, 0.9, 0.004);
           grit(2300, 520, 0.3, 0.26, 0.012, 1.2, 0.002);
           tone(132, 70, 0.7, 0.12, 0.02, "triangle", 0.01);
+          break;
+        // two palms meet (js/mates.js)
+        case "clap":
+          grit(1750, 1150, 0.055, 0.62 * force, 0, 1.1, 0.002);
+          grit(3300, 2100, 0.03, 0.3 * force, 0.003, 1.3, 0.001);
+          tone(410, 240, 0.05, 0.12 * force, 0, "triangle", 0.002);
           break;
         case "punchSnap":
           grit(2600, 900, 0.07, 0.5 * force, 0, 1.4, 0.002);
