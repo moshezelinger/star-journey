@@ -86,6 +86,8 @@ Time of a frame against the game before this work, in software rendering at 960 
 | 4 | shore | 81 | 80 | the same |
 | 4 | arena | 78 | 74 | 5% faster |
 
+The same duel after `main` came in (24.12.2026), against that `main`: star 1 landing 10% slower and meadow the same; star 3 landing 6% slower, roots the same, grove 15% slower. The logic of one step of the game: at most 0.04 ms more (0.18 against 0.14 on star 1).
+
 A real computer and a real phone were not measured.
 
 ## Switches
