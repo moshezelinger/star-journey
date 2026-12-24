@@ -137,7 +137,7 @@ They smiled through everything, because the brows and the mouth were part of the
 2. a cheer: joy; a start: surprise;
 3. the line he is saying: its `mood`, through the bubble (`Dialogue.speaker`, `Characters.speaker`). His mouth moves while the line is typed.
 
-The cost is one draw call for each of the two when he is on screen, and a write to the mesh only while the face changes (none at rest). Another friend built in code gets a face with a call to `features()` in his builder. The installed models (the big ape, the dinosaur, the mushroom friend) keep their own. Switch: `?fx=-face`, shared with the hero. Check: `node tools/friend-face-check.js`.
+The cost is one draw call for each of the two when he is on screen, and a write to the mesh only while the face changes (none at rest). Another friend built in code gets a face with a call to `features()` in his builder. The big ape and the dinosaur keep the face of their file; the mushroom friend has one of his own (below). Switch: `?fx=-face`, shared with the hero. Check: `node tools/friend-face-check.js`.
 
 ![Rest, joy, worry, fear, surprise, think, focus, strain, anger](frames/body/friends-faces.jpg)
 
@@ -156,6 +156,10 @@ Measured with the hero about 34° to the side, 3 units away (angle between the h
 **Cheering** (`Characters.cheer()`, called by the victory jingle in `index.html`, so every rescue, every friend freed and the win). The friends on screen (`c.friend`: the brother, the big ape, the dinosaur, the mushroom friend, and the rigged models) throw their arms up and hop for 2.4 seconds; the brother lifts his lantern over his head. An arm the level already holds up (the big ape under the beam) stays as the level has it, and the character the player drives does not cheer.
 
 ![Cheering: the brother, the mushroom friend, the dinosaur, the big ape](frames/cheer.jpg)
+
+**The mushroom friend** (`faceOfModel`, issue #174) laughed in every scene, also in the cage: his face is one piece with his head in the file. Now the same feelings move the points of his mouth, his tongue and his eyes, in the space of the model at rest: as the smile turns over the mouth closes, unless the feeling opens it, and the tops of his eyes lean in when he worries and out when he is angry. He blinks, and his mouth moves while he speaks. At rest he is exactly the file. `face` in his `rig` (`js/models.js`) says where the mouth and the eyes are; the file is untouched, there is nothing more to draw, and the mesh is written only while the face changes or blinks.
+
+![The mushroom friend: rest, worry, fear, surprise, anger](frames/toad-faces.jpg)
 
 **Gestures** (`Characters.gesture(obj, layers)`, issue #92; the story scenes use them, see `docs/story.md`). `[[name, k], ...]`: layers blended in order, with weights the caller computes on its own clock (`gesture(obj, name, k)` puts one; null clears them). Each gesture gives the main arm (the brother's free right arm, the right arm of the others) an angle forward, an angle out and an elbow bend, and the head a nod or a tilt: `talk` (a hand rising and moving with the words), `show` (holding out what is in the hand: the brother's lantern), `wave`, `point`, `fist` (shaken up), `up` (both arms up), `wide` (open arms), `shy` (arms in, head down), `flail` (both arms windmilling, for the friends flung into space). `cower` raises the startle guard (arms before the face) for as long as it is held. The layers go over the walk cycle and the idle (a character with a gesture is not calm), under the startle, through the same parts as before: the brother's lantern follows his hand; the big ape's and the dinosaur's arms and heads move through their skeletons; the mushroom friend's model has no skeleton, so a story turns, lifts and sways his whole body instead. `Characters.look(p, story, skip)` leaves out the character `skip` (the speaker, so he does not look at himself). Rotations only: no cost.
 
