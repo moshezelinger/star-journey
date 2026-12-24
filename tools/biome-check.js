@@ -8,17 +8,19 @@ const H = require("./harness");
 
 const LV = ["WindGardens", "BasaltMines", "InkSwamp"], THEMES = ["wind", "mines", "swamp"];
 
-// every instance of every instanced mesh of a star, in world space (they sit in sub-groups)
-function instancesOf(group, fn) {
-  const M = new THREE.Matrix4(), p = new THREE.Vector3();
+// everything that stands on a star, in world space: fn(kind, position, plant). The trees, plants and
+// rocks of js/flora.js (kept by area, js/cells.js), and every instance of every instanced mesh
+function instancesOf(planet, fn) {
+  const group = planet.group, M = new THREE.Matrix4(), p = new THREE.Vector3();
   group.updateMatrixWorld(true);
+  if (planet.cells) planet.cells.things((name, at) => fn(name, p.copy(at).add(planet.center), !/^(rock|columns|spikes)|cactus|drybush/.test(name)));
   let k = 0;
   group.traverse(o => {
     if (!o.isInstancedMesh) return;
-    for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, M); p.setFromMatrixPosition(M).applyMatrix4(o.matrixWorld); fn(o, k, p); }
+    for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, M); p.setFromMatrixPosition(M).applyMatrix4(o.matrixWorld);
+      fn("mesh " + k, p, o.geometry.type !== "DodecahedronGeometry" && o.geometry.type !== "BoxGeometry"); }   // stones and path blocks
     k++;
   });
-  return k;
 }
 
 // terrain inside each green star's play belt, and the star 1 scatter near the route
@@ -29,15 +31,17 @@ function sampleRoute([LV, THEMES]) {
     for (let s = b.s0; s <= b.s1; s += 1.7) for (let l = -b.l; l <= b.l; l += 0.9) vals.push(L.terrainH(s, l));
     out.belt.push(vals);
   });
-  // every instanced decoration of Wind Gardens that stands inside the play belt
-  const W = d.WindGardens.debug, g = d.planets[0].group, b = Biomes.MAPS.wind.belt, lists = [];
-  out.meshes = instancesOf(g, (m, k, p) => {
+  // everything that stands inside the play belt of Wind Gardens, by kind
+  const W = d.WindGardens.debug, b = Biomes.MAPS.wind.belt, lists = {};
+  instancesOf(d.planets[0], (kind, p) => {
     const c = W.coordsOf(p);
     if (c.s < b.s0 || c.s > b.s1 || Math.abs(c.l) > b.l) return;
-    (lists[k] = lists[k] || []).push([c.s.toFixed(3), c.l.toFixed(3), p.distanceTo(d.planets[0].center).toFixed(3)].join(","));
+    if (p.distanceTo(d.planets[0].center) > d.planets[0].radius + 14) return;      // the rungs on the windmill's turning blade
+    (lists[kind] = lists[kind] || []).push([c.s.toFixed(3), c.l.toFixed(3), p.distanceTo(d.planets[0].center).toFixed(3)].join(","));
     out.near++;
   });
-  for (let k = 0; k < out.meshes; k++) out.scatter.push(k + ":" + (lists[k] || []).sort().join(";"));
+  const kinds = Object.keys(lists).sort(); out.meshes = kinds.length;
+  for (const k of kinds) out.scatter.push(k + ":" + lists[k].sort().join(";"));
   return out;
 }
 
@@ -54,7 +58,11 @@ function landingCounts() {
       for (let k = 0; k < 30; k++) { camDir.copy(dir); d.step(1); }
       d.DayCycle.setMoment("noon");
       updatePlanetDetail(); renderer.render(scene, camera);
-      out.push({ star: i + 1, look: dl ? (dl < 0 ? "left" : "right") : "ahead", calls: renderer.info.render.calls, tris: renderer.info.render.triangles });
+      const row = { star: i + 1, look: dl ? (dl < 0 ? "left" : "right") : "ahead", calls: renderer.info.render.calls, tris: renderer.info.render.triangles };
+      // without the areas of ground and plants: how many of them show depends on the shape of the horizon
+      const areas = d.planets[i].cells.root; areas.visible = false; renderer.render(scene, camera); areas.visible = true;
+      row.rest = renderer.info.render.calls;
+      out.push(row);
     }
   });
   return out;
@@ -168,10 +176,10 @@ function landingCounts() {
 
   // 5. star 1: no plants on sand, rock or snow
   r = await ev(() => {
-    const d = window.__dbg, W = d.WindGardens.debug, bio = W.biome(), g = d.planets[0].group;
+    const d = window.__dbg, W = d.WindGardens.debug, bio = W.biome();
     let plants = 0, out = 0, bad = [];
-    instancesOf(g, (m, k, p) => {
-      if (m.geometry.type === "DodecahedronGeometry" || m.geometry.type === "BoxGeometry") return;   // stones and path blocks
+    instancesOf(d.planets[0], (kind, p, plant) => {
+      if (!plant) return;
       const c = W.coordsOf(p); plants++;
       if (bio.beltMask(c.s, c.l) > 0) out++;
       if (!bio.allows(c.s, c.l, "plant")) bad.push([+c.s.toFixed(1), +c.l.toFixed(1)]);
@@ -289,9 +297,11 @@ function landingCounts() {
 
   // 8. budget: at most one draw call added on a green star (its water), at most three on the Furnace
   // Moon, and no view over the ceiling
-  const rows = Bcounts.map((b, k) => ({ star: b.star, look: b.look, calls: [Acounts[k].calls, b.calls], tris: [Acounts[k].tris, b.tris] }));
+  const rows = Bcounts.map((b, k) => ({ star: b.star, look: b.look, calls: [Acounts[k].calls, b.calls], rest: [Acounts[k].rest, b.rest], tris: [Acounts[k].tris, b.tris] }));
   c.ok("draw calls from the landings: at most 1 added on stars 1 to 3 (the water), at most 3 on star 4",
-    rows.every(x => x.calls[1] <= x.calls[0] + (x.star === 4 ? 3 : 1)), rows.map(x => `${x.star} ${x.look}: ${x.calls[0]} -> ${x.calls[1]}`).join(", "));
+    rows.every(x => x.rest[1] <= x.rest[0] + (x.star === 4 ? 3 : 1)), rows.map(x => `${x.star} ${x.look}: ${x.rest[0]} -> ${x.rest[1]}`).join(", "));
+  c.ok("and with the areas of ground and plants that a hill or a peak shows over the horizon, at most 300 (the budget is 350)",
+    rows.every(x => x.calls[1] <= 300), rows.map(x => `${x.star} ${x.look}: ${x.calls[0]} -> ${x.calls[1]}`).join(", "));
   c.ok("no landing view over 350 draw calls or 350k triangles (unless it already was)",
     rows.every(x => (x.calls[1] <= 350 || x.calls[0] > 350) && (x.tris[1] <= 350000 || x.tris[0] > 350000)),
     rows.map(x => `${x.star} ${x.look}: ${x.tris[0]} -> ${x.tris[1]}`).join(", "));
@@ -364,9 +374,10 @@ function landingCounts() {
       }
       // d. nothing stands in the water: every instanced plant, tuft and stone of the star
       let inst = 0, wetInst = 0, firstWet = null;
-      instancesOf(p.group, (m, k, pt) => {
+      instancesOf(p, (kind, pt) => {
+        if (/lily/.test(kind)) return;
         const cc = L.coordsOf(pt); inst++;
-        if (bio.sample(cc.s, cc.l).wet < 1) { wetInst++; if (!firstWet) firstWet = [+cc.s.toFixed(1), +cc.l.toFixed(1), m.geometry.type]; }
+        if (bio.sample(cc.s, cc.l).wet < 1) { wetInst++; if (!firstWet) firstWet = [+cc.s.toFixed(1), +cc.l.toFixed(1), kind]; }
       });
       // e. from space (as tools/biome-frames.js looks: landing, left, right, back at 2.7 radii) a
       // stream and a lake are seen: a ray from the camera reaches their water first

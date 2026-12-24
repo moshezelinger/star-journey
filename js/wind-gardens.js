@@ -74,9 +74,10 @@ const WindGardens = (() => {
 
   // ---- sphere frame, set once from the planet definition ----
   let R = 220, center = new V3(), N = new V3(0, 1, 0), T = new V3(0, 0, 1), B = new V3(1, 0, 0);
+  let detail = 60;
   let bio = null;   // dunes, mountains and plains off the route (js/biomes.js, issue #93)
   function configure(def) {
-    R = def.radius; center = def.center.clone();
+    R = def.radius; center = def.center.clone(); detail = def.detail;
     N = def.spawnDir.clone().normalize();
     T = GameShared.projectTangent(new V3(0, 0, 1), N);   // same heading the camera starts with
     B = new V3().crossVectors(T, N).normalize();         // Mario's right
@@ -105,12 +106,19 @@ const WindGardens = (() => {
   }
 
   // ---- terrain: one function drives the mesh deformation and the physics ----
-  // Off the route the hero can walk onto the dunes and up the foothills; there he stands on the
-  // ground as the planet mesh draws it (`ground`, filled in shapeGround), see Biomes.meshGround.
+  // Off the route the hero walks anywhere (issue #175); there he stands on the ground as the
+  // planet mesh draws it (`ground`, filled in shapeGround), see Cells.groundOf and Roam.land.
   let ground = null;
+  const _g = new V3();
+  const inFine = (cs, s, l) => s > cs.s0 && s < cs.s1 && Math.abs(l) < cs.maxL;      // a fine strip draws the ground here
   function terrainH(s, l) {
-    if (ground && bio.beltMask(s, l) > 0) { const g = ground(s, l); if (g !== null) return g; }   // never inside the play belt
+    if (ground && bio && bio.beltMask(s, l) > 0 && !inFine(CANYON_STRIP, s, l) && !inFine(TRENCH_STRIP, s, l)) return ground(dirAt(s, l, _g));   // never inside the play belt
     return routeH(s) + (bio ? bio.height(s, l) : 0);
+  }
+  // the height under his feet: the ground, and in a lake the water that carries him
+  function walkH(s, l) {
+    const h = terrainH(s, l), water = FX.roam && bio ? bio.waterAt(s, l) : null;
+    return water ? Math.max(h, water.level - Roam.WADE) : h;
   }
   function routeH(s) {
     const tr = LAYOUT.trench, cn = LAYOUT.canyon;
@@ -150,7 +158,7 @@ const WindGardens = (() => {
   function query(pos, curH) {
     _u.copy(pos).sub(center).normalize();
     const c = coordsOf(_u);
-    let ground = terrainH(c.s, c.l), blocked = false;
+    let ground = walkH(c.s, c.l), blocked = !!(FX.roam && planet && Math.abs(c.l) > 8 && planet.cells.trunkAt(_u, curH));   // a tree
     let isVoid = ground < LAYOUT.voidBelow;
     if (ground > curH + STEP) blocked = true;
     for (const o of solids) {
@@ -248,17 +256,18 @@ const WindGardens = (() => {
   // the 4 unit wide canyon walls into teeth). The strip covers s0..s1 and |l| < maxL; the coarse
   // sphere is pushed under it in hide0..hide1, |l| < hideL, with a margin larger than one coarse
   // triangle so no gap shows at the seam.
-  const CANYON_STRIP = { s0: 68, s1: 130, maxL: 165, hide0: 72.5, hide1: 125.5, hideL: 155, ds: 0.5, rows: 131 };
+  // Since the hero walks anywhere, both strips run on nearly to the poles (issue #175).
+  const FAR_L = FX.roam ? { maxL: 330, hideL: 320, rows: 207 } : { maxL: 165, hideL: 155, rows: 131 };
+  const CANYON_STRIP = Object.assign({ s0: 68, s1: 130, hide0: 72.5, hide1: 125.5, ds: 0.5 }, FAR_L);
   // The training trench gets the same treatment (the net was hidden under the coarse triangles).
   // It ends where the canyon strip starts, so the two never overlap.
-  const TRENCH_STRIP = { s0: 51.5, s1: 68, maxL: 165, hide0: 56, hide1: 67, hideL: 155, ds: 0.5, rows: 131, trench: true };
+  const TRENCH_STRIP = Object.assign({ s0: 51.5, s1: 68, hide0: 56, hide1: 67, ds: 0.5, trench: true }, FAR_L);
   const inStrip = (cs, c) => c.s > cs.hide0 && c.s < cs.hide1 && Math.abs(c.l) < cs.hideL;
 
   // ---- terrain mesh shaping + painting ----
   function shapeGround(geo) {
     const pos = geo.attributes.position, v = new V3();
     ground = null;
-    const vs = bio && new Float32Array(pos.count), vl = bio && new Float32Array(pos.count), relief = bio && new Uint8Array(pos.count);
     for (let i = 0; i < pos.count; i++) {
       v.set(pos.getX(i), pos.getY(i), pos.getZ(i)).normalize();
       const c = coordsOf(v);
@@ -267,13 +276,9 @@ const WindGardens = (() => {
       const hb = bio && !hidden ? bio.height(c.s, c.l) : 0;
       v.multiplyScalar(R + (hidden ? -45 : routeH(c.s) + hb));
       pos.setXYZ(i, v.x, v.y, v.z);
-      if (bio) { vs[i] = c.s; vl[i] = c.l; relief[i] = hidden ? 2 : hb !== 0 ? 1 : 0; }   // dunes and hills up, stream beds and lakes down
     }
     pos.needsUpdate = true;
-    // the triangles of dune, foothill, stream and lake within the hero's reach (|l| <= 100, the world edge)
-    if (bio) ground = Biomes.meshGround(pos, R, vs, vl, i =>
-      relief[i] < 2 && relief[i + 1] < 2 && relief[i + 2] < 2 && (relief[i] | relief[i + 1] | relief[i + 2]) === 1 &&
-      Math.min(Math.abs(vl[i]), Math.abs(vl[i + 1]), Math.abs(vl[i + 2])) < 106, dirAt);
+    ground = Cells.groundOf(geo, R, detail);
     const col = geo.attributes.color, tmp = new THREE.Color(), cen = new V3(), rr = (() => { let sd = 5; return () => (sd = (sd * 16807) % 2147483647) / 2147483647; })();
     const dirt = new THREE.Color(0xeac67e), rock = new THREE.Color(0x76655a), deep = new THREE.Color(0x3b3550), net = new THREE.Color(FX.path ? 0x6e5236 : 0xb78b52), plaza = new THREE.Color(0x92d874);
     for (let i = 0; i < pos.count; i += 3) {
@@ -550,7 +555,8 @@ const WindGardens = (() => {
     Grain.apply(m.material);
     m.userData.noCast = true;     // its self-shadow ended in the straight edge of the shadow map
     m.userData.noReceive = true;  // and rim plants threw speckles down the steep walls
-    group.add(m);
+    m.name = cs.trench ? "trench" : "canyon";
+    group.add(H.cells.ground(m));
   }
 
   // ---------- the dirt path: its own soft-edged ribbon (issue #5) ----------
@@ -642,6 +648,7 @@ const WindGardens = (() => {
     // The low landing camera sees both batches at once. Use the same
     // distributed instances with a smaller draw during this shot.
     for (const { mesh, count } of grassBatches) mesh.count = Math.round(count * density);
+    if (planet && planet.cells) planet.cells.density = density;
   }
   let grassM = null;
   function grassMat() {
@@ -933,8 +940,35 @@ const WindGardens = (() => {
       c.setRGB((0.92 + 0.18 * n) * j, (1.0 + 0.04 * n) * j, (0.88 - 0.12 * n) * j);
       return c;
     };
+    // the kinds that stand where the simple models stood (js/flora.js); the places are the same
+    const growing = FX.flora && planet.cells;
+    const flora = growing && Flora.grower(planet.cells, Flora.material({ time: grassU.uTime, wind: grassU.uWind }), {
+      R, coordsOf, height: (dir, s, l, any) => { if (any) { const c = coordsOf(dir); s = c.s; l = c.l; } return terrainH(s, l); } });
+    const KINDS = {
+      tree: ["tree oak", "tree birch", "tree poplar", "tree blossom", "tree oak", "tree poplar"],
+      flower: ["plant daisy", "plant poppy", "plant lavender", "plant tulip"],
+      tuft: ["plant grass", "plant meadow", "plant grass"],
+      rock: ["rock grey 0", "rock grey 1", "rock grey 2", "rock grey 3"],
+      sand: ["rock sand 0", "rock sand 1", "rock sand 2", "rock sand 3"]
+    };
+    const treeTint = (s, l) => { const n = 0.5 + 0.5 * Math.sin(s * 0.9 + l * 1.7), m = 0.5 + 0.5 * Math.sin(s * 0.13 - l * 0.09); return new THREE.Color(0.86 + 0.22 * m, 0.9 + 0.16 * n, 0.84 + 0.16 * (1 - m)); };
     function scatterNear(def, count, sMin, sMax, h, sc0, sc1, test, lMax, opts) {
       test = test || ok; lMax = lMax || 90; opts = opts || {};
+      if (growing) {
+        const kind = Object.keys(parts).find(k => parts[k] === def);
+        for (let n = 0, guard = 0; n < count && guard < count * 20; guard++) {      // the same draws of the same dice as below
+          const u = rand() * 2 - 1, s = sMin + rand() * (sMax - sMin), l = Math.sign(u) * Math.pow(Math.abs(u), opts.bias || 1) * lMax;
+          if (!test(s, l)) continue;
+          const k = sc0 + Math.pow(rand(), 2.2) * (sc1 - sc0), rot = rand() * 6.28;
+          let color = null;
+          if (opts.tint) color = opts.tint(s, l, new THREE.Color());
+          n++;
+          if (bio && !bio.allows(s, l, opts.kind || "plant")) continue;
+          const x = { color: color || (kind === "tree" ? treeTint(s, l) : null), space: kind === "tree", trunk: kind === "tree" && Math.abs(l) > 8 ? 0.17 : 0 };
+          flora.add(KINDS[kind === "rock" && bio && bio.sample(s, l).desert * bio.sample(s, l).mask > 0.35 ? "sand" : kind], dirAt(s, l), terrainH(s, l) + h * k - (kind === "tree" ? 0.03 * k : 0), k, kind === "tree" ? 0.92 + 0.2 * ((s * 7.3) % 1 + 1) % 1 : 1, rot, x);
+        }
+        return;
+      }
       const meshes = def.map(pt => { const m = new THREE.InstancedMesh(pt.geo, pt.mat, count); m.userData.noCast = !!pt.noCast; group.add(m); return m; });
       const loc = def.map(pt => new THREE.Matrix4().makeTranslation(0, pt.y || 0, 0));
       const base = new THREE.Matrix4(), out = new THREE.Matrix4(), q = new THREE.Quaternion(), spin = new THREE.Quaternion();
@@ -980,6 +1014,33 @@ const WindGardens = (() => {
       scatterNear(parts.tuft, Math.round(2200 * GQ), -14, 118, 0, 0.55, 1.05, edge, 9, { tint: grassTint });
     }
     scatterNear(parts.rock, 160, -40, 200, 0.1, 0.8, 4.5, null, 90, { kind: "rock" });
+    if (flora) {
+      // bushes between the trees, with dice of their own so nothing else moves
+      const dice = H.rng(977);
+      for (let i = 0; i < 230; i++) {
+        const s = -50 + dice() * 270, l = (dice() * 2 - 1) * 88, k = 0.9 + dice() * 1.5, rot = dice() * 6.28, ky = 0.85 + dice() * 0.3;
+        if (!ok(s, l) || Math.abs(l) < 9 || (bio && !bio.allows(s, l, "plant"))) continue;
+        flora.add(["plant bush", 'plant bush {"dark":2908742,"light":10737254,"berry":16756224}'], dirAt(s, l), terrainH(s, l) - 0.06, k, ky, rot, { color: treeTint(s, l) });
+      }
+      flora.fromSpace("tree oak");
+      // the land far from the route: meadows and woods on the plains, firs up the hills, cactus in the dunes
+      const land = (s, l, dir) => { const m = bio ? bio.sample(s, l) : { desert: 0, mountain: 0, mask: 0 }; m.dry = m.desert * m.mask; m.high = m.mountain * m.mask; return m; };
+      const plain = (s, l) => (!bio || bio.allows(s, l, "plant")), low = (s, l) => plain(s, l) && land(s, l).high < 0.4, hill = (s, l) => plain(s, l) && land(s, l).high >= 0.25;
+      const ring = (s, l) => { const k = LAYOUT.canyon, t = LAYOUT.trench; return s > t.a - 4 && s < k.b + 5; };        // the rim of the canyon and the trench stays bare
+      const planted = (s, l) => { if (ring(s, l)) return true; if (s < -60 || s > 230 || Math.abs(l) > 90) return false; const m = land(s, l); return m.dry < 0.35 && m.high < 0.35; };
+      const wood = (s, l) => Math.sin(s * 0.045 + 1.2) * Math.sin(l * 0.052 + 0.4) > -0.15;                                // groves, with clearings between them
+      flora.wild([
+        { kinds: KINDS.tree, per: 6, size: [1.4, 4.4], where: (s, l) => low(s, l) && wood(s, l), trunk: 0.17, tint: treeTint, sink: 0.03 },
+        { kinds: ["tree pine"], per: 11, size: [1.6, 4.6], where: hill, trunk: 0.13, sink: 0.05, tint: treeTint },
+        { kinds: ["plant bush", 'plant bush {"dark":2908742,"light":10737254,"berry":16756224}'], per: 3.5, size: [0.9, 2.2], where: low, sink: 0.05, tint: treeTint },
+        { kinds: KINDS.flower, per: 14 * Math.max(0.6, QUALITY.grass), size: [1, 1.7], where: low },
+        { kinds: KINDS.tuft, per: 62 * QUALITY.grass, size: [0.9, 2], where: plain, tint: (s, l, c) => grassTint(s, l, c) },
+        { kinds: KINDS.rock, per: 2.6, size: [0.8, 5], where: (s, l) => (!bio || bio.allows(s, l, "rock")) && land(s, l).dry <= 0.35, trunk: 0.42, solidFrom: 1.8, top: 0.5 },
+        { kinds: KINDS.sand, per: 2.2, size: [0.7, 4.8], where: (s, l) => land(s, l).dry > 0.35 && bio.allows(s, l, "rock"), trunk: 0.42, solidFrom: 1.8, top: 0.5 },
+        { kinds: ["plant cactus"], per: 2.4, size: [1.2, 2.6], where: (s, l) => land(s, l).dry > 0.6 && bio.allows(s, l, "rock"), trunk: 0.16, top: 1.4 },
+        { kinds: ["plant drybush"], per: 7, size: [1, 2], where: (s, l) => land(s, l).dry > 0.4 && bio.allows(s, l, "rock") }
+      ], planted);
+    }
 
     // ---------- training: punch crate, pedestal, net ----------
     crateMesh = box(1.8, 1.6, 1.8, 0xb98b4e);
@@ -2088,7 +2149,7 @@ const WindGardens = (() => {
     updateMill(dt, P, ctx);
     updateRescue(dt, P, ctx);
     const u = tmpV.copy(P.pos).sub(center).normalize();
-    const c = coordsOf(u);
+    const c = view(coordsOf(u));
     updateHints(P, ctx, c.s, c.l);
     updateTalks(P, ctx, c.s, c.l);
     gustSound(P, ctx, c);
@@ -2129,12 +2190,7 @@ const WindGardens = (() => {
         break;
       }
     }
-    // world edge: a gentle wall far off the route
-    if (Math.abs(c.l) > 100) {
-      const l = clamp(c.l, -100, 100);
-      P.pos.copy(worldPos(c.s, l, curH));
-      P.vel.addScaledVector(B, -P.vel.dot(B));
-    }
+    Roam.fence(P, c, EDGE_L, curH, worldPos, B);
   }
 
   // ---- camera support ----
@@ -2155,12 +2211,13 @@ const WindGardens = (() => {
   // Height (above the base sphere) of the first surface under a world point, for the camera.
   // Terrain comes from terrainH, the same function the mesh and the physics use. A solid counts
   // when the point is not below its underside (so the space under the balcony stays free).
+  const EDGE_L = 100, view = Roam.view(EDGE_L);     // how far off to the side the scripts follow the hero
   const _cu = new V3();
   function cameraFloor(pos) {
     _cu.copy(pos).sub(center);
     const h = _cu.length() - R; _cu.normalize();
     const c = coordsOf(_cu);
-    let f = terrainH(c.s, c.l);
+    let f = walkH(c.s, c.l);
     for (const o of solids) {
       if (o.gone || h < o.bottom - 0.3 || !inFoot(o, c.s, c.l)) continue;
       if (o.top > f) f = o.top;
@@ -2259,7 +2316,7 @@ const WindGardens = (() => {
   function attach(e) { env = e; reset(); }
 
   return {
-    configure, windShown, shapeGround, smoothGround, wantsSmooth, dayAxis, hudText, exitDir, build, attach, reset, update, query, surfaceAt, drift, constrain,
+    configure, landH: dir => { const c = coordsOf(dir); return walkH(c.s, c.l); }, windShown, shapeGround, smoothGround, wantsSmooth, dayAxis, hudText, exitDir, build, attach, reset, update, query, surfaceAt, drift, constrain,
     worldPos, windmillView: () => worldPos(mill.hubS, 0, mill.hubH + 6), arrivalDetail, advanceMill,
     punchHit, aim, scripted, climbContact, objective, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, biome: () => bio,
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),

@@ -325,6 +325,9 @@ body.story-scene #storyCueCard { padding-left: 160px; padding-right: 160px; }   
 <script src="js/tuning.js"></script>
 <script src="js/grain.js"></script>
 <script src="js/biomes.js"></script>
+<script src="js/cells.js"></script>
+<script src="js/roam.js"></script>
+<script src="js/flora.js"></script>
 <script src="js/swamp-fog.js"></script>
 <script src="js/day-cycle.js"></script>
 <script src="js/cosmos.js"></script>
@@ -695,11 +698,13 @@ function buildPlanet(def, index) {
     new THREE.MeshBasicMaterial({ color: def.ground, transparent: true, opacity: 0.09, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.BackSide })
   );
   group.add(glow);
+  // the star in areas, so only what stands in front of the camera is drawn (js/cells.js)
+  const cells = LV ? Cells.field(group, def.radius, Object.assign({ top: LV.landH }, LV.cells)) : null;
 
   const p = {
     def: def, name: def.name, label: def.label, center: def.center.clone(), radius: def.radius,
     gravity: def.gravity, group: group, glow: glow, shards: [], springs: [], spinners: [],
-    gate: null, exitDir: null, collected: 0, total: 0
+    gate: null, exitDir: null, collected: 0, total: 0, cells: cells
   };
 
   const R = def.radius;
@@ -713,7 +718,8 @@ function buildPlanet(def, index) {
 
   // ---- decorations per theme ----
   if (LV) {
-    LV.build(p, group, { mat: mat, rng: rng, makeBeam: makeBeam, tint: tint });
+    LV.build(p, group, { mat: mat, rng: rng, makeBeam: makeBeam, tint: tint, cells: cells });
+    cells.ground(body);
     // streams and lakes off the route (js/biomes.js): one mesh of water for the star
     const water = bio && bio.buildWater ? bio.buildWater(bodyGeo) : null;
     if (water) { group.add(water); p.water = water; }
@@ -850,6 +856,7 @@ function updatePlanetDetail() {
     if (story) near = p === planets[0] && Story.windArrival;
     if (p.clouds && cosmos) p.clouds.visible = state !== S.MENU;
     if (p.detail.visible !== near) p.detail.visible = near;
+    if (p.cells) p.cells.update(camera.position, near);
   }
 }
 
@@ -3000,6 +3007,23 @@ function cineHero(dt) {
 let wallContact = false;
 const listenerRight = new THREE.Vector3();
 const _chest = new THREE.Vector3();
+// Free roaming (issue #175): a trunk or a rock he walks into sets him back on its rim and takes only the
+// part of his speed that goes into it, so he slides round it and does not stick to its bark.
+const _trunkOut = new THREE.Vector3(), _trunkDir = new THREE.Vector3();
+function roundTrunk(h) {
+  const t = active.cells && active.cells.trunkAt(_trunkDir.copy(P.pos).sub(active.center).normalize(), h);
+  if (!t) return false;
+  _trunkOut.copy(_trunkDir).addScaledVector(t.d, -_trunkDir.dot(t.d));
+  if (_trunkOut.lengthSq() < 1e-10) return false;
+  _trunkOut.normalize();
+  const far = P.pos.distanceTo(active.center), a = Math.acos(t.cos) * 1.004;
+  P.pos.copy(active.center).addScaledVector(t.d, Math.cos(a) * far).addScaledVector(_trunkOut, Math.sin(a) * far);
+  const into = -P.vel.dot(_trunkOut);
+  if (into > 0) P.vel.addScaledVector(_trunkOut, into);
+  if (into > 7 && !wallContact) Audio.effect("wall", { force: into / 12 });
+  return true;
+}
+
 function updatePlaying(dt) {
   if (Drama.locked || P.cine) {
     jumpQueued = false; resetPunchInput();
@@ -3208,6 +3232,10 @@ function updatePlaying(dt) {
     let q = wg.query(P.pos, prevH);
     // already inside something before this step (a respawn or a moving solid put him there): let him walk out
     if (q.blocked && wg.query(prevPos, prevH).blocked) q.blocked = false;
+    if (q.blocked && FX.roam && roundTrunk(prevH)) {      // a trunk or a rock: he goes round it
+      const again = wg.query(P.pos, prevH);
+      if (!again.blocked) { q = again; blocked = true; }
+    }
     if (q.blocked) {                      // a wall: keep the height gained, undo the sideways step
       blocked = true;
       if (!wallContact && vTan.lengthSq() > 7) Audio.effect("wall", { force: vTan.length() / 12 });
@@ -3709,6 +3737,7 @@ function animate() {
   updateHeroShadow();
   heroNightGlow();
   TunePanel.update();
+  Flora.lookThrough(camera, state === S.PLAYING && !Drama.locked ? lookPoint.copy(P.pos).addScaledVector(P.up, 0.9) : null);   // leaves in front of the hero open
   renderer.render(scene, camera);
 }
 

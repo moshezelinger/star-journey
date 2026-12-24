@@ -56,9 +56,10 @@ const FurnaceMoon = (() => {
   };
 
   // ---- sphere frame (same as the other levels) ----
+  let detail = 36;
   let R = 100, center = new V3(), N = new V3(0, 1, 0), T = new V3(0, 0, 1), B = new V3(1, 0, 0);
   function configure(def) {
-    R = def.radius; center = def.center.clone();
+    R = def.radius; center = def.center.clone(); detail = def.detail;
     N = def.spawnDir.clone().normalize();
     T = GameShared.projectTangent(new V3(0, 0, 1), N);
     B = new V3().crossVectors(T, N).normalize();
@@ -98,7 +99,16 @@ const FurnaceMoon = (() => {
     const ch = L.channel;
     if (s > ch.s0 - 2 && s < ch.s1 + 2) d = Math.max(d, 6 * band(s, ch.s0, ch.s1, 1.5) * band(l, ch.l0, ch.l1, 0.8));
     d = Math.max(d, 14 * band(s, L.chasm.s0, L.chasm.s1, 0.8));
+    if (FX.roam && d > 0) d *= 1 - smooth(LAVA_END, LAVA_END + 6, Math.abs(l));
     return d;
+  }
+  // The lava lake cuts through the crater walls and goes on round the moon, so walking round it is
+  // no shorter than the bridges (issue #175); only the foot of the east volcano stands in it.
+  function moat(s, al, l) {
+    if (!FX.roam || al < 29) return 0;
+    let k = band(s, LAYOUT.lake.s0 - 1, LAYOUT.lake.s1 + 1, 1.2) * smooth(29, 36, al);
+    if (k > 0 && FX.volcano) for (const V of VOLCANOES) k *= smooth(0.8, 0.95, polarOf(V, s, l).rho / V.r);
+    return k;
   }
   function terrainH(s, l) {
     const al = Math.abs(l);
@@ -107,7 +117,7 @@ const FurnaceMoon = (() => {
     h += 3 * (1 - smooth(4, 15, s));                                                    // the landing rim
     h += 5 * smooth(6, 17, -l) * band(s, 2, 18, 3);                                     // the side slope the paint balls roll down
     h += 3 * smooth(62, 74, s) * (1 - smooth(78, 86, s));                               // fight 1: the slope below the pillar
-    h += 8 * smooth(24, 34, al);                                                        // the crater walls
+    h += 8 * smooth(24, 34, al) * (1 - moat(s, al, l));                                 // the crater walls
     h -= 1.2 * (1 - smooth(2, 4.5, dist(s, l, LAYOUT.shade.s, LAYOUT.shade.l)));        // the shaded crater
     h += 2 * smooth(138, 141, s);                                                       // the citadel's plateau
     return h - lavaDepth(s, l);
@@ -119,7 +129,10 @@ const FurnaceMoon = (() => {
   const L0 = LAYOUT;
   const bridgeSolids = L0.bridges.map(b => addSolid({ s0: L0.lake.s0 - 1, s1: L0.lake.s1 + 1, l0: b.l - L0.bridgeHalf, l1: b.l + L0.bridgeHalf, bottom: -7, top: 0.35 }));
   const pillarSolid = addSolid({ cs: L0.pillar.s, cl: L0.pillar.l, r: L0.pillar.r, bottom: -1, top: L0.pillar.top });
-  const wallSolid = addSolid({ s0: L0.wall.s - 0.5, s1: L0.wall.s + 0.5, l0: -30, l1: 30, bottom: -1, top: 14 });
+  // The paint wall. It ran 30 units to each side; now that the hero can walk round it, it runs on to
+  // the poles and over the volcano, in full view (issue #175).
+  const WALL_L = FX.roam ? 150 : 28;
+  const wallSolid = addSolid({ s0: L0.wall.s - 0.5, s1: L0.wall.s + 0.5, l0: FX.roam ? -160 : -30, l1: FX.roam ? 160 : 30, bottom: -1, top: FX.roam ? 200 : 14 });
   const cageSolids = L0.cages.map(c => addSolid({ cs: c.s, cl: c.l, r: 1.5, bottom: -1, top: 3.4 }));
   const slabSolids = L0.slabs.map(sl => addSolid({ s0: sl.s - 1.5, s1: sl.s + 1.5, l0: sl.l - 1.5, l1: sl.l + 1.5, bottom: -1, top: 0.55 }));
   const shrineSolid = addSolid({ cs: L0.shrine.s, cl: L0.shrine.l, r: 0.9, bottom: -1, top: 1.2 });
@@ -142,10 +155,26 @@ const FurnaceMoon = (() => {
     return s >= o.s0 && s <= o.s1 && l >= o.l0 && l <= o.l1;
   }
   const _u = new V3();
+  // Off the fine ground the hero stands on what he sees, the slopes of the volcanoes too
+  // (issue #175, js/roam.js).
+  const land = Roam.land({ get R() { return R; }, get detail() { return detail; }, bio: null, exact: terrainH, fine: fineH });
+  function fineH(s, l) {
+    if (s > STRIP.s0 && s < STRIP.s1 && Math.abs(l) < STRIP.maxL) return terrainH(s, l);
+    for (const d of DITCH) if (d.covers(s, l)) return d.height(s, l, terrainH);
+    return null;
+  }
+  function walkH(u, s, l) {
+    let h = land.height(u, s, l);
+    if (FX.roam && FX.volcano && Math.abs(l) > 30) for (const V of VOLCANOES) {
+      const p = polarOf(V, s, l);
+      if (p.rho < V.r) h = Math.max(h, coneH(V, p.rho, p.th));
+    }
+    return h;
+  }
   function query(pos, curH) {
     _u.copy(pos).sub(center).normalize();
     const c = coordsOf(_u);
-    let ground = terrainH(c.s, c.l), blocked = false;
+    let ground = walkH(_u, c.s, c.l), blocked = !!(FX.roam && planet && Math.abs(c.l) > LAYOUT.edgeL && planet.cells.trunkAt(_u, curH));
     let isVoid = ground < LAYOUT.voidBelow;
     if (ground > curH + STEP) blocked = true;
     for (const o of solids) {
@@ -171,7 +200,11 @@ const FurnaceMoon = (() => {
 
   // ---- ground mesh ----
   const STRIP = { s0: -24, s1: 165, maxL: 46, hideS0: -20, hideS1: 161, hideL: 42, ds: 0.6, rows: 105 };
-  const inHide = (c) => c.s > STRIP.hideS0 && c.s < STRIP.hideS1 && Math.abs(c.l) < STRIP.hideL;
+  // The lava lake and the chasm run on far to both sides of the strip, each as a ditch of fine
+  // ground of its own (issue #175).
+  const LAVA_END = 108;                        // from here to 6 further the lava ends in a bank
+  const DITCH = FX.roam ? [LAYOUT.lake, LAYOUT.chasm].map(p => Roam.ditch({ s0: p.s0, s1: p.s1, R, l0: STRIP.maxL - 2, hideFrom: STRIP.hideL - 1, maxL: LAVA_END + 15, pad: 4.4, ds: 0.8, rows: 30 })) : [];
+  const inHide = (c) => (c.s > STRIP.hideS0 && c.s < STRIP.hideS1 && Math.abs(c.l) < STRIP.hideL) || DITCH.some(d => d.hides(c.s, c.l));
   function shapeGround(geo) {
     const pos = geo.attributes.position, v = new V3();
     for (let i = 0; i < pos.count; i++) {
@@ -181,6 +214,7 @@ const FurnaceMoon = (() => {
       pos.setXYZ(i, v.x, v.y, v.z);
     }
     pos.needsUpdate = true;
+    land.shaped(geo);
   }
   function smoothGround(geo, tint) {
     const pos = geo.attributes.position, col = geo.attributes.color, v = new V3(), c = new THREE.Color();
@@ -243,15 +277,16 @@ const FurnaceMoon = (() => {
   }
   let coinMat = null, lavaMat = null;
 
-  function buildStrip() {
-    const cols = Math.round((STRIP.s1 - STRIP.s0) / STRIP.ds) + 1, rows = STRIP.rows;
+  // the strip along the route, or a ditch (d) on one side of it
+  function buildStrip(d, side) {
+    const cols = d ? d.cols : Math.round((STRIP.s1 - STRIP.s0) / STRIP.ds) + 1, rows = d ? d.rows : STRIP.rows;
     const pos = new Float32Array(cols * rows * 3), colA = new Float32Array(cols * rows * 3);
     const basalt = new THREE.Color(0x3a3436), ash = new THREE.Color(0x6a5e58), crust = new THREE.Color(0x1e1414), c = new THREE.Color(), v = new V3();
     let n = 0;
     for (let j = 0; j < rows; j++) {
-      const u = j / (rows - 1) * 2 - 1, l = Math.sign(u) * Math.pow(Math.abs(u), 1.4) * STRIP.maxL;
+      const u = j / (rows - 1) * 2 - 1, l = d ? side * d.l(j) : Math.sign(u) * Math.pow(Math.abs(u), 1.4) * STRIP.maxL;
       for (let i = 0; i < cols; i++, n++) {
-        const s = STRIP.s0 + i * STRIP.ds, h = terrainH(s, l);
+        const s = d ? d.s(i, l) : STRIP.s0 + i * STRIP.ds, h = terrainH(s, l);
         localPos(s, l, h).toArray(pos, n * 3);
         H.tint(dirAt(s, l, v), c);
         c.lerp(h > 3 ? ash : basalt, 0.35 + 0.1 * Math.sin(s * 0.7 + l * 0.3));
@@ -276,7 +311,8 @@ const FurnaceMoon = (() => {
     const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
     Grain.apply(m.material);
     m.userData.noCast = true;
-    group.add(m);
+    m.name = "strip";
+    group.add(H.cells.ground(m));
   }
 
   // a curved sheet following the sphere (lava surfaces, reflections)
@@ -313,10 +349,11 @@ const FurnaceMoon = (() => {
   function buildLava() {
     lavaMat = makeLavaMat();
     const L = LAYOUT, list = [];
-    list.push(sheetGeo(L.lake.s0 + 0.5, L.lake.s1 - 0.5, -STRIP.maxL, STRIP.maxL, -0.7));
+    const reach = FX.roam ? LAVA_END + 6 : STRIP.maxL, dl = FX.roam ? 4 : 2;
+    list.push(sheetGeo(L.lake.s0 + 0.5, L.lake.s1 - 0.5, -reach, reach, -0.7, 1, dl));
     list.push(sheetGeo(L.channel.s0 + 0.6, L.channel.s1 - 0.6, L.channel.l0 + 0.3, L.channel.l1 - 0.3, -0.7, 1, 1));
-    list.push(sheetGeo(L.chasm.s0 + 0.4, L.chasm.s1 - 0.4, -STRIP.maxL, STRIP.maxL, -3));
-    for (const g of list) { const m = new THREE.Mesh(g, lavaMat); m.userData.noCast = true; group.add(m); }
+    list.push(sheetGeo(L.chasm.s0 + 0.4, L.chasm.s1 - 0.4, -reach, reach, -3, 1, dl));
+    for (const g of list) { const m = new THREE.Mesh(g, lavaMat); m.name = "lava"; m.userData.noCast = true; group.add(H.cells.ground(m)); }
   }
 
   function placeInstanced(geo, mat, list) {
@@ -353,10 +390,41 @@ const FurnaceMoon = (() => {
       if (Math.abs(l) < 8 || lavaDepth(s, l) > 0.05 || (s > 86 && s < 124 && Math.abs(l) < 20)) continue;
       vents.push({ s, l, h: terrainH(s, l) + 0.02, k: 0.6 + rand() * 0.8, rot: rand() * 6.28 });
     }
-    const rockG = new THREE.DodecahedronGeometry(0.8, 0); rockG.translate(0, 0.4, 0);
-    placeInstanced(rockG, Grain.surface(H.mat(0x2e2a2e), "stone"), rocks);
+    if (FX.flora) plantMoon(rocks);
+    else {
+      const rockG = new THREE.DodecahedronGeometry(0.8, 0); rockG.translate(0, 0.4, 0);
+      placeInstanced(rockG, Grain.surface(H.mat(0x2e2a2e), "stone"), rocks);
+    }
     const ventG = new THREE.CircleGeometry(0.5, 7); ventG.rotateX(-Math.PI / 2);
     const vi = placeInstanced(ventG, new THREE.MeshBasicMaterial({ color: 0xff6a20 }), vents); vi.userData.noCast = true;
+  }
+  // the same rocks with the kinds of js/flora.js: cracked stones with the heat showing, basalt spikes,
+  // burnt trees and dry grass, over the whole moon (issue #173)
+  const floraTime = { value: 0 }, floraGlow = { value: 0.9 };
+  function plantMoon(rocks) {
+    const G = Flora.grower(planet.cells, Flora.material({ time: floraTime, glow: floraGlow, wind: { value: 0.6 } }), {
+      R, coordsOf, height: (dir, s, l) => walkH(dir, s, l) });
+    const ROCKS = ["rock lava 0", "rock lava 1", "rock lava 2", "rock lava 3"];
+    for (const r of rocks) G.add(ROCKS, dirAt(r.s, r.l), r.h + 0.36 * r.k * r.ky, r.k * 1.45, r.ky, r.rot, { space: true });
+    G.fromSpace("rock lava 1");
+    const L = LAYOUT, dice = H.rng(733), clear = (s, l, pad) => Math.abs(l) > 9 + pad && lavaDepth(s, l) < 0.02 && !(s > 80 && s < 128 && Math.abs(l) < 26) && !(s > 56 && s < 84 && Math.abs(l) < 24) &&
+      Math.hypot(L.shrine.s - s, L.shrine.l - l) > 5 && !(s > 126 && Math.abs(l) < 24) && !(s < 20 && l < -8);       // the slope the paint balls roll down stays open
+    for (let i = 0; i < 520; i++) {
+      const s = -22 + dice() * 184, l = (dice() * 2 - 1) * 44, k = dice(), rot = dice() * 6.28, kind = i % 8;
+      if (kind > 1) { if (Math.abs(l) > 5 && lavaDepth(s, l) < 0.02 && !(s > 84 && s < 126 && Math.abs(l) < 20)) G.add(["plant ashgrass"], dirAt(s, l), terrainH(s, l) - 0.02, 0.9 + 1.1 * k, 1, rot, {}); continue; }
+      if (!clear(s, l, 3) || Math.abs(l) < L.edgeL + 1) continue;                                              // whatever stands in the way is a rock with a collider: these grow on the crater walls
+      const h = terrainH(s, l);
+      if (kind === 0) G.add(["tree charred"], dirAt(s, l), h - 0.1, 0.8 + 0.8 * k, 1, rot, { trunk: 0.3, tall: 3 });
+      else G.add(["spikes 0", "spikes 1", "spikes 2"], dirAt(s, l), h - 0.1, 0.9 + 1.4 * k, 1, rot, { trunk: 0.36, tall: 1.6 });
+    }
+    const onCone = (s, l) => VOLCANOES.some(V => { const p = polarOf(V, s, l); return p.rho < V.r * 0.8; });
+    const stands = (s, l) => lavaDepth(s, l) < 0.02 && !(FX.volcano && onCone(s, l)) && Math.abs(s - L.wall.s) > 3;
+    G.wild([
+      { kinds: ROCKS, per: 9, size: [0.6, 4.2], where: stands, trunk: 0.45, solidFrom: 1.4, top: 0.5, sink: 0.04 },
+      { kinds: ["spikes 0", "spikes 1", "spikes 2"], per: 4, size: [0.8, 2.8], tall: 0.8, where: stands, trunk: 0.36, top: 1.6, sink: 0.05 },
+      { kinds: ["tree charred"], per: 3, size: [0.8, 1.7], where: stands, trunk: 0.3, sink: 0.06 },
+      { kinds: ["plant ashgrass"], per: 26 * QUALITY.grass, size: [0.9, 2], where: stands }
+    ], (s, l) => s > -22 && s < 163 && Math.abs(l) < 44);
   }
   // low cones behind the crater walls (only the far right one with the volcanoes on), and the citadel beyond the chasm
   function buildScenery() {
@@ -387,6 +455,48 @@ const FurnaceMoon = (() => {
     { name: "Furnace Moon volcano", s: 82, l: -66, r: 36, top: 36, mouth: 6.5, depth: 7, lip: 1.3, breach: 0.9, lean: -0.35, period: 14, phase: 3 },
     { name: "Furnace Moon east volcano", s: 68, l: 77, r: 46, top: 78, mouth: 8.5, depth: 9, lip: 1.6, breach: 4.1, lean: 0.35, period: 19, phase: 12 }
   ];
+  // the rings of points a volcano is drawn from, denser near the crater, and the height of the
+  // drawn slope between them: the hero climbs what he sees (issue #175)
+  const NR = 30, NS = 64;
+  const rhoOf = (V, j) => { const t = j / NR; return t < 0.3 ? V.mouth * t / 0.3 : V.mouth + (V.r - V.mouth) * Math.pow((t - 0.3) / 0.7, 1.25); };
+  function coneH(V, rho, th) {
+    if (!V.grid) {
+      V.grid = new Float32Array((NR + 1) * NS);
+      for (let j = 0; j <= NR; j++) for (let k = 0; k < NS; k++) {
+        const r = rhoOf(V, j), t = k / NS * Math.PI * 2, c = coordsOf(polarDir(V, r, t, _pv));
+        V.grid[j * NS + k] = terrainH(c.s, c.l) + volcanoH(V, r, t);
+      }
+    }
+    const t = rho < V.mouth ? 0.3 * rho / V.mouth : 0.3 + 0.7 * Math.pow((rho - V.mouth) / (V.r - V.mouth), 0.8);
+    const j = Math.min(NR - 1, Math.floor(t * NR)), y = (rho - rhoOf(V, j)) / (rhoOf(V, j + 1) - rhoOf(V, j));
+    const a = ((th / (Math.PI * 2)) % 1 + 1) % 1 * NS, k = Math.floor(a) % NS, x = a - Math.floor(a), k2 = (k + 1) % NS;
+    const A = V.grid[j * NS + k], B2 = V.grid[j * NS + k2], E = V.grid[(j + 1) * NS + k], F = V.grid[(j + 1) * NS + k2];
+    return x + y <= 1 ? A + (B2 - A) * x + (E - A) * y : F + (E - F) * (1 - x) + (B2 - F) * (1 - y);
+  }
+  // the lava streams of a volcano: [angle at the lip, how far down the slope (0..1), wobble]
+  const streamsOf = V => [[V.breach, 0.62, 0], [V.breach + 2.3, 0.4, 1.7], [V.breach - 2.1, 0.48, 3.1]];
+  // is a spot on the volcano (polar) on a stream? The same line buildVolcano lays it on
+  function streamAt(V, [th0, reach, ph], p) {
+    const rho0 = V.mouth + 0.2, rho1 = V.mouth + (V.r - V.mouth) * reach;
+    if (p.rho < rho0 || p.rho > rho1) return false;
+    const t = (p.rho - rho0) / (rho1 - rho0), th = th0 + 0.12 * Math.sin(p.rho * 0.35 + ph) * t, w = (0.7 + 1.1 * t) * (1 - smooth(0.85, 1, t) * 0.7);
+    const off = Math.atan2(Math.sin(p.th - th), Math.cos(p.th - th)) * p.rho;
+    return Math.abs(off) < w - 0.2;
+  }
+  // distance along the ground from the middle of a volcano, and the angle, as buildVolcano counts it
+  const _pv = new V3(), _pc = new V3();
+  function polarOf(V, s, l) {
+    if (!V.dir || V.R !== R) { V.dir = dirAt(V.s, V.l); V.R = R; V.fr = frameAt(V.dir); }
+    dirAt(s, l, _pv);
+    const cos = clamp(_pv.dot(V.dir), -1, 1);
+    _pc.copy(_pv).addScaledVector(V.dir, -cos);
+    return { rho: Math.acos(cos) * R, th: Math.atan2(_pc.dot(V.fr.r), _pc.dot(V.fr.f)) };
+  }
+  function polarDir(V, rho, th, out) {
+    polarOf(V, V.s, V.l);                                    // the frame, made once
+    const a = rho / R;
+    return out.copy(V.dir).multiplyScalar(Math.cos(a)).addScaledVector(V.fr.f, Math.cos(th) * Math.sin(a)).addScaledVector(V.fr.r, Math.sin(th) * Math.sin(a)).normalize();
+  }
   const ERUPT = { bombs: 56 };                  // lava bombs per eruption
   let volcanoSmoke = null, volcanoBurst = null;
   // seconds since a volcano's last eruption began (the shaders use the same clock)
@@ -559,11 +669,10 @@ const FurnaceMoon = (() => {
     };
     const groundAt = (d) => { const k = coordsOf(d); return terrainH(k.s, k.l); };
     // ---- rock: rings denser near the crater ----
-    const NR = 30, NS = 64, pos = [], col = [], idx = [], d = new V3();
+    const pos = [], col = [], idx = [], d = new V3();
     const basalt = new THREE.Color(0x2c2325), ash = new THREE.Color(0x56463e), scorch = new THREE.Color(0x1c1414), glow = new THREE.Color(0xb24a1c), c = new THREE.Color();
-    const rhoOf = (j) => { const t = j / NR; return t < 0.3 ? V.mouth * t / 0.3 : V.mouth + (V.r - V.mouth) * Math.pow((t - 0.3) / 0.7, 1.25); };
     for (let j = 0; j <= NR; j++) {
-      const rho = rhoOf(j);
+      const rho = rhoOf(V, j);
       for (let k = 0; k < NS; k++) {
         const th = k / NS * Math.PI * 2;
         dirOf(rho, th, d);
@@ -606,7 +715,7 @@ const FurnaceMoon = (() => {
       if (k > 0) li.push(base, base + k, base + k + 1);
     }
     const right = new V3(), p0 = new V3(), p1 = new V3();
-    [[V.breach, 0.62, 0], [V.breach + 2.3, 0.4, 1.7], [V.breach - 2.1, 0.48, 3.1]].forEach(([th0, reach, ph]) => {
+    streamsOf(V).forEach(([th0, reach, ph]) => {
       const n = 28, start = lp.length / 3, rho0 = V.mouth + 0.2, rho1 = V.mouth + (V.r - V.mouth) * reach;
       let along = 0;
       for (let i = 0; i <= n; i++) {
@@ -693,10 +802,15 @@ const FurnaceMoon = (() => {
     colliders.push(pl);
     // the paint wall that closes the way to the villain's side until his son flees
     S.wall = new THREE.Mesh(sheetGeo(L.wall.s - 0.01, L.wall.s + 0.01, -28, 28, 0, 0.02, 2), new THREE.MeshBasicMaterial({ color: 0xb050ff, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false }));
+    S.wall.name = "paint wall";
     // (a vertical wall: one sheet raised by a second row of points)
     {
-      const pos = [], idx = [], rows = 29;
-      for (let j = 0; j < rows; j++) { const l = -28 + 56 * j / (rows - 1); localPos(L.wall.s, l, terrainH(L.wall.s, l) - 0.5).toArray(pos, pos.length); localPos(L.wall.s, l, 7).toArray(pos, pos.length); }
+      const pos = [], idx = [], rows = WALL_L + 1;
+      for (let j = 0; j < rows; j++) {
+        const l = -WALL_L + 2 * WALL_L * j / (rows - 1), g = walkH(dirAt(L.wall.s, l), L.wall.s, l);
+        localPos(L.wall.s, l, g - 0.5).toArray(pos, pos.length);
+        localPos(L.wall.s, l, Math.max(7, g + 7 * smooth(28, 40, Math.abs(l)))).toArray(pos, pos.length);
+      }
       for (let j = 0; j < rows - 1; j++) { const a = j * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
       S.wall.geometry.dispose();
       S.wall.geometry = new THREE.BufferGeometry(); S.wall.geometry.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); S.wall.geometry.setIndex(idx);
@@ -939,6 +1053,7 @@ const FurnaceMoon = (() => {
     planet = p; group = grp; H = helpers;
     makeMaterials();
     buildStrip();
+    for (const d of DITCH) for (const side of [-1, 1]) buildStrip(d, side);
     buildLava();
     if (FX.jungle) buildRocks(H.rng(4242));
     if (FX.islands) buildScenery();
@@ -2767,9 +2882,10 @@ const FurnaceMoon = (() => {
     const P = ctx.P;
     S.t += dt;
     if (lavaMat) lavaMat.uniforms.time.value = S.t;
+    floraTime.value = S.t; floraGlow.value = 0.85 + 0.25 * Math.sin(S.t * 1.7) + 0.5 * ((GameShared.sky && GameShared.sky.night) || 0);
     if (volcanoSmoke) volcanoSmoke.material.uniforms.time.value = S.t;
     if (volcanoBurst) volcanoBurst.material.uniforms.time.value = S.t;
-    const c = coordsAt(P.pos), hh = heightAt(P.pos);
+    const at = coordsAt(P.pos), c = view(at), hh = heightAt(P.pos);
     updateShrine(ctx, c.s, c.l);
     updateBridges(dt, ctx, c.s, c.l, hh);
     updateJr(dt, ctx, c.s, c.l, hh);
@@ -2791,15 +2907,23 @@ const FurnaceMoon = (() => {
     updateHints(ctx, c.s, c.l);
     bridgeHelp.update(dt, ctx, c.s > LAYOUT.slope.s1 - 1 && c.s < LAYOUT.lake.s1 + 1, c.s > LAYOUT.lake.s1 + 1 && hh > -0.5);
     checkpointUpdate(ctx, c.s, c.l, hh);
-    if (!S.won && ((lavaDepth(c.s, c.l) > .05 && hh < -.75) || hh < LAYOUT.fallRespawn)) ctx.die("fire", -.7);
+    if (!S.won && inLava(at.s, at.l, hh)) ctx.die("fire", -.7);
   }
 
-  function constrain(P, curH) {
-    const c = coordsAt(P.pos);
-    if (Math.abs(c.l) > LAYOUT.edgeL) {
-      P.pos.copy(worldPos(c.s, clamp(c.l, -LAYOUT.edgeL, LAYOUT.edgeL), curH));
-      P.vel.addScaledVector(B, -P.vel.dot(B));
+  const view = Roam.view(LAYOUT.edgeL);
+  function constrain(P, curH) { Roam.fence(P, coordsAt(P.pos), LAYOUT.edgeL, curH, worldPos, B); }
+  // the lava he can fall into: the lake, the channel and the chasm, and up on the volcanoes the
+  // craters and the streams that run from them
+  function inLava(s, l, hh) {
+    if ((lavaDepth(s, l) > .05 && hh < -.75) || hh < LAYOUT.fallRespawn) return true;
+    if (!FX.roam || !FX.volcano || Math.abs(l) < 30) return false;
+    for (const V of VOLCANOES) {
+      const p = polarOf(V, s, l);
+      if (p.rho > V.r) continue;
+      if (p.rho < V.mouth * 0.8 && hh < terrainH(s, l) + V.top - V.depth + 2.5) return true;
+      if (hh < terrainH(s, l) + volcanoH(V, p.rho, p.th) + 0.4 && streamsOf(V).some(st => streamAt(V, st, p))) return true;
     }
+    return false;
   }
 
   // ---- camera ----
@@ -2807,7 +2931,7 @@ const FurnaceMoon = (() => {
     const u = _c.copy(pos).sub(center);
     const h = u.length() - R; u.normalize();
     const c = coordsOf(u);
-    let f = Math.max(terrainH(c.s, c.l), -0.7);           // the lava surface counts as the floor for the camera
+    let f = Math.max(walkH(u, c.s, c.l), -0.7);           // the lava surface counts as the floor for the camera
     for (const o of solids) { if (o.gone || o.top > 20 || h < o.bottom - 0.3 || !inFoot(o, c.s, c.l)) continue; if (o.top > f) f = o.top; }
     rocksNear(c.s, (o) => { if (h >= o.bottom - 0.3 && inFoot(o, c.s, c.l) && o.top > f) f = o.top; });
     return { floor: f, h };
@@ -2903,7 +3027,7 @@ const FurnaceMoon = (() => {
   function attach(e) { env = e; reset(); }
 
   return {
-    configure, shapeGround, smoothGround, wantsSmooth, exitDir, build, attach, reset, update, query, surfaceAt, drift, constrain,
+    configure, landH: dir => { const c = coordsOf(dir); return walkH(dir, c.s, c.l); }, shapeGround, smoothGround, wantsSmooth, exitDir, build, attach, reset, update, query, surfaceAt, drift, constrain,
     punchHit, aim, scripted() {}, objective, hudText, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, dayAxis,
     avatar, abilities, music, bossSky, firePunchReady: () => S.shieldT > 0,
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),

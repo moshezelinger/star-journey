@@ -99,6 +99,8 @@ const H = require("./harness");
   for (const [i, name, dur] of stars) {
     await page.evaluate(i => goToStar(i), i);
     await wait(3500);
+    // software rendering spends seconds on the first frames of a star, and the file opens only after them
+    await page.waitForFunction(n => Music.current === n && Music.playing && Music.element.duration > 0, name, { timeout: 20000 }).catch(() => {});
     s = await state(page);
     const d = await page.evaluate(() => Music.element.duration);
     c.ok("star " + (i + 1) + " plays " + name + " (" + dur + " s)", s.playing && s.cur === name && Math.abs(d - dur) < 1, Object.assign({ dur: d }, s));
