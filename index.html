@@ -2907,7 +2907,7 @@ function poseHero(dt, up, climb) {
     }
     heroMeet(b, dt, climb);
     HeroFace.update(dt, heroFeelings(up, climb), Dialogue.talking === "hero");
-    if (P.hold) { holdHands(b, P.hold); P.hold = null; }
+    if (P.hold) { if (P.hold.lean) playerRig.rotation.x += P.hold.lean * P.hold.w; holdHands(b, P.hold); P.hold = null; }      // lean: how far he bends to it
   }
 }
 // What he feels now, for his face (js/hero-face.js): a list of [face, how much], a later one over the
@@ -2963,7 +2963,7 @@ function heroMeet(b, dt, climb) {
     setFist(Hd, E, M.toward, M.w * meetK, meetRight ? -1 : 1);        // the palm to the friend
   } else if (!M.hand) meetRight = null;
 }
-// Hands on a thing (star 2: a heavy rock carried with the brother): a level sets P.hold = { at: [two
+// Hands on a thing (star 1: the bar of the brake; star 2: a heavy rock carried with the brother): a level sets P.hold = { at: [two
 // world points], center, w } each frame, the wrists' places on its surface; each arm reaches the point on
 // its own side with two-bone IK, the elbow down and out. Read once, so it lets go when the level stops.
 const _hsR = new THREE.Vector3(), _hsL = new THREE.Vector3(), _hsM = new THREE.Vector3(), _hsP = new THREE.Vector3(), _hsC = new THREE.Vector3();
