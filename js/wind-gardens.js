@@ -2262,6 +2262,7 @@ const WindGardens = (() => {
     configure, windShown, shapeGround, smoothGround, wantsSmooth, dayAxis, hudText, exitDir, build, attach, reset, update, query, surfaceAt, drift, constrain,
     worldPos, windmillView: () => worldPos(mill.hubS, 0, mill.hubH + 6), arrivalDetail, advanceMill,
     punchHit, aim, scripted, climbContact, objective, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, biome: () => bio,
+    folk: () => luigi ? [[luigi.g, 0.4, 2.2, 0.3]] : null,        // who stands in the hero's way (js/folk.js)
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),
     isLocked: () => S.locked,
     get layout() { return LAYOUT; }

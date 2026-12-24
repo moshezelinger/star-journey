@@ -349,6 +349,7 @@ body.story-scene #storyCueCard { padding-left: 160px; padding-right: 160px; }   
 <script src="js/hero-reaction.js"></script>
 <script src="js/hero-body.js"></script>
 <script src="js/hero-face.js"></script>
+<script src="js/folk.js"></script>
 <script src="js/slowmo.js"></script>
 <script>
 "use strict";
@@ -2899,6 +2900,7 @@ function heroFeelings(up, climb) {
   if (P.charge > 0) _feelings.push(["strain", clamp(P.charge / TUNE.power.charge, 0, 1)]);
   if (P.punchT > 0) _feelings.push(["anger", 0.9]);
   if (P.invuln > 0) _feelings.push(["pain", clamp((P.invuln - 0.9) / 0.4, 0, 1)]);   // just hit
+  if (Folk.bump > 0) _feelings.push(["surprise", Math.min(1, Folk.bump * 2)]);        // ran into a friend
   if (P.gesture) for (const G of Array.isArray(P.gesture) ? P.gesture : [P.gesture]) {
     const F = HERO_GESTURES[G.name] && HERO_FACES[G.name];
     if (F && G.k > 0) _feelings.push([F[0], F[1] * clamp(G.k, 0, 1)]);
@@ -3276,6 +3278,9 @@ function updatePlaying(dt) {
   vRad.addScaledVector(up, -active.gravity * dt);
   P.vel.copy(vTan).add(vRad);
   P.pos.addScaledVector(P.vel, dt);
+  // his friends are solid (js/folk.js): he stops at them and goes round
+  const folk = wg && wg.folk ? wg.folk() : null;
+  if (folk) Folk.part({ list: folk, pos: P.pos, prev: prevPos, vel: P.vel, up, dt, r: ab?.flutter ? 0.5 : 0.3, free: at => !wg.query(at, prevH).blocked });
 
   // ground clamp (Wind Gardens answers with its own terrain: trench, canyon, bridge, solids)
   let groundR = active.radius, blocked = false;
@@ -3392,7 +3397,7 @@ function updatePlaying(dt) {
   }
 
   if (wg) wg.update(dt, wgFrame());
-
+  Folk.settle(folk, dt);
 }
 
 // Camera floor: how high above the base sphere the first surface under `pos` is.

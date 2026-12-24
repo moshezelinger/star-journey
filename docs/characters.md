@@ -99,6 +99,16 @@ The model has no face to move: eyes, brows and mouth are painted on one 128 x 12
 
 ![In the game, the landing on Wind Gardens: "Luigi? Where are you?", looking for the light, "I'm coming, bro!"](frames/body/faces-landing.jpg)
 
+## The hero and his friends do not pass through each other (`js/folk.js`, issue #172)
+
+He walked straight through them: 0.001 to 0.07 between the two axes. Now each level lists who stands in his way (`folk()`: the object, a radius, a height, how far he gives way), and `Folk.part`, inside the hero's step, stops him at the surface and turns the step along it: running straight at a friend he goes round him, on the side he leans to. The friend steps aside a little (up to 0.4) and comes back; his feet walk by themselves, since the walk cycle follows how he moves. Put inside a friend (the end of a talk) he comes out at 2.6 a second, not in a jump. Where a wall leaves no room he passes as before, so nobody is ever stuck. Running into somebody, he looks surprised. Switch: `?fx=-folk`.
+
+The big ape counts once he is free (pinned, he has his own solid); the young villain and Bowser do not: touching them is the fight's business.
+
+`node tools/folk-check.js`: straight at every friend from eight sides on every star, never deeper than 0.05, past him within a second and a half, the step aside and back, standing beside him, coming out softly, and the old behaviour with `-folk`.
+
+![Before, through the brother; after, round him](frames/body/friends-solid.jpg)
+
 ## Behaviour: noticing the hero
 
 Since 30.11.2026 (issue #29, stage 3) the characters notice the hero. `index.html` gives `Characters.look` the hero's head every frame, and each character with a head (`c.head`: the brother, the winged turtle, the mine monkey, the young villain, the big ape, the dinosaur, the swamp plant, and the head bones of the rigged models) turns it toward him when he is within 8 units (fully within 5; the big ape, twice as tall, from 1.6 times farther: `c.lookFar`): up to 0.9 rad to the side and 0.35 up or down, not over its shoulder, and back slowly when he leaves. The turn is added after the character's own head motion and taken back before it the next frame, so the two never fight. The character the player drives (`c.drive`) does not look at itself.

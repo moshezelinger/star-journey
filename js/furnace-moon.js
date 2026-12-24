@@ -2906,6 +2906,7 @@ const FurnaceMoon = (() => {
     configure, shapeGround, smoothGround, wantsSmooth, exitDir, build, attach, reset, update, query, surfaceAt, drift, constrain,
     punchHit, aim, scripted() {}, objective, hudText, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, dayAxis,
     avatar, abilities, music, bossSky, firePunchReady: () => S.shieldT > 0,
+    folk: () => friends.luigi ? [[friends.luigi, 0.36, 1.8, 0.4], [friends.yoshi, 0.5, 1.7, 0.4], [friends.toad, 0.42, 1.2, 0.4], [friends.dk, 0.85, 2.3, 0.4]] : null,   // who stands in the hero's way (js/folk.js)
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),
     isLocked: () => false,
     get layout() { return LAYOUT; }

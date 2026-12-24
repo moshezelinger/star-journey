@@ -2594,6 +2594,8 @@ const BasaltMines = (() => {
   return {
     configure, shapeGround, smoothGround, wantsSmooth, exitDir, build, biome: () => bio, attach, reset, update, query, surfaceAt, acoustics, drift, constrain,
     punchHit, aim, scripted() {}, objective, hudText, makeVillain, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, dayAxis,
+    // who stands in the hero's way (js/folk.js); the big ape has his own solid while he is pinned
+    folk: () => luigi ? [[luigi.g, 0.36, 1.9, 0.4]].concat(S.rescued && S.dk.state !== "holding" ? [[dk.g, 0.85, 2.3, 0.4]] : []) : null,
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),
     isLocked: () => false,
     get layout() { return LAYOUT; }
