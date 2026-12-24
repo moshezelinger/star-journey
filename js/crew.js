@@ -71,6 +71,12 @@ const Crew = (() => {
     // with the hero
     hello:   { s: 1.8, arms: "wave",   face: "joy",      body: t => ({ y: hop(t, 5.5, 0.06), rz: 0.05 * sin(t * 5.5) }), eye: "hero" },
     plead:   { s: 1.8, arms: "grip",   face: "worry",    body: t => ({ rx: 0.12, z: 0.1 }), eye: "hero" },
+    // free, at the hero's side (js/mates.js): a clap of the hands, a hand on his shoulder, over the
+    // wave or the fire with a jump, out of the way of a charge
+    five:    { s: 1.05, arms: "five",  face: "joy",      body: t => ({ y: 0.16 * once(t - 0.12, 0.42), rx: 0.1 * smooth(0.2, 0.42, t) }), eye: "hero" },
+    pat:     { s: 1.7, arms: "pat",    face: "worry",    body: t => ({ rx: 0.1 }), eye: "hero" },
+    leap:    { s: 0.8, arms: "up",     face: "surprise", body: t => ({ y: 1.55 * once(t, 0.64), sy: t > 0.64 ? 0.88 : 1.05 }), full: true },
+    dodge:   { s: 0.8, arms: "flail",  face: "fear",     body: t => ({ y: 0.3 * once(t, 0.4), rz: 0.12 * sin(t * 12), rx: 0.12 }), full: true },
     // his own cage was hit, or a shock wave went under him
     thrown:  { s: 1.2, arms: "flail",  face: "surprise", body: t => ({ y: 0.5 * once(t, 0.45), z: -0.22 * smooth(0, 0.2, t), rz: 0.3 * sin(t * 9) * Math.exp(-2.5 * t), rx: -0.2 * once(t, 0.7) }) },
     bounced: { s: 0.9, arms: "flail",  face: "surprise", body: t => ({ y: 0.6 * once(t, 0.5), sy: t > 0.5 && t < 0.75 ? 0.86 : 1.04, rz: 0.1 * sin(t * 8) }) },
@@ -100,6 +106,10 @@ const Crew = (() => {
     freed: { fear: -0.3, hope: 0.35,  rank: 4, own: ["hooray"], say: { luigi: ["clap", "hooray", "pump"], dk: ["pound", "hooray", "clap"], yoshi: ["spin", "hooray", "clap"], toad: ["hooray", "spin", "clap"] } },
     won:   { fear: -1,   hope: 1,     rank: 5, say: { luigi: ["hooray", "pump", "clap"], dk: ["pound", "hooray", "roar"], yoshi: ["spin", "hooray", "clap"], toad: ["hooray", "spin", "clap"] } },
     jolt:  { fear: 0.12, hope: 0,     rank: 3, own: ["bounced"], say: {} },
+    five:  { fear: -0.25, hope: 0.3,  rank: 5, own: ["five"], say: {} },
+    care:  { fear: -0.1, hope: 0.1,   rank: 4, own: ["pat"], say: {} },
+    leap:  { fear: 0.1,  hope: 0,     rank: 4, own: ["leap"], say: {} },
+    dodge: { fear: 0.2,  hope: 0,     rank: 3, own: ["dodge"], say: {} },
     visit: { fear: -0.1, hope: 0.1,   rank: 1, own: true, say: { luigi: ["hello", "plead", "reach"], dk: ["plead", "reach", "hello"], yoshi: ["hello", "plead", "reach"], toad: ["hello", "plead", "reach"] } },
     stand: { fear: 0,    hope: 0.1,   rank: 3, own: ["brace"], say: {} }
   };
@@ -116,7 +126,7 @@ const Crew = (() => {
     const n = NATURE[m.who] || NATURE.luigi;
     const s = { who: m.who, obj: m.obj, n, fear: n.base, hope: 0.25, move: null, t: 0, rank: 0, queue: [], last: {}, yaw: 0, visited: -99,
       base: { p: new V3(), q: new THREE.Quaternion(), s: m.obj.scale.clone() }, put: { p: new V3(NaN), q: new THREE.Quaternion(), on: false }, eye: new V3(), eyeFor: "", afraid: 0, eager: 0, k: 0, seed: states.size * 1.7,
-      act: { layers: [], gaze: new V3(), gazeK: 0, face: null, faceK: 0 } };
+      act: { layers: [], gaze: new V3(), gazeK: 0, face: null, faceK: 0, gait: { afraid: 0, eager: 0 } } };
     states.set(m.obj, s);
     return s;
   }
@@ -189,10 +199,10 @@ const Crew = (() => {
       s.base.p.copy(o.position); s.base.q.copy(o.quaternion);
 
       // the shock wave goes under his feet; the hero stops by his cage, or draws his fist at it
-      if (stage.wave) { const d = stage.waveAt(m); if (waveWas < d && stage.wave.r >= d) event("jolt", m.who); }
+      if (stage.wave) { const d = stage.waveAt(m); const lead = m.caged ? 0 : 0.26 * (stage.wave.speed || 0); if (waveWas + lead < d && stage.wave.r + lead >= d) event(m.caged ? "jolt" : "leap", m.who); }
       const near = _to.copy(P.pos).sub(o.getWorldPosition(_up)).length();
       if (m.caged && m.cracked && near < 4 && P.charge > 0.12) { if (s.move !== "brace" && !s.queue.some(q => q.name === "stand")) event("stand", m.who); }
-      else if (!m.busy && near < 4.6 && threat < 0.3 && time - s.visited > 9 && !paused) { s.visited = time; event("visit", m.who); }
+      else if (!m.busy && near < 4.6 && threat < 0.3 && time - s.visited > 9 && !paused) { s.visited = time; event("visit", m.who); Mates.lookAt(o, 1.8); }
 
       // what he feels: it moves toward what the moment is worth
       const hearts = clamp((3 - P.health) / 2, 0, 1);
@@ -223,7 +233,7 @@ const Crew = (() => {
       }
       if (s.from) { s.from.t += dt; s.from.k = Math.max(0, s.from.k - dt / 0.16); if (s.from.k <= 0) s.from = null; }
       // under the move, a stance: afraid or eager, or just shifting his weight
-      const want = m.busy ? 0.35 : 1;
+      const want = m.busy && !m.mate ? 0.35 : 1;
       s.afraid += (want * smooth(0.4, 0.7, s.fear) - s.afraid) * Math.min(1, dt * 4);
       s.eager += (want * smooth(0.5, 0.8, s.hope) * (1 - smooth(0.45, 0.7, s.fear)) - s.eager) * Math.min(1, dt * 4);
 
@@ -252,8 +262,8 @@ const Crew = (() => {
       add({ rx: -0.05, rz: shake(time + s.seed, 0.012), sy: 0.95 }, s.afraid);
       add({ y: hop(time + s.seed, 6.5, 0.05), rx: 0.05 }, s.eager);
       const size = n.body * (m.busy ? 0.4 : 1);
-      if (s.from) add(MOVES[s.from.move].body(s.from.t), s.from.k * size);
-      if (M) { const b = M.body(s.t); if (M.whole) { B.ry += b.ry; b.ry = 0; } add(b, s.k * size); }
+      if (s.from) add(MOVES[s.from.move].body(s.from.t), s.from.k * (MOVES[s.from.move].full ? 1 : size));
+      if (M) { const b = M.body(s.t); if (M.whole) { B.ry += b.ry; b.ry = 0; } add(b, M.full ? 1 : s.k * size); }
       if (m.caged) B.z = clamp(B.z, -0.25, 0.16);                            // inside the bars
       _up.set(0, 1, 0).applyQuaternion(s.base.q);
       _q.setFromAxisAngle(_fw.set(0, 1, 0), s.yaw + B.ry);
@@ -271,6 +281,7 @@ const Crew = (() => {
       if (s.from && MOVES[s.from.move].arms) A.layers.push({ name: MOVES[s.from.move].arms, k: s.from.k, t: s.from.t });
       if (M && M.arms) A.layers.push({ name: M.arms, k: s.k * (m.busy ? 0.6 : 1), t: s.t });
       A.gaze.copy(s.eye); A.gazeK = 1;
+      A.gait.afraid = s.afraid; A.gait.eager = s.eager;                       // and his walk
       A.face = M ? M.face : s.afraid > 0.3 ? "worry" : s.eager > 0.3 ? "joy" : null;
       A.faceK = M ? s.k : Math.max(s.afraid, s.eager * 0.7);
       Characters.act(o, A);
@@ -292,7 +303,7 @@ const Crew = (() => {
     const tone = s.move && MOVES[s.move].face === "anger" ? "anger" : close.tone;
     if (FriendView.show(s.obj, s.who, tone, close.s, close.name === "tell" ? stage.foe : _c1.copy(P.pos))) shownAt = time;
   }
-  function clear() { for (const s of [...states.values()]) leave(s); state = null; waveWas = 0; hurtSince = false; close = null; shownTells = {}; FriendView.hide(); }
+  function clear() { for (const s of [...states.values()]) leave(s); state = null; waveWas = 0; hurtSince = false; close = null; shownTells = {}; FriendView.hide(); Mates.clear(); }
 
   return { update, before, event, clear, MOVES, TELLS, EVENTS, NATURE,
     // QA: what each of them feels and does now, and what they did lately

@@ -37,6 +37,22 @@ It is the same friend in the same pose, drawn once more by a camera of its own: 
 
 ![The close-up on a computer and on a phone, wide and tall](frames/friend-view.jpg)
 
+## They come to him
+
+`js/mates.js` moves the friends between places and brings two characters together (switch `?fx=-mates`). On star 4:
+
+- **Out of the cage.** The friend runs to the hero and they clap hands, then he goes to his work. If the hero is far away or runs off, he gives up after 3 seconds. The clap is real: the friend's palm goes to the meeting place (`Characters.touch`), the hero's nearer hand goes to that palm (`P.meet`, `heroMeet` in `index.html`), the hero turns to him, and there is a clap and a few sparks.
+- **At his side.** A friend whose work is done stands with the hero until the last blow, each on his own side (`WHO`: side, ahead). How far forward says how he feels: afraid, he drops back behind the hero; hopeful, he steps up level with him. He lets the hero go a little way and then runs after him.
+- **Out of harm's way.** He jumps over the sweep of fire and the shock wave, runs aside when the charge comes his way, and stays out of the marks where fire will fall, the ring of fire, the cages, the other friends and the camera (`keepOff` in `js/furnace-moon.js`).
+- **After a wound.** The nearest one runs up and lays a hand on the hero, who looks at him and nods.
+- **When a friend greets the hero** (`visit`), the hero turns his head to him.
+
+**How they walk** follows the same feelings (`gait` in `Characters.act`): afraid, small quick steps and a bent back; hopeful, long springy ones, upright.
+
+![Hands meet out of the cage; the four at his side](frames/mates-fight.jpg)
+
+Cost: no meshes. With all four at the hero's side and Bowser in the picture, 71 to 74 draw calls and about 156k triangles. Check: `node tools/mates-check.js`; frames: `node tools/mates-frames.js <label>`.
+
 ## Adding it to a level
 
 The level returns who is there from `crew(P)`, read every frame, or `null` when it is over:

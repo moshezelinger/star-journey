@@ -61,17 +61,20 @@ const FriendView = (() => {
     disc.material.uniforms.a.value.setHex(T[0]); disc.material.uniforms.b.value.setHex(T[1]);
     o.traverse(m => m.layers.enable(LAYER));
     scene.traverse(m => { if (m.isLight) m.layers.enable(LAYER); });
-    // from where he looks, a little to the side, so his face and his hands both show
-    o.getWorldPosition(at); up.set(0, 1, 0).applyQuaternion(o.parent.getWorldQuaternion(new THREE.Quaternion()));
-    up.copy(at).sub(o.parent.getWorldPosition(side)).normalize();
-    dir.copy(facing).sub(at); dir.addScaledVector(up, -dir.dot(up)).normalize();
+    o.getWorldPosition(at); dir.copy(facing).sub(at);
+    aim();
+    return true;
+  }
+  // from where he looks, a little to the side, so his face and his hands both show; it goes with him
+  function aim() {
+    obj.getWorldPosition(at); up.copy(at).sub(obj.parent.getWorldPosition(side)).normalize();
+    dir.addScaledVector(up, -dir.dot(up)).normalize();
     side.crossVectors(up, dir);
-    const [h, look] = SIZE[name] || SIZE.luigi;
+    const [h, look] = SIZE[who] || SIZE.luigi;
     cam.up.copy(up);
     cam.position.copy(at).addScaledVector(dir, h * 1.75).addScaledVector(side, h * 0.55).addScaledVector(up, h * (look + 0.1));
-    cam.lookAt(at.clone().addScaledVector(up, h * look));
+    cam.lookAt(side.copy(at).addScaledVector(up, h * look));
     cam.updateMatrixWorld();
-    return true;
   }
   function hide() { if (t >= 0) t = Math.max(t, len - 0.15); }
   // after the main picture is drawn
@@ -79,6 +82,7 @@ const FriendView = (() => {
     if (t < 0) return;
     t += dt;
     if (t >= len || !obj) { t = -1; if (obj) obj.traverse(m => m.layers.disable(LAYER)); obj = null; return; }
+    aim();
     const auto = R.autoClear, shade = R.shadowMap.autoUpdate, bg = scene.background, fog = scene.fog, alpha = R.getClearAlpha();
     R.shadowMap.autoUpdate = false; scene.background = null; scene.fog = null;
     R.setClearAlpha(0); R.setRenderTarget(target); R.clear(); R.render(scene, cam); calls = R.info.render.calls;

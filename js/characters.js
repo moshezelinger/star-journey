@@ -396,6 +396,7 @@ const Characters = (() => {
       c.startleE = c.drive ? 0 : clamp(elapsed / 0.12, 0, 1) * clamp(c.startleT / 0.65, 0, 1);
       // a gesture of cowering is the startle held (arms over the face, the body pulled back)
       c.startleE = Math.max(c.startleE, gestureK(c, "cower"));
+      if (c.tq) { c.tq.A.rotation.copy(c.tq.r); c.tq = null; }                 // take back last frame's reach (touch)
       if (c.sk) unstrike(c);          // take back last frame's cross, so the walk eases from its own pose
       if (c.walk) walk(c, dt, onStep && speed > 0.8 && Math.abs(vUp) < 2.6 ? onStep : null);
       if (c.tick) c.tick(time, dt, c);
@@ -404,6 +405,7 @@ const Characters = (() => {
       if (c.face && (typeof FX === "undefined" || FX.face)) feel(c, dt);      // tools/lineup.html has no tuning.js
       if (c.walk && c.walk.strike && c.drive && c.drive.cross) strike(c, c.drive.cross);
       if (c.hold) holdArms(c, c.hold);
+      if (c.touch && c.touch.k > 0) touchArm(c, c.touch);
       if (c.settle) c.settle();
     }
     for (const M of mounts) ride(M);
@@ -512,6 +514,8 @@ const Characters = (() => {
     pump:   (main, t, s) => main ? { x: t < 0.28 ? -2.5 : -1.05 - 0.15 * Math.sin(t * 14), z: s * 0.18, e: t < 0.28 ? -0.5 : -1.85 } : { x: -0.3, z: s * 0.12, e: -1.2 },
     jab:    (main, t, s) => { const p = Math.max(0, Math.sin(t * 9 + (s > 0 ? 0 : Math.PI))); return { x: -0.85 - 0.65 * p, z: -s * 0.14, e: -1.9 + 1.8 * p }; },
     clap:   (main, t, s) => ({ x: -1.3, z: -s * (0.16 + 0.24 * Math.sin(t * 15)), e: -0.75 }),
+    five:   (main, t, s) => main ? { x: t < 0.24 ? -2.7 : -1.7, z: s * 0.1, e: t < 0.24 ? -0.6 : -0.12 } : { x: 0.15, z: s * 0.2, e: -0.4 },   // the hand up, then forward (js/mates.js)
+    pat:    (main, t, s) => main ? { x: -1.5 + 0.08 * Math.sin(t * 13), z: -s * 0.05, e: -0.2 } : { x: -0.5, z: s * 0.05, e: -0.9 },
     relief: (main, t, s) => main ? { x: -0.75, z: -s * 0.42, e: -1.75 } : { x: 0.05, z: s * 0.1, e: -0.25 },  // a hand on the heart
     pound:  (main, t, s) => { const p = Math.max(0, Math.sin(t * 11 + (s > 0 ? 0 : Math.PI))); return { x: -0.95 - 0.35 * p, z: s * (0.5 - 0.75 * p), e: -1.75 }; }
   };
@@ -533,6 +537,8 @@ const Characters = (() => {
     slam: (t) => ({ x: (t % 0.7) < 0.385 ? -0.25 : 0.25, y: 0, z: 0 }),
     pump: (t) => ({ x: t < 0.28 ? -0.18 : 0.12, y: 0, z: 0 }),
     clap: (t) => ({ x: -0.05, y: 0, z: 0.1 * Math.sin(t * 7) }),
+    five: (t) => ({ x: t < 0.24 ? -0.12 : 0.06, y: 0, z: 0.08 }),
+    pat: (t) => ({ x: 0.12 + 0.05 * Math.sin(t * 8), y: 0, z: 0.14 }),
     relief: (t) => ({ x: t < 0.5 ? -0.22 : 0.14, y: 0, z: 0.05 }),
     pound: (t) => ({ x: -0.28, y: 0.12 * Math.sin(t * 11), z: 0 })
   };
@@ -550,6 +556,38 @@ const Characters = (() => {
   // [{ name, k, t }] under a scene's gestures (t: his own clock, else the common one), the point he
   // looks at from any distance (gaze, gazeK) and the face he wears (face, faceK). null: nothing.
   function act(obj, A) { for (const c of live) for (let p = c.root; p; p = p.parent) if (p === obj) { c.act = A; if (!A) c.all = c.gest; break; } }
+  // touch(obj, { to, k }): his free hand goes to a point in the world (another one's palm, a shoulder;
+  // js/mates.js): the whole arm turns from the shoulder, on top of the gesture that shapes it. null: nothing.
+  function touch(obj, T) { for (const c of live) for (let p = c.root; p; p = p.parent) if (p === obj) { c.touch = T; break; } }
+  // the middle of his free hand now, in the world (null: no arm of his own shows)
+  function handOf(c) {
+    if (!c.walk || !c.walk.arms || !showing(c.probe)) return null;
+    const i = mainArm(c), A = c.walk.arms[i];
+    if (!A) return null;
+    if (!c.tips) c.tips = [];
+    if (!c.tips[i] && c.reachArms) c.tips[i] = { node: c.reachArms[i].el, at: new V3(0, -c.reachLen[1], 0) };
+    return c.tips[i] ? { A, node: c.tips[i].node, at: c.tips[i].at } : null;
+  }
+  function palm(obj, out) {
+    for (const c of live) for (let p = c.root; p; p = p.parent) if (p === obj) { const H = handOf(c); if (H) { H.node.updateWorldMatrix(true, false); return out.copy(H.at).applyMatrix4(H.node.matrixWorld); } break; }
+    return null;
+  }
+  // the middle of his head
+  function headAt(obj, out) {
+    for (const c of live) if (c.head && showing(c.probe)) for (let p = c.root; p; p = p.parent) if (p === obj) return c.head.getWorldPosition(out);
+    return null;
+  }
+  const _ta = new V3(), _tb = new V3(), _tq = new THREE.Quaternion(), _t1 = new THREE.Quaternion();
+  function touchArm(c, T) {
+    const H = handOf(c);
+    if (!H) return;
+    c.tq = { A: H.A, r: H.A.rotation.clone() };
+    const par = H.A.parent;
+    H.node.updateWorldMatrix(true, false);
+    _ta.copy(H.at).applyMatrix4(H.node.matrixWorld); par.worldToLocal(_ta).sub(H.A.position).normalize();
+    _tb.copy(T.to); par.worldToLocal(_tb).sub(H.A.position).normalize();
+    H.A.quaternion.premultiply(_tq.setFromUnitVectors(_ta, _tb).slerp(_t1, 1 - Math.min(1, T.k)));
+  }
   // the weight of one gesture among a character's layers
   function gestureK(c, name) { let k = 0; if (c.all) for (const G of c.all) if (G.name === name) k = Math.max(k, G.k); return k; }
   // the arm that gestures: the free hand (the brother's left holds the lantern, the young
@@ -588,7 +626,10 @@ const Characters = (() => {
   function walk(c, dt, onStep) {
     const W = c.walk, k = clamp(c.speed / W.full, 0, 1);
     const previousStep = Math.floor(c.phase / Math.PI);
-    c.phase += dt * c.speed / W.stride * Math.PI;
+    // how he feels shows in his walk (js/crew.js): afraid, small quick steps, bent over; full of hope,
+    // long springy ones, upright
+    const mood = c.act && c.act.gait, fear = mood ? mood.afraid : 0, hope = mood ? mood.eager : 0;
+    c.phase += dt * c.speed / (W.stride * (1 - 0.35 * fear + 0.1 * hope)) * Math.PI;
     const air = c.drive ? !!c.drive.air : Math.abs(c.vUp) > 3;
     if (onStep && !air && !c.drive && Math.floor(c.phase / Math.PI) !== previousStep) {
       onStep(_w, W.mass || clamp(0.55 + (W.stride - 0.45) * 1.08, 0.55, 2.5), c.speed);
@@ -598,7 +639,7 @@ const Characters = (() => {
     W.wasAir = air;
     const land = c.land = Math.max(0, (c.land || 0) - dt * 5);
     const dip = W.dip ? Math.sin(land * Math.PI) : 0;
-    const s = Math.sin(c.phase) * W.amp * k;
+    const s = Math.sin(c.phase) * W.amp * k * (1 - 0.3 * fear + 0.15 * hope);
     const knee = (x) => Math.max(0, x) * 1.1;
     // hovering (the dinosaur's flutter): the legs kick fast, one against the other
     const flutter = W.flutter && c.drive && c.drive.flutter;
@@ -649,7 +690,7 @@ const Characters = (() => {
       A.userData.ge = ge; A.userData.gk = ge === null ? 0 : gk;            // for elbows moved elsewhere (attach)
     });
     // lean into the run (rotation about the feet), less in the air
-    if ((W.lean || c.friend) && W.bob) W.bob.rotation.x += ((air ? 0.3 : k) * (W.lean || 0) - 0.29 * surprise - W.bob.rotation.x) * Math.min(1, dt * 8);
+    if ((W.lean || c.friend) && W.bob) W.bob.rotation.x += ((air ? 0.3 : k) * ((W.lean || 0) + 0.2 * fear - 0.06 * hope) - 0.29 * surprise - W.bob.rotation.x) * Math.min(1, dt * 8);
     // sideways: a heavy step rocks the body onto the leg that carries it (W.sway), and a turn
     // leans it in, toward the inside of the turn (W.bank, radians per radian a second)
     if (W.bob) {
@@ -658,7 +699,7 @@ const Characters = (() => {
     }
     const hop = (c.cheerE || 0) * Math.abs(Math.sin(time * 9)) * (W.bobAmt || 0.04) * 3;
     if (W.bob) {
-      W.bob.position.y = (W.bobBase || 0) + Math.abs(Math.sin(c.phase)) * W.bobAmt * k - dip * (W.dip || 0) + hop + 0.16 * surprise;
+      W.bob.position.y = (W.bobBase || 0) + Math.abs(Math.sin(c.phase)) * W.bobAmt * k * (1 - 0.6 * fear + 2 * hope) - dip * (W.dip || 0) + hop + 0.16 * surprise;
       if (c.friend) W.bob.position.z = (W.bobBaseZ ??= W.bob.position.z) - 0.18 * surprise;
     }
     // under a heavy rock (heave, star 2): a squat, hips back and knees bent, the body as low as the
@@ -857,6 +898,11 @@ const Characters = (() => {
       legs: (W.legs || []).map(([h, k]) => ({ hip: bones[h], knee: k ? bones[k] : null })),
       arms: (W.arms || []).map(n => n ? bones[n] : null),
       bob: rigged.root, bobBase: 0
+    });
+    // where the hands are: in the frame of the last bone of each arm
+    c.tips = (W.arms || []).map((n, i) => {
+      const b = W.gestElbows ? W.gestElbows[i] : n, seg = n && (o.segs || []).find(q => q[0] === n), to = (o.tips && o.tips[i]) || (seg && seg[2]);
+      return n && to ? { node: bones[b], at: new V3().fromArray(to).sub(new V3().fromArray(o.bones[b].at)) } : null;
     });
     const follow = [];
     if (o.follow && standIn) standIn.traverse(s => {
@@ -1813,7 +1859,7 @@ const Characters = (() => {
 
   return {
     update, speaker, FACES, faceOf: obj => { for (const c of live) if (c.face) for (let p = c.root; p; p = p.parent) if (p === obj) return c.face; return null; },
-    drive, part, eyes, attach, mount, look, cheer, startle, tongue, tongueReach, gesture, act, hold,
+    drive, part, eyes, attach, mount, look, cheer, startle, tongue, tongueReach, gesture, act, hold, touch, palm, headAt,
     gestures: Object.keys(GESTURES).concat("cower"),
     brother, mushroomWalker, wingedTurtle, basaltBeetle, mineMonkey, youngVillain, inkSquid, bigApe, dinosaur, mushroomFriend, swampSnapper,
     get count() { return live.length; },

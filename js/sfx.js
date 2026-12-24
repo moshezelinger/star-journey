@@ -151,6 +151,12 @@ const GameSfx = (() => {
           grit(2300, 520, 0.3, 0.26, 0.012, 1.2, 0.002);
           tone(132, 70, 0.7, 0.12, 0.02, "triangle", 0.01);
           break;
+        // two palms meet (js/mates.js)
+        case "clap":
+          grit(1750, 1150, 0.055, 0.62 * force, 0, 1.1, 0.002);
+          grit(3300, 2100, 0.03, 0.3 * force, 0.003, 1.3, 0.001);
+          tone(410, 240, 0.05, 0.12 * force, 0, "triangle", 0.002);
+          break;
         case "punchSnap":
           grit(2600, 900, 0.07, 0.5 * force, 0, 1.4, 0.002);
           tone(92, 48, 0.16, 0.26 * force, 0, "sine", 0.003);

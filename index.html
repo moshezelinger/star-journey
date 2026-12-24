@@ -353,6 +353,7 @@ body.story-scene #storyCueCard { padding-left: 160px; padding-right: 160px; }   
 <script src="js/walls.js"></script>
 <script src="js/friend-view.js"></script>
 <script src="js/crew.js"></script>
+<script src="js/mates.js"></script>
 <script src="js/slowmo.js"></script>
 <script>
 "use strict";
@@ -938,6 +939,13 @@ const player = new THREE.Group();
 const playerRig = new THREE.Group(); // holds the loaded Mario model, corrected for facing/scale
 player.add(playerRig);
 HeroReaction.init(player, scene);
+// two hands meet: a clap, a few sparks (js/mates.js)
+Mates.eye = camera;
+Mates.onTouch = (kind, at) => {
+  if (kind !== "five") return;
+  Audio.effect("clap", { pos: at });
+  Particles.spawn(at, 0xfff0a0, 5, 1.6);
+};
 // a friend's face close up, in a round picture under the hearts (js/friend-view.js)
 FriendView.init({ renderer, scene, camera, place() {
   const r = document.getElementById("hearts").getBoundingClientRect(), size = clamp(Math.min(window.innerWidth, window.innerHeight) * 0.24, 84, 150);
@@ -2890,6 +2898,7 @@ function poseHero(dt, up, climb) {
       for (const G of Array.isArray(P.gesture) ? P.gesture : [P.gesture]) if (G.k > 0 && HERO_GESTURES[G.name]) heroGesture(b, rest, G);
       HeroBody.guard();                 // whatever the gestures add up to, no hand inside the head or the body
     }
+    heroMeet(b, dt, climb);
     HeroFace.update(dt, heroFeelings(up, climb), Dialogue.talking === "hero");
     if (P.hold) { holdHands(b, P.hold); P.hold = null; }
   }
@@ -2911,12 +2920,40 @@ function heroFeelings(up, climb) {
   if (P.punchT > 0) _feelings.push(["anger", 0.9]);
   if (P.invuln > 0) _feelings.push(["pain", clamp((P.invuln - 0.9) / 0.4, 0, 1)]);   // just hit
   if (Folk.bump > 0) _feelings.push(["surprise", Math.min(1, Folk.bump * 2)]);        // ran into a friend
+  if (P.meet && meetK > 0.05) _feelings.push(["joy", 0.85 * (P.meet.lookW || 0) * meetK]);                                     // a friend came to him
   if (P.gesture) for (const G of Array.isArray(P.gesture) ? P.gesture : [P.gesture]) {
     const F = HERO_GESTURES[G.name] && HERO_FACES[G.name];
     if (F && G.k > 0) _feelings.push([F[0], F[1] * clamp(G.k, 0, 1)]);
   }
   if (P.mood) _feelings.push(P.mood);
   return _feelings;
+}
+// A friend came to him (js/mates.js): P.meet = { hand: the friend's palm, w, toward: from him to the friend,
+// look: where the friend's head is, lookW, turn: he turns to him when he stands, nod }. The hand
+// nearer to the palm meets it, the head turns to the friend. Never while he fights, jumps or climbs.
+let meetK = 0, meetRight = null;
+const _mL = new THREE.Vector3(), _mH = new THREE.Vector3(), _mT = new THREE.Vector3();
+function heroMeet(b, dt, climb) {
+  const M = P.meet, free = M && P.grounded && P.punchT <= 0 && !(P.charge > 0) && !climb && !P.hold;
+  meetK += ((free ? 1 : 0) - meetK) * Math.min(1, dt * 14);
+  if (!M || meetK < 0.02) { if (!M) meetRight = null; return; }
+  if (M.turn && free && M.toward && P.vel.lengthSq() < 0.5) P.face.lerp(M.toward, Math.min(1, dt * 7)).addScaledVector(P.up, -P.face.dot(P.up)).normalize();
+  player.updateMatrixWorld(true);
+  if (M.look && M.lookW > 0 && b.Head_011) {
+    b.Head_011.getWorldPosition(_mH); player.worldToLocal(_mH); player.worldToLocal(_mL.copy(M.look)).sub(_mH);
+    const yaw = Math.atan2(_mL.x, _mL.z), k = M.lookW * meetK * (Math.abs(yaw) < 2.5 ? 1 : 0);
+    turnBone(b.Head_011, HERO_UP, clamp(yaw, -1.1, 1.1) * k);
+    turnBone(b.Head_011, HERO_LEFT, clamp(-Math.atan2(_mL.y, Math.hypot(_mL.x, _mL.z)), -0.5, 0.5) * k + (M.nod || 0) * 0.22 * (0.5 + 0.5 * Math.sin(clock.elapsedTime * 11)) * meetK);
+  }
+  if (M.hand && M.w > 0 && b.ArmR_026 && b.ArmL_018) {
+    b.ArmR_026.getWorldPosition(_hsR); b.ArmL_018.getWorldPosition(_hsL);
+    if (meetRight === null) meetRight = _hsR.distanceToSquared(M.hand) < _hsL.distanceToSquared(M.hand);
+    const [A, E, Hd, S, T] = meetRight ? [b.ArmR_026, b.ElbowR_027, b.HandR_028, _hsR, _hsL] : [b.ArmL_018, b.ElbowL_019, b.HandL_020, _hsL, _hsR];
+    _mT.copy(M.hand).addScaledVector(M.toward, -0.09);
+    _hsP.copy(S).sub(T).normalize().multiplyScalar(0.7).addScaledVector(P.up, -1).normalize();        // the elbow: down and out
+    solveLimb(A, E, Hd, _mT, _hsP, M.w * meetK);
+    setFist(Hd, E, M.toward, M.w * meetK, meetRight ? -1 : 1);        // the palm to the friend
+  } else if (!M.hand) meetRight = null;
 }
 // Hands on a thing (star 2: a heavy rock carried with the brother): a level sets P.hold = { at: [two
 // world points], center, w } each frame, the wrists' places on its surface; each arm reaches the point on
@@ -3729,6 +3766,7 @@ function updatePlayFrame(dt, gameDt = dt) {
   // the friends who are there feel what happens and take part in it (js/crew.js, issue #174)
   const crewLevel = state === S.PLAYING ? levelOf(active) : null;
   Crew.update(gameDt, crewLevel && crewLevel.crew ? crewLevel.crew(P) : null, P, Drama.pauseWorld);
+  Mates.update(Drama.pauseWorld ? 0 : gameDt, P, Drama.locked, !!crewLevel);
   Dialogue.update(dt);                     // the bubbles of a talking scene in a level (issue #117)
   if (state === S.PLAYING) updateGateTrail(dt);
 }
