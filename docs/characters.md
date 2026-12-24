@@ -119,6 +119,18 @@ What this does not cover: on stars 2 and 4 some solids are up to 0.5 larger or 0
 
 ![Before, into the rock and stuck; after, round it](frames/body/walls.jpg)
 
+## The faces of the brother and the young villain (`features()` in `js/characters.js`, issue #172)
+
+They smiled through everything, because the brows and the mouth were part of the head. Now these are one mesh of their own (`features()`), and `drawFace` moves its vertices: the brows rise and tilt, the mouth bends and opens and slides along the skin. `FACES` in `js/characters.js` holds the feelings, with the names of the hero's faces. Where a face comes from, a later one over the ones before:
+
+1. a gesture (`FEELS`): waving and arms up are joy, cowering and flailing fear, a heavy rock strain;
+2. a cheer: joy; a start: surprise;
+3. the line he is saying: its `mood`, through the bubble (`Dialogue.speaker`, `Characters.speaker`). His mouth moves while the line is typed.
+
+The cost is one draw call for each of the two when he is on screen, and a write to the mesh only while the face changes (none at rest). Another friend built in code gets a face with a call to `features()` in his builder. The installed models (the big ape, the dinosaur, the mushroom friend) keep their own. Switch: `?fx=-face`, shared with the hero. Check: `node tools/friend-face-check.js`.
+
+![Rest, joy, worry, fear, surprise, think, focus, strain, anger](frames/body/friends-faces.jpg)
+
 ## Behaviour: noticing the hero
 
 Since 30.11.2026 (issue #29, stage 3) the characters notice the hero. `index.html` gives `Characters.look` the hero's head every frame, and each character with a head (`c.head`: the brother, the winged turtle, the mine monkey, the young villain, the big ape, the dinosaur, the swamp plant, and the head bones of the rigged models) turns it toward him when he is within 8 units (fully within 5; the big ape, twice as tall, from 1.6 times farther: `c.lookFar`): up to 0.9 rad to the side and 0.35 up or down, not over its shoulder, and back slowly when he leaves. The turn is added after the character's own head motion and taken back before it the next frame, so the two never fight. The character the player drives (`c.drive`) does not look at itself.

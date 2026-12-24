@@ -226,6 +226,90 @@ const Characters = (() => {
     p.build(g, { noShadow: true });
     return g;
   }
+  // ---------- faces that feel (issue #172) ----------
+  // The brows and the mouth in one mesh of their own (one draw call), moved vertex by vertex, and
+  // only while the face changes. A face is: raise (brows up), tilt (1 worried, the inner ends up;
+  // -1 angry), one (the right brow higher), bend (0 the smile he was built with, 1 turned down),
+  // open (the mouth), eye (how open the eyes are, 1 as built).
+  //   spec: { brow: [x, y], skin: { c, r } (the ball the mouth slides on), mouth: [x, y, half width],
+  //           lift [up, down], turn [worried, angry], drop (this face's sizes for raise, tilt and bend), brows(part, side), lips(part), hole(part) }
+  const FACES = {
+    rest:     { raise: 0, tilt: 0, one: 0, bend: 0, open: 0, eye: 1 },
+    joy:      { raise: 0.6, tilt: 0.15, one: 0, bend: -0.25, open: 0.55, eye: 0.92 },
+    worry:    { raise: 0.3, tilt: 1, one: 0, bend: 0.9, open: 0, eye: 1 },
+    fear:     { raise: 0.9, tilt: 1, one: 0, bend: 0.9, open: 0.6, eye: 1.18 },
+    surprise: { raise: 1, tilt: 0.25, one: 0, bend: 0.45, open: 0.9, eye: 1.2 },
+    think:    { raise: 0, tilt: 0.1, one: 1, bend: 0.6, open: 0, eye: 0.88 },
+    focus:    { raise: -0.35, tilt: -0.6, one: 0, bend: 0.4, open: 0, eye: 0.85 },
+    strain:   { raise: -0.5, tilt: -0.5, one: 0, bend: 0.8, open: 0.25, eye: 0.6 },
+    anger:    { raise: -0.5, tilt: -1, one: 0, bend: 0.9, open: 0.1, eye: 0.82 }
+  };
+  // what a gesture says about how he feels, when nobody names it
+  const FEELS = { wave: "joy", up: "joy", fist: "focus", shy: "worry", heave: "strain", flail: "fear", cower: "fear" };
+  const FKEYS = Object.keys(FACES.rest);
+  function features(c, head, eyeG, spec) {
+    const tmp = group(), ranges = [];
+    let n = 0;
+    const take = (tag, fn) => {
+      const p = part(); fn(p);
+      const m = p.build(tmp, { noShadow: true });
+      ranges.push({ tag, from: n, to: n += m.geometry.attributes.position.count, geo: m.geometry });
+    };
+    for (const s of [-1, 1]) take(s, p => spec.brows(p, s));
+    take("lips", spec.lips); take("hole", spec.hole);
+    const all = name => { const out = new Float32Array(n * 3); for (const r of ranges) out.set(r.geo.attributes[name].array, r.from * 3); return out; };
+    const geo = new THREE.BufferGeometry();
+    for (const name of ["position", "normal", "color"]) geo.setAttribute(name, new THREE.BufferAttribute(all(name), 3));
+    for (const r of ranges) r.geo.dispose();
+    geo.attributes.position.usage = THREE.DynamicDrawUsage;
+    geo.computeBoundingSphere(); geo.boundingSphere.radius *= 1.3;
+    const mesh = new THREE.Mesh(geo, mats().matte);
+    head.add(mesh);
+    c.face = { mesh, eyeG, spec, ranges, rest: all0(geo), now: Object.assign({}, FACES.rest), drawn: null, name: "rest", drawnN: 0 };
+    drawFace(c.face);
+  }
+  const all0 = geo => geo.attributes.position.array.slice();
+  function drawFace(F) {
+    const S = F.spec, w = F.now, A = F.mesh.geometry.attributes.position, V = A.array, R = F.rest;
+    const deep = (x, y) => { const a = (x - S.skin.c[0]) / S.skin.r[0], b = (y - S.skin.c[1]) / S.skin.r[1]; return S.skin.r[2] * Math.sqrt(Math.max(0.05, 1 - a * a - b * b)); };
+    for (const r of F.ranges) for (let i = r.from * 3; i < r.to * 3; i += 3) {
+      let x = R[i], y = R[i + 1], z = R[i + 2];
+      if (r.tag === -1 || r.tag === 1) {
+        const a = -r.tag * w.tilt * (w.tilt < 0 ? S.turn[1] : S.turn[0]), dx = x - r.tag * S.brow[0], dy = y - S.brow[1];
+        x = r.tag * S.brow[0] + dx * Math.cos(a) - dy * Math.sin(a);
+        y = S.brow[1] + dx * Math.sin(a) + dy * Math.cos(a) + (w.raise < 0 ? S.lift[1] : S.lift[0]) * w.raise + S.lift[0] * (r.tag === 1 ? w.one : -0.6 * w.one);
+      } else {
+        const x0 = x, y0 = y, u = (x - S.mouth[0]) / S.mouth[2];
+        if (r.tag === "hole") { y = S.mouth[1] + (y - S.mouth[1]) * (0.05 + w.open) - S.drop * 0.25 * w.open; x = S.mouth[0] + (x - S.mouth[0]) * (0.75 + 0.25 * w.open); z -= (1 - Math.min(1, w.open * 4)) * S.skin.r[2] * 0.25; }
+        else y -= S.drop * 0.55 * w.open;                        // the lower lip goes down with the jaw
+        y += w.bend * S.drop * (0.55 - u * u);
+        z += deep(x, y) - deep(x0, y0);                          // along the skin, not off it
+      }
+      V[i] = x; V[i + 1] = y; V[i + 2] = z;
+    }
+    A.needsUpdate = true;
+    F.drawn = Object.assign({}, w); F.drawnN++;
+  }
+  // whoever speaks in a bubble moves his mouth and shows what his line feels (js/dialogue.js)
+  let speaking = null;
+  function speaker(s) { speaking = s && s.obj ? s : null; }
+  function feel(c, dt) {
+    const F = c.face, want = F.want || (F.want = {});
+    Object.assign(want, FACES.rest); F.name = "rest";
+    const lay = (name, k) => { const f = FACES[name]; if (!f || k <= 0.01) return; if (k > 0.5) F.name = name; for (const q of FKEYS) want[q] += (f[q] - want[q]) * k; };
+    if (c.gest) for (const G of c.gest) if (FEELS[G.name]) lay(FEELS[G.name], G.k);
+    lay("joy", c.cheerE || 0);
+    let mine = false;
+    if (speaking) for (let p = c.root; p; p = p.parent) if (p === speaking.obj) { mine = true; break; }
+    if (mine && speaking.feel) lay(speaking.feel, 1);
+    if (c.startleT > 0 && !gestureK(c, "cower")) lay("surprise", c.startleE || 0);
+    if (mine && speaking.talking) want.open = Math.max(want.open * 0.6, 0.12) + 0.4 * Math.abs(Math.sin(time * 11 + 1.3 * Math.sin(time * 5.3)));
+    const k = Math.min(1, dt * 9), lips = mine && speaking.talking ? Math.min(1, dt * 26) : k;      // talking lips are quicker than a feeling
+    let moved = 0;
+    for (const q of FKEYS) { F.now[q] += (want[q] - F.now[q]) * (q === "open" ? lips : k); moved = Math.max(moved, Math.abs(F.now[q] - F.drawn[q])); }
+    F.eyeG.scale.y *= F.now.eye;                                  // over the blink, which sets it every frame
+    if (moved > 0.015) drawFace(F);
+  }
   // a little ring of spinning stars over a dazed head; hidden until the level shows it
   function dazedStars(parent, y, r) {
     const g = group(parent, 0, y, 0);
@@ -294,7 +378,7 @@ const Characters = (() => {
           const k = b.t / 0.14;
           b.g.scale.y = k < 1 ? Math.max(0.08, Math.abs(1 - 2 * k)) : 1;
           if (k >= 1) { b.t = -1; b.next = Math.random() < 0.2 ? 0.18 : 1.8 + Math.random() * 3.2; }
-        }
+        } else if (c.face) b.g.scale.y = 1;            // the face widens or narrows the eyes from here (feel)
       }
       if (c.breathe) {
         const s = Math.sin(time * 2.2 + c.seed);
@@ -314,6 +398,7 @@ const Characters = (() => {
       if (c.tick) c.tick(time, dt, c);
       if (c.head) lookAtHero(c, dt);
       if (c.head) gestureHead(c);
+      if (c.face && (typeof FX === "undefined" || FX.face)) feel(c, dt);      // tools/lineup.html has no tuning.js
       if (c.walk && c.walk.strike && c.drive && c.drive.cross) strike(c, c.drive.cross);
       if (c.hold) holdArms(c, c.hold);
       if (c.settle) c.settle();
@@ -844,11 +929,8 @@ const Characters = (() => {
       .dome((p, l) => Math.sin(Math.atan2(l.x, l.z) * 14) > 0.2 ? 0x2c6b3a : 0x347a44, { at: [0, 0.29, -0.01], size: [0.255, 0.24, 0.245], seg: [20, 6] })
       .torus((p, l) => Math.sin(Math.atan2(l.y, l.x) * 20) > 0 ? 0x8cc475 : 0x7ab866, { at: [0, 0.29, -0.01], rot: [Math.PI / 2 - 0.06, 0, 0], size: [0.25, 0.245, 0.25], tube: 0.2 })
       .ball(0xf2c94c, { at: [0, 0.55, -0.04], size: 0.075 })
-      .torus(0x6a2a20, { at: [0, 0.028, 0.214], rot: [-0.25, 0, Math.PI], size: 0.042, tube: 0.25, arc: Math.PI })
       .ball(0xf29a8a, { at: [-0.13, 0.075, 0.19], size: [0.045, 0.028, 0.02], rot: [0, -0.6, 0] })
       .ball(0xf29a8a, { at: [0.13, 0.075, 0.19], size: [0.045, 0.028, 0.02], rot: [0, 0.6, 0] })
-      .ball(hair, { at: [-0.09, 0.3, 0.205], size: [0.05, 0.014, 0.016], rot: [0, -0.3, 0.18] })
-      .ball(hair, { at: [0.09, 0.3, 0.205], size: [0.05, 0.014, 0.016], rot: [0, 0.3, -0.18] })
       .build(head);
     const eyeG = eyes(head, { y: 0.205, z: 0.185, gap: 0.085, rx: 0.052, ry: 0.066, rz: 0.04, iris: 0x4e8a3a, yaw: 0.3 });
     // arms: shoulder pivot (the level turns it: waving, pulling the lever) -> swing (the walk)
@@ -895,6 +977,11 @@ const Characters = (() => {
     c.friend = true;                   // cheers with the hero (cheer())
     c.head = head;                     // it turns to look at the hero (look())
     addBlink(c, eyeG);
+    // the brows sit in front of the top of his eyes: the beanie's brim covers everything over them
+    features(c, head, eyeG, { brow: [0.088, 0.264], skin: { c: [0, 0.17, 0], r: [0.24, 0.255, 0.23] }, mouth: [0, 0.014, 0.05], lift: [0.016, 0.016], turn: [0.42, 0.42], drop: 0.045,
+      brows: (p, s) => p.ball(hair, { at: [s * 0.088, 0.264, 0.243], size: [0.052, 0.0135, 0.016], rot: [0, s * 0.3, -s * 0.1], seg: [10, 6] }),
+      lips: p => p.torus(0x6a2a20, { at: [0, 0.028, 0.214], rot: [-0.25, 0, Math.PI], size: 0.042, tube: 0.25, arc: Math.PI }),
+      hole: p => p.ball(0x4a1418, { at: [0, 0.014, 0.206], size: [0.036, 0.03, 0.014], seg: [10, 6] }) });
     c.walk = { legs, arms: [own ? null : arms[0].sw, arms[1].sw], elbows: [own ? null : arms[0].el, arms[1].el],
       stride: 1.3, full: 4, amp: 0.65, bob: inner, bobBase: inner.position.y, bobAmt: 0.03 * k, lean: 0.13, dip: 0.09 * k,
       // the hero's cross (strike): his units to this body's, thigh and shin+boot, upper arm and
@@ -1294,10 +1381,6 @@ const Characters = (() => {
       .ball(belly, { at: [0, -0.08, 0.2], size: [0.2, 0.13, 0.16] })
       .ball(0x2a2050, { at: [-0.045, -0.01, 0.35], size: [0.018, 0.012, 0.012] })
       .ball(0x2a2050, { at: [0.045, -0.01, 0.35], size: [0.018, 0.012, 0.012] })
-      .torus(0x2a1a40, { at: [0.01, -0.09, 0.335], rot: [-0.25, 0, Math.PI + 0.12], size: [0.12, 0.075, 0.1], tube: 0.2, arc: Math.PI })
-      .ball(0x3a1a3a, { at: [0.01, -0.135, 0.33], rot: [0, 0, 0.12], size: [0.085, 0.035, 0.03] })
-      .cone(0xffffff, { at: [-0.04, -0.125, 0.355], rot: [Math.PI, 0, 0], size: [0.02, 0.045, 0.02] })
-      .cone(0xffffff, { at: [0.055, -0.12, 0.35], rot: [Math.PI, 0, 0], size: [0.022, 0.05, 0.022] })
       .cone(0xf3e6c8, { at: [0, 0.1, -0.27], rot: [-1.2, 0, 0], size: [0.045, 0.11, 0.045], sides: 6 })
       .cone(0xf3e6c8, { at: [0, -0.07, -0.28], rot: [-1.35, 0, 0], size: [0.04, 0.09, 0.04], sides: 6 })
       .cone(0xf3e6c8, { at: [-0.17, 0.26, -0.03], rot: [0.2, 0, 0.5], size: [0.05, 0.16, 0.05] })
@@ -1308,8 +1391,6 @@ const Characters = (() => {
       .cyl(0xd0601a, { at: [0.08, 0.34, -0.02], rot: [0, 0, -0.22], size: [0.025, 0.06, 0.025] })
       .ball(0xb87ad8, { at: [-0.2, -0.04, 0.2], size: [0.05, 0.03, 0.02], rot: [0, -0.7, 0] })
       .ball(0xb87ad8, { at: [0.2, -0.04, 0.2], size: [0.05, 0.03, 0.02], rot: [0, 0.7, 0] })
-      .ball(0x2a2050, { at: [-0.11, 0.2, 0.25], size: [0.08, 0.024, 0.024], rot: [0, -0.3, -0.5] })
-      .ball(0x2a2050, { at: [0.11, 0.2, 0.25], size: [0.08, 0.024, 0.024], rot: [0, 0.3, 0.5] })
       .build(head);
     const eyeG = eyes(head, { y: 0.08, z: 0.22, gap: 0.11, rx: 0.08, ry: 0.095, rz: 0.06, iris: 0xf2c230, yaw: 0.35, pupil: [0.26, 0.72] });
     const tail = group(inner, 0, 0.45, -0.26);
@@ -1333,6 +1414,14 @@ const Characters = (() => {
     const c = rig(g, inner);
     c.head = head;                     // it turns to look at the hero (look())
     addBlink(c, eyeG);
+    // built scowling and grinning: rest is that face, and the worried brows turn right over
+    features(c, head, eyeG, { brow: [0.11, 0.2], skin: { c: [0, -0.08, 0.2], r: [0.2, 0.13, 0.16] }, mouth: [0.01, -0.115, 0.13], lift: [0.012, 0.045], turn: [0.95, 0.22], drop: 0.085,
+      brows: (p, s) => p.ball(0x2a2050, { at: [s * 0.11, 0.2, 0.25], size: [0.08, 0.024, 0.024], rot: [0, s * 0.3, s * 0.5], seg: [10, 6] }),
+      lips: p => p.torus(0x2a1a40, { at: [0.01, -0.09, 0.335], rot: [-0.25, 0, Math.PI + 0.12], size: [0.12, 0.075, 0.1], tube: 0.2, arc: Math.PI })
+        .ball(0x3a1a3a, { at: [0.01, -0.135, 0.33], rot: [0, 0, 0.12], size: [0.085, 0.035, 0.03] })
+        .cone(0xffffff, { at: [-0.04, -0.125, 0.355], rot: [Math.PI, 0, 0], size: [0.02, 0.045, 0.02] })
+        .cone(0xffffff, { at: [0.055, -0.12, 0.35], rot: [Math.PI, 0, 0], size: [0.022, 0.05, 0.022] }),
+      hole: p => p.ball(0x3a1a3a, { at: [0.01, -0.125, 0.326], size: [0.09, 0.06, 0.03], seg: [10, 6] }) });
     c.breathe = inner; c.breatheAmt = 0.02;
     c.walk = { legs, arms: [armL.sw, null], stride: 0.7, full: 3, amp: 0.6, bob: inner, bobBase: 0, bobAmt: 0.04 };
     const _h = new V3();
@@ -1676,7 +1765,8 @@ const Characters = (() => {
   }
 
   return {
-    update, drive, part, eyes, attach, mount, look, cheer, startle, tongue, tongueReach, gesture, hold,
+    update, speaker, FACES, faceOf: obj => { for (const c of live) if (c.face) for (let p = c.root; p; p = p.parent) if (p === obj) return c.face; return null; },
+    drive, part, eyes, attach, mount, look, cheer, startle, tongue, tongueReach, gesture, hold,
     gestures: Object.keys(GESTURES).concat("cower"),
     brother, mushroomWalker, wingedTurtle, basaltBeetle, mineMonkey, youngVillain, inkSquid, bigApe, dinosaur, mushroomFriend, swampSnapper,
     get count() { return live.length; },

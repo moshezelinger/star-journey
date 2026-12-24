@@ -172,7 +172,7 @@ const Dialogue = (() => {
     const typed = el("span", "typed", box), rest = el("span", "rest", box);
     rest.textContent = text;                      // the whole line takes its place from the start, so the bubble does not grow while typing
     cur = { who, v, text, obj, box, typed, rest, i: 0, shown: 0, wait: 0.12, hold: 0, done: false, n: 0, keep: !!o.keep, quiet: !!o.quiet,
-      mood: /\?\W*$/.test(text) ? "?" : /!\W*$/.test(text) ? "!" : ".", w: 0, h: 0, x: null, y: null };
+      feel: o.feel || null, mood: /\?\W*$/.test(text) ? "?" : /!\W*$/.test(text) ? "!" : ".", w: 0, h: 0, x: null, y: null };
     requestAnimationFrame(() => box.classList.add("on"));
   }
   function drop(c) {
@@ -263,6 +263,8 @@ const Dialogue = (() => {
     get done() { return !!cur && cur.done; },
     // the speaker while his line is being typed (null once it is typed in full): Bowser's jaw moves with it
     get talking() { return cur && !cur.done ? cur.who : null; },
+    // the same for the friends built in code (Characters.speaker): who, what his line feels, is he still talking
+    get speaker() { return cur && cur.obj ? { obj: cur.obj, feel: cur.feel, talking: !cur.done } : null; },
     debug: {
       get blips() { return blips; },
       get line() { return cur ? { who: cur.who, name: cur.v.name, text: cur.text, shown: cur.text.slice(0, cur.i), done: cur.done } : null; },
