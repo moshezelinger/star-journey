@@ -225,6 +225,10 @@ const H = require("./harness");
       return { hR: W("HandR_028"), hL: W("HandL_020"), head: W("Head_011"), sR: W("ArmR_026"), lay: +playerRig.rotation.x.toFixed(2),
         knee: +(b.KneeL_04.rotation.z - player.userData.restRot.KneeL_04.z).toFixed(2) }; };
     window.goToMenu(); __dbg.goTo(0);
+    // where a hand is beside his head, whichever way the head points: in the hero's frame as he stands
+    player.updateMatrixWorld(true);
+    const upright = new THREE.Matrix4().copy(player.matrixWorld).invert().multiply(player.userData.bones.Head_011.matrixWorld);
+    const byHead = n => { const b = player.userData.bones; return b[n].getWorldPosition(new THREE.Vector3()).applyMatrix4(new THREE.Matrix4().copy(b.Head_011.matrixWorld).invert()).applyMatrix4(upright).toArray().map(x => +x.toFixed(2)); };
     P.painted = false;
     P.pos.copy(active.center).addScaledVector(active.exitDir, active.radius + 1);
     startTransition(1);
@@ -252,7 +256,7 @@ const H = require("./harness");
       updateTransition(step);
       if (!transition) break;
       if (ta.ambush && ta.ambush.hitT !== undefined && ta.t - ta.ambush.hitT >= 0.4) {
-        out.flinch = Object.assign(bones(), { gesture: P.gesture.filter(g => g.k > 0.05).map(g => g.name + ":" + g.k.toFixed(2)) });
+        out.flinch = Object.assign(bones(), { R: byHead("HandR_028"), L: byHead("HandL_020"), gesture: P.gesture.filter(g => g.k > 0.05).map(g => g.name + ":" + g.k.toFixed(2)) });
         break;
       }
     }
@@ -264,7 +268,7 @@ const H = require("./harness");
   c.ok("near the next star his feet come down and his arms go out (upright, knees bent)", near && near.lay < 0.25 && near.knee > 0.4 && Math.abs(near.hR[0] - near.hL[0]) > 0.6, near);
   c.ok("his pose changes along the flight (not frozen)", launch && mid && near && launch.hR.join() !== mid.hR.join() && mid.hR.join() !== near.hR.join(), { launch: launch && launch.hR, mid: mid && mid.hR, near: near && near.hR });
   c.ok("after the landing he stands and walks as usual (no gesture, upright)", after.state === "PLAYING" && !after.gesture && Math.abs(after.lay) < 0.05, after);
-  c.ok("in the young villain's ambush he flinches when the paint hits (hands before his face)", flinch && flinch.gesture.some(g => g.startsWith("cower")) && flinch.hR[1] > flinch.sR[1] - 0.15 && flinch.hR[2] > flinch.sR[2], flinch);
+  c.ok("in the young villain's ambush he flinches when the paint hits (hands before his face)", flinch && flinch.gesture.some(g => g.startsWith("cower")) && [flinch.R, flinch.L].every(h => h[2] > 0.15 && h[1] > 0.85 && h[1] < 1.35 && Math.abs(h[0]) < 0.42), flinch);
 
   c.ok("no page errors", h.errors.length === 0, h.errors);
   const failed = c.report();

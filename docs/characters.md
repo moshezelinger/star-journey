@@ -68,6 +68,22 @@ Measured walking at full speed: shoulder joints 0.20 → 0.341 apart, the hand's
 
 ![The hero walking, before (top, on main) and after (bottom): from the side, the front and three quarters](frames/hero-walk-before-after.jpg)
 
+## The hero's hands respect his body (`js/hero-body.js`, issue #172)
+
+Moshe (24.12.2026): when Mario is afraid or worried his hand sometimes goes into his head, which makes no physical sense. A gesture was a direction for the upper arm and a bend for the elbow, and nothing in the code knew where his head was: in fear both gloves went 0.144 into his face (he is 1.55 tall), thinking 0.130, looking far 0.118.
+
+- **A shape for the head and the torso.** Once, when the model loads, `HeroBody.init` measures from the model's own triangles how far the drawn surface is from the middle of the head and of the torso, in 24 x 48 directions. Each table moves with its bone, so it is right in every pose. No meshes, no cost to draw.
+- **`HeroBody.guard()`** runs after every gesture: sample points on the forearm, the palm and the fingers are looked up in the tables, and an arm that ended inside comes out along one way (from the middle through the wrist, leaning to its own side and to the front), the shoulder and the elbow solved again. Where the short arm cannot go farther, the hand turns its fingers away.
+- **`HeroBody.touch(side, T, k)`** lays a palm or the fingertips on a place on his head or belly (`T.at`, a direction from the middle). On the way there the wrist goes round the head, not through it. In `HERO_GESTURES` a gesture asks for it with `touch: { R, L }`.
+- **The gestures that use it**: `worry` (new: both palms on his cheeks), `cower` (open hands before his face, palms out), `think` (a hand at the chin, the other on the belly), `shade` (the fingers at the brim). `fist`, `up` and `lift` spread round the cap. `nod` turns the head, `shrug` lifts the collarbones, and `squat` sinks the hips while both shoes stay where they stand (before, the same angle on both hips sent one leg forward and the other back).
+- Walking, jumping, the punches and climbing are as they were: the guard runs only when there is a gesture.
+
+`node tools/body-check.js` measures the drawn triangles (`tools/body-measure.js`), not the tables: every gesture over time, 196 blends of two gestures, the touches, the jumps between frames and the shoes in a squat. After: the deepest glove in the head is 0.006 in a gesture and 0.013 in a blend.
+
+![Every gesture before: the gloves inside the cheeks, the mouth and the neck](frames/body/gestures-before.jpg)
+
+![After: hands on the cheeks, at the chin and at the brim, and nothing inside](frames/body/gestures-after.jpg)
+
 ## Behaviour: noticing the hero
 
 Since 30.11.2026 (issue #29, stage 3) the characters notice the hero. `index.html` gives `Characters.look` the hero's head every frame, and each character with a head (`c.head`: the brother, the winged turtle, the mine monkey, the young villain, the big ape, the dinosaur, the swamp plant, and the head bones of the rigged models) turns it toward him when he is within 8 units (fully within 5; the big ape, twice as tall, from 1.6 times farther: `c.lookFar`): up to 0.9 rad to the side and 0.35 up or down, not over its shoulder, and back slowly when he leaves. The turn is added after the character's own head motion and taken back before it the next frame, so the two never fight. The character the player drives (`c.drive`) does not look at itself.
