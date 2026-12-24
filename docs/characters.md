@@ -84,6 +84,21 @@ Moshe (24.12.2026): when Mario is afraid or worried his hand sometimes goes into
 
 ![After: hands on the cheeks, at the chin and at the brim, and nothing inside](frames/body/gestures-after.jpg)
 
+## The hero's face (`js/hero-face.js`, issue #172)
+
+The model has no face to move: eyes, brows and mouth are painted on one 128 x 128 texture, so he smiled in fear too. When the model loads, that texture is taken apart once: the skin without them (the holes filled from the skin around), and the eyes and brows as pieces cut from the original. A face is a few numbers (`FACES`: the brows up, down and slanted, the lids, the eye's size, the mouth from a smile to its opposite, open or with clenched teeth), painted back on a 256 x 256 canvas that takes the texture's place. The moustache lifts and droops by its two bones, and the cap tips back off raised brows.
+
+- **Faces**: joy, fear, worry, surprise, think, focus, strain, anger, pain. At rest it is the model's own face (mean difference 0.84 in 255).
+- **What brings them** (`heroFeelings` in `index.html`): each gesture its own (`HERO_FACES`); in play a blow, a jump, a long fall, a climb, a charge, a hit. A line in a talk can say another one, whoever speaks: `mood: "worry"` in `ctx.talk`'s lines, and `MOODS` in `js/story.js` on the scene's clock. "The way to the mountain is blocked" is said with open arms, and those alone would have made him laugh.
+- His mouth moves while his line is said (`Dialogue.talking`), and he blinks every few seconds.
+- **Cost**: no draw call, no triangle. The canvas is painted only when the face changes and the camera can see it, so in play, with the camera behind him, never. Switch: `?fx=-face`.
+
+`node tools/face-check.js`: rest against the original, every face against rest and against every other on the drawn hero, the gestures' faces, the easing, talking, blinking, painting only when needed, play, and the cost.
+
+![His faces: rest, joy, fear, worry, surprise, thinking, focus, strain, anger, pain](frames/body/faces.jpg)
+
+![In the game, the landing on Wind Gardens: "Luigi? Where are you?", looking for the light, "I'm coming, bro!"](frames/body/faces-landing.jpg)
+
 ## Behaviour: noticing the hero
 
 Since 30.11.2026 (issue #29, stage 3) the characters notice the hero. `index.html` gives `Characters.look` the hero's head every frame, and each character with a head (`c.head`: the brother, the winged turtle, the mine monkey, the young villain, the big ape, the dinosaur, the swamp plant, and the head bones of the rigged models) turns it toward him when he is within 8 units (fully within 5; the big ape, twice as tall, from 1.6 times farther: `c.lookFar`): up to 0.9 rad to the side and 0.35 up or down, not over its shoulder, and back slowly when he leaves. The turn is added after the character's own head motion and taken back before it the next frame, so the two never fight. The character the player drives (`c.drive`) does not look at itself.

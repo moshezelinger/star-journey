@@ -348,6 +348,7 @@ body.story-scene #storyCueCard { padding-left: 160px; padding-right: 160px; }   
 <script src="js/drama.js"></script>
 <script src="js/hero-reaction.js"></script>
 <script src="js/hero-body.js"></script>
+<script src="js/hero-face.js"></script>
 <script src="js/slowmo.js"></script>
 <script>
 "use strict";
@@ -1001,6 +1002,10 @@ player.userData.restRot = {};
       Object.keys(bones).forEach((k) => { player.userData.restRot[k] = bones[k].rotation.clone(); });
       // the shape of his head and torso, for hands that touch them and never go in (js/hero-body.js)
       HeroBody.init({ bones, frame: player, solveLimb });
+      // his face, painted by what he feels (js/hero-face.js)
+      let faceMesh = null;
+      playerRig.traverse(o => { if (o.isSkinnedMesh && o.material.name === "M_Mario_Eye") faceMesh = o; });
+      HeroFace.init({ mesh: faceMesh, bones, rest: player.userData.restRot, head: bones.Head_011, frame: player, camera });
       player.userData.ready = true;
     },
     undefined,
@@ -1880,7 +1885,7 @@ function injuryScene(kind, fatal, finish) {
     text: fatal ? "קדימה, לקום!" : "קדימה, קום!", color: kind === "water" ? "blue" : "warm",
     score: fatal ? (repeat ? "fallShort" : "fall") : "none", duration,
     pauseWorld: true, frame: fatal ? frame : null,
-    start() { HeroReaction.begin(kind, fatal); }, progress: k => HeroReaction.pose(k), finish: done })) done();
+    start() { HeroReaction.begin(kind, fatal); HeroFace.update(0, [["pain", 1]]); }, progress: k => HeroReaction.pose(k), finish: done })) done();
 }
 function hurtWind(away, kind = "impact") {
   if (P.invuln > 0 || state !== S.PLAYING || Drama.locked) return;
@@ -1967,7 +1972,7 @@ function playScene(id, options) {
 // A tap, Space or Enter is Next; Escape or Skip scene skips them all. The world waits (pauseWorld),
 // but the characters breathe and gesture: act(i, t, dt) runs every frame with the line i and the
 // seconds t since it began, and sets gestures (Characters.gesture, ctx.heroGesture, Bowser's own).
-// lines: [{ who, text, obj() }] (obj: the object the bubble rides on; none or hidden: a voice
+// lines: [{ who, text, obj(), mood }] (mood: the hero's face while it is said, one of HeroFace.FACES; obj: the object the bubble rides on; none or hidden: a voice
 // from out of sight, the bubble at the top with no tail); frame(i, t) gives the camera.
 let talkGesture = null, talking = false;
 function talkScene(id, o) {
@@ -1981,6 +1986,7 @@ function talkScene(id, o) {
     if (sound) voice.say(L.who, L.text, clock);
     ui.storyNext.classList.remove("on");
     if (L.start) L.start();
+    P.mood = L.mood ? [L.mood, 1] : null;                              // the hero's face while this line is said, whoever says it
   };
   const next = () => {
     if (ended) return;
@@ -2007,7 +2013,7 @@ function talkScene(id, o) {
     next,
     complete: () => ended,
     finish() {
-      voice.stop(); Dialogue.clear(); talkGesture = null; talking = false;
+      voice.stop(); Dialogue.clear(); talkGesture = null; P.mood = null; talking = false;
       ui.storyNext.classList.remove("on");
       if (o.finish) o.finish();
     },
@@ -2030,6 +2036,7 @@ function celebrateAbility(name, color, sparkColor) {
       approach = projectTangent(camera.position.clone().sub(P.pos), P.up);
       if (approach.lengthSq() < .5) approach.copy(camDir).negate();
       Particles.spawn(P.pos.clone().addScaledVector(P.up, 1), sparkColor, 30, 4);
+      HeroFace.update(0, [["joy", 1]]);
     },
     frame(k) {
       const look = P.pos.clone().addScaledVector(P.up, 1.2);
@@ -2121,7 +2128,7 @@ function clearStory() {
   SlowMo.clear();
   gateTrail = null;
   Drama.clear();
-  Dialogue.clear(); talkGesture = null; talking = false; ui.storyNext.classList.remove("on");
+  Dialogue.clear(); talkGesture = null; P.mood = null; talking = false; ui.storyNext.classList.remove("on");
   clearSceneInput();
   for (const p of planets) if (p.gate) {
     p.gate.ring.scale.setScalar(1);
@@ -2872,8 +2879,32 @@ function poseHero(dt, up, climb) {
       for (const G of Array.isArray(P.gesture) ? P.gesture : [P.gesture]) if (G.k > 0 && HERO_GESTURES[G.name]) heroGesture(b, rest, G);
       HeroBody.guard();                 // whatever the gestures add up to, no hand inside the head or the body
     }
+    HeroFace.update(dt, heroFeelings(up, climb), Dialogue.talking === "hero");
     if (P.hold) { holdHands(b, P.hold); P.hold = null; }
   }
+}
+// What he feels now, for his face (js/hero-face.js): a list of [face, how much], a later one over the
+// ones before. A gesture brings its own (HERO_GESTURES' face); in play it comes from what happens to him.
+// P.mood = [face, how much] is for a level or a scene that wants another one, over them all.
+const _feelings = [];
+function heroFeelings(up, climb) {
+  _feelings.length = 0;
+  if (climb) _feelings.push(["focus", 0.8]);
+  if (P.hold) _feelings.push(["strain", 0.7]);
+  if (!P.grounded && !climb && !P.gesture && !P.cine) {
+    const v = P.vel.dot(up);
+    if (v > 0) _feelings.push(["joy", 0.55 * clamp(v / 9, 0, 1)]);                 // up in a jump
+    else _feelings.push(["fear", clamp((-v - 13) / 6, 0, 1)]);                     // a long fall: faster than any jump comes down
+  }
+  if (P.charge > 0) _feelings.push(["strain", clamp(P.charge / TUNE.power.charge, 0, 1)]);
+  if (P.punchT > 0) _feelings.push(["anger", 0.9]);
+  if (P.invuln > 0) _feelings.push(["pain", clamp((P.invuln - 0.9) / 0.4, 0, 1)]);   // just hit
+  if (P.gesture) for (const G of Array.isArray(P.gesture) ? P.gesture : [P.gesture]) {
+    const F = HERO_GESTURES[G.name] && HERO_FACES[G.name];
+    if (F && G.k > 0) _feelings.push([F[0], F[1] * clamp(G.k, 0, 1)]);
+  }
+  if (P.mood) _feelings.push(P.mood);
+  return _feelings;
 }
 // Hands on a thing (star 2: a heavy rock carried with the brother): a level sets P.hold = { at: [two
 // world points], center, w } each frame, the wrists' places on its surface; each arm reaches the point on
@@ -2930,6 +2961,12 @@ const HERO_GESTURES = {
     fistR: 0.45, fistL: 0.25, nod: [0.05 + 0.03 * Math.sin(t * 2.2), 0.06, 0.12] }),
   // looking far: the fingers at the brim of his cap, like a visor
   shade: () => ({ touch: { R: { at: [-0.72, 0.3, 0.75], fingers: [0.5, 0.85, 0.3], flat: 0, tips: true, pole: [-1, -0.45, 0] } }, shrugR: 0.5, L: [0.3, -0.95, 0.05], eL: 0.3, nod: [-0.05, 0.05, 0] })
+};
+// the face that goes with each gesture
+const HERO_FACES = {
+  wave: ["joy", 0.8], fist: ["joy", 0.9], up: ["joy", 1], wide: ["joy", 0.7], fly: ["joy", 0.5],
+  brace: ["focus", 1], lift: ["strain", 1], heave: ["strain", 1],
+  cower: ["fear", 1], worry: ["worry", 1], think: ["think", 1], shade: ["focus", 0.9]
 };
 const _gDir = new THREE.Vector3(), _gQ = new THREE.Quaternion();
 function aimHeroArm(A, E, dir, w) {

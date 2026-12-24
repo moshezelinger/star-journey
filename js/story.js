@@ -892,6 +892,26 @@ const Story = (() => {
     o.getWorldPosition(_fp); obj.worldToLocal(_fp);
     return clamp(Math.atan2(_fp.x, _fp.z), -1.2, 1.2);
   }
+  // what the hero's face shows between his gestures (js/hero-face.js), on the same clock:
+  // [from, to, face]; the last one that holds wins
+  const MOODS = {
+    intro: [
+      [10.5, 14.8, "joy"],
+      [17.0, 20.3, "surprise"],                    // the young villain has landed
+      [20.3, 24.7, "anger"],                       // "What a boring star!"
+      [24.7, 37.6, "fear"],                        // the whirl of paint; his friends torn away one by one
+      [37.6, 43.2, "worry"]                        // "Light the lantern! I'll find you!"
+    ],
+    ending: [
+      [9.3,  12.5, "joy"],
+      [21.5, 24.4, "joy"]
+    ]
+  };
+  function moodAt(real) {
+    let m = null;
+    for (const [from, to, face] of MOODS[run.kind] || []) if (real >= from && real < to) m = face;
+    return m ? [m, 1] : null;
+  }
   function bodyOf(who, layers) {
     const b = { y: 0, rx: 0, rz: 0, ry: 0 }, tt = run.clock, amp = who === "toad" ? BODY_TOAD : null;
     for (const [name, k, face] of layers) {
@@ -908,6 +928,7 @@ const Story = (() => {
   function gestures() {
     const p = run.plan = plan();
     env.P.gesture = p.hero.filter(([n]) => n !== "hop").map(([name, k]) => ({ name, k }));
+    env.P.mood = moodAt(run.real);
     run.heroBody = bodyOf("hero", p.hero);
     for (const w of WHO) {
       if (w === "hero") continue;
@@ -917,7 +938,7 @@ const Story = (() => {
     }
   }
   function clearGestures() {
-    if (env.P) env.P.gesture = null;
+    if (env.P) env.P.gesture = env.P.mood = null;
     if (run) run.heroBody = null;
     for (const w in bodies) { bodies[w].position.set(0, 0, 0); bodies[w].rotation.set(0, 0, 0); Characters.gesture(cast[w], null); }
   }

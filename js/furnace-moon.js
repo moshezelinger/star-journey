@@ -1138,7 +1138,7 @@ const FurnaceMoon = (() => {
     };
     const played = ctx.talk(id, {
       score: o.score, heading: o.heading, text: o.text, color: o.color, flash: o.flash, start: o.start,
-      lines: o.lines.map(L => ({ who: L.who, text: L.text, start: L.start, obj: L.voice ? null : () => speakerOf(L.who, ctx) })),
+      lines: o.lines.map(L => ({ who: L.who, text: L.text, mood: L.mood, start: L.start, obj: L.voice ? null : () => speakerOf(L.who, ctx) })),
       act(i, t, dt) {
         const L = o.lines[i], k = smooth(0, 0.35, t);
         if (L !== cur) { last = cur || {}; cur = L; }
@@ -1282,10 +1282,10 @@ const FurnaceMoon = (() => {
             score: "danger", heading: "ירח הכבשן", text: "באוזר ג׳וניור", color: "violet",
             start() { faceHero(ctx, jrHead()); },
             lines: [
-              { who: "jr", text: "עברת?! הגשרים שלי היו יצירות אמנות!", jr: "fist" },
-              { who: "hero", text: "שכחת לצייר להם רצפה! איפה החברים?", hero: "point" },
+              { who: "jr", mood: "focus", text: "עברת?! הגשרים שלי היו יצירות אמנות!", jr: "fist" },
+              { who: "hero", mood: "anger", text: "שכחת לצייר להם רצפה! איפה החברים?", hero: "point" },
               { who: "bowser", voice: true, text: "ג׳וניור! פחות דיבורים, יותר צבע!", jr: "up" },
-              { who: "jr", text: "אבא מסתכל! הפעם זה יהיה מושלם!", jr: "wave" }
+              { who: "jr", mood: "focus", text: "אבא מסתכל! הפעם זה יהיה מושלם!", jr: "wave" }
             ],
             frame(i, t) {
               if (i === 1) return faceShot(heroHead(ctx), jrHead(), 4.2, 0.9, 1.4);
@@ -1417,9 +1417,9 @@ const FurnaceMoon = (() => {
           score: "boss", heading: "באוזר", text: "אבא של באוזר ג׳וניור", color: "warm",
           start() { faceHero(ctx, bowserHead()); },
           lines: [
-            { who: "bowser", text: "מי הבריון שהרגיז את הילד שלי?!", bowser: "point", friends: "cower" },
-            { who: "hero", text: "בריון? הבן שלך פיזר את החברים שלי!", hero: "fist", bowser: "talk" },
-            { who: "bowser", text: "חברים? אני אוהב חברים. בכלובים! מו־הא־הא!", bowser: "laugh", friends: "cower" }
+            { who: "bowser", mood: "surprise", text: "מי הבריון שהרגיז את הילד שלי?!", bowser: "point", friends: "cower" },
+            { who: "hero", mood: "anger", text: "בריון? הבן שלך פיזר את החברים שלי!", hero: "fist", bowser: "talk" },
+            { who: "bowser", mood: "anger", text: "חברים? אני אוהב חברים. בכלובים! מו־הא־הא!", bowser: "laugh", friends: "cower" }
           ],
           frame(i, t) {
             const chest = bowserHead().addScaledVector(dirAt(Bw.s, Bw.l), -0.8);
@@ -2056,8 +2056,8 @@ const FurnaceMoon = (() => {
       score: "boss", heading: "הסיבוב האחרון", text: "טבעת האש סוגרת עליכם", color: "warm",
       start() { Characters.startle(); faceHero(ctx, bowserHead()); },
       lines: [
-        { who: "bowser", text: "מספיק! בגללך הבן שלי בוכה!", bowser: "up" },
-        { who: "hero", text: "ובגללו כמעט שכחתי את אחי. עכשיו תורך!", hero: "fist", bowser: "fist" }
+        { who: "bowser", mood: "focus", text: "מספיק! בגללך הבן שלי בוכה!", bowser: "up" },
+        { who: "hero", mood: "anger", text: "ובגללו כמעט שכחתי את אחי. עכשיו תורך!", hero: "fist", bowser: "fist" }
       ],
       frame(i, t) {
         if (i === 1) return clearShot([[4.5, 0.8, -1.4], [4.5, 0.8, 1.4], [5, 2.2, -2.5], [4, 4, 0]].map(([b, hh, sd]) => faceShot(heroHead(ctx), bowserHead(), b, hh, sd)));
@@ -2378,8 +2378,8 @@ const FurnaceMoon = (() => {
       score: "tension", heading: "שפת המצוק מתפוררת", text: "הושיטו לו יד", color: "warm",
       start() { faceHero(ctx, worldPos(E.s, E.l, edgeH)); },
       lines: [
-        { who: "jr", text: "אבא?! אבאאא!", jr: "flail" },
-        { who: "jr", text: "הצילו! אני מחליק!", jr: "flail" }
+        { who: "jr", mood: "surprise", text: "אבא?! אבאאא!", jr: "flail" },
+        { who: "jr", mood: "worry", text: "הצילו! אני מחליק!", jr: "flail" }
       ],
       frame(i, t) {
         const pos = i === 0 ? worldPos(E.s - 5 + 0.2 * t, E.l + 4, edgeH + 2.8) : worldPos(E.s + 2.4, E.l + 3.6, edgeH + 5);
@@ -2462,7 +2462,7 @@ const FurnaceMoon = (() => {
     talk(ctx, "bowser-small", {
       score: null, heading: "התהום", text: "באוזר?", color: "warm",
       lines: [
-        { who: "bowserSmall", text: "מה… מה קרה? למה הכול פה כל כך גדול?", bowser: "talk" },
+        { who: "bowserSmall", mood: "surprise", text: "מה… מה קרה? למה הכול פה כל כך גדול?", bowser: "talk" },
         { who: "bowserSmall", text: "אני המלך באוזר! גוואה… גווא… אפצ׳י!", bowser: "up" }
       ],
       act(i, t, dt) {
@@ -2632,12 +2632,12 @@ const FurnaceMoon = (() => {
         // issue #149: his father hangs small in his own cage over the chasm, and the three of them talk
         lines: [
           { who: "bowserSmall", text: "ג׳וניור! אל תדאג, הכול בשליטה! זה… זה הכלוב שלי. אני בניתי אותו!", bowser: "fist", jr: "shy", jrFace: "cage" },
-          { who: "jr", text: "אבא, אמרת לי שמריו הוא האויב. אז למה הוא חזר בשבילי?", jr: "shy", jrFace: "cage" },
+          { who: "jr", mood: "think", text: "אבא, אמרת לי שמריו הוא האויב. אז למה הוא חזר בשבילי?", jr: "shy", jrFace: "cage" },
           { who: "bowserSmall", text: "כי… כי הוא… אממ…", bowser: "down", jrFace: "cage" },
           { who: "bowserSmall", text: "תגיד לו תודה, ג׳וניור.", bowser: "down", jrFace: "cage" },
-          { who: "jr", text: "תודה, מריו. ומה יהיה עם אבא שלי?", jr: "shy", jrFace: "hero" },
-          { who: "hero", text: "זה תלוי בו.", jrFace: "hero" },
-          { who: "bowserSmall", text: "תלוי בי?! אני תלוי פה בשרשרת!", bowser: "fist", jrFace: "cage" },
+          { who: "jr", mood: "joy", text: "תודה, מריו. ומה יהיה עם אבא שלי?", jr: "shy", jrFace: "hero" },
+          { who: "hero", mood: "focus", text: "זה תלוי בו.", jrFace: "hero" },
+          { who: "bowserSmall", mood: "joy", text: "תלוי בי?! אני תלוי פה בשרשרת!", bowser: "fist", jrFace: "cage" },
           { who: "jr", text: "אבא, איך תצא מהכלוב?", jr: "shy", jrFace: "cage" },
           { who: "bowserSmall", text: "השומרים שלי במצודה. אקרא להם שיבואו לפתוח לי!", bowser: "talk", jrFace: "cage" },
           { who: "jr", text: "ואתה מבטיח שלא תרדוף אחרי מריו והחברים שלו?", jr: "talk", jrFace: "cage" },

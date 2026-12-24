@@ -1935,7 +1935,7 @@ const WindGardens = (() => {
     const played = ctx.talk(id, {
       heading: o.heading, text: o.text, color: "blue",
       start: o.start,
-      lines: o.lines.map(L => ({ who: L.who, text: L.text, obj: () => L.who === "hero" ? ctx.hero : luigi.g })),
+      lines: o.lines.map(L => ({ who: L.who, text: L.text, mood: L.mood, obj: () => L.who === "hero" ? ctx.hero : luigi.g })),
       act(i, t, dt) {
         const L = o.lines[i], k = smooth(0, 0.35, t);
         if (L !== cur) { last = cur || {}; cur = L; }
@@ -1977,9 +1977,9 @@ const WindGardens = (() => {
       heading: "גני הרוח", text: "איפה לואיג׳י?",
       start() { faceHeroToward(P, lampPos()); },
       lines: [
-        { who: "hero", hero: "think", shot: "face", text: "לואיג׳י? איפה אתה? היית ממש לידי!" },
+        { who: "hero", hero: "worry", shot: "face", text: "לואיג׳י? איפה אתה? היית ממש לידי!" },
         { who: "hero", hero: "shade", shot: "around", text: "הוא מפחד מהחושך... בטח הדליק את העששית!" },
-        { who: "hero", hero: "point", shot: "lamp", text: "הנה האור! ארוך, קצר, קצר... זה הסימן שלנו!" },
+        { who: "hero", hero: "point", mood: "joy", shot: "lamp", text: "הנה האור! ארוך, קצר, קצר... זה הסימן שלנו!" },
         { who: "hero", hero: "think", shot: "mill", text: "הוא על תחנת הרוח! אולי הוא טיפס לחפש אותי ונתקע שם?" },
         { who: "hero", hero: "fist", shot: "face", text: "אני בא, אחי!" }
       ],
