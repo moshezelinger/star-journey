@@ -115,7 +115,7 @@ A level's `query()` answers for one point, his axis, so he went into every wall 
 
 `node tools/wall-check.js`: 16 walls on every star, found by a seeded search: how near they come, how far a diagonal run slides (3.1 in half a second on star 1, 0.08 before), and that he can always walk away. The "blocks the way" lines in `furnace-check.js` and `swamp-check.js` now measure the nearest he comes to the rock or the tree on the whole way: he goes round it, so the place where he ends proves nothing.
 
-What this does not cover: on stars 2 and 4 some solids are up to 0.5 larger or 0.2 smaller than what is drawn, and there he still stops a little before or inside the picture.
+What this does not cover: on stars 2 and 4 some solids do not match what is drawn (in a sample of 14 walls on each, up to about 0.6 too large or 0.3 too small), and there he still stops a little before or inside the picture.
 
 ![Before, into the rock and stuck; after, round it](frames/body/walls.jpg)
 
