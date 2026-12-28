@@ -38,16 +38,22 @@ const Models = (() => {
       rig: {
         friend: true,                // cheers with the hero (Characters.cheer)
         islands: 0.85,               // preserve original rigid texture islands (fists, feet, tie)
-        elbowSplit: true,            // split only vertices already belonging to an arm
+        // joints along a limb, split only among the vertices that already belong to it: [from, to, the
+        // height of the joint, half the soft band]. A fist and a foot are one piece past their joint
+        split: [["armL", "elbowL", 1.05, 0.28], ["armR", "elbowR", 1.05, 0.28], ["elbowL", "wristL", 0.6, 0.1], ["elbowR", "wristR", 0.6, 0.1],
+          ["hipL", "footL", 0.4, 0.05], ["hipR", "footR", 0.4, 0.05]],
         blend: 0.15,                 // a wide soft joint at the hips and shoulders
         bones: {
           body: { at: [0, 1.15, -0.8] },
           head: { parent: "body", at: [0, 2.25, 0.15] },
           armL: { parent: "body", at: [-0.85, 1.9, -0.05] }, armR: { parent: "body", at: [0.85, 1.9, -0.05] },
           elbowL: { parent: "armL", at: [-0.98, 1.05, -0.13] }, elbowR: { parent: "armR", at: [0.98, 1.05, -0.13] },
-          hipL: { parent: "body", at: [-0.4, 1.15, -0.88] }, hipR: { parent: "body", at: [0.4, 1.15, -0.88] }
+          wristL: { parent: "elbowL", at: [-0.93, 0.6, -0.12] }, wristR: { parent: "elbowR", at: [0.93, 0.6, -0.12] },
+          hipL: { parent: "body", at: [-0.4, 1.15, -0.88] }, hipR: { parent: "body", at: [0.4, 1.15, -0.88] },
+          footL: { parent: "hipL", at: [-0.42, 0.4, -0.93] }, footR: { parent: "hipR", at: [0.42, 0.4, -0.93] }
         },
         tips: [[-0.95, 0.42, -0.1], [0.95, 0.42, -0.1]],        // the fists (Characters.palm)
+        limbs: { feet: ["footL", "footR"], fists: ["wristL", "wristR"] },      // he walks on his knuckles and holds things (knuckles, Characters.pose)
         segs: [
           ["body", [-0.25, 1.35, -0.85], [-0.3, 2.05, -0.2], 0.42], ["body", [0.25, 1.35, -0.85], [0.3, 2.05, -0.2], 0.42],
           ["body", [0, 2.0, -0.05], [0, 1.5, 0], 0.45], ["body", [0, 1.6, 0.2], [0, 0.55, 0.2], 0.12],
@@ -55,7 +61,7 @@ const Models = (() => {
           ["armL", [-0.88, 1.95, -0.2], [-0.95, 0.8, -0.18], 0.33], ["armR", [0.88, 1.95, -0.2], [0.95, 0.8, -0.18], 0.33],
           ["hipL", [-0.4, 1.2, -0.88], [-0.42, 0.2, -0.92], 0.3], ["hipR", [0.4, 1.2, -0.88], [0.42, 0.2, -0.92], 0.3]
         ],
-        walk: { legs: [["hipL"], ["hipR"]], arms: ["armL", "armR"], gestElbows: ["elbowL", "elbowR"], stride: 1.7, full: 5, amp: 0.5, bobAmt: 0.07, sway: 0.05 },
+        walk: { legs: [["hipL"], ["hipR"]], arms: ["armL", "armR"], gestElbows: ["elbowL", "elbowR"], stride: 0.85, full: 5, amp: 0.5, bobAmt: 0, sway: 0, mass: 2.5 },
         head: "head", breathe: "body", breatheAmt: 0.012, lookFar: 1.6,
         follow: { armL: { z0: 2.8 }, armR: { z0: -2.8 }, elbowL: { direct: true, sign: -1 }, elbowR: { direct: true, sign: -1 } }        // the stand-in's arms hang at +-2.8 when lowered
       }
@@ -326,10 +332,10 @@ const Models = (() => {
 
   // DK's original arm assignment is deliberately retained. A new nearest-segment
   // competition at the elbow can steal vertices from the tie, belly or feet.
-  // Subdivide only the existing arm weights, keeping the fist rigid and the
-  // shoulder attachment unchanged. Identical seam positions receive identical weights.
-  function splitApeElbows(P, si, sw, idx, rig) {
-    const arms = new Map([[idx.armL, ["elbowL", idx.elbowL]], [idx.armR, ["elbowR", idx.elbowR]]]);
+  // Subdivide only the weights a limb already has, joint after joint down the limb (rig.split),
+  // keeping the shoulder attachment unchanged and a fist or a foot rigid past its joint.
+  // Identical seam positions receive identical weights.
+  function splitLimbs(P, si, sw, idx, list) {
     const seam = new Map();
     for (let i = 0; i < P.count; i++) {
       const off = i * 4, key = [P.getX(i), P.getY(i), P.getZ(i)].map(v => v.toFixed(4)).join(",");
@@ -339,16 +345,15 @@ const Models = (() => {
         continue;
       }
       const weights = new Map();
-      const add = (bone, w) => { if (w > 1e-7) weights.set(bone, (weights.get(bone) || 0) + w); };
-      for (let j = 0; j < 4; j++) {
-        const bone = si[off+j], w = sw[off+j], arm = arms.get(bone);
-        if (!arm || !w) { add(bone,w); continue; }
-        const y = rig.bones[arm[0]].at[1];
-        const u = Math.max(0, Math.min(1, (y + 0.28 - P.getY(i)) / 0.56));
+      for (let j = 0; j < 4; j++) if (sw[off+j] > 1e-7) weights.set(si[off+j], (weights.get(si[off+j]) || 0) + sw[off+j]);
+      for (const [from, to, y, half] of list) {
+        const w = weights.get(idx[from]);
+        if (!w) continue;
+        const u = Math.max(0, Math.min(1, (y + half - P.getY(i)) / (2 * half)));
         const k = u*u*(3-2*u);
-        add(bone, w*(1-k)); add(arm[1], w*k);
+        weights.set(idx[from], w*(1-k)); weights.set(idx[to], (weights.get(idx[to]) || 0) + w*k);
       }
-      const entries = [...weights].sort((a,b)=>b[1]-a[1]).slice(0,4);
+      const entries = [...weights].filter(e => e[1] > 1e-7).sort((a,b)=>b[1]-a[1]).slice(0,4);
       const sum = entries.reduce((a,e)=>a+e[1],0) || 1;
       for (let j=0;j<4;j++) { si[off+j]=entries[j]?.[0] || 0; sw[off+j]=(entries[j]?.[1] || 0)/sum; }
       seam.set(key,off);
@@ -396,7 +401,7 @@ const Models = (() => {
       }
       if (rig.islands) moved += wholeIslands(geo, si, sw, rig.islands);
       if (rig.whole) moved += wholePieces(P, geo.index, si, sw, rig.whole.map(([n, at]) => [idx[n], at]));
-      if (rig.elbowSplit) splitApeElbows(P, si, sw, idx, rig);
+      if (rig.split) splitLimbs(P, si, sw, idx, rig.split);
       geo.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(si, 4));
       geo.setAttribute("skinWeight", new THREE.Float32BufferAttribute(sw, 4));
       const mat = Array.isArray(m.material) ? m.material : [m.material];
