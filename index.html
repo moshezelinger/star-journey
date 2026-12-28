@@ -3908,7 +3908,8 @@ function animate() {
   const spaceSun = cosmos && (flying || state === S.MENU) ? Cosmos.sun : null;
   const bossSky = FX.bossSky && state === S.PLAYING && levelOf(active) === FurnaceMoon && FurnaceMoon.bossSky();
   const swampFog = FX.swampMist && state === S.PLAYING && levelOf(active) === InkSwamp ? InkSwamp.fogDensity() : 0;
-  DayCycle.apply(camera, P.pos, skyPlanet.center, space, spaceSun, bossSky, swampFog);
+  const lamps = state === S.PLAYING && levelOf(active) === BasaltMines ? BasaltMines.lamps() : 0;
+  DayCycle.apply(camera, P.pos, skyPlanet.center, space, spaceSun, bossSky, swampFog, lamps);
   if (cosmos) cosmos.update(camera, t, renderer.getPixelRatio(), space, sunDisc.visible, bossSky, state === S.MENU, portraitMenu.matches);
   updateHeroShadow();
   heroNightGlow();

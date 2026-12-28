@@ -1011,6 +1011,23 @@ const Characters = (() => {
     const v = (u - duty) / (1 - duty);
     return { ahead: -1 + 2 * v * v * (3 - 2 * v), lift: Math.sin(Math.PI * Math.pow(v, 0.8)), off: Math.max(0, 1 - v * 2.2), swing: v };
   }
+  // a foot or a fist that is down stays at the spot in the world where it came down (L.down), whatever
+  // the body does over it, a turn too; lifted, it goes from there to where the next step should be
+  function holdSpot(L, to, S, w) {
+    const o = L.off || (L.off = new V3()), spot = L.down || (L.down = new V3());
+    if (S.lift <= 0 && w > 0.5) {
+      if (!L.on) { L.on = true; spot.copy(to).add(o); }
+      o.copy(spot).sub(to);
+      _kN.set(0, 1, 0).applyQuaternion(_k3); o.addScaledVector(_kN, -o.dot(_kN));      // along the floor only: the heel may rise over it
+      if (o.length() > 0.45) { o.setLength(0.45); spot.copy(to).add(o); }        // it cannot reach that far back: it gives
+      to.add(o);
+    } else {
+      if (L.on) { L.on = false; L.left = (L.left || (L.left = new V3())).copy(o); }
+      if (L.left && S.swing >= 0) o.copy(L.left).multiplyScalar(1 - ease01(0, 0.8, S.swing)); else o.multiplyScalar(0.8);
+      to.addScaledVector(o, w);
+    }
+    return to;
+  }
   function plant(c, dt) {
     const W = c.walk, K = c.knuckles, H = c.posed, hands = H && H.hands;
     c.pk = c.pk || [];
@@ -1045,6 +1062,7 @@ const Characters = (() => {
         const S = stepOf((ph + (i ? Math.PI + (0.5 - Math.PI) * run : 0)) / (2 * Math.PI), duty);
         const toe = (0.55 * S.off - (S.swing > 0.6 ? 0.25 * Math.sin(Math.PI * (S.swing - 0.6) / 0.4) : 0)) * w * Math.max(0, gz);   // the heel leaves first, the toes last
         const to = at(F.ankle, gx * amp * S.ahead * w, (0.2 + 0.1 * run) * S.lift * w + 0.42 * Math.sin(Math.max(0, toe)), gz * amp * S.ahead * w + 0.1 * Math.max(0, toe));
+        holdSpot(F, to, S, w);
         const t = aimBone(F.hip, F.len, to), over = clamp(t.length() - F.len.length(), -0.42, 0.16);      // no knee: the thigh slides into the hip
         F.hip.position.addScaledVector(t.normalize(), over);
         F.hip.updateMatrixWorld(true);
@@ -1058,6 +1076,7 @@ const Characters = (() => {
         if (wa < 0.01) return;
         const off = (i ? 0.35 + (Math.PI - 0.6) * run : Math.PI + 0.35 - 0.1 * run), S = stepOf((ph + off) / (2 * Math.PI), duty);
         const to = at(f.wrist, gx * amp * S.ahead, 0.27 * S.lift + 0.02, gz * amp * S.ahead + 0.14 * gz);
+        holdSpot(f, to, S, wa);
         armTo(f, to, f.up, f.wr, _kD.set(i ? 0.45 : -0.45, 0, -1).applyQuaternion(_k3).clone(), wa);
         const curl = (0.9 * S.lift + 0.35 * S.off) * Math.max(0, gz);                            // a lifted fist hangs back
         _k2.setFromAxisAngle(X_AXIS, curl);

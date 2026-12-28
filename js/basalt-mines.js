@@ -825,8 +825,8 @@ const BasaltMines = (() => {
     // the load (issue #155): the frame for the sagging roof, cut to fit. The cap lies in the middle
     // of the deck, the two posts on top of it, the post for the near end on his side.
     const FR = LAYOUT.frame;
-    S.frameParts = [{ name: "a", len: postLen(FR.a), x: 0.42, y: 2.17 }, { name: "b", len: postLen(FR.b), x: -0.02, y: 2.17 },
-      { name: "cap", len: FR.cap, x: 0.2, y: 1.82 }].map(f => {
+    S.frameParts = [{ name: "a", len: postLen(FR.a), x: -0.42, y: 2.17 }, { name: "b", len: postLen(FR.b), x: 0.02, y: 2.17 },
+      { name: "cap", len: FR.cap, x: -0.2, y: 1.82 }].map(f => {
       f.cargo = add(cart, box(FR.w, FR.w, f.len, 0xc8955a), f.x, f.y, 0);
       f.m = box(FR.w, f.len, FR.w, 0xc8955a); f.m.visible = false; group.add(f.m);     // the same beam once he takes it
       return f;
@@ -915,7 +915,7 @@ const BasaltMines = (() => {
     pileSolid.s0 = 125.4; pileSolid.l1 = -2.6;
     S.rocks = PILE.map((p, i) => newRock(p.pin[0], p.pin[1], floorH(p.pin[0]) + p.pin[2], 1.7 * i, "pin"));
     S.rocks.push(newRock(STUCK[0], STUCK[1], floorH(STUCK[0]) + 1, 0, "hand"));        // the stone in his stuck hand
-    S.ape = newApe(); S.dt = 1 / 60; S.lineT = 0;
+    S.ape = newApe(); S.dt = 1 / 60; S.lineT = 0; S.lamps = 0;
     // the checks that test something else mark the three talks on the way as heard (debug.heard)
     S.talked = debug.heard ? { landing: true, wall: true, junction: true, switch: true } : {};
     S.jr = { state: "off", t: 0 }; S.gateOpen = false;
@@ -1926,11 +1926,11 @@ const BasaltMines = (() => {
     if (t < 0.3) return shotAt([123.9, -4.4, 3.0], [128.6, -1.8, 1.2]);                         // past his back: the cart hits the boulder
     if (t < R_FREE) return shotAt([133.0, 2.2, 3.0], [127.6, -2.2, 1.1]);                       // it rolls off and uncovers him, and the rocks come down
     if (t < R_DIG) return shotAt([131.4, -0.2, 2.1], [128.3, -3.8, 1.75]);                      // the arm comes free, and the three throws
-    if (u < WORK[0].start) return shotAt([124.7, -1.7, 1.7], [127.6, -3.8, 2.0]);               // up on his feet, a look at the roof
+    if (u < WORK[0].start - 0.45) return shotAt([124.7, -1.7, 1.7], [127.6, -3.8, 2.0]);        // up on his feet, a look at the roof
     if (u < WORK[1].start) return shotAt([123.6, -2.4, 1.6], [127.4, -2.0, 1.9]);               // post A
     if (u < U_CAP) return shotAt([133.4, -1.4, 2.0], [129.4, -2.2, 1.7]);                       // post B, from the other side
     if (u < U_STAKE) return shotAt([128.4, 4.2, 2.6], [128.4, -2.2, 2.0]);                      // the cap goes up over his head
-    if (t < R_TALK) return shotAt([126.75, -4.1, 1.45], [125.95, -1.8, 0.85]);                  // Luigi, his bag and his hammer
+    if (t < R_TALK) return shotAt([126.65, -3.8, 1.35], [126.0, -1.8, 0.82]);                  // Luigi, his bag and his hammer
     const d = OUT_WAY.at(wayAt(OUT_WAY.length, DK_PACE, DK_ACC, t - R_TALK - 0.2)).s;
     if (d < 131.4) return shotAt([134.2, 1.0, 1.6], [129.4, -1.3, 1.5]);                        // out under the frame, toward us
     if (t < DK_STRIKE_END) return shotAt([132.2, 4.6, 1.9], [134.4, -0.1, 1.7]);                // to the rubble, and the blows
@@ -2020,6 +2020,12 @@ const BasaltMines = (() => {
     }
     for (const t0 of W_TAPS) if (at(t0)) { ctx.Audio.tone(122, 0.12, "square", 0.12, 70); ctx.Audio.noise(0.05, 0.08); }
   }
+  // the cut to the cap: his fists already near it, on their way to take it
+  function capHands() {
+    const C = cargoAt(S.frameParts[2]), A = S.ape;
+    A.w[0] = A.w[1] = 1;
+    for (const i of [0, 1]) A.from[i].copy(localPos(C.s + (i === S.pin.near ? 0.8 : -0.8), C.l - 0.45, C.h - 0.25));
+  }
   function capWork(v, at, ctx) {
     const f = S.frameParts[2], FR = LAYOUT.frame, sMid = (FR.a + FR.b) / 2;
     const capH = capBottom() + FR.w / 2, out = smooth(C_STEP, C_END - 0.1, v);
@@ -2070,7 +2076,6 @@ const BasaltMines = (() => {
       GameFx.debris(p, 0xb98a55, 3, 2.4, 0.22); ctx.shake(0.05);
     }
     if (at(HITS[2])) roofDust(ctx, F.a + 0.4, F.l, 8);
-    if (at(HITS[2] + 0.15) && ctx.say) ctx.say("ape", "המסגרת מחזיקה. עכשיו יש מעבר בטוח!", dk.g);
   }
   function poseBuild(u, at, ctx) {
     const D = LAYOUT.dk, n = S.pin.near, o = S.pin.stuck;
@@ -2092,12 +2097,12 @@ const BasaltMines = (() => {
     for (const w of WORK) {
       const end = w.start + W_END - w.from;
       if (u < w.start || u >= end) continue;
-      if (at(w.start)) { if (w.from) { frameUpTo(w.part); placeDK(w.grab[0], w.grab[1], 0, 0, true); } else keepFists(); }
+      if (at(w.start)) { if (w.from) { frameUpTo(w.part); placeDK(w.grab[0], w.grab[1], 0, 0, true); S.ape.w[0] = S.ape.w[1] = 1; } else keepFists(); }
       postWork(w, u - w.start + w.from, k => at(w.start + k - w.from), ctx);
       return;
     }
     if (u < U_CAP) return;
-    if (at(U_CAP)) { frameUpTo(2); placeDK(CAP_SPOT[0], CAP_SPOT[1], 0, 0, true); S.ape.w[0] = S.ape.w[1] = 0; keepFists(); }
+    if (at(U_CAP)) { frameUpTo(2); placeDK(CAP_SPOT[0], CAP_SPOT[1], 0, 0, true); capHands(); }
     if (u < U_STAKE) { capWork(u - U_CAP, k => at(U_CAP + k), ctx); return; }
     if (at(U_STAKE)) frameUpTo(3);
     stakeWork(u - U_STAKE, k => at(U_STAKE + k), ctx);
@@ -2787,8 +2792,11 @@ const BasaltMines = (() => {
     S.t += dt; floraTime.value = S.t;
     const c = view(coordsAt(P.pos)), hh = heightAt(P.pos);
     updateNight();
+    // the brother's lantern lights the chamber while they set the big ape free (js/day-cycle.js)
+    S.lamps += ((S.cart.state === "rolling" && S.switchStraight || S.rescued) && S.dk.state === "holding" ? 1 : -1) * dt / 1.2;
+    S.lamps = clamp(S.lamps, 0, 1);
     updateThuds(dt, ctx, c.s, c.l);
-    updateLuigi(dt, P, ctx, c.s, c.l);
+    if (!S.rescued) updateLuigi(dt, P, ctx, c.s, c.l);
     updatePickups(dt, P, ctx, c.s, c.l, hh);
     updateBeetle(dt, P, ctx, c.s, c.l, hh);
     updateMonkeys(dt, P, ctx, c.s, c.l, hh);
@@ -2797,6 +2805,7 @@ const BasaltMines = (() => {
     updateBoulder(dt, ctx);
     updatePinned(dt);
     updateRescue(dt, P, ctx, c.s, c.l);
+    if (S.rescued) updateLuigi(dt, P, ctx, c.s, c.l);      // after the rescue's clock, so a cut finds him in his place
     updateJr(dt, P, ctx, c.s, c.l);
     if (S.beamWarnT > 0) {                       // what is left of the roof trembles after a punch at the pile
       S.beamWarnT -= dt;
@@ -2976,7 +2985,7 @@ const BasaltMines = (() => {
     configure, landH: dir => { const c = coordsOf(dir); return land.height(dir, c.s, c.l); }, shapeGround, smoothGround, wantsSmooth, exitDir, build, biome: () => bio, attach, reset, update, query, surfaceAt, acoustics, drift, constrain,
     punchHit, aim, scripted() {}, objective, hudText, makeVillain, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, dayAxis,
     // who stands in the hero's way (js/folk.js); the big ape has his own solid while he is pinned
-    crew,
+    crew, lamps: () => S.lamps || 0,
     edge: LAYOUT.edgeL,                                    // from here on he roams, off the route (js/roam.js)
     folk: () => luigi ? [[luigi.g, 0.36, 1.9, 0.4]].concat(S.rescued && S.dk.state !== "holding" ? [[dk.g, 0.85, 2.3, 0.4]] : []) : null,
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),

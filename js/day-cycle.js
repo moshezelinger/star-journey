@@ -149,7 +149,7 @@ const DayCycle = (() => {
   const _up = new V3(), _glow = new THREE.Color(), _spaceDir = new V3(), _lightDir = new V3();
   const spaceSky = col(0x05060f), spaceSun = col(0xffedc9);
   // focus: the point the shadow map centres on (the hero); center: the planet centre
-  function apply(camera, focus, center, space = 0, sunPosition = null, bossSky = false, swampFog = 0) {
+  function apply(camera, focus, center, space = 0, sunPosition = null, bossSky = false, swampFog = 0, lamps = 0) {
     if (!refs) return;
     const { scene, sun, hemi, rim, stars, sunDisc } = refs;
     const shadows = on && space < 0.75;
@@ -217,6 +217,13 @@ const DayCycle = (() => {
     hemi.intensity = Math.max(TUNE.day.minAmbient, k.hI - 0.3 * dark);
     hemi.position.copy(C);
     rim.intensity = k.rimI;
+    // lamps (0..1): a scene in the dark lit by lanterns (star 2, the big ape's rescue): at night the soft
+    // light from all around turns warm and bright enough to read faces; by day it changes nothing
+    if (lamps > 0) {
+      const w = lamps * nightK;
+      hemi.color.lerp(_glow.setHex(0xffe2bc), 0.7 * w); hemi.groundColor.lerp(_glow.setHex(0x6a5444), 0.8 * w);
+      hemi.intensity += (0.92 - hemi.intensity) * w;
+    }
     if (bossSky) {
       hemi.color.setHex(0xffdfd0); hemi.groundColor.setHex(0x372036);
       hemi.intensity = 0.72; rim.intensity = 0.46;
