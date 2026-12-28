@@ -10,7 +10,7 @@ Moshe's decision (21.11.2026): the characters are improved with what the game al
 
 | Character | Builder | Where | Look | Parts the level moves |
 |---|---|---|---|---|
-| The brother | `brother({ height, lantern, lit, sit, carry })` | stars 1 to 3 (on star 3 he is the player) | tall and lanky, knitted green beanie with a pompom, a brown mustache with curled tips, green jacket over a cream shirt, orange scarf, satchel, teal trousers, laced boots, a lantern in his left hand | `g`, `armR` / `armL` (shoulder: waving, the lever), `lantern`, `bulb`, `glass` |
+| The brother | `brother({ height, lantern, lit, sit, carry })` | stars 1 to 3 (on star 3 he is the player) | tall and lanky, knitted green beanie with a pompom, a brown mustache with curled tips, green jacket over a cream shirt, orange scarf, an open bag of tools on his hip, teal trousers, laced boots, a lantern in his left hand | `g`, `armR` / `armL` (shoulder: waving, the lever), `lantern`, `bulb`, `glass` |
 | Mushroom walker | `mushroomWalker()` | star 1 | rust cap shading darker toward the rim, cream spots, a leaf sprout, amber eyes, grumpy brows, waddling feet | `g`, `body`, `bang` |
 | Winged turtle | `wingedTurtle()` | star 1 | glossy shell with raised plates and a cream rim, aviator goggles, two-part beak, wings that fan out to the side; stars over its head while dazed | `g`, `body`, `wings[].w`, `shadow`, `ring`, `dazed` |
 | Basalt beetle | `basaltBeetle({ crackMat })` | star 2 | a dome of basalt columns (hexagon pattern), a front shield with a horn, glowing eyes, six legs in two tripods; stars while it is stuck | `g`, `body`, `back` (the glowing cracks), `dazed` |
@@ -145,6 +145,12 @@ A level needs nothing: `Loose.step` runs after the hero's step and asks the leve
 
 ![A straw ball, a round stone in the jungle, puffballs in the swamp, a stone by the lava](frames/loose.jpg)
 
+## The brother's tools (issue #179)
+
+He is the one who fixes things: an open leather bag on his free side, its strap over the other shoulder, with a hammer, a wrench, a screwdriver and a folding ruler standing in it (`toolBag` in `brother()`). It is part of his hips, so it costs 582 triangles and no draw call, and he has it on every star. `brother({ hammer: true })` keeps the hammer a part of its own (one draw call): `Characters.takeHammer(obj, on, { to, w })` puts it in his fist, and `w` brings its head down on a point; with the gestures `hammer` (its own clock, `HAMMER_HITS`) and `kneel` he drives the stake on star 2.
+
+![Luigi and his bag, from the side, the front and the back](frames/brother-tools.jpg)
+
 ## The faces of the brother and the young villain (`features()` in `js/characters.js`, issue #172)
 
 They smiled through everything, because the brows and the mouth were part of the head. Now these are one mesh of their own (`features()`), and `drawFace` moves its vertices: the brows rise and tilt, the mouth bends and opens and slides along the skin. `FACES` in `js/characters.js` holds the feelings, with the names of the hero's faces. Where a face comes from, a later one over the ones before:
@@ -187,6 +193,8 @@ The dinosaur's and the big ape's model files (`assets/yoshi`, `assets/dk`) are s
 - **Both** breathe while they stand (`rig.breathe`, the body bone) and nod their heads with the steps.
 - **The dinosaur:** knees, arms turned down from the file's T pose (`rig.rest`), the tail and the head; hovering, landing and the walk as in the code version.
 - **The big ape:** legs, arms and head. His arms follow the arms the level turns on the hidden code version (`rig.follow`, the builder marks them `userData.drives`), so he raises them to the beam on star 2 and lowers them before he walks.
+- **The big ape walks on his knuckles** (issue #179). Before, his body was stiff and his feet turned through the floor. The rig now has ankles and wrists (`rig.split`: a joint is cut only among the vertices the limb already has; `rig.limbs` names them), and `plant()` in `js/characters.js` walks him like a gorilla: a foot and the fist across from it stay at the spot where they came down (`holdSpot`) while the body passes over them, then swing forward lifted; the shoulders roll and turn, the head stays level. He steps the way he really goes, also back, sideways and round on the spot, and faster than about 3.5 a second he bounds, both fists and then both feet. Same mesh, same draw call. Measured at a walk of 2.4 a second: a planted foot slides 0.07 a second, a fist 0.10 (the whole 2.4 before).
+- **Hands on things** (`Characters.pose(obj, { hands, lean, drop })`): each of his fists goes to a point in the world (two-bone IK, `armTo`), the back bends from the hips, the feet stay where they are. It works on the model and on the code version; `Characters.fistAt(obj, i, out)` says where a fist is.
 ![The rigged models walking, the big ape holding the beam, the dinosaur with its arms down](frames/models-rigged.jpg)
 
 - **Whole pieces** (`rig.islands`, 1.12.2026). The big ape tore when his arms went up: the bottom of each fist rests by the feet, so a few of its corners were nearer the leg segment and stayed on the ground, and the tip of the tie between the fists went to the arms, so the chest opened into a red V. With `rig.islands` (a share), a piece of the file (triangles joined by shared vertex indices) whose vertices go at least that share to one bone moves whole with it, and a point the file repeats at a seam follows the same bone, so no seam opens. The big ape uses 0.85 (since 2.12.2026, see below): it moves the fists and the feet (draw calls and triangles unchanged: 1 and 704). The dinosaur does not use it.

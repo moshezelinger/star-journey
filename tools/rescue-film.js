@@ -39,7 +39,7 @@ const LOOK = () => {
 
 async function play() {
   const h = await H.open({ clock: true, autoTalk: false, viewport: { width: W, height: HGT } });
-  const { page } = h, log = [], tiles = [];
+  const { page } = h, log = [], tiles = [], cost = [];
   const ev = (fn, arg) => page.evaluate(fn, arg);
   try {
     // the junction, the talks before it heard, the switch straight: the hero breaks the block
@@ -75,7 +75,7 @@ async function play() {
       log.push(Object.assign({ ft: +ft.toFixed(3) }, st));
       if (pic) {
         const f = path.join(dir, String(shot++).padStart(5, "0") + ".jpg");
-        if (mine) await page.screenshot({ path: f, type: "jpeg", quality: 90 });
+        if (mine) { await page.screenshot({ path: f, type: "jpeg", quality: 90 }); cost.push(await ev(() => [renderer.info.render.calls, renderer.info.render.triangles])); }
         if (tile) { tiles.push({ f, ft, st }); nextTile += EVERY; }
       }
       if (st.dkState === "waiting" || (st.dkState === "walk" && (after += 1 / FPS) > 3)) break;
@@ -83,6 +83,8 @@ async function play() {
     if (JOB <= 0) fs.writeFileSync(path.join(dir, "log.json"), JSON.stringify(log));
     if (JOB <= 0) fs.writeFileSync(path.join(dir, "tiles.json"), JSON.stringify(tiles));
     if (h.errors.length) console.log("page errors:", h.errors.slice(0, 5));
+    // the pictures this process drew: the most draw calls and triangles in one frame (budget: 350 and 350 thousand)
+    if (cost.length) console.log("most in a frame:", Math.max(...cost.map(x => x[0])), "draw calls,", Math.round(Math.max(...cost.map(x => x[1])) / 1000) + "k triangles");
     if (JOB <= 0) console.log(LABEL + ":", n, "frames,", (n / FPS).toFixed(1), "s,", tiles.length, "tiles");
   } finally { await h.close(); }
 }
@@ -98,7 +100,7 @@ async function play() {
   })));
   const tiles = JSON.parse(fs.readFileSync(path.join(dir, "tiles.json"), "utf8"));
   if (sharp && tiles.length) {
-    const TW = 480, TH = 270, cols = 5, rows = Math.ceil(tiles.length / cols);
+    const TW = 384, TH = 216, cols = 6, rows = Math.ceil(tiles.length / cols);
     const label = (t) => Buffer.from(`<svg width="${TW}" height="22"><rect width="100%" height="100%" fill="#000" opacity="0.6"/><text x="6" y="16" font-family="sans-serif" font-size="14" fill="#fff">${t.ft.toFixed(1)}s  ${t.st.scene || "play"}${t.st.line === null ? "" : " line " + t.st.line}  R=${t.st.t.toFixed(2)}</text></svg>`);
     const out = [];
     for (let i = 0; i < tiles.length; i++) {
@@ -107,7 +109,7 @@ async function play() {
     }
     const docs = path.join(H.ROOT, "docs", "frames", "rescue-film");
     fs.mkdirSync(docs, { recursive: true });
-    await sharp({ create: { width: TW * cols, height: TH * rows, channels: 3, background: "#000" } }).composite(out).jpeg({ quality: 72 }).toFile(path.join(docs, LABEL + ".jpg"));
+    await sharp({ create: { width: TW * cols, height: TH * rows, channels: 3, background: "#000" } }).composite(out).jpeg({ quality: 66 }).toFile(path.join(docs, LABEL + ".jpg"));
     console.log("sheet:", path.join("docs", "frames", "rescue-film", LABEL + ".jpg"));
   }
   if (VIDEO) {

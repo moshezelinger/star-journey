@@ -3177,7 +3177,7 @@ function updatePlaying(dt) {
     const level = levelOf(active);
     if (level && !Drama.pauseWorld) level.update(dt, wgFrame());
     if (P.cine) cineHero(dt);
-    else if (talking) {                   // a talking scene (issue #117): he turns to whoever he faces and gestures
+    else if (talking || Drama.alive) {    // a talking scene (issue #117): he turns to whoever he faces and gestures
       P.gesture = talkGesture;
       orientPlayer(P.up, P.face, 0.12);
       poseHero(dt, P.up);

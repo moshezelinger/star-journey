@@ -1130,11 +1130,15 @@ const BasaltMines = (() => {
       start() {
         const at = LAYOUT.cartWatch;                       // off the rails, watching it go
         if (ctx.teleport) ctx.teleport(worldPos(at.s, at.l, LAYOUT.floorTop + 0.05), worldPos(at.s + 1, 0.6, 0).sub(worldPos(at.s, at.l, 0)));
+        if (ctx.heroGesture) ctx.heroGesture([{ name: "up", k: 1 }]);
         if (ctx.say) ctx.say("brother", "סעי, קרונית! ישר אליו!", luigi.g);
       },
+      alive: true, finish() { if (ctx.heroGesture) ctx.heroGesture([]); },
       frame: () => {
         const c = S.cart, f = floorH(c.s);
-        if (!S.cartCut) return { pos: worldPos(c.s - 4.6, 0.9, f + 2.7), look: worldPos(c.s + 5, 0, f + 1.1), cut: true };
+        // (the way is tested only near the camera: the cart itself, in the way, pulled it in front of
+        // the cart, and the ride behind it showed bare rails)
+        if (!S.cartCut) { const pos = worldPos(c.s - 5.2, 2.0, f + 3.0), look = worldPos(c.s + 3.5, -0.6, f + 0.85); return { pos, look, clearanceLook: pos.clone().lerp(look, 0.1), cut: true }; }
         return c.s < 119.5 ? pinnedShot() : chamberShot();            // he sees it come; then past his back: the cart, the boulder
       }
     });
@@ -1169,7 +1173,7 @@ const BasaltMines = (() => {
     GameFx.debris(at, 0x57525f, 10, 6, 0.9);
     ctx.Particles.spawn(at, 0xa89a88, 30, 4.5);
     ctx.scene("mine-boulder", {
-      score: "win", heading: "בום!", text: "העגלה דוחפת את הסלע מתחת לערמה", color: "warm", duration: 2.2, slow: [0.55, 0.3],
+      score: "win", heading: "בום!", text: "העגלה דוחפת את הסלע מתחת לערמה", color: "warm", duration: 2.2, slow: [0.55, 0.3], alive: true,
       frame: () => rescueShot(S.rescueT)
     });
     startRescue(ctx);
@@ -1944,7 +1948,10 @@ const BasaltMines = (() => {
   }
   function digShot(ctx, i, t, L) {
     if (L.carry === "try") return shotAt([123.3, -2.6, 1.6], [126.2, -3.5, 1.2]);                // the two of them and the rock, both faces
-    if (L.carry === "big") return t < 1.55 ? shotAt([124.55, -2.75, 1.7], [126.1, -4.45, 1.45]) : shotAt([121.5, -3.1, 1.6], [125.0, -3.4, 1.2]);      // Luigi counts; the carry
+    if (L.carry === "big") {                                                                      // Luigi counts; then we back away before them as they carry it
+      const s = Math.max(CARRY.big.s1, Math.min(CARRY.big.s0, S.rocks[6].s));
+      return t < 1.55 ? shotAt([124.55, -2.75, 1.7], [126.1, -4.45, 1.45]) : shotAt([s - 2.9, -3.0, 1.75 + 0.4 * (floorH(s - 2.9) - floorH(LAYOUT.dk.s))], [s, -3.45, 1.2]);
+    }
     if (L.carry === "next") return shotAt([124.1, -1.3, 1.9], [125.8, -3.7, 1.2]);               // past the first rock, lying before them
     if (L.by === "ape") return shotAt([129.9, -0.9, 2.2], [127.2, -3.8, 1.9]);                   // he pulls the arm out, the two of them cheer
     if (L.who === "ape") return pinnedShot();

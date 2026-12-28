@@ -1256,9 +1256,9 @@ const Characters = (() => {
     // own pivot at the waist (`chest`), so a punch turns the hips first and the chest after them;
     // the others keep one torso part (one draw call less)
     // the bag: open at the top, a pocket and a brass buckle outside, the tools standing in it
-    const BAG = { at: [0.215, 0.82, -0.115], rot: [0, 0.12, -0.06] };
-    const hammerPart = (p) => p.limb([0, 0, 0], [0, 0.27, 0], 0.017, 0.015, 0xc98f4e).box(0x8f97a6, { at: [0, 0.28, 0.0], size: [0.052, 0.056, 0.15], kind: "gloss" })
-      .box(0x6d7482, { at: [0, 0.28, 0.08], size: [0.062, 0.066, 0.03], kind: "gloss" });
+    const BAG = { at: [0.235, 0.82, -0.075], rot: [0, 0.16, -0.07], size: 1.24 };
+    const hammerPart = (p) => p.limb([0, 0, 0], [0, 0.27, 0], 0.017, 0.015, 0xc98f4e).box(0x8f97a6, { at: [0, 0.28, 0.0], size: [0.052, 0.056, 0.15] })
+      .box(0x6d7482, { at: [0, 0.28, 0.08], size: [0.062, 0.066, 0.03] });
     const HAMMER_IN_BAG = { at: [0.0, 0.0, -0.07], rot: [-0.12, 0.25, 0.05] };
     const toolBag = (p) => {
       p.box(0x8a5530, { at: [0, -0.02, 0], size: [0.105, 0.2, 0.25] })
@@ -1266,10 +1266,10 @@ const Characters = (() => {
         .box(0x5f3819, { at: [0, -0.118, 0], size: [0.112, 0.02, 0.256] })
         .box(0xa06a3c, { at: [0.056, -0.035, 0], size: [0.026, 0.11, 0.16] })
         .box(0x74451f, { at: [0.066, 0.012, 0], size: [0.024, 0.035, 0.17] })
-        .box(0xf0c040, { at: [0.08, 0.0, 0], size: [0.012, 0.036, 0.036], kind: "gloss" })
+        .box(0xf0c040, { at: [0.08, 0.0, 0], size: [0.012, 0.036, 0.036] })
         // a wrench, its open jaw up
-        .limb([0.01, 0.02, 0.02], [0.015, 0.2, 0.04], 0.017, 0.015, 0xaab2c0, { kind: "gloss" })
-        .torus(0xaab2c0, { at: [0.015, 0.235, 0.045], rot: [0, Math.PI / 2, 0.75 * Math.PI], size: 0.034, tube: 0.42, arc: 1.5 * Math.PI, kind: "gloss" })
+        .limb([0.01, 0.02, 0.02], [0.015, 0.2, 0.04], 0.017, 0.015, 0xaab2c0)
+        .torus(0xaab2c0, { at: [0.015, 0.235, 0.045], rot: [0, Math.PI / 2, 0.75 * Math.PI], size: 0.034, tube: 0.42, arc: 1.5 * Math.PI })
         // a screwdriver by its red and yellow handle
         .limb([0.0, 0.05, 0.09], [0.0, 0.17, 0.1], 0.024, 0.02, 0xd8382c).ball(0xf2c230, { at: [0.0, 0.18, 0.101], size: 0.023 })
         // a folded yellow ruler
@@ -1290,8 +1290,9 @@ const Characters = (() => {
       .ball(jacket, { at: [-0.18, 1.3, 0], size: 0.08 }).ball(jacket, { at: [0.18, 1.3, 0], size: 0.08 })
       .ball(0xf3ead2, { at: [0, 1.17, 0.115], size: [0.07, 0.15, 0.05] })
       .ball(0xe0b040, { at: [0, 1.06, 0.155], size: 0.016 }).ball(0xe0b040, { at: [0, 1.15, 0.16], size: 0.016 })
-      .box(0x7a4a2a, { at: [0.0, 1.13, 0.155], size: [0.035, 0.52, 0.02], rot: [0, 0, 0.62] })       // the strap, over his -x shoulder to the bag
-      .box(0x7a4a2a, { at: [0.0, 1.13, -0.15], size: [0.035, 0.52, 0.02], rot: [0, 0, 0.62] })
+      // the bag's strap, over his -x shoulder, close to the jacket down the chest and the back
+      .tube([[-0.15, 1.385, 0], [-0.12, 1.33, 0.09], [-0.055, 1.22, 0.158], [0.02, 1.1, 0.176], [0.1, 0.99, 0.158], [0.18, 0.925, 0.09], [0.225, 0.9, 0.0]], 0.018, 0.018, 0x7a4a2a, { segs: 10, sides: 5, noEnds: true })
+      .tube([[-0.15, 1.385, 0], [-0.12, 1.33, -0.09], [-0.055, 1.22, -0.158], [0.02, 1.1, -0.176], [0.1, 1.0, -0.158], [0.17, 0.95, -0.12]], 0.018, 0.018, 0x7a4a2a, { segs: 8, sides: 5, noEnds: true })
       .cyl(SKIN, { at: [0, 1.43, 0], size: [0.055, 0.1, 0.055] })
       .torus(0xe9892c, { at: [0, 1.4, 0], rot: [Math.PI / 2, 0, 0], size: 0.1, tube: 0.48 })
       .ball(0xe9892c, { at: [0.07, 1.29, 0.12], size: [0.045, 0.12, 0.025], rot: [0.2, 0, 0.25] })
@@ -1324,7 +1325,7 @@ const Characters = (() => {
     const arms = [];
     for (const sx of [-1, 1]) {
       const sh = group(upper, sx * 0.24, 1.31, 0);
-      const sw = group(sh); sw.userData.restZ = sx > 0 ? 0.16 : -0.1; sw.rotation.z = sw.userData.restZ;      // the free arm hangs clear of the bag
+      const sw = group(sh); sw.userData.restZ = sx > 0 ? 0.27 : -0.1; sw.rotation.z = sw.userData.restZ;      // the free arm hangs clear of the bag
       // upper arm on the shoulder, the forearm and hand on an elbow joint (it bends as the arm swings)
       part().limb([0, 0, 0], [sx * 0.02, -0.22, 0.01], 0.062, 0.057, jacket).build(sw);
       const el = joint(sw, [sx * 0.02, -0.22, 0.01], (p) => p
@@ -1339,18 +1340,18 @@ const Characters = (() => {
     let hammer = null;
     if (o.hammer) {
       hammer = new THREE.Group(); hammerPart(part()).build(hammer);
-      hammer.home = group(inner, ...BAG.at); hammer.home.rotation.set(...BAG.rot);
+      hammer.home = group(inner, ...BAG.at); hammer.home.rotation.set(...BAG.rot); hammer.home.scale.setScalar(BAG.size);
       hammer.take = (on) => {
         if (on === hammer.held) return;
         hammer.held = on;
         const at = on ? { at: [0.025, -0.27, 0], rot: [2.5, 0, 0] } : HAMMER_IN_BAG;      // in the fist, the elbow's own frame
-        (on ? arms[1].el : hammer.home).add(hammer);
+        (on ? arms[1].el : hammer.home).add(hammer); hammer.scale.setScalar(on ? BAG.size : 1);
         hammer.position.set(...at.at); hammer.rotation.set(...at.rot);
       };
       hammer.take(false);
       // the arm that swings it, for a blow that lands where it should (takeHammer's hit): the elbow,
       // and from there to the middle of the hammer's head
-      hammer.arm = { A: arms[1].sw, E: arms[1].el, up: new V3(0.02, -0.22, 0.01), fore: new V3(0.025, -0.27 + 0.28 * Math.cos(2.5), 0.28 * Math.sin(2.5)) };
+      hammer.arm = { A: arms[1].sw, E: arms[1].el, up: new V3(0.02, -0.22, 0.01), fore: new V3(0.025, -0.27 + 0.28 * BAG.size * Math.cos(2.5), 0.28 * BAG.size * Math.sin(2.5)) };
     }
     const k = fit(inner, o.height);
     // the lantern hangs from the left hand; it is a child of g so a level can keep it with a model
