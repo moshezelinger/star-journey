@@ -8,7 +8,8 @@
 //        tools/out/rescue-film-<label>/*.jpg and log.json (where everyone and every rock is, each frame)
 //        --video: docs/video/rescue-<label>.mp4 (30 frames a second, silent)
 //        --from, --to: only this part of the film, in film seconds; --day: the time of day (else as a new
-//        journey starts, at night); --jobs: how many browsers share the pictures (each plays the whole film)
+//        journey starts, at night); --jobs: how many browsers share the pictures (each plays the whole film;
+//        a video comes from one: two games never breathe and shake alike, and he would tremble between them)
 const fs = require("fs");
 const path = require("path");
 const { execFileSync, spawn } = require("child_process");
@@ -17,11 +18,13 @@ const H = require("./harness");
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf("--" + name); return i >= 0 ? Number(args.splice(i, 2)[1]) : def; };
 const FROM = opt("from", 0), TO = opt("to", 1e9), EVERY = opt("every", 0.8);
-const JOBS = opt("jobs", 3), JOB = opt("job", -1);          // --job k: this process draws every JOBS-th picture, from the k-th
+const JOBS = opt("jobs", args.includes("--video") ? 1 : 3), JOB = opt("job", -1);          // --job k: this process draws every JOBS-th picture, from the k-th
 const di = args.indexOf("--day"), DAY = di >= 0 ? args.splice(di, 2)[1] : null;
 const VIDEO = args.includes("--video");
 const LABEL = args.filter(a => !a.startsWith("--"))[0] || "now";
-const FPS = 30, W = 960, HGT = 540;
+// a picture every 32 ms: exactly two of the game's own frames (its clock ticks every 16), or the motion
+// stutters between two frames and three
+const FPS = 31.25, W = 960, HGT = 540;
 const dir = path.join(H.OUT, "rescue-film-" + LABEL);
 
 // where everything is now (read in the page)
@@ -70,7 +73,7 @@ async function play() {
       if (waitT > 0.8) { await ev(() => Drama.advance()); waitT = 0; }
       const ft = n / FPS, tile = ft >= nextTile, pic = ft >= FROM && (VIDEO || tile), mine = pic && shot % JOBS === Math.max(0, JOB);
       await ev(on => { window.__draw = on; }, mine);
-      await page.clock.runFor(1000 / FPS);
+      await page.clock.runFor(32);
       const st = await ev(LOOK);
       log.push(Object.assign({ ft: +ft.toFixed(3) }, st));
       if (pic) {
