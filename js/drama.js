@@ -203,6 +203,7 @@ const Drama = (() => {
     get locked() { return !!current; },
     get talking() { return !!(current && current.next); },
     get pauseWorld() { return !!(current && current.pauseWorld); },
+    get alive() { return !!(current && current.alive); },            // a scene where the hero, in the picture, stands and breathes
     get id() { return current && current.id; },
     get lastCue() { return lastCue; },
     get shot() {

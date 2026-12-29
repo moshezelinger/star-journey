@@ -42,11 +42,16 @@ const BasaltMines = (() => {
     chamber: { s0: 124, s1: 136, half: 7 }, dk: { s: 127.6, l: -4.0 }, cartStop: 127.2,
     // the release (issue #155): where the hero and the brother watch, and where they help him dig
     luigiWall: { s: 27.6, l: 2.4 }, watch: { s: 125.4, l: 4.6 }, brotherWatch: { s: 124.6, l: 5.6 },
+    cartWatch: { s: 107.4, l: 2.9 },     // the hero steps off the rails as the cart starts
+    cheer: { hero: [124.9, -1.5], brother: [125.35, -2.35] },              // he pulls his arm out: the two of them by his side
+    stakeBy: { s: 125.74, l: -1.74, from: [124.7, -2.5] },                 // Luigi by post A, with the hammer; the stake he drives in
+    stake: { s: 126.25, l: -1.85 },
+    freed: { hero: [124.8, -0.9], brother: [125.3, -2.2] },               // the talk after it, in front of the frame
     junctionTalk: { s: 102.6, l: 3.0 },  // where the hero stands for the talk at the junction, clear of the cart
     dig: { s: 125.9, l: -3.45 },        // the hero and the brother stand on either side of this line
     // the giant boulder at the foot of the pile, against his hip and over the near rail; the cart
     // knocks it off along the floor to the chamber's wall
-    boulder: { s: 129.4, l: -1.9, r: 2.1, rest: { s: 134.2, l: -4.8 } }, cartCut: 116,
+    boulder: { s: 129.4, l: -1.9, r: 2.1, rest: { s: 134.2, l: -4.8 } }, cartCut: 112.5,
     // the roof: most of it fell on him (the pile); the part left over the track (A) sags toward
     // the hole, the part over the way out (B) holds
     slab: { s0: 124.6, s1: 136.6, split: 131.5, edge: -1.9, half: 7.6, bottom: 12.9, sag: 1.65, top: 15 },
@@ -738,7 +743,7 @@ const BasaltMines = (() => {
     return Models.load(id, parent, stand, opts);
   }
   // the characters themselves are built in js/characters.js (original designs)
-  function makeLuigi() { return Characters.brother({ height: 1.9, lantern: true, lit: true }); }
+  function makeLuigi() { return Characters.brother({ height: 1.9, lantern: true, lit: true, hammer: true }); }
   function makeDK() { return Characters.bigApe(); }
   function makeBeetle() { return Characters.basaltBeetle({ crackMat }); }
   function makeMonkey() { return Characters.mineMonkey(); }
@@ -820,13 +825,15 @@ const BasaltMines = (() => {
     // the load (issue #155): the frame for the sagging roof, cut to fit. The cap lies in the middle
     // of the deck, the two posts on top of it, the post for the near end on his side.
     const FR = LAYOUT.frame;
-    S.frameParts = [{ name: "a", len: postLen(FR.a), x: 0.42, y: 2.17 }, { name: "b", len: postLen(FR.b), x: -0.02, y: 2.17 },
-      { name: "cap", len: FR.cap, x: 0.2, y: 1.82 }].map(f => {
+    S.frameParts = [{ name: "a", len: postLen(FR.a), x: -0.42, y: 2.17 }, { name: "b", len: postLen(FR.b), x: 0.02, y: 2.17 },
+      { name: "cap", len: FR.cap, x: -0.2, y: 1.82 }].map(f => {
       f.cargo = add(cart, box(FR.w, FR.w, f.len, 0xc8955a), f.x, f.y, 0);
       f.m = box(FR.w, f.len, FR.w, 0xc8955a); f.m.visible = false; group.add(f.m);     // the same beam once he takes it
       return f;
     });
     S.cargo = S.frameParts.map(f => f.cargo);
+    // the stake Luigi drives into the floor against post A's foot
+    S.stake = box(0.13, 0.8, 0.13, 0xa8743f); S.stake.visible = false; group.add(S.stake);
     group.add(cart);
     colliders.push(cart);
 
@@ -853,7 +860,6 @@ const BasaltMines = (() => {
     S.pileMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     S.pileMesh.frustumCulled = false;
     group.add(S.pileMesh);
-    dk.hands = dk.elbows.map(e => add(e, new THREE.Object3D(), 0, 0.97, 0.05));
     // the switch's tongue: two short bright rails at the junction that swing to the line Luigi sets
     S.tongue = new THREE.Group();
     const tp = branchPoint(0.2), tlen = Math.hypot(tp.s - LAYOUT.switchS, tp.l);
@@ -863,7 +869,7 @@ const BasaltMines = (() => {
     S.tongueRight = Math.atan2(tp.l, tp.s - LAYOUT.switchS);
 
     const keep = [S.shrine, cart, lever.g, arrow, luigi.g, dk.g, beetle.g, jr.g, S.rubbleMesh, S.boulderMesh, S.pileMesh, S.tongue, S.slabMesh]
-      .concat(S.frameParts.map(f => f.m))
+      .concat(S.frameParts.map(f => f.m), S.stake)
       .concat(monkeys.map(m => m.g), breakables.map(b => b.mesh), coins.map(c => c.holder), S.stoneMeshes);
     if (FX.merge) S.mergeInfo = mergeStatic(keep);
     // characters cast shadows; the big strip does not
@@ -907,13 +913,14 @@ const BasaltMines = (() => {
     S.freedTalk = null; S.digTalk = null; S.digLine = -1;
     for (const p of postSolids) p.gone = true;
     pileSolid.s0 = 125.4; pileSolid.l1 = -2.6;
-    S.rocks = PILE.map((p, i) => ({ s: p.pin[0], l: p.pin[1], h: floorH(p.pin[0]) + p.pin[2], spin: 1.7 * i, roll: 0, state: "pin", fly: null }));
-    S.rocks.push({ s: 0, l: 0, h: 0, spin: 0, roll: 0, state: "hand", fly: null });        // the stone in his stuck hand
+    S.rocks = PILE.map((p, i) => newRock(p.pin[0], p.pin[1], floorH(p.pin[0]) + p.pin[2], 1.7 * i, "pin"));
+    S.rocks.push(newRock(STUCK[0], STUCK[1], floorH(STUCK[0]) + 1, 0, "hand"));        // the stone in his stuck hand
+    S.ape = newApe(); S.dt = 1 / 60; S.lineT = 0; S.lamps = 0;
     // the checks that test something else mark the three talks on the way as heard (debug.heard)
     S.talked = debug.heard ? { landing: true, wall: true, junction: true, switch: true } : {};
     S.jr = { state: "off", t: 0 }; S.gateOpen = false;
     S.luigi = { state: "landing", t: 0, go: !!debug.heard }; Mates.clear();
-    S.dk = { state: "holding", s: LAYOUT.dk.s, l: LAYOUT.dk.l, hits: 0 };
+    S.dk = { state: "holding", s: LAYOUT.dk.s, l: LAYOUT.dk.l, hits: 0, yaw: 0, v: 0 };
     S.stones = []; S.monkeys = LAYOUT.monkeys.map(() => ({ t: 1.0, fled: false, fleeT: 0 }));
     for (const b of breakables) { b.solid.gone = false; if (b.mesh) b.mesh.visible = true; }
     spurWall.broken = 0; refreshSpurWall();
@@ -928,7 +935,8 @@ const BasaltMines = (() => {
     if (S.glove) { S.shrine.visible = true; }
     if (group) {
       placeAt(luigi.g, 1.5, 2.6, 0, 6, 2.6); luigi.g.visible = true;
-      placeAt(dk.g, LAYOUT.dk.s, LAYOUT.dk.l, floorH(LAYOUT.dk.s) - PINNED, LAYOUT.dk.s, LAYOUT.dk.l + 5);   // he faces the track, buried to the chest
+      placeDK(LAYOUT.dk.s, LAYOUT.dk.l, PINNED, 0, true);   // he faces the track, buried to the chest
+      dkRestArms(); S.stake.visible = false; Characters.takeHammer(luigi.g, false);
       placeBoulder();
       poseSwitchParts(1, false);
       pinArms();
@@ -1119,22 +1127,24 @@ const BasaltMines = (() => {
     S.cartRun = !!ctx.scene("mine-cart-run", {
       score: "tension", heading: "עגלת הקורות", text: "ישר אל דונקי קונג", color: "warm", duration: 12,
       complete: () => S.rescued,
-      start() { if (ctx.say) ctx.say("brother", "סעי, קרונית! ישר אליו!", luigi.g); },
+      start() {
+        const at = LAYOUT.cartWatch;                       // off the rails, watching it go
+        if (ctx.teleport) ctx.teleport(worldPos(at.s, at.l, LAYOUT.floorTop + 0.05), worldPos(at.s + 1, 0.6, 0).sub(worldPos(at.s, at.l, 0)));
+        if (ctx.heroGesture) ctx.heroGesture([{ name: "up", k: 1 }]);
+        if (ctx.say) ctx.say("brother", "סעי, קרונית! ישר אליו!", luigi.g);
+      },
+      alive: true, finish() { if (ctx.heroGesture) ctx.heroGesture([]); },
       frame: () => {
         const c = S.cart, f = floorH(c.s);
-        if (!S.cartCut) return { pos: worldPos(c.s - 4.6, 0.9, f + 2.7), look: worldPos(c.s + 5, 0, f + 1.1), cut: true };
-        return Object.assign(chamberShot(), { cut: true });          // cut, not a pan through the pile
+        // (the way is tested only near the camera: the cart itself, in the way, pulled it in front of
+        // the cart, and the ride behind it showed bare rails)
+        if (!S.cartCut) { const pos = worldPos(c.s - 5.2, 2.0, f + 3.0), look = worldPos(c.s + 3.5, -0.6, f + 0.85); return { pos, look, clearanceLook: pos.clone().lerp(look, 0.1), cut: true }; }
+        return c.s < 119.5 ? pinnedShot() : chamberShot();            // he sees it come; then past his back: the cart, the boulder
       }
     });
   }
-  // the chamber from across the track: the tunnel mouth, the ape in the pile, the boulder on the rails
-  // (its look point lies in the pile: the camera's clearance is tested from near the camera, or
-  // the pile in the way pulled it in over the ape's head, looking straight down)
-  function chamberShot() {
-    const f = floorH(LAYOUT.dk.s);
-    const pos = worldPos(122.8, 3.0, f + 4.3), look = worldPos(128.6, -2.6, f + 0.9);
-    return { pos, look, clearanceLook: pos.clone().lerp(look, 0.2) };
-  }
+  // the crash, from behind him by the pile: he, the cart on the rails and the boulder between them
+  const chamberShot = () => rescueShot(0);
   // where the cart's front meets the boulder: its near (-l) side, at the boulder's surface
   function boulderFace() {
     const B = LAYOUT.boulder, dl = B.l + 1.0;
@@ -1163,15 +1173,8 @@ const BasaltMines = (() => {
     GameFx.debris(at, 0x57525f, 10, 6, 0.9);
     ctx.Particles.spawn(at, 0xa89a88, 30, 4.5);
     ctx.scene("mine-boulder", {
-      score: "win", heading: "בום!", text: "העגלה דוחפת את הסלע מתחת לערמה", color: "warm", duration: 2.2, slow: [0.55, 0.3],
-      frame: () => {                                   // the same shot, turning a little after the boulder
-        const sh = chamberShot(), b = S.boulder, B = LAYOUT.boulder, f = floorH(b.s);
-        const k = smooth(0, 1, Math.hypot(b.s - B.s, b.l - B.l) / Math.hypot(B.rest.s - B.s, B.rest.l - B.l));
-        sh.look.lerp(worldPos(b.s, b.l, f + 1.2), 0.4 * k);
-        sh.pos.lerp(worldPos(124.0, 3.4, f + 3.6), k);
-        sh.clearanceLook = sh.pos.clone().lerp(sh.look, 0.2);
-        return sh;
-      }
+      score: "win", heading: "בום!", text: "העגלה דוחפת את הסלע מתחת לערמה", color: "warm", duration: 2.2, slow: [0.55, 0.3], alive: true,
+      frame: () => rescueShot(S.rescueT)
     });
     startRescue(ctx);
   }
@@ -1204,28 +1207,27 @@ const BasaltMines = (() => {
     boulderSolid.cs = s; boulderSolid.cl = l; boulderSolid.top = floorH(s) + 3.4;
     placeBoulder();
   }
-  // before the cart: buried to the chest, his near arm under the rocks, the far one stuck at the
-  // elbow; its hand knocks a stone on the rock in front of him (the knocks heard all over the star)
+  // before the cart: buried to the chest (BURIED, STUCK below); the knocks heard all over the star are
+  // the stone in his stuck fist
   function pinArms() {
     dk.g.updateMatrixWorld(true);
     const sh = dk.arms.map(a => coordsOf(group.worldToLocal(a.getWorldPosition(new V3())).normalize()).s);
     S.pin = { near: sh[0] > sh[1] ? 0 : 1, stuck: sh[0] > sh[1] ? 1 : 0 };
-    buriedArm(S.pin.near, 0);
-    stuckArm(0);
+    updatePinned(0);
+    S.ape.w[0] = S.ape.w[1] = 1; dressApe(0);
   }
-  function buriedArm(i, w) { armPose(i, -0.35 - 0.1 * w, 2.55 - 0.1 * w, 0.25); }
-  function stuckArm(knock) { armPose(S.pin.stuck, -0.95, 2.45, 1.25 - 0.6 * knock); }
-  const KNOCK = 0.42;
   function knockLift() { return S.knockT < KNOCK ? Math.sin(Math.PI * S.knockT / KNOCK) : 0; }
   function updatePinned(dt) {
     if (S.rescued) return;
     const D = LAYOUT.dk;
+    S.dt = dt;
     S.dkLook += ((S.cartCut ? 1 : 0) - S.dkLook) * Math.min(1, dt * 5);
     S.knockT += dt;
-    placeAt(dk.g, D.s, D.l, floorH(D.s) - PINNED, D.s - 1.2 * S.dkLook, D.l + 5);
-    buriedArm(S.pin.near, 0);
-    stuckArm(knockLift());
-    placeRocks();
+    placeDK(D.s, D.l, PINNED, yawTo(-1.2 * S.dkLook, 5));
+    fist(S.pin.near, over(...BURIED));
+    stuckFist(knockLift(), 0);
+    bend(0.03 * Math.sin(S.t * 1.7), 0, 0, 0);
+    dressApe(dt); placeRocks();
   }
 
   // The switch (issue #155): Luigi steps to the lever and pulls it with both hands; the tongue swings
@@ -1332,17 +1334,10 @@ const BasaltMines = (() => {
   }
   function updateLuigi(dt, P, ctx, hs, hl) {
     const st = S.luigi; st.t += dt;
-    if (S.rescued && S.dk.state === "holding") {
-      // he runs in after the cart and watches from beside the hero, out of the chamber's shots; the
-      // dig talk puts him by the pile and its end back here (a cut, so he never walks across a shot)
-      const t = S.rescueT, W = LAYOUT.brotherWatch, L0 = LAYOUT.luigi;
-      const k1 = smooth(0, 3.0, t);
-      const retreat = t >= DK_STRIKE_START && t < DK_STRIKE_END ? 0.65 * Math.sin(Math.PI * clamp(((t - DK_STRIKE_START) % DK_STRIKE_PERIOD) / DK_STRIKE_PERIOD, 0, 1)) : 0;
-      let s = L0.s + (W.s - L0.s) * k1, l = L0.l + (W.l - L0.l) * k1;
-      s -= retreat;
-      placeAt(luigi.g, s, l, floorH(s), S.dk.s, S.dk.l);
-      // he holds his lantern out over the work while the frame goes up
-      if (t < R_TALK) Characters.gesture(luigi.g, "show", smooth(R_DIG + 2.2, R_DIG + 2.6, t) * (1 - smooth(R_TALK - 0.6, R_TALK, t)));
+    if (st.state === "leave") {
+      luigiLeaves(st, dt);
+    } else if ((S.rescued || S.cartCut) && S.dk.state === "holding") {
+      luigiInRescue(st, dt, hs, hl);
     } else if (st.state === "landing") {             // he waits for the talk at the landing (issue #155)
       const a = st.at || { s: 1.5, l: 2.6 };
       placeAt(luigi.g, a.s, a.l, terrainH(a.s, a.l), hs, hl);
@@ -1418,26 +1413,58 @@ const BasaltMines = (() => {
     { kind: "lap", r: 0.5, pin: [127.65, -3.25, 1.6], to: [132.1, -3.0] },
     // help: on his far elbow; the hero and the brother carry the two big ones off together, one on
     // each side, and set them down a few side steps away; last he pulls the arm out himself
-    { kind: "help", r: 0.62, pin: [126.1, -3.45, 1.0], to: [124.75, -3.45] },
-    { kind: "help", r: 0.45, pin: [126.15, -3.5, 0.4], to: [125.75, -3.45] },
-    { kind: "help", r: 0.42, pin: [126.35, -3.0, 0.45], to: [126.5, -6.5, 2.1], by: "ape" },
+    { kind: "help", r: 0.62, pin: [126.1, -3.45, 1.0], to: [124.4, -3.45] },
+    { kind: "help", r: 0.45, pin: [126.15, -3.5, 0.4], to: [125.55, -3.45] },
+    { kind: "help", r: 0.42, pin: [126.58, -2.95, 0.45], to: [124.9, -5.1], by: "ape" },
     // stay: the bulk of the fallen roof behind him
     { kind: "stay", r: 1.0, pin: [127.2, -5.7, 0.8] },
     { kind: "stay", r: 1.1, pin: [128.7, -5.9, 1.0] },
     { kind: "stay", r: 0.85, pin: [126.1, -5.5, 0.6] },
     { kind: "stay", r: 0.9, pin: [127.9, -6.6, 1.9] }
   ];
+  // a way over the floor through points [s, l], rounded: at(d) is the place d units along it and the
+  // direction there. wayAt: how far one gets on it in t seconds, speeding up, at a pace, slowing to a
+  // stop; wayTime: how long all of it takes
+  function makeWay(pts) {
+    const out = [[pts[0][0], pts[0][1], 0]], n = pts.length;
+    for (let i = 0; i < n - 1; i++) {
+      const a = pts[Math.max(0, i - 1)], b = pts[i], c = pts[i + 1], d = pts[Math.min(n - 1, i + 2)];
+      const f = (j, u) => 0.5 * (2 * b[j] + (c[j] - a[j]) * u + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * u * u + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * u * u * u);
+      for (let k = 1; k <= 14; k++) { const s = f(0, k / 14), l = f(1, k / 14), q = out[out.length - 1]; out.push([s, l, q[2] + Math.hypot(s - q[0], l - q[1])]); }
+    }
+    const length = out[out.length - 1][2];
+    return { length, at(d) {
+      let i = 1; d = clamp(d, 0, length);
+      while (i < out.length - 1 && out[i][2] < d) i++;
+      const a = out[i - 1], b = out[i], k = (d - a[2]) / (b[2] - a[2] || 1);
+      return { s: a[0] + (b[0] - a[0]) * k, l: a[1] + (b[1] - a[1]) * k, ds: b[0] - a[0], dl: b[1] - a[1] };
+    } };
+  }
+  function wayTime(len, v, acc) { return len < v * v / acc ? 2 * Math.sqrt(len / acc) : len / v + v / acc; }
+  function wayAt(len, v, acc, t) {
+    const T = wayTime(len, v, acc), top = Math.min(v, Math.sqrt(len * acc)), ta = top / acc;
+    t = clamp(t, 0, T);
+    return t < ta ? acc * t * t / 2 : t > T - ta ? len - acc * (T - t) * (T - t) / 2 : top * (t - ta / 2);
+  }
+
   const HAND_STONE = PILE.length, STONE_R = 0.2;
   const rockR = i => i < PILE.length ? PILE[i].r : STONE_R;
+  const lyingH = (i, to) => to[2] !== undefined ? to[2] : rockR(i) * 0.8;       // its middle over the floor, at rest
   const rockSolids = PILE.map(p => addSolid({ cs: p.pin[0], cl: p.pin[1], r: p.r * 0.85, bottom: 5, top: 0, gone: true }));
-  const _rk = new THREE.Object3D();
+  const _rk = new THREE.Object3D(), _rq = new THREE.Quaternion(), _rd = new V3(), _ru = new V3();
+  // a rock: where its middle is (s, l, h over the base sphere), how it is turned (q, and roll: how far
+  // it has turned in all) and a small tilt over that (tilt: { axis, a }) while it is rocked
+  function newRock(s, l, h, spin, state) {
+    placeAt(_rk, s, l, h, s + Math.cos(spin), l + Math.sin(spin));
+    return { s, l, h, q: _rk.quaternion.clone(), roll: 0, tilt: null, state, fly: null };
+  }
   function placeRocks() {
     if (!S.pileMesh || !S.rocks) return;
     S.rocks.forEach((k, i) => {
-      if (k.state === "hand") setRockAt(k, handAt(S.pin.stuck));
       const r = rockR(i), sc = k.state === "gone" ? 1e-4 : r / 1.5;
-      placeAt(_rk, k.s, k.l, k.h, k.s + Math.cos(k.spin), k.l + Math.sin(k.spin));
-      _rk.rotateX(k.roll);
+      _rk.position.copy(localPos(k.s, k.l, k.h));
+      _rk.quaternion.copy(k.q);
+      if (k.tilt) _rk.quaternion.premultiply(_rq.setFromAxisAngle(k.tilt.axis, k.tilt.a));
       _rk.scale.set(sc, sc * 0.88, sc);
       _rk.updateMatrix();
       S.pileMesh.setMatrixAt(i, _rk.matrix);
@@ -1448,53 +1475,130 @@ const BasaltMines = (() => {
     });
     S.pileMesh.instanceMatrix.needsUpdate = true;
   }
-  function handAt(i) { dk.g.updateMatrixWorld(true); return group.worldToLocal(dk.hands[i].getWorldPosition(new V3())); }
   function setRockAt(k, p) { const c = coordsOf(p.clone().normalize()); k.s = c.s; k.l = c.l; k.h = p.length() - R; }
-  // a rock's way from where it is to where it lands: an arc over u in 0..1, rolling as it goes
-  function launch(i, to, lift, spin) {
-    const k = S.rocks[i];
-    k.state = "fly";
-    k.fly = { s0: k.s, l0: k.l, h0: k.h, r0: k.roll, s1: to[0], l1: to[1], h1: floorH(to[0]) + (to[2] !== undefined ? to[2] : rockR(i) * 0.8), lift, spin: spin || 5 };
+  // it moved from (s0, l0) to where it is now: turn it as a rolling stone turns over that way
+  function rollRock(k, s0, l0, r, part) {
+    _ru.copy(dirAt(k.s, k.l, _ru));
+    _rd.copy(localPos(k.s, k.l, 0)).sub(localPos(s0, l0, 0));
+    const way = _rd.length(), a = way / r * (part === undefined ? 1 : part);
+    if (way < 1e-5) return;
+    k.q.premultiply(_rq.setFromAxisAngle(_rd.crossVectors(_ru, _rd.divideScalar(way)).normalize(), a));
+    k.roll += a;
   }
-  function flyRock(i, u, ease) {
-    const k = S.rocks[i], F = k.fly;
-    if (!F || k.state !== "fly") return false;
-    const e = clamp(u, 0, 1), m = ease ? e * e : e;      // ease: it slides off slowly, then faster
-    k.s = F.s0 + (F.s1 - F.s0) * m; k.l = F.l0 + (F.l1 - F.l0) * m;
-    k.h = F.h0 + (F.h1 - F.h0) * m + F.lift * 4 * m * (1 - m);
-    k.roll = F.r0 + F.spin * m;
-    if (e >= 1) { k.state = "rest"; return true; }       // it has just landed
-    return false;
+  // A loose rock's way to where it comes to rest (issue #179): it tips off what it lies on (tip), falls
+  // or flies on a true arc for T seconds, hits the floor, hops once, low (hop), and rolls to a stop
+  // (roll). Its speed along the floor goes down from part to part, never up, and it turns as far
+  // as it travels. Every part is a formula of its own clock, so a slow frame cannot miss the end.
+  const FALL = 16;
+  function launch(i, to, o) {
+    const k = S.rocks[i], h0 = k.h - floorH(k.s), h1 = lyingH(i, to);
+    const tip = o.tip || 0, a0 = tip ? 0.12 : 0, T = o.T || Math.sqrt(2 * Math.max(0.1, h0 - h1) / FALL);
+    const T2 = o.hop === undefined ? 0.2 : o.hop, T3 = o.roll === undefined ? 0.4 : o.roll;
+    const x = (1 - a0) / (1 + 0.6 * T2 / T + 0.24 * T3 / T);
+    k.state = "fly"; k.tilt = null;
+    k.fly = { t: -(o.wait || 0), s0: k.s, l0: k.l, ds: to[0] - k.s, dl: to[1] - k.l, h0, h1, tip, a0, T, T2, T3, x, y: 0.6 * x * T2 / T, z: 0.24 * x * T3 / T,
+      v: (h1 - h0) / T + FALL * T / 2, v2: FALL * T2 / 2 };
+  }
+  function moveRocks(dt, ctx) {
+    S.rocks.forEach((k, i) => {
+      const F = k.fly;
+      if (k.state !== "fly" || !F) return;
+      const t0 = F.t, t = F.t = t0 + dt;
+      if (t <= 0) return;
+      const b = F.tip, c = b + F.T, d = c + F.T2, e = d + F.T3, r = rockR(i), s0 = k.s, l0 = k.l;
+      let m, h;
+      if (t < b) { const x = t / b; m = F.a0 * x * x; h = F.h0; }
+      else if (t < c) { const x = t - b; m = F.a0 + F.x * x / F.T; h = F.h0 + F.v * x - FALL * x * x / 2; }
+      else if (t < d) { const x = t - c; m = F.a0 + F.x + F.y * x / F.T2; h = F.h1 + F.v2 * x - FALL * x * x / 2; }
+      else { const x = clamp((t - d) / Math.max(1e-3, F.T3), 0, 1); m = 1 - F.z * (1 - x) * (1 - x); h = F.h1; }
+      k.s = F.s0 + F.ds * m; k.l = F.l0 + F.dl * m; k.h = floorH(k.s) + h;
+      rollRock(k, s0, l0, r, t > b && t < c ? 0.7 : 1);
+      if (t0 < c && t >= c) landDust(ctx, i, r > 0.3);
+      if (F.T2 > 0 && t0 < d && t >= d) landDust(ctx, i, false);
+      if (t >= e) { k.state = "rest"; k.fly = null; }
+    });
+  }
+  function restRock(i) {                                  // where it ends, at once (a line read before its end)
+    const k = S.rocks[i], to = i === HAND_STONE ? STONE_REST : PILE[i].to;
+    k.state = "rest"; k.fly = null; k.landed = true; k.tilt = null;
+    k.s = to[0]; k.l = to[1]; k.h = floorH(to[0]) + lyingH(i, to);
   }
   function landDust(ctx, i, big) {
     const k = S.rocks[i], p = worldPos(k.s, k.l, floorH(k.s) + 0.2);
-    ctx.Particles.spawn(p, 0xa89a88, big ? 14 : 8, big ? 2.4 : 1.6);
-    ctx.Audio.tone(big ? 64 : 82, 0.22, "sine", big ? 0.22 : 0.14, 44); ctx.Audio.noise(0.08, big ? 0.12 : 0.08);
+    ctx.Particles.spawn(p, 0xa89a88, big ? 14 : 7, big ? 2.4 : 1.4);
+    ctx.Audio.tone(big ? 64 : 82, 0.22, "sine", big ? 0.22 : 0.1, 44); ctx.Audio.noise(0.08, big ? 0.12 : 0.05);
     if (big) ctx.shake(0.08);
   }
+
+  // ---- his fists on things (issue #179) ----
+  // The level says where each fist goes (fist: a local point) and how his back bends (bend: down, turn,
+  // tilt; sink); Characters.pose lays them on whichever ape shows, the model or the code version. A
+  // fist that is not asked for goes back to his side by itself, moving with him, not left in the air.
+  function newApe() { return { at: [new V3(), new V3()], own: [new V3(), new V3()], w: [0, 0], on: [false, false], pole: [null, null], bend: [0, 0, 0], want: [0, 0, 0], sink: 0, wantSink: 0, from: [new V3(), new V3()] }; }
+  function fist(i, p, pole) { const A = S.ape; A.at[i].copy(p); A.on[i] = true; A.pole[i] = pole || null; }          // pole: where the elbow points (his own x, y, z)
+  function bend(x, y, z, sink) { const A = S.ape; A.want[0] = x; A.want[1] = y; A.want[2] = z; A.wantSink = sink || 0; }
+  function keepFists() {                                  // where they are now: the next reach starts from here
+    const A = S.ape;
+    for (const i of [0, 1]) if (A.w[i] > 0.5) A.from[i].copy(A.at[i]); else if (Characters.fistAt(dk.g, i, _rd)) A.from[i].copy(group.worldToLocal(_rd));
+  }
+  function dressApe(dt) {
+    const A = S.ape, e = 1 - Math.exp(-9 * (dt || 1 / 60));
+    dk.g.updateMatrixWorld(true);
+    const hands = [0, 1].map(i => {
+      if (A.on[i]) { A.w[i] = Math.min(1, A.w[i] + (dt || 1 / 60) * 7); A.own[i].copy(A.at[i]); group.localToWorld(A.own[i]); dk.g.worldToLocal(A.own[i]); }
+      else A.w[i] = Math.max(0, A.w[i] - (dt || 1 / 60) * 3.5);
+      A.on[i] = false;
+      const w = A.w[i] * A.w[i] * (3 - 2 * A.w[i]);
+      return w > 0.001 ? { to: dk.g.localToWorld(A.own[i].clone()), w, pole: A.pole[i] } : null;
+    });
+    for (const i of [0, 1, 2]) A.bend[i] += (A.want[i] - A.bend[i]) * e;
+    A.sink += (A.wantSink - A.sink) * e;
+    A.want[0] = A.want[1] = A.want[2] = A.wantSink = 0;
+    const idle = !hands[0] && !hands[1] && A.sink < 0.002 && A.bend.every(v => Math.abs(v) < 0.002);
+    Characters.pose(dk.g, idle ? null : { hands, lean: A.bend, drop: A.sink });
+  }
+  // a point on a curve through three (or a straight line between two), k in 0..1
+  function along(pts, k) {
+    const P = pts.map(p => p.isVector3 ? p : localPos(p[0], p[1], floorH(p[0]) + p[2]));
+    if (P.length === 2) return P[0].clone().lerp(P[1], k);
+    const mid = P[1].clone().multiplyScalar(2).addScaledVector(P[0], -0.5).addScaledVector(P[2], -0.5);          // so that it passes through the middle one
+    return P[0].clone().lerp(mid, k).lerp(mid.clone().lerp(P[2], k), k);
+  }
+  const over = (s, l, h) => localPos(s, l, floorH(s) + h);
+
   // the times: the slide and the free arm, the creak, three throws, the dig talk, then the frame
-  const R_SLIDE = 0.2, R_FREE = 0.95, R_CREAK = 1.3;
-  const R_THROW = 1.9, THROW = 0.8, R_DIG = R_THROW + 3 * THROW + 0.3;
-  // after the dig (u = t - R_DIG): he stands, sets post A, post B and the cap
-  const U_STAND = 1.0;
+  const R_SLIDE = 0.12, R_FREE = 1.0, R_CREAK = 1.5;
+  const R_THROW = 2.1, LAP = [5, 3, 4], LAP_T = [1.4, 1.15, 1.15];                // the top rock first
+  const LAP_AT = LAP.map((_, j) => R_THROW + LAP_T.slice(0, j).reduce((a, b) => a + b, 0));
+  const GRAB = 0.28, LIFT = 0.62, HURL = 0.74;                                     // shares of one throw
+  const R_DIG = R_THROW + LAP_T.reduce((a, b) => a + b, 0) + 0.45;
+  // after the dig (u = t - R_DIG): he gets up, looks at the roof, sets post A, post B and the cap, and
+  // Luigi drives a stake against a post's foot with the hammer from his bag. A cut takes post B into his hands,
+  // another the cap: nobody slides from beam to beam.
+  const U_UP = 0.85, U_GO = 1.45, W_REACH = 0.32, W_LIFT = 0.85, W_BACK = 1.3, W_SWING = 2.0, W_TAPS = [2.18, 2.42], W_END = 2.65;
   const WORK = [
-    { part: 0, start: 1.0, grab: [127.1, -2.0], stand: [127.1, -2.7], foot: () => [LAYOUT.frame.a, LAYOUT.frame.l], lower: -1 },
-    { part: 1, start: 3.9, grab: [128.0, -2.0], stand: [129.6, -2.7], foot: () => [LAYOUT.frame.b, LAYOUT.frame.l], lower: 1 }
+    { part: 0, start: 2.2, from: 0, grab: [127.1, -1.85], stand: [127.2, -2.75], turn: -0.5, foot: () => [LAYOUT.frame.a, LAYOUT.frame.l], lower: -1 },
+    { part: 1, start: 4.85, from: 0.95, grab: [128.6, -2.0], stand: [129.6, -2.75], turn: 0.5, foot: () => [LAYOUT.frame.b, LAYOUT.frame.l], lower: 1 }
   ];
-  const W_REACH = 0.3, W_LIFT = 0.8, W_BACK = 1.3, W_SWING = 2.0, W_TAPS = [2.15, 2.35], W_END = 2.5;
-  const U_CAP = 6.8, C_REACH = 0.3, C_PULL = 0.7, C_LIFT = 1.2, C_SLIDE = 1.6, C_STEP = 1.9, C_TAPS = [2.05, 2.25], C_END = 2.4;
-  const CAP_SPOT = [128.4, -2.0], CAP_OUT = [128.4, -2.8];
-  const R_TALK = R_DIG + U_CAP + C_END + 0.4;
-  const DK_WALK = 2.8;                                    // from the frame, through it, to the rubble
+  const U_CAP = 6.55, C_REACH = 0.28, C_CHEST = 0.75, C_LIFT = 1.35, C_SLIDE = 1.7, C_TEST = [1.95, 2.2], C_STEP = 2.45, C_END = 3.0;
+  const CAP_SPOT = [128.4, -1.8], CAP_OUT = [128.4, -2.8];
+  const U_STAKE = U_CAP + C_END, STEP_IN = 0.55, HITS = [0.95, 1.4, 1.85], STAKE_END = 2.7;      // HITS: the hammer gesture's own times (js/characters.js)
+  const R_TALK = R_DIG + U_STAKE + STAKE_END;
+  // his way out: under the frame, past the cart's end, to the rubble (js: makeWay), at an ape's walk
+  const DK_PACE = 2.7, DK_ACC = 4;
+  const OUT_WAY = makeWay([CAP_OUT, [128.75, -2.0], [129.45, -0.95], [131.0, -0.35], [LAYOUT.rubble.s0 - 1.65, 0]]);
+  const DK_WALK = 0.25 + wayTime(OUT_WAY.length, DK_PACE, DK_ACC);
   const DK_STRIKE_START = R_TALK + DK_WALK, DK_STRIKE_PERIOD = 1.15, DK_CONTACT = 0.60;
   const DK_STRIKE_END = DK_STRIKE_START + 3 * DK_STRIKE_PERIOD;
-  const DK_CALL_END = DK_STRIKE_END + 1.15;
+  const DK_CALL_END = DK_STRIKE_END + 1.4;
   const DK_COLUMNS = [2, 0, 1]; // side, opposite side, centre (the passage stays blocked)
-  const WALK_VIA = [129.5, -0.9];                         // between the posts, past the cart's end
+  // the brother's way in, from the lever over the rails behind the cart to beside the hero
+  const RUN_IN = makeWay([[LAYOUT.luigi.s, LAYOUT.luigi.l], [115.6, -3.8], [118.2, -1.0], [120.4, 1.9], [122.8, 3.2], [LAYOUT.brotherWatch.s, LAYOUT.brotherWatch.l]]);
   function startRescue(ctx) {
     if (S.rescued) return;
     S.rescued = true; S.rescueT = 0; S.rescueCount++;
     split("rescue");
+    if (ctx.hint) ctx.hint("", 1);                        // what the last hint asked for is done
     heroToWatch(ctx, true);
     ctx.Audio.gate();
   }
@@ -1513,19 +1617,7 @@ const BasaltMines = (() => {
     const across = GameShared.projectTangent(localPos(s, l + 0.05, 0).sub(p), up).normalize();
     return { up, along, across };
   }
-  // turn one of his shoulders so the arm points at a local point (w: how much, from its pose now)
-  const _ap = new V3();
-  function aimArm(i, local, w) {
-    const a = dk.arms[i];
-    a.userData.rescuePose = true;
-    dk.g.updateMatrixWorld(true);
-    _ap.copy(local); group.localToWorld(_ap); dk.g.worldToLocal(_ap);
-    _ap.sub(a.position).normalize();
-    const z = -Math.asin(clamp(_ap.x, -1, 1)), x = Math.atan2(_ap.z, _ap.y);
-    a.rotation.x += (x - a.rotation.x) * w;
-    a.rotation.z += (z - a.rotation.z) * w;
-    dk.elbows[i].rotation.x *= 1 - w;
-  }
+  // the shoulders of the code version, which the model's follow: for the blows and the calls
   function armPose(i, x, z, e) {
     const a = dk.arms[i];
     a.userData.rescuePose = true;
@@ -1534,86 +1626,132 @@ const BasaltMines = (() => {
   function dkRestArms() {
     dk.arms.forEach((a, i) => { a.rotation.x = 0; a.rotation.z = (i ? -1 : 1) * 2.8; a.userData.rescuePose = false; dk.elbows[i].rotation.x = 0; });
   }
-  // his two arms on two points (the one whose shoulder is further along s takes the further point)
-  function twoHands(p, q, w) {
-    dk.g.updateMatrixWorld(true);
-    const sh = dk.arms.map(a => coordsOf(group.worldToLocal(a.getWorldPosition(new V3())).normalize()).s);
-    const cp = coordsOf(p.clone().normalize()).s, cq = coordsOf(q.clone().normalize()).s;
-    const hi = sh[0] > sh[1] ? 0 : 1;
-    aimArm(hi, cp > cq ? p : q, w); aimArm(1 - hi, cp > cq ? q : p, w);
-  }
-  function placeDK(s, l, sink) {
-    S.dk.s = s; S.dk.l = l;
-    placeAt(dk.g, s, l, floorH(s) - (sink || 0), s, l + 5);
+  // where he stands and which way he faces: yaw from across the track (0: toward it) to down the
+  // route (pi/2: +s). He turns at the pace of a heavy animal; snap: at once (a cut)
+  const yawTo = (ds, dl) => Math.atan2(ds, dl);
+  function placeDK(s, l, sink, yaw, snap) {
+    const D = S.dk;
+    D.s = s; D.l = l;
+    if (yaw !== undefined) {
+      const d = Math.atan2(Math.sin(yaw - D.yaw), Math.cos(yaw - D.yaw));
+      D.yaw = snap ? yaw : D.yaw + clamp(d * Math.min(1, S.dt * 7), -5 * S.dt, 5 * S.dt);
+    }
+    placeAt(dk.g, s, l, floorH(s) - (sink || 0), s + 5 * Math.sin(D.yaw), l + 5 * Math.cos(D.yaw));
     dkSolid.cs = s; dkSolid.cl = l;
   }
   function roofDust(ctx, s, l, n) { ctx.Particles.spawn(worldPos(s, l, (roofAt(s, l) || LAYOUT.slab.bottom) - 0.15), 0xa89a88, n, 1.6); }
   function creak(ctx, s, l, n) { roofDust(ctx, s, l, n); ctx.shake(0.12); ctx.Audio.tone(46, 0.6, "sawtooth", 0.08, 34); }
 
+  // -- before the cart: buried to the chest, his near arm under the rocks, the far one stuck at the
+  // elbow; its fist, out of the pile, knocks a stone on the rock in front of it
+  const BURIED = [128.25, -3.35, 0.95], STUCK = [126.64, -2.7, 1.2], KNOCK = 0.42;
+  const STONE_REST = [LAYOUT.dk.s - 1.3, LAYOUT.dk.l + 1.3];
+  function stuckFist(lift, shake) {
+    const p = over(STUCK[0] + (shake || 0), STUCK[1], STUCK[2] + 0.32 * (lift || 0));
+    fist(S.pin.stuck, p, [-1, -0.2, 0.25]);              // the elbow out to his side, under the two big rocks
+    const k = S.rocks[HAND_STONE];
+    if (k.state === "hand") { k.s = STUCK[0] + (shake || 0) + 0.06; k.l = STUCK[1] + 0.06; k.h = p.length() - R - 0.26; }
+  }
   // -- 1. the boulder goes: the rocks on his near side slide off, and the arm and the leg come free
   function poseSlide(t, at, ctx) {
-    const D = LAYOUT.dk;
-    placeDK(D.s, D.l, PINNED);
-    const free = smooth(R_FREE, R_FREE + 0.45, t), wave = smooth(R_FREE + 0.45, R_FREE + 0.6, t) * (1 - smooth(R_THROW - 0.3, R_THROW, t));
-    armPose(S.pin.near, -0.35 + 0.15 * free, 2.55 - 1.7 * free + 0.25 * Math.sin((t - R_FREE) * 12) * wave, 0.25);
-    stuckArm(0);
-    for (let i = 0; i < 3; i++) {                        // the three slide rocks, one after another
-      const t0 = R_SLIDE + 0.12 * i, dur = 0.65;
-      if (at(t0)) launch(i, PILE[i].to, 0.15, 4);
-      if (t >= t0 && flyRock(i, (t - t0) / dur, true)) landDust(ctx, i, i < 2);
-    }
+    const D = LAYOUT.dk, n = S.pin.near;
+    placeDK(D.s, D.l, PINNED, 0);
+    stuckFist(0, 0);
+    if (at(R_SLIDE)) for (let i = 0; i < 3; i++) launch(i, PILE[i].to, { wait: 0.13 * i, tip: 0.24, hop: 0.2, roll: 0.45 });
+    // the arm trembles as they go off it, pulls out, and shakes off the dust
+    const out = smooth(R_FREE, R_FREE + 0.42, t), wave = smooth(R_FREE + 0.42, R_FREE + 0.55, t) * (1 - smooth(R_THROW - 0.25, R_THROW, t));
+    const p = along([BURIED, [128.95, -3.05, 1.3], [129.35, -3.5, 2.45]], out);
+    const A = routeAxes(D.s, D.l), jig = 0.05 * Math.sin(t * 34) * smooth(0, 0.2, t) * (1 - out);
+    fist(n, p.addScaledVector(A.along, jig + 0.22 * Math.sin((t - R_FREE) * 12) * wave).addScaledVector(A.up, jig));
+    bend(-0.08 * out, 0.12 * out, 0, 0);
     if (at(R_FREE + 0.05) && ctx.say) ctx.say("ape", "הסלע זז! יד אחת ורגל אחת חופשיות!", dk.g);
     if (at(R_FREE + 0.2)) {                              // his near foot comes out of the gravel
-      const p = worldPos(D.s + 0.9, D.l + 0.6, floorH(D.s) + 0.2);
-      ctx.Particles.spawn(p, 0xa89a88, 10, 1.8); ctx.Audio.noise(0.08, 0.1);
+      const q = worldPos(D.s + 0.9, D.l + 0.6, floorH(D.s) + 0.2);
+      ctx.Particles.spawn(q, 0xa89a88, 10, 1.8); ctx.Audio.noise(0.08, 0.1);
+    }
+    // the rest of the pile gives a little where the boulder held it
+    for (let i = 0; i < PILE.length; i++) if (PILE[i].kind === "stay") {
+      const k = S.rocks[i], a = 0.06 * Math.sin(t * 22 + i * 2) * Math.exp(-3 * t) * (t > R_SLIDE ? 1 : 0);
+      k.tilt = Math.abs(a) > 1e-3 ? { axis: A.along, a } : null;
     }
     if (at(R_CREAK)) creak(ctx, D.s + 0.5, LAYOUT.slab.edge + 0.2, 12);
   }
-  // -- 2. three rocks off his lap: reach, lift over the shoulder, toss to the back of the chamber
+  // -- 2. three rocks off his lap, the top one first: the fist comes down on it, rolls it up his arm
+  // to the shoulder, and hurls it to the back of the chamber; the rock leads, the fist stays on it
   function poseThrow(t, at, ctx) {
     const D = LAYOUT.dk, n = S.pin.near;
-    placeDK(D.s, D.l, PINNED);
-    stuckArm(0);
-    const j = Math.floor((t - R_THROW) / THROW), p = (t - R_THROW) / THROW - j, i = 3 + j;
-    if (j > 2) { armPose(n, -0.2, 2.2, 0.3); return; }
-    if (p < 0.3) { armPose(n, -0.2, 1.6, 0.3); aimArm(n, localPos(S.rocks[i].s, S.rocks[i].l, S.rocks[i].h + 0.2), smooth(0, 0.3, p)); }
-    else if (p < 0.55) {                                 // lifted, up past his shoulder
-      const k = smooth(0.3, 0.55, p);
-      armPose(n, -0.6 + 0.8 * k, 1.5 - 1.0 * k, 0.4 * (1 - k));
-      S.rocks[i].state = "held"; setRockAt(S.rocks[i], handAt(n));
-    } else {                                             // and out to the side, behind him
-      const k = smooth(0.55, 0.8, p), back = smooth(0.8, 1, p);
-      armPose(n, 0.2 - 0.3 * k, 0.5 + 1.2 * k + 0.4 * back, 0);
+    placeDK(D.s, D.l, PINNED, 0);
+    stuckFist(0, 0.015 * Math.sin(t * 13));
+    let j = 0;
+    while (j < 2 && t >= LAP_AT[j + 1]) j++;
+    const i = LAP[j], k = S.rocks[i], r = rockR(i), P0 = PILE[i].pin, dur = LAP_T[j], p = (t - LAP_AT[j]) / dur;
+    if (at(LAP_AT[j])) keepFists();
+    const A = routeAxes(D.s, D.l), to = PILE[i].to;
+    const side = localPos(to[0], to[1], 0).sub(localPos(129.2, -3.6, 0)).normalize();       // the way it will fly
+    const top = A.up.clone().multiplyScalar(0.75).addScaledVector(A.along, 0.55).addScaledVector(A.across, -0.35).normalize();
+    const under = A.up.clone().multiplyScalar(-0.8).addScaledVector(A.along, -0.2).addScaledVector(A.across, -0.5).normalize();
+    const behind = A.up.clone().multiplyScalar(-0.35).addScaledVector(side, -0.9).normalize();
+    const HIGH = [129.2, -3.2, 2.35], GO = [129.55, -3.85, 2.9];
+    const grip = (c, dir) => c.clone().addScaledVector(dir, r + 0.1);                       // the middle of the fist on the rock's skin
+    const from = over(...P0), high = over(...HIGH), go = over(...GO);
+    if (p < GRAB) {
+      const e = smooth(0, GRAB, p), a = grip(from, top);
+      fist(n, along([S.ape.from[n], S.ape.from[n].clone().lerp(a, 0.55).addScaledVector(A.up, 0.35), a], e));
+      bend(0.26 * e, -0.22 * e, 0, 0);
+      if (e > 0.8) k.tilt = { axis: A.along, a: 0.04 * Math.sin(t * 30) };                  // it loosens
+    } else if (p < HURL) {
+      const s0 = k.s, l0 = k.l;
+      let c, dir;
+      if (p < LIFT) {
+        const e = smooth(GRAB, LIFT, p);
+        c = along([from, from.clone().lerp(high, 0.5).addScaledVector(A.across, 0.45), high], e);
+        dir = top.clone().lerp(under, smooth(0.1, 0.8, e)).normalize();
+        bend(0.26 - 0.3 * e, -0.22 + 0.1 * e, 0, 0);
+      } else {
+        const e = (p - LIFT) / (HURL - LIFT);
+        c = high.clone().lerp(go, e * e);
+        dir = under.clone().lerp(behind, smooth(0, 0.6, e)).normalize();
+        bend(0.1, 0.65, 0, 0);
+      }
+      k.state = "held"; k.tilt = null;
+      setRockAt(k, c); rollRock(k, s0, l0, r, 0.5);
+      fist(n, grip(c, dir));
+    } else {
+      const e = smooth(HURL, 0.9, p), b = smooth(0.86, 1, p);
+      fist(n, along([grip(go, behind), over(129.55, -4.2, 2.45), over(129.1, -3.4, 1.9)], 0.5 * e + 0.5 * b));
+      bend(0.1 * (1 - b), 0.6 * (1 - b), 0, 0);
     }
-    if (at(R_THROW + (j + 0.55) * THROW)) { setRockAt(S.rocks[i], handAt(n)); launch(i, PILE[i].to, 1.3, 7); ctx.Audio.noise(0.06, 0.06); }
-    if (p >= 0.55 && flyRock(i, (p - 0.55) / 0.4)) landDust(ctx, i, true);
+    if (at(LAP_AT[j] + HURL * dur) && k.state === "held") { launch(i, to, { T: 0.62, hop: 0.17, roll: 0.3 }); ctx.Audio.noise(0.06, 0.06); }
     if (at(R_THROW + 0.1) && ctx.say) ctx.say("ape", "אוּ! אחת... שתיים...", dk.g);
   }
   // -- 3. the dig: a talk. The two big rocks on his elbow are too heavy for one: the hero and the
   // brother stand one on each side, hands under it, knees bent; the big one first only rocks when
-  // they try, then on three it comes up, they side-step with it and set it down. The second one is
-  // smaller and goes quicker, but it is still heavy. Then he pulls the arm out himself.
+  // they try, one side and then the other; then on three it comes up, they side-step with it held
+  // low and set it down. The second one is smaller and goes quicker, but it is still heavy. Then he
+  // pulls the arm out himself.
   // A carry on the line's clock t: the plan's s0 (where they stand to lift), s1 (where they set
-  // it down), the times of lift, step and set; from: where they come from (they walk over first)
+  // it down), the times of the grip, the lift, the steps and the set, and how many side steps
   const CARRY = {
-    try:  { rock: 6, s0: 125.9, s1: 125.9, from: 124.7, walk: 0.9, grip: 0.4, lift: 0, step: 0, set: 0, shake: 1 },
-    big:  { rock: 6, s0: 125.9, s1: 124.75, from: 125.9, grip: 0.3, lift: 1.9, step: 1.9, set: 0.8, shake: 1 },
-    next: { rock: 7, s0: 125.95, s1: 125.75, from: 124.75, walk: 0.9, grip: 0.3, lift: 1.0, step: 0.8, set: 0.5, shake: 0.55 }
+    try:  { rock: 6, s0: 125.9, s1: 125.9, grip: 0.4, lift: 0, step: 0, set: 0, shake: 1 },
+    big:  { rock: 6, s0: 125.9, s1: 124.4, grip: 0.3, count: 1.1, lift: 1.3, step: 1.9, set: 0.7, steps: 4, shake: 1 },
+    next: { rock: 7, s0: 125.95, s1: 125.55, grip: 0.3, count: 0.2, lift: 0.9, step: 0.8, set: 0.5, steps: 2, shake: 0.55 }
   };
   // the hands on the rock (the hero's IK, P.hold; the brother's, Characters.hold): two points on
   // the side facing each of them, B below the rock's middle so the hands carry it from under its
   // weight, A to either side of his middle (the brother's shoulders are wider); off: from the
   // surface out to the wrist (the hero's glove is longer). Measured (tools: the hold probe): in the
   // squat the hero's shoulder is 0.79 over the floor and his arm 0.30 long, the brother's 0.9 and
-  // 0.45; reach: from the grip to his middle, along the floor, so the arms stay bent and the chest
-  // comes against the rock. HOLD_H: the rock's middle, its grip just under the hero's shoulder.
+  // 0.45; reach: from the grip to his middle, along the floor. The squat puts the knees forward and
+  // the lean the head over the rock, so reach keeps the whole body outside it, the arms reaching out
+  // (tools/carry-check.js, live: the brother at 0.3 had his head 0.18 deep in the big rock, the
+  // hero at 0.14 his head 0.15). HOLD_H: the rock's middle, its grip just under the hero's shoulder.
   const GRIP = {
-    hero:    { B: 0.3, A: 0.35, off: 0.08, reach: 0.14 },
-    brother: { B: 0.3, A: 0.5, off: 0.04, reach: 0.3 }
+    hero:    { B: 0.3, A: 0.35, off: 0.08, reach: 0.25 },
+    brother: { B: 0.3, A: 0.5, off: 0.04, reach: 0.45 }
   };
   const HOLD_H = r => 0.79 - 0.14 + 0.88 * r * Math.sin(GRIP.hero.B);
   const gapOf = (who, r) => r * Math.cos(GRIP[who].B) * Math.cos(GRIP[who].A) - r + GRIP[who].reach;   // from the rock's side to his middle
-  function holdRock(i, w) {
+  function holdRock(i, w, step) {
     const k = S.rocks[i], r = rockR(i), C = worldPos(k.s, k.l, k.h), up = C.clone().sub(center).normalize(), out = {};
     for (const [who, obj] of [["hero", ctx0.hero], ["brother", luigi.g]]) {
       const G = GRIP[who], u = GameShared.projectTangent(obj.getWorldPosition(new V3()).sub(C), up).normalize(), a = new V3().crossVectors(up, u);
@@ -1623,9 +1761,15 @@ const BasaltMines = (() => {
         return C.clone().addScaledVector(n, r).addScaledVector(up, 0.12 * r * Math.sin(G.B)).addScaledVector(n, G.off);
       });
     }
-    S.holdAt = out;
-    if (ctx0.P) ctx0.P.hold = { at: out.hero, center: C, w };
-    Characters.hold(luigi.g, { at: out.brother, up, w });
+    S.holdAt = out; out.w = w;                             // (the checks read the grip too)
+    // step: how far each foot is ahead of the body toward -s; the hero's own +x side is -s, the brother's +s
+    if (ctx0.P) ctx0.P.hold = { at: out.hero, center: C, w, step: step && { x: [step.trail, step.lead], up: [step.trailUp, step.leadUp] } };
+    Characters.hold(luigi.g, { at: out.brother, up, w, step: step && { x: [-step.lead, -step.trail], up: [step.leadUp, step.trailUp] } });
+  }
+  // side steps: over the way e (0..1) in n steps, the lead foot goes out, then the other one closes
+  function sideSteps(e, n, way) {
+    const x = clamp(e, 0, 1) * n, u = x >= n ? 0 : x - Math.floor(x), one = way / n;
+    return { lead: one * (smooth(0, 0.5, u) - u), trail: one * (smooth(0.5, 1, u) - u), leadUp: Math.sin(Math.PI * clamp(u / 0.5, 0, 1)), trailUp: Math.sin(Math.PI * clamp((u - 0.5) / 0.5, 0, 1)) };
   }
   function digPair(s, r, bob, strain, t) {                  // the hero and the brother, one each side of the rock
     const D = LAYOUT.dig, f = floorH(s);
@@ -1638,99 +1782,122 @@ const BasaltMines = (() => {
     placeAt(luigi.g, s, bl, f + bob + 0.015 * strain * Math.sin(t * 19), s, hl);   // the heave gesture squats him
   }
   function digCarry(C, t, ctx) {
-    const i = C.rock, k = S.rocks[i], P0 = PILE[i], r = P0.r, D = LAYOUT.dig;
-    const tw = C.walk || 0, tg = tw + C.grip, tl = tg + C.lift, ts = tl + C.step, td = ts + C.set;
-    let s = C.s0, bob = 0, strain = 0;
-    if (t < tw) { const e = smooth(0, tw, t); s = C.from + (C.s0 - C.from) * e; bob = 0.04 * Math.abs(Math.sin(e * Math.PI * 3)); }
-    else strain = C.shake * smooth(tw, tg, t) * (t > td ? 1 - 0.6 * smooth(td, td + 0.4, t) : 1);
-    const quake = 0.035 * strain * Math.sin(t * 27);       // the rock trembles in their hands
-    if (C.lift === 0) {                                     // the try: it rocks up a little and sinks back
-      const up = 0.12 * Math.sin(Math.PI * smooth(tg, tg + 1.4, t));
-      k.state = "held"; k.s = P0.pin[0]; k.l = P0.pin[1]; k.h = floorH(k.s) + P0.pin[2] + up + quake * (t > tg ? 1 : 0);
-      k.roll = 0.05 * Math.sin(t * 9) * strain;
-    } else if (t >= tw) {
+    const i = C.rock, k = S.rocks[i], P0 = PILE[i], r = P0.r, D = LAYOUT.dig, A = routeAxes(D.s, D.l);
+    const tg = C.grip, tc = tg + (C.count || 0), tl = tc + C.lift, ts = tl + C.step, td = ts + C.set;
+    const strain = C.shake * smooth(0, tg, t) * (t > td ? 1 - 0.6 * smooth(td, td + 0.4, t) : 1);
+    const quake = 0.02 * strain * Math.sin(t * 27);         // the rock trembles in their hands
+    const pin = P0.pin, low = floorH(pin[0]) + pin[2];
+    let s = C.s0, bob = 0, step = null, tilt = 0, roll = 0;
+    if (C.lift === 0) {                                     // the try: one side comes up, then the other, and it sinks back
+      const a = Math.sin(Math.PI * smooth(tg, tg + 0.8, t)), b = Math.sin(Math.PI * smooth(tg + 0.85, tg + 1.7, t));
+      k.state = "held"; k.s = pin[0]; k.l = pin[1];
+      k.h = low + 0.1 * a + 0.13 * b + quake * (t > tg ? 0.5 : 0);
+      roll = 0.16 * a - 0.19 * b;
+    } else {
       const fh = floorH(C.s0) + HOLD_H(r);
-      if (t < tl) {                                         // up off his elbow and down into their arms, slowly
-        const e = smooth(tg, tl, t), pin = P0.pin;
+      if (t < tc) {                                         // one, two: they only take its weight
+        const n = C.count > 0.5 ? 2 : 1, u = clamp((t - tg) / Math.max(0.01, C.count), 0, 1) * n, dip = Math.abs(Math.sin(Math.PI * u));
+        k.s = pin[0]; k.l = pin[1]; k.h = low + 0.05 * dip; bob = -0.03 * dip; roll = 0.05 * dip;
+      } else if (t < tl) {                                  // up off his elbow into their arms: slow to start, then it comes
+        const e = smooth(tc, tl, t), m = e * e * (1.6 - 0.6 * e);
         k.s = pin[0] + (C.s0 - pin[0]) * e; k.l = pin[1] + (D.l - pin[1]) * e;
-        k.h = floorH(pin[0]) + pin[2] + (fh - floorH(pin[0]) - pin[2]) * e + 0.25 * Math.sin(Math.PI * e) + quake;
-      } else if (t < ts) {                                  // side steps, the rock low between them
-        const e = smooth(tl, ts, t);
-        s = C.s0 + (C.s1 - C.s0) * e; bob = 0.035 * Math.abs(Math.sin(e * Math.PI * 4));
-        k.s = s; k.l = D.l; k.h = floorH(s) + HOLD_H(r) + bob - 0.05 + quake;
+        k.h = low + (fh - low) * m + 0.3 * Math.sin(Math.PI * m) + quake;
+        roll = 0.12 * Math.sin(Math.PI * e); bob = 0.05 * Math.sin(Math.PI * e);
+      } else if (t < ts) {                                  // side steps, the rock low between them, swinging with each step
+        const e = clamp((t - tl) / C.step, 0, 1), n = C.steps, u = e * n;
+        s = C.s0 + (C.s1 - C.s0) * e; step = sideSteps(e, n, Math.abs(C.s1 - C.s0));
+        bob = 0.03 * Math.abs(Math.sin(Math.PI * u));
+        k.s = s + 0.035 * Math.sin(2 * Math.PI * u - 0.7) * (1 - e); k.l = D.l; k.h = floorH(s) + HOLD_H(r) - 0.05 * smooth(0, 0.2, e) + bob * 1.4 + quake;
+        tilt = 0.07 * Math.sin(2 * Math.PI * u - 0.7); roll = 0.05 * Math.sin(Math.PI * u);
       } else {                                              // and down, with a thud
         s = C.s1;
-        const e = smooth(ts, td, t), rest = floorH(C.s1) + r * 0.8;
-        k.s = s; k.l = D.l; k.h = floorH(s) + HOLD_H(r) + (rest - floorH(s) - HOLD_H(r)) * e * e + quake * (1 - e);
+        const e = smooth(ts, td, t), rest = floorH(C.s1) + lyingH(i, P0.to);
+        k.s = s; k.l = D.l; k.h = floorH(s) + HOLD_H(r) - 0.05 + (rest - floorH(s) - HOLD_H(r) + 0.05) * e * e + quake * (1 - e);
+        const b = Math.max(0, t - td);
+        tilt = t >= td ? 0.05 * Math.exp(-7 * b) * Math.sin(16 * b) : 0;                        // it settles
         if (t >= td && !k.landed) {
-          k.landed = true; restRock(i);
+          restRock(i);
           landDust(ctx, i, true); ctx.Audio.noise(0.12, 0.14); ctx.shake(0.12 * C.shake + 0.04);
         }
       }
-      if (!k.landed) { k.state = "held"; k.roll = 0.04 * Math.sin(t * 7); }
+      if (!k.landed) k.state = "held";
     }
+    k.tilt = tilt || roll ? { axis: Math.abs(tilt) > Math.abs(roll) ? A.across : A.along, a: Math.abs(tilt) > Math.abs(roll) ? tilt : roll } : null;
     digPair(s, r, bob, strain, t);
     // the grip: the hands go to the rock as they reach it, and come off once it is down
-    const grip = smooth(tw, tg, t) * (C.lift === 0 || t < td ? 1 : 1 - smooth(td + 0.1, td + 0.45, t));
-    if (grip > 0) holdRock(i, grip);
+    const grip = smooth(0, tg, t) * (C.lift === 0 || t < td ? 1 : 1 - smooth(td + 0.1, td + 0.45, t));
+    if (grip > 0) holdRock(i, grip, step);
   }
   let ctx0 = null;
   function letGo() { if (ctx0 && ctx0.P) ctx0.P.hold = null; if (luigi) Characters.hold(luigi.g, null); }
-  function digAct(line, t, L, ctx) {
+  function digAct(line, t, L, ctx, dt) {
     ctx0 = ctx;
     letGo();                                              // a carry below takes hold again
-    const D = LAYOUT.dk, n = S.pin.near;
+    const D = LAYOUT.dk, n = S.pin.near, o = S.pin.stuck, X = routeAxes(D.s, D.l);
     if (line !== S.digLine) {                             // a new line: the carries of the lines before it are done
       for (let i = 6; i < 9; i++) if (S.rocks[i].state !== "rest" && S.digDone(i, line)) restRock(i);
       if (S.rocks[6].state === "held" && !S.digDone(6, line)) { const p = PILE[6].pin; S.rocks[6].s = p[0]; S.rocks[6].l = p[1]; S.rocks[6].h = floorH(p[0]) + p[2]; S.rocks[6].state = "pin"; }
-      S.digLine = line;
+      S.digLine = line; S.pullT = 9; keepFists();
     }
-    placeDK(D.s, D.l, PINNED);
+    const last = S.lineT || 0, at = k => t >= k && (last < k || last > t);
+    S.lineT = t;
+    placeDK(D.s, D.l, PINNED, 0);
+    // his free fist: on the floor beside him while they work, up in front of him while he talks
+    const from = S.ape.from[n], ease = smooth(0, 0.45, t);
+    const go = p => fist(n, from.clone().lerp(p, ease));
     if (L.rock === undefined) {                           // he talks with his free arm, the stuck one knocks
-      armPose(n, -0.55 - 0.28 * Math.sin(t * 5.2), 2.0, 0.35 + 0.2 * Math.sin(t * 3.4));
-      stuckArm(L.who === "ape" ? 0.5 + 0.5 * Math.sin(t * 9) : 0);
-      digPair(CARRY.try.from, PILE[6].r, 0, 0, t);
-    } else if (L.by !== "ape") {                          // the two of them carry it; he holds still and watches
-      armPose(n, -0.3, 2.1, 0.3);
-      stuckArm(0.2);
+      const talks = L.who === "ape" ? 1 : 0.35;
+      go(over(128.95, -3.05, 1.75).addScaledVector(X.up, 0.28 * talks * Math.sin(t * 5.2)).addScaledVector(X.along, 0.18 * talks * Math.sin(t * 3.4)));
+      stuckFist(L.who === "ape" ? 0.5 + 0.5 * Math.sin(t * 9) : 0, 0);
+      bend(0.05 + 0.04 * talks * Math.sin(t * 2.6), 0.05, 0, 0);
+      digPair(CARRY.try.s0, PILE[6].r, 0, 0, t);
+    } else if (L.by !== "ape") {                          // the two of them carry it; he holds still and watches, leaning away from it
+      go(over(128.9, -3.2, 0.95));
+      stuckFist(0.1, 0.012 * Math.sin(t * 17));
+      bend(-0.1, 0.16, -0.05, 0);
       digCarry(CARRY[L.carry], t, ctx);
-    } else {                                              // he heaves: the elbow strains, then comes out
-      digPair(CARRY.next.s1, PILE[7].r, 0, 0, t);
-      const i = L.rock, k = S.rocks[i], out = smooth(0.9, 1.3, t);
-      armPose(n, -0.4, 1.9 - 0.4 * Math.sin(t * 7) * (1 - out), 0.4);
-      if (t < 0.9) stuckArm(0.3 + 0.3 * Math.sin(t * 16));
-      else armPose(S.pin.stuck, -0.95 + 0.7 * out, 2.45 - 1.6 * out + 0.15 * Math.sin((t - 1.3) * 11) * smooth(1.3, 1.5, t), 0.3);
-      dk.g.position.addScaledVector(routeAxes(D.s, D.l).across, -0.06 * Math.sin(t * 16) * (1 - out));
-      if (k.state === "pin" && t >= 0.9) {
-        launch(i, PILE[i].to, 1.0, 6);
-        const st = S.rocks[HAND_STONE]; setRockAt(st, handAt(S.pin.stuck)); st.state = "pin"; launch(HAND_STONE, [D.s - 1.3, D.l + 1.3], 0.3, 4);
+    } else {                                              // he heaves: the elbow strains, then comes out and up
+      S.pullT = t;
+      for (const [who, W] of [["hero", LAYOUT.cheer.hero], ["brother", LAYOUT.cheer.brother]]) standBy(who, W, D.s, D.l);
+      const i = L.rock, k = S.rocks[i], pull = smooth(0.1, 0.9, t), out = smooth(0.95, 1.35, t);
+      go(over(128.75, -3.15, 0.75));                       // the free one pushes against the floor
+      const shake = Math.sin(t * 31) * pull * (1 - out);
+      if (t < 0.95) stuckFist(0, 0.03 * shake);
+      else fist(o, along([over(...STUCK), [126.2, -2.75, 2.0], [126.2, -3.35, 2.75]], out).addScaledVector(X.along, 0.16 * Math.sin((t - 1.35) * 10) * smooth(1.35, 1.5, t)));
+      bend(-0.3 * pull + 0.22 * out + 0.03 * shake, 0.28 * pull * (1 - out) - 0.1 * out, 0, 0);
+      if (t < 0.95) k.tilt = { axis: X.along, a: 0.12 * pull * Math.sin(t * 23) };
+      if (at(0.95) && k.state === "pin") {
+        launch(i, PILE[i].to, { T: 0.62, hop: 0.1, roll: 0.12 });
+        S.rocks[HAND_STONE].state = "pin"; launch(HAND_STONE, STONE_REST, { hop: 0.12, roll: 0.35 });
         ctx.Audio.noise(0.1, 0.12); ctx.shake(0.1);
         ctx.Particles.spawn(worldPos(k.s, k.l, k.h), 0xa89a88, 12, 2);
       }
-      if (flyRock(i, (t - 0.9) / 0.6)) landDust(ctx, i, true);
-      flyRock(HAND_STONE, (t - 0.9) / 0.45);
     }
+    moveRocks(dt || 0, ctx);
     placeRocks();
+    dressApe(dt);
   }
-  function restRock(i) {
-    const k = S.rocks[i], to = PILE[i].to;
-    k.state = "rest"; k.fly = null; k.landed = true;
-    k.s = to[0]; k.l = to[1]; k.h = floorH(to[0]) + (to[2] !== undefined ? to[2] : PILE[i].r * 0.8);
+  // one of the two stands at a place [s, l], facing (fs, fl)
+  function standBy(who, at, fs, fl) {
+    const f = floorH(at[0]);
+    if (who === "brother") { placeAt(luigi.g, at[0], at[1], f, fs, fl); return; }
+    if (!ctx0.P || !ctx0.hero) return;
+    ctx0.P.pos.copy(worldPos(at[0], at[1], f + 0.05)); ctx0.hero.position.copy(ctx0.P.pos);
+    ctx0.P.face.copy(GameShared.projectTangent(worldPos(fs, fl, f).sub(ctx0.P.pos), ctx0.P.up)).normalize();
   }
   function finishDig(ctx) {
     letGo();
-    for (let i = 6; i < 9; i++) restRock(i);
-    const st = S.rocks[HAND_STONE], D = LAYOUT.dk;
-    st.state = "rest"; st.fly = null; st.s = D.s - 1.3; st.l = D.l + 1.3; st.h = floorH(st.s) + STONE_R * 0.8;
+    for (let i = 0; i < 9; i++) if (S.rocks[i].state !== "rest") restRock(i);
+    if (S.rocks[HAND_STONE].state !== "rest") restRock(HAND_STONE);
     S.digTalk = "done";
     pileSolid.l1 = -5.0;                                  // only the back of the pile stays
-    S.heroIn = false; heroToWatch(ctx, true);
-    placeRocks();
+    S.heroIn = false; heroToWatch(ctx, false);            // (a cut: the shots change here anyway)
+    placeRocks(); keepFists();
   }
   function talkDig(ctx) {
-    S.digTalk = "on"; S.digLine = -1; ctx0 = ctx;
+    S.digTalk = "on"; S.digLine = -1; S.lineT = 0; ctx0 = ctx;
     const G = LAYOUT.dig, f = floorH(G.s), hl = G.l + PILE[6].r + gapOf("hero", PILE[6].r);
-    if (ctx.teleport) ctx.teleport(worldPos(CARRY.try.from, hl, f + 0.05), worldPos(G.s, G.l, 0).sub(worldPos(G.s, hl, 0)));
+    if (ctx.teleport) ctx.teleport(worldPos(CARRY.try.s0, hl, f + 0.05), worldPos(G.s, G.l, 0).sub(worldPos(G.s, hl, 0)));
     const lines = [
       { who: "brother", mood: "worry", text: "מריו, היד השנייה שלו עוד תקועה! המרפק מתחת לסלעים האלה.", brother: "point", hero: "brace" },
       { who: "ape", mood: "worry", text: "כף היד זזה, אבל המרפק לא. תרימו את הסלעים מלמעלה, ולא במכות. הכול ייפול!", hero: "talk", brother: "show" },
@@ -1743,27 +1910,54 @@ const BasaltMines = (() => {
     S.digDone = (i, line) => lines.some((L, j) => j < line && L.rock === i && L.carry !== "try");
     return talk(ctx, "mine-dig", {
       score: "tension", heading: "היד השנייה", text: "המרפק שלו תקוע מתחת לסלעים", color: "warm",
-      start() { digPair(CARRY.try.from, PILE[6].r, 0, 0, 0); },
+      start() { digPair(CARRY.try.s0, PILE[6].r, 0, 0, 0); },
       lines,
-      act(i, t, L) { digAct(i, t, L, ctx); },
-      frame(i, t, L) {
-        if (L.carry) return carryShot(L, t);                // the two of them and the rock, close
-        if (L.who === "ape") return pinnedShot();
-        return closeUp(ctx, L.who, L.who === "hero" ? "brother" : "hero", { side: 1.1 });
-      },
+      act(i, t, L, dt) { digAct(i, t, L, ctx, dt); },
+      frame(i, t, L) { return digShot(ctx, i, t, L); },
       finish() { finishDig(ctx); }
     }) || say(ctx, "מריו ולואיג׳י סוחבים ביחד את הסלעים הכבדים מהמרפק של דונקי קונג, והוא מושך את היד החוצה.");
   }
-  // a carry, close: from the open side of the chamber, across the rock between the two of them,
-  // low, so the bent knees and the weight show; the one who speaks a little nearer
-  function carryShot(L, t) {
-    const k = S.rocks[L.rock], G = LAYOUT.dig, s = k.state === "rest" ? CARRY[L.carry].s1 : Math.max(k.s, CARRY[L.carry].s1);
-    // the second carry: higher, over the first rock lying where they set it down
-    const f = floorH(s), toward = L.who === "hero" ? 0.4 : -0.4, over = L.carry === "next" ? 0.9 : 0;
-    const pos = worldPos(Math.max(122.6, s - 3.2), G.l + toward, f + 1.75 + over), look = worldPos(s, G.l + toward * 0.5, f + 0.8);
-    return { pos, look, clearanceLook: pos.clone().lerp(look, 0.15), cut: true };
+  // -- the shots of the release (issue #179): each one a clean cut to where the one who acts is seen
+  // whole, his face toward us and nothing in between. Places are [s, l, height over the floor under
+  // the big ape]; the way is tested for obstacles only near the camera (clearance), because the
+  // rocks, the cart and the posts around the subject would pull it in onto his face
+  function shotAt(pos, look, near) {
+    const f = floorH(LAYOUT.dk.s), a = worldPos(pos[0], pos[1], f + pos[2]), b = worldPos(look[0], look[1], f + look[2]);
+    return { pos: a, look: b, clearanceLook: a.clone().lerp(b, near === undefined ? 0.12 : near), cut: true, kind: "rescue" };
   }
-  // -- 4. the frame: he stands, sets a post at each end of the sagging edge, and slides the cap over
+  function rescueShot(t) {
+    const u = t - R_DIG;
+    if (t < 0.3) return shotAt([123.9, -4.4, 3.0], [128.6, -1.8, 1.2]);                         // past his back: the cart hits the boulder
+    if (t < R_FREE) return shotAt([133.0, 2.2, 3.0], [127.6, -2.2, 1.1]);                       // it rolls off and uncovers him, and the rocks come down
+    if (t < R_DIG) return shotAt([131.4, -0.2, 2.1], [128.3, -3.8, 1.75]);                      // the arm comes free, and the three throws
+    if (u < WORK[0].start - 0.45) return shotAt([124.7, -1.7, 1.7], [127.6, -3.8, 2.0]);        // up on his feet, a look at the roof
+    if (u < WORK[1].start) return shotAt([123.6, -2.4, 1.6], [127.4, -2.0, 1.9]);               // post A
+    if (u < U_CAP) return shotAt([133.4, -1.4, 2.0], [129.4, -2.2, 1.7]);                       // post B, from the other side
+    if (u < U_STAKE) return shotAt([128.4, 4.2, 2.6], [128.4, -2.2, 2.0]);                      // the cap goes up over his head
+    if (t < R_TALK) return shotAt([126.65, -3.8, 1.35], [126.0, -1.8, 0.82]);                  // Luigi, his bag and his hammer
+    const d = OUT_WAY.at(wayAt(OUT_WAY.length, DK_PACE, DK_ACC, t - R_TALK - 0.2)).s;
+    if (d < 131.4) return shotAt([134.2, 1.0, 1.6], [129.4, -1.3, 1.5]);                        // out under the frame, toward us
+    if (t < DK_STRIKE_END) return shotAt([132.2, 4.6, 1.9], [134.4, -0.1, 1.7]);                // to the rubble, and the blows
+    return shotAt([130.8, 2.2, 1.5], [134.9, 0, 1.9]);                                          // daylight behind him: he calls them
+  }
+  // the talk after it: the big ape over their shoulders, the two of them over his, all three at first
+  function freedShot(i, t, L) {
+    if (i === 0) return shotAt([122.6, -3.0, 1.9], [127.4, -2.0, 1.7]);
+    if (L.who === "ape") return L.ape === "point" ? shotAt([124.0, -3.3, 2.3], [128.4, -2.1, 1.8]) : shotAt([125.2, -3.2, 1.9], [128.25, -2.65, 2.2]);
+    return shotAt([126.9, -2.6, 1.7], [125.2, -2.0, 1.45]);
+  }
+  function digShot(ctx, i, t, L) {
+    if (L.carry === "try") return shotAt([123.3, -2.6, 1.6], [126.2, -3.5, 1.2]);                // the two of them and the rock, both faces
+    if (L.carry === "big") {                                                                      // Luigi counts; then we back away before them as they carry it
+      const s = Math.max(CARRY.big.s1, Math.min(CARRY.big.s0, S.rocks[6].s));
+      return t < 1.55 ? shotAt([124.55, -2.75, 1.7], [126.1, -4.45, 1.45]) : shotAt([s - 2.9, -3.0, 1.75 + 0.4 * (floorH(s - 2.9) - floorH(LAYOUT.dk.s))], [s, -3.45, 1.2]);
+    }
+    if (L.carry === "next") return shotAt([124.1, -1.3, 1.9], [125.8, -3.7, 1.2]);               // past the first rock, lying before them
+    if (L.by === "ape") return shotAt([129.9, -0.9, 2.2], [127.2, -3.8, 1.9]);                   // he pulls the arm out, the two of them cheer
+    if (L.who === "ape") return pinnedShot();
+    return shotAt([123.4, -2.9, 1.9], [126.6, -4.0, 1.7]);
+  }
+  // -- 4. the frame: he gets up, sets a post at each end of the sagging edge, and lays the cap over
   function cargoAt(f) {                                   // a beam on the cart, where it lies now (local, and s, l, h)
     cart.updateMatrixWorld(true);
     const p = group.worldToLocal(f.cargo.getWorldPosition(new V3())), c = coordsOf(p.clone().normalize());
@@ -1776,50 +1970,55 @@ const BasaltMines = (() => {
     return dir;
   }
   function takeBeam(f) { if (!f.from) { f.from = cargoAt(f); f.cargo.visible = false; f.m.visible = true; } }
+  // his two fists on two local points: the one further along s takes the further point; w: from where they were
+  function twoFists(p, q, w) {
+    const cp = coordsOf(p.clone().normalize()).s, cq = coordsOf(q.clone().normalize()).s, hi = S.pin.near, A = S.ape;
+    for (const [i, to] of [[hi, cp > cq ? p : q], [1 - hi, cp > cq ? q : p]]) fist(i, w < 1 ? A.from[i].clone().lerp(to, w) : to);
+  }
   function postWork(w, v, at, ctx) {
     const f = S.frameParts[w.part], len = f.len, [fs, fl] = w.foot(), a0 = w.lower < 0 ? 0 : Math.PI;
-    // where he stands: at the cart to take it, a step back to stand it up
-    const back = smooth(W_LIFT, W_BACK, v);
-    placeDK(w.grab[0] + (w.stand[0] - w.grab[0]) * back, w.grab[1] + (w.stand[1] - w.grab[1]) * back, 0);
+    // where he stands: at the cart to take it, a step back to stand it up, turned to its foot
+    const back = smooth(W_LIFT - 0.1, W_BACK + 0.1, v), low = w.lower < 0 ? 1 - S.pin.near : S.pin.near, high = 1 - low;
+    placeDK(w.grab[0] + (w.stand[0] - w.grab[0]) * back, w.grab[1] + (w.stand[1] - w.grab[1]) * back, 0, v < W_BACK ? 0 : w.turn);
     if (v < W_REACH) {
-      const C = cargoAt(f);
-      twoHands(localPos(C.s - 0.55, C.l, C.h), localPos(C.s + 0.55, C.l, C.h), smooth(0, W_REACH, v));
+      const C = cargoAt(f), e = smooth(0, W_REACH, v);
+      twoFists(localPos(C.s - 0.6, C.l - 0.06, C.h), localPos(C.s + 0.6, C.l - 0.06, C.h), e);
+      bend(0.3 * e, 0, 0, 0);
       return;
     }
     takeBeam(f);
-    const carry = { s: S.dk.s, l: S.dk.l + 0.75, h: floorH(S.dk.s) + 2.3 };
-    let s, l, h, a = a0, dir;
-    if (v < W_LIFT) {                                     // off the cart, to in front of him
-      const k = smooth(W_REACH, W_LIFT, v), F = f.from;
-      s = F.s + (carry.s - F.s) * k; l = F.l + (carry.l - F.l) * k; h = F.h + (carry.h - F.h) * k + 0.4 * Math.sin(Math.PI * k);
-    } else if (v < W_BACK) { s = carry.s; l = carry.l; h = carry.h; }
+    // against his chest, under his chin
+    const carry = { s: S.dk.s, l: S.dk.l + 1.0, h: floorH(S.dk.s) + 1.62 };
+    let a = a0, dir;
     if (v < W_BACK) {
+      const k = smooth(W_REACH, W_LIFT, v), F = f.from;     // off the cart, up a little and in to him
+      const s = F.s + (carry.s - F.s) * k, l = F.l + (carry.l - F.l) * k, h = F.h + (carry.h - F.h) * k + 0.45 * Math.sin(Math.PI * k);
       dir = beamPose(f, s, l, h, a0);
       const c = localPos(s, l, h);
-      twoHands(c.clone().addScaledVector(dir, -0.55), c.clone().addScaledVector(dir, 0.55), 1);
+      twoFists(c.clone().addScaledVector(dir, -0.6), c.clone().addScaledVector(dir, 0.6), 1);
+      bend(0.3 * (1 - k) - 0.06 * k, 0, 0, 0);
       return;
     }
-    // stood up on its lower end: the end goes down to the foot, the beam turns up to stand
-    const k = smooth(W_BACK, W_SWING, v), Fa = routeAxes(fs, fl);
+    // stood up on its lower end: the end goes down to the foot, the beam turns up to stand; slow as he
+    // gets under its weight, quicker as it comes up, and it bumps to a stop
+    const u = clamp((v - W_BACK) / (W_SWING - W_BACK), 0, 1), k = u * u * (2.4 - 1.4 * u), Fa = routeAxes(fs, fl);
     const e0s = carry.s + (w.lower < 0 ? -len / 2 : len / 2);
     const es = e0s + (fs - e0s) * k, el = carry.l + (fl - carry.l) * k;
     const eh = floorH(es) + (carry.h - floorH(es)) * (1 - k) * (1 - k);
     a = a0 + (Math.PI / 2 - a0) * k;
     const E = localPos(es, el, eh), up = routeAxes(es, el);
     dir = up.along.clone().multiplyScalar(Math.cos(a)).addScaledVector(up.up, Math.sin(a)).normalize();
-    let wob = 0;
-    if (v > W_SWING && v < W_END) wob = 0.03 * Math.sin((v - W_SWING) * 40) * Math.exp(-(v - W_SWING) * 4);
-    if (wob) dir.addScaledVector(Fa.across, wob).normalize();
-    const mid = E.clone().addScaledVector(dir, len / 2);
-    orientBeam(f.m, mid, dir, up.across);
-    if (v < W_SWING) twoHands(E.clone().addScaledVector(dir, len * 0.45), E.clone().addScaledVector(dir, len * 0.8), 1);
-    else {                                                // two taps at its middle, then the arms come down
-      const tap = W_TAPS.reduce((m, t0) => Math.max(m, Math.exp(-Math.pow((v - t0) / 0.06, 2))), 0);
-      const hit = localPos(fs, fl, floorH(fs) + 1.6).addScaledVector(Fa.across, -0.45 * (1 - tap));
-      const n = S.pin.near;
-      aimArm(n, hit, 1 - smooth(W_TAPS[1] + 0.05, W_END, v));
-      if (v > W_TAPS[1] + 0.05) armPose(n, 0, 2.8 * smooth(W_TAPS[1] + 0.05, W_END, v), 0);
-      armPose(1 - n, 0, 2.6, 0);
+    if (v > W_SWING && v < W_END) dir.addScaledVector(Fa.across, 0.03 * Math.sin((v - W_SWING) * 40) * Math.exp(-(v - W_SWING) * 4)).normalize();
+    orientBeam(f.m, E.clone().addScaledVector(dir, len / 2), dir, up.across);
+    // the lower fist slides down to it, the upper one pushes it up; then the upper one knocks it firm
+    const lowAt = E.clone().addScaledVector(dir, len / 2 - 0.6 + (1.15 - len / 2 + 0.6) * k), highAt = E.clone().addScaledVector(dir, len / 2 + 0.6 + (2.15 - len / 2 - 0.6) * k);
+    if (v < W_SWING) { fist(low, lowAt); fist(high, highAt); bend(-0.06 + 0.12 * k, 0, 0, 0); }
+    else if (v < W_TAPS[1] + 0.08) {
+      let off = 0;                                         // how far the knocking fist is off the post
+      for (const t0 of W_TAPS) if (v < t0) { off = 0.42 * Math.sin(Math.PI * clamp((v - (t0 - 0.2)) / 0.2, 0, 1) * 0.5 + (v > t0 - 0.07 ? Math.PI * 0.5 * clamp((v - t0 + 0.07) / 0.07, 0, 1) : 0)); break; }
+      const away = localPos(S.dk.s, S.dk.l, 0).sub(localPos(fs, fl, 0)).normalize();
+      fist(low, lowAt); fist(high, highAt.addScaledVector(away, 0.12 + off));
+      bend(0.06 - 0.25 * off, 0, 0, 0);
     }
     if (at(W_SWING)) {                                    // it stands: floor to roof
       postSolids[w.part].gone = false;
@@ -1828,74 +2027,109 @@ const BasaltMines = (() => {
     }
     for (const t0 of W_TAPS) if (at(t0)) { ctx.Audio.tone(122, 0.12, "square", 0.12, 70); ctx.Audio.noise(0.05, 0.08); }
   }
+  // the cut to the cap: his fists already near it, on their way to take it
+  function capHands() {
+    const C = cargoAt(S.frameParts[2]), A = S.ape;
+    A.w[0] = A.w[1] = 1;
+    for (const i of [0, 1]) A.from[i].copy(localPos(C.s + (i === S.pin.near ? 0.8 : -0.8), C.l - 0.45, C.h - 0.25));
+  }
   function capWork(v, at, ctx) {
     const f = S.frameParts[2], FR = LAYOUT.frame, sMid = (FR.a + FR.b) / 2;
-    const capH = capBottom() + FR.w / 2;
-    const stepOut = smooth(C_SLIDE, C_STEP, v);
-    placeDK(CAP_SPOT[0], CAP_SPOT[1] + (CAP_OUT[1] - CAP_SPOT[1]) * stepOut, 0);
+    const capH = capBottom() + FR.w / 2, out = smooth(C_STEP, C_END - 0.1, v);
+    placeDK(CAP_SPOT[0], CAP_SPOT[1] + (CAP_OUT[1] - CAP_SPOT[1]) * out, 0, out > 0.3 ? -0.7 : 0);
     if (v < C_REACH) {
-      const C = cargoAt(f);
-      twoHands(localPos(C.s - 0.6, C.l, C.h), localPos(C.s + 0.6, C.l, C.h), smooth(0, C_REACH, v));
+      const C = cargoAt(f), e = smooth(0, C_REACH, v);
+      twoFists(localPos(C.s - 0.7, C.l - 0.06, C.h), localPos(C.s + 0.7, C.l - 0.06, C.h), e);
+      bend(0.34 * e, 0, 0, 0.05 * e);
       return;
     }
     takeBeam(f);
-    const F = f.from, pullL = -0.95;
-    let s = F.s, l = F.l, h = F.h;
-    if (v < C_PULL) { l = F.l + (pullL - F.l) * smooth(C_REACH, C_PULL, v); }          // along the deck toward him
-    else if (v < C_LIFT) {                                                               // up over the post tops, beside them
-      const k = smooth(C_PULL, C_LIFT, v);
-      l = pullL; s = F.s + (sMid - F.s) * k; h = F.h + (capH - F.h) * k;
-    } else {                                                                             // slid over the posts, under the roof
-      const k = smooth(C_LIFT, C_SLIDE, v);
-      s = sMid; l = pullL + (FR.l - pullL) * k; h = capH;
-    }
-    const dir = beamPose(f, s, l, h, 0), c = localPos(s, l, h);
-    if (v < C_SLIDE + 0.05) twoHands(c.clone().addScaledVector(dir, -0.6), c.clone().addScaledVector(dir, 0.6), 1);
-    else {                                                 // a step back, then a knock on each post's top
-      const tap = C_TAPS.reduce((m, t0) => Math.max(m, Math.exp(-Math.pow((v - t0) / 0.06, 2))), 0);
-      const n = S.pin.near, A = routeAxes(sMid, FR.l);
-      aimArm(n, localPos(v < C_TAPS[0] + 0.1 ? FR.a + 0.3 : FR.b - 0.3, FR.l, capH - 0.4).addScaledVector(A.across, -0.4 * (1 - tap)), 1 - smooth(C_TAPS[1] + 0.05, C_END, v));
-      armPose(1 - n, 0, 2.7, 0);
+    // along the deck toward him to his chest, up in front of his face, over his head, onto the posts
+    const F = f.from, lift = clamp((v - C_REACH) / (C_LIFT - C_REACH), 0, 1), test = C_TEST.reduce((m, t0) => m + Math.exp(-Math.pow((v - t0) / 0.07, 2)), 0);
+    let s = sMid, l, h;
+    const fl = floorH(sMid);
+    if (v < C_CHEST) { const k = smooth(C_REACH, C_CHEST, v); s = F.s + (sMid - F.s) * k; l = F.l + (-0.62 - F.l) * k; h = F.h + (fl + 2.0 - F.h) * k; }
+    else if (v < C_LIFT) {
+      const k = smooth(C_CHEST, C_LIFT, v), P = [[-0.62, 2.0], [-0.62, 3.05], [-1.15, capH - fl + 0.05]];
+      l = (1 - k) * (1 - k) * P[0][0] + 2 * k * (1 - k) * P[1][0] + k * k * P[2][0]; h = fl + (1 - k) * (1 - k) * P[0][1] + 2 * k * (1 - k) * P[1][1] + k * k * P[2][1];
+    } else { const k = smooth(C_LIFT, C_SLIDE, v); l = -1.15 + (FR.l + 1.15) * k; h = capH + 0.05 * (1 - k); }
+    const dir = beamPose(f, s, l, h, 0), c = localPos(s, l, h - 0.16 * smooth(C_CHEST, C_LIFT, v)), A = routeAxes(s, l);
+    if (v < C_STEP) {                                      // his fists under it; then two pushes from below: it holds
+      const down = 0.14 * smooth(C_SLIDE + 0.05, C_SLIDE + 0.15, v) * (1 - Math.min(1, test));
+      c.addScaledVector(A.up, -down);
+      twoFists(c.clone().addScaledVector(dir, -0.65), c.clone().addScaledVector(dir, 0.65), 1);
+      bend(0.34 * (1 - smooth(C_REACH, C_CHEST, v)) - 0.16 * smooth(C_CHEST, C_LIFT, v), 0, 0, 0.1 * (1 - lift) + (v > C_SLIDE ? 0.6 * down : 0));
     }
     if (at(C_SLIDE)) { roofDust(ctx, sMid, FR.l, 14); ctx.Audio.tone(96, 0.26, "square", 0.14, 50); ctx.Audio.noise(0.1, 0.12); ctx.shake(0.14); }
-    for (const t0 of C_TAPS) if (at(t0)) { ctx.Audio.tone(118, 0.12, "square", 0.12, 70); ctx.Audio.noise(0.05, 0.08); roofDust(ctx, sMid, FR.l, 4); }
-    if (at(C_TAPS[1] + 0.1) && ctx.say) ctx.say("ape", "המסגרת מחזיקה. עכשיו יש מעבר בטוח!", dk.g);
+    for (const t0 of C_TEST) if (at(t0)) { ctx.Audio.tone(118, 0.12, "square", 0.12, 70); ctx.Audio.noise(0.05, 0.08); roofDust(ctx, sMid, FR.l, 5); }
+  }
+  // -- 5. the stake: Luigi takes the hammer out of his bag and drives a stake against post A's foot,
+  // so that it cannot slide. STAKE: its top over the floor before the first blow and after each one
+  const STAKE = [0.58, 0.47, 0.37, 0.28];
+  function placeStake(top) {
+    const K = LAYOUT.stake;
+    S.stake.visible = true;
+    placeAt(S.stake, K.s, K.l, floorH(K.s) + top - 0.4, K.s + 3, K.l);
+  }
+  function stakeWork(v, at, ctx) {
+    placeDK(CAP_OUT[0], CAP_OUT[1], 0, -0.75);
+    dkRestArms();
+    if (at(0.05) && ctx.say) ctx.say("brother", "רגע, נחזק את העמוד ביתד!", luigi.g);
+    const F = LAYOUT.frame, hits = HITS.filter(t0 => v >= t0).length;
+    if (v > STEP_IN * 0.7) placeStake(hits ? STAKE[hits - 1] + (STAKE[hits] - STAKE[hits - 1]) * Math.min(1, (v - HITS[hits - 1]) / 0.05) : STAKE[0]);
+    for (const t0 of HITS) if (at(t0)) {
+      const p = worldPos(LAYOUT.stake.s, LAYOUT.stake.l, floorH(F.a) + STAKE[hits]);
+      ctx.Audio.tone(520, 0.07, "square", 0.1, 260); ctx.Audio.tone(140, 0.12, "square", 0.1, 80); ctx.Audio.noise(0.05, 0.1);
+      GameFx.debris(p, 0xb98a55, 3, 2.4, 0.22); ctx.shake(0.05);
+    }
+    if (at(HITS[2])) roofDust(ctx, F.a + 0.4, F.l, 8);
   }
   function poseBuild(u, at, ctx) {
-    const D = LAYOUT.dk;
-    if (u < U_STAND) {                                     // out of the pile: up, and a step to the cart
-      const up = smooth(0, 0.5, u), step = smooth(0.45, U_STAND, u), G = WORK[0].grab;
-      placeDK(D.s + (G[0] - D.s) * step, D.l + (G[1] - D.l) * step, PINNED * (1 - up));
-      armPose(S.pin.near, -0.3 * (1 - step), 2.2 + 0.5 * step, 0.2);
-      armPose(S.pin.stuck, -0.3 * (1 - step), 1.6 + 1.1 * step, 0.2);
+    const D = LAYOUT.dk, n = S.pin.near, o = S.pin.stuck;
+    if (u < WORK[0].start) {                               // up on his fists out of the pile, a look at the roof, and to the cart
+      const up = smooth(0.1, U_UP, u), G = WORK[0].grab, way = smooth(U_GO, WORK[0].start, u);
+      placeDK(D.s + (G[0] - D.s) * way, D.l + (G[1] - D.l) * way, PINNED * (1 - up), 0);
+      if (at(0)) keepFists();
+      const e = smooth(0, 0.2, u);
+      if (u < U_UP) {
+        const down = [over(126.75, -3.1, 0.35), over(128.55, -3.1, 0.35)];
+        for (const [i, p] of [[n, down[1]], [o, down[0]]]) fist(i, S.ape.from[i].clone().lerp(p, e));
+        bend(0.34 * Math.sin(Math.PI * smooth(0, U_UP, u)), 0, 0.05 * Math.sin(u * 14) * (1 - up), 0);
+      } else bend(-0.24 * (1 - smooth(U_GO - 0.1, U_GO + 0.2, u)), 0, 0, 0);          // he leans back and looks up at it
+      dkRestArms();
       if (at(0.2)) for (const ds of [-0.5, 0.5]) ctx.Particles.spawn(worldPos(D.s + ds, D.l, floorH(D.s) + 0.2), 0xa89a88, 10, 1.8);
-      if (at(0.7)) { creak(ctx, 127.6, LAYOUT.slab.edge + 0.3, 16); if (ctx.say) ctx.say("ape", "התקרה זזה! צריך לבנות מסגרת מהקורות, מהר!", dk.g); }
+      if (at(U_UP)) { creak(ctx, 127.6, LAYOUT.slab.edge + 0.3, 16); if (ctx.say) ctx.say("ape", "התקרה זזה! צריך לבנות מסגרת מהקורות, מהר!", dk.g); }
       return;
     }
     for (const w of WORK) {
-      if (u >= w.start && u < w.start + W_END) { postWork(w, u - w.start, k => at(w.start + k), ctx); return; }
+      const end = w.start + W_END - w.from;
+      if (u < w.start || u >= end) continue;
+      if (at(w.start)) { if (w.from) { frameUpTo(w.part); placeDK(w.grab[0], w.grab[1], 0, 0, true); S.ape.w[0] = S.ape.w[1] = 1; } else keepFists(); }
+      postWork(w, u - w.start + w.from, k => at(w.start + k - w.from), ctx);
+      return;
     }
-    if (u < WORK[1].start) {                              // from post A to post B's beam
-      const k = smooth(WORK[0].start + W_END, WORK[1].start, u), A = WORK[0].stand, G = WORK[1].grab;
-      placeDK(A[0] + (G[0] - A[0]) * k, A[1] + (G[1] - A[1]) * k, 0); dkRestArms(); return;
-    }
-    if (u < U_CAP) {
-      const k = smooth(WORK[1].start + W_END, U_CAP, u), A = WORK[1].stand;
-      placeDK(A[0] + (CAP_SPOT[0] - A[0]) * k, A[1] + (CAP_SPOT[1] - A[1]) * k, 0); dkRestArms(); return;
-    }
-    if (u < U_CAP + C_END) { capWork(u - U_CAP, k => at(U_CAP + k), ctx); return; }
-    placeDK(CAP_OUT[0], CAP_OUT[1], 0); dkRestArms();
+    if (u < U_CAP) return;
+    if (at(U_CAP)) { frameUpTo(2); placeDK(CAP_SPOT[0], CAP_SPOT[1], 0, 0, true); capHands(); }
+    if (u < U_STAKE) { capWork(u - U_CAP, k => at(U_CAP + k), ctx); return; }
+    if (at(U_STAKE)) frameUpTo(3);
+    stakeWork(u - U_STAKE, k => at(U_STAKE + k), ctx);
   }
-  // the posts and the cap where they ended up (a check that read past the build, a reset)
-  function frameDone() {
+  // the first n parts of the frame (post A, post B, the cap) where they end up: at a cut, a check that
+  // read past the build
+  function frameUpTo(n) {
     const FR = LAYOUT.frame, capH = capBottom() + FR.w / 2;
     WORK.forEach(w => {
+      if (w.part >= n) return;
       const f = S.frameParts[w.part], [fs, fl] = w.foot();
       takeBeam(f);
       beamPose(f, fs, fl, floorH(fs) + f.len / 2, Math.PI / 2);
       postSolids[w.part].gone = false;
     });
-    const c = S.frameParts[2]; takeBeam(c); beamPose(c, (FR.a + FR.b) / 2, FR.l, capH, 0);
+    if (n > 2) { const c = S.frameParts[2]; takeBeam(c); beamPose(c, (FR.a + FR.b) / 2, FR.l, capH, 0); }
+  }
+  function frameDone() {
+    frameUpTo(3);
+    placeStake(STAKE[3]);
   }
 
   function dkRubbleHit(ctx, n) {
@@ -1940,14 +2174,15 @@ const BasaltMines = (() => {
       }
     }
   }
-  function dkCall(t, hs, hl, after) {
-    const k = smooth(0, 0.28, t) * (1 - smooth(0.85, 1.15, t));
-    placeAt(dk.g, S.dk.s, 0, floorH(S.dk.s), Math.min(hs, S.dk.s - 3), hl);
+  // he turns to them, waves them on, and turns back to the way out
+  function dkCall(t, hs, hl) {
+    const D = S.dk, k = smooth(0.25, 0.55, t) * (1 - smooth(1.1, 1.35, t));
+    placeDK(D.s, 0, 0, yawTo(Math.min(hs, D.s - 3) - D.s, hl * 0.4));
     const a = dk.arms[1]; a.userData.rescuePose = true;
     a.rotation.z = -2.8 + 1.05 * k;
     a.rotation.x = -0.85 * k;
-    dk.elbows[1].rotation.x = (0.8 + 0.5 * Math.sin(t * 13)) * k;
-    if (after) dk.elbows[1].rotation.x += 0.35 * k;
+    dk.elbows[1].rotation.x = (1.15 + 0.5 * Math.sin(t * 13)) * k;
+    bend(-0.1 * k, 0, -0.06 * k, 0);
   }
   function dkStrikePose(t) {
     const u = clamp((t - DK_STRIKE_START) / DK_STRIKE_PERIOD, 0, 3);
@@ -1964,77 +2199,119 @@ const BasaltMines = (() => {
       dk.elbows[i].rotation.x = striking ? (1.45 * wind - 1.32 * thrust) * (1 - recover) : 0.45 * wind * (1 - recover);
       a.rotation.z = (i ? -1 : 1) * (2.8 + (striking ? 0.23 * thrust * (1 - recover) : 0));
     });
-    const lateral = (n === 0 ? 0.85 : n === 1 ? -0.85 : 0) * Math.sin(Math.PI * phase);
+    const sg = n === 0 ? 1 : n === 1 ? -1 : 0;
+    const lateral = 0.85 * sg * Math.sin(Math.PI * phase);
     const lean = 0.24 * thrust * (1 - recover);
-    S.dk.s = LAYOUT.rubble.s0 - 1.65 + lean;
-    S.dk.l = lateral;
-    placeAt(dk.g, S.dk.s, lateral, floorH(S.dk.s) - 0.16 * wind * (1 - thrust), S.dk.s + 5, lateral + (n === 0 ? -0.5 : n === 1 ? 0.5 : 0) * wind * (1 - thrust));
-    dkSolid.cs = S.dk.s; dkSolid.cl = lateral;
+    // the whole back goes into the blow: it winds up away from the wall and comes round with the arm
+    const back = wind * (1 - thrust), blow = thrust * (1 - recover);
+    bend(-0.2 * back + 0.3 * blow, sg * (0.42 * back - 0.4 * blow), 0, 0.1 * back);
+    placeDK(LAYOUT.rubble.s0 - 1.65 + lean, lateral, 0.16 * back, Math.PI / 2 + 0.1 * sg * back);
   }
-  // the rocks of the phases already over are where they end up (a frame that ran late, a check)
+  // the rocks of the phases already over are where they end up (a check that ran ahead)
   function settleRocks(t) {
-    for (let i = 0; i < 6; i++) {
-      const end = i < 3 ? R_FREE + 0.3 : R_THROW + (i - 3 + 1) * THROW;
-      if (t >= end && S.rocks[i].state !== "rest") restRock(i);
-    }
+    const done = t >= R_DIG ? 6 : t >= R_THROW ? 3 : 0;            // one still on its way lands on its own (moveRocks)
+    for (let i = 0; i < done; i++) if (S.rocks[i].state !== "rest" && !S.rocks[i].fly) restRock(i);
   }
   function updateRescue(dt, P, ctx, hs, hl) {
     if (!S.rescued) return;
     const t0 = S.rescueT;
     if (S.freedTalk === "on" || S.digTalk === "on") return;   // a talk was queued behind another scene
-    S.rescueT += dt;
+    S.rescueT += dt; S.dt = dt;
     updateRubble(dt);
     const t = S.rescueT;
     const at = k => t >= k && t0 < k;
-    if (t >= R_THROW && S.cart.state !== "arrived") { S.rescueT = R_THROW; return; }   // the cart still creeps in
-    settleRocks(t);
-    if (t < R_THROW) { poseSlide(t, at, ctx); placeRocks(); return; }
-    if (t < R_DIG) { poseThrow(t, at, ctx); placeRocks(); return; }
+    if (t >= R_THROW && S.cart.state !== "arrived") { S.rescueT = R_THROW - 1e-4; moveRocks(dt, ctx); placeRocks(); return; }   // the cart still creeps in
+    if (S.digTalk !== "done" || t < R_TALK) { settleRocks(t); moveRocks(dt, ctx); }
+    if (t < R_THROW) { poseSlide(t, at, ctx); placeRocks(); dressApe(dt); return; }
+    if (t < R_DIG) { poseThrow(t, at, ctx); placeRocks(); dressApe(dt); return; }
     if (S.digTalk !== "done") {                           // his far arm: the hero and the brother help
       S.rescueT = R_DIG;
       if (!S.digTalk) talkDig(ctx);
       return;
     }
-    if (t < R_TALK) { poseBuild(t - R_DIG, k => at(R_DIG + k), ctx); return; }
+    if (t < R_TALK) { poseBuild(t - R_DIG, k => at(R_DIG + k), ctx); placeRocks(); dressApe(dt); return; }
     if (S.freedTalk !== "done") {                         // free at last: the three of them talk
       S.rescueT = R_TALK;
-      frameDone(); placeDK(CAP_OUT[0], CAP_OUT[1], 0);
+      frameDone(); placeDK(CAP_OUT[0], CAP_OUT[1], 0); dkRestArms();
       if (!S.freedTalk) talkFreed(ctx);
       return;
     }
     if (t < DK_STRIKE_START) {                            // he walks out under the frame, past the cart, to the rubble
-      const k = smooth(R_TALK, DK_STRIKE_START, t), s1 = LAYOUT.rubble.s0 - 1.65, m = 0.35;
-      let s, l;
-      if (k < m) { const e = k / m; s = CAP_OUT[0] + (WALK_VIA[0] - CAP_OUT[0]) * e; l = CAP_OUT[1] + (WALK_VIA[1] - CAP_OUT[1]) * e; }
-      else { const e = (k - m) / (1 - m); s = WALK_VIA[0] + (s1 - WALK_VIA[0]) * e; l = WALK_VIA[1] * (1 - e); }
-      S.dk.s = s; S.dk.l = l;
-      placeAt(dk.g, s, l, floorH(s), s + 5, l + (k < m ? 3 : 0));
-      dkSolid.cs = s; dkSolid.cl = l;
-      dkRestArms();
+      const q = OUT_WAY.at(wayAt(OUT_WAY.length, DK_PACE, DK_ACC, t - R_TALK - 0.2));
+      placeDK(q.s, q.l, 0, t - R_TALK < 0.2 + wayTime(OUT_WAY.length, DK_PACE, DK_ACC) - 0.3 ? yawTo(q.ds, q.dl) : Math.PI / 2);
+      dkRestArms(); dressApe(dt);
     } else if (t < DK_STRIKE_END || S.dk.state === "holding") {
       // Count crossed contact thresholds even if a frame runs late.
       if (t < DK_STRIKE_END) dkStrikePose(t);
       while (S.dk.hits < 3 && t >= DK_STRIKE_START + (S.dk.hits + DK_CONTACT) * DK_STRIKE_PERIOD) {
         dkRubbleHit(ctx, S.dk.hits++);
       }
-      if (t < DK_STRIKE_END) return;
-      dkRestArms();
+      if (t < DK_STRIKE_END) { dressApe(dt); return; }
       if (at(DK_STRIKE_END) && ctx.say) ctx.say("ape", "אוּ־אוּ! אור יום! אחריי!", dk.g);
-      if (t < DK_CALL_END) { dkCall(t - DK_STRIKE_END, hs, hl, true); return; }
-      S.dk.l = 0;
-      S.dk.state = "walk";
+      if (t < DK_CALL_END) { dkRestArms(); dkCall(t - DK_STRIKE_END, hs, hl); dressApe(dt); return; }
+      dkRestArms();
+      S.dk.l = 0; S.dk.v = 0;
+      S.dk.state = "walk"; S.luigi.state = "leave"; S.luigi.t = 0;
+      dkSolid.gone = true;
+      if (ctx.backToHero)                                 // back to the hero with a cut, not a swing through the cart
+        ctx.backToHero(worldPos(LAYOUT.rubble.s0, 0, floorH(LAYOUT.rubble.s0)));
       ctx.Audio.gate();
       Characters.cheer();
       ctx.toast("דונקי קונג מצטרף למסע!", 2600);
       if (ctx.say) ctx.say("brother", "מהרו, לפני שהנבל הקטן בורח!", luigi.g);
       else ctx.hint("צאו בעקבות דונקי קונג אל אור היום.", 6000);
     }
-    if (S.dk.state === "walk") {                     // DK walks out ahead and waits by the launch pad
-      S.dk.s = Math.min(LAYOUT.pad.s - 2.5, S.dk.s + 5 * dt);
-      placeAt(dk.g, S.dk.s, S.dk.s > 160 ? 3.5 : 0, terrainH(S.dk.s, S.dk.s > 160 ? 3.5 : 0), S.dk.s + 3, 3.5);
-      dkSolid.gone = true;
-      if (S.dk.s >= LAYOUT.pad.s - 2.5) { S.dk.state = "waiting"; S.luigi.state = "exit"; }
+    const D = S.dk;
+    if (D.state === "walk") {                        // he runs out ahead, bears off to the side of the pad, and slows down there
+      const end = LAYOUT.pad.s - 2.5, side = s => 3.5 * smooth(146, 160, s);
+      const ahead = yawTo(1, (side(D.s + 0.5) - side(D.s)) / 0.5), turned = Math.max(0, Math.cos(ahead - D.yaw));
+      const want = turned > 0.5 ? Math.min(5, Math.sqrt(2 * 3 * Math.max(0, end - D.s)) + 0.25) * turned : 0;
+      D.v += clamp(want - D.v, -8 * dt, 4.5 * dt);
+      const s = Math.min(end, D.s + D.v * dt), l = side(s);
+      placeDK(s, l, floorH(s) - terrainH(s, l), ahead);
+      dkRestArms(); dressApe(dt);
+      if (s >= end) D.state = "waiting";
+    } else if (D.state === "waiting") {              // and turns to the hero coming out
+      placeDK(D.s, D.l, floorH(D.s) - terrainH(D.s, D.l), yawTo(hs - D.s, hl - D.l));
+      dressApe(dt);
+      if (S.luigi.state === "leave" && S.luigi.there) S.luigi.state = "exit";
     }
+  }
+  // the brother while the big ape is set free: he runs in after the cart and watches from beside the
+  // hero, out of the shots; the dig talk puts him by the pile; he holds his lantern out over the work
+  // on the frame, comes in with the hammer from his bag to drive the stake, and runs out with them
+  function luigiInRescue(st, dt, hs, hl) {
+    const t = S.rescueT, L = LAYOUT, u = t - R_DIG, v = u - U_STAKE;
+    st.runT = (st.runT || 0) + dt;
+    let hammer = 0, squat = 0;
+    if (S.freedTalk || v >= 0) {
+      const by = L.stakeBy, home = L.freed.brother;
+      if (!S.freedTalk) {
+        const k = smooth(0, STEP_IN, v), leave = smooth(HITS[2] + 0.3, STAKE_END, v);
+        const s = by.from[0] + (by.s - by.from[0]) * k;
+        placeAt(luigi.g, s, by.from[1] + (by.l - by.from[1]) * k, floorH(s), L.frame.a, L.frame.l);
+        hammer = smooth(STEP_IN * 0.3, STEP_IN * 0.7, v) * (1 - leave); squat = smooth(STEP_IN * 0.8, STEP_IN + 0.25, v) * (1 - leave);
+      } else {                                            // he steps back a little from each blow at the rubble
+        const back = t >= DK_STRIKE_START && t < DK_STRIKE_END ? 0.3 * Math.sin(Math.PI * clamp(((t - DK_STRIKE_START) % DK_STRIKE_PERIOD) / DK_STRIKE_PERIOD, 0, 1)) : 0;
+        placeAt(luigi.g, home[0] - back, home[1], floorH(home[0]), S.dk.s, S.dk.l);
+      }
+    } else {
+      const q = RUN_IN.at(wayAt(RUN_IN.length, 5.2, 9, st.runT)), there = st.runT > wayTime(RUN_IN.length, 5.2, 9) - 0.2;
+      placeAt(luigi.g, q.s, q.l, floorH(q.s), there ? S.dk.s : q.s + q.ds, there ? S.dk.l : q.l + q.dl);
+    }
+    const K = L.stake, blow = hammer > 0.5 ? Characters.hammerDown(v) : 0, hits = HITS.filter(t0 => v >= t0).length;
+    // each blow lands on the stake's top where it is then (the middle of the hammer's head is a little over it)
+    Characters.takeHammer(luigi.g, hammer > 0.02, blow > 0 ? { to: worldPos(K.s, K.l, floorH(K.s) + STAKE[v < (HITS[hits - 1] || 0) + 0.2 ? hits : Math.min(hits, 3)] + 0.04), w: blow } : null);
+    const show = u > 0 && v < 0 && S.digTalk === "done" ? smooth(U_GO, U_GO + 0.4, u) * (1 - smooth(U_STAKE - 0.5, U_STAKE, u)) : 0;
+    Characters.gesture(luigi.g, [["show", show], ["hammer", hammer, Math.max(0, v)], ["kneel", squat]]);
+  }
+  // out to the light with the big ape, to his place by the launch pad
+  function luigiLeaves(st, dt) {
+    const F = LAYOUT.freed.brother, end = [LAYOUT.pad.s - 2, -3.5];
+    if (!st.way || st.t === 0) { st.way = makeWay([F, [126.6, -2.7], [128.3, -2.3], [129.6, -0.8], [133, 0.4], [138, 0.7], [150, 0.4], [158, -2], end]); st.there = false; }
+    const T = wayTime(st.way.length, 5, 7), d = wayAt(st.way.length, 5, 7, st.t), q = st.way.at(d);
+    placeAt(luigi.g, q.s, q.l, terrainH(q.s, q.l), q.s + q.ds, q.l + q.dl);
+    if (st.t >= T) st.there = true;
   }
 
   // ---- the story told in talks (issue #155) ----
@@ -2059,7 +2336,7 @@ const BasaltMines = (() => {
         if (L !== cur) { last = cur || {}; cur = L; }
         Characters.gesture(luigi.g, layer(L.brother, last.brother, k));
         ctx.heroGesture(layer(L.hero, last.hero, k).map(([name, w]) => ({ name, k: w })));
-        if (o.act) o.act(i, t, L);
+        if (o.act) o.act(i, t, L, dt);
       },
       finish() { clear(); if (o.finish) o.finish(); },
       // every shot a clean cut: a blend from the follow camera behind the hero swung over his head
@@ -2230,46 +2507,54 @@ const BasaltMines = (() => {
       finish() { throwSwitch(ctx); }
     }) || say(ctx, "לואיג׳י: ״החץ הצהוב מראה לאן העגלה תיסע.\nעכשיו הוא פונה ימינה, אל המבוי הסתום. אני מעביר את הידית.״");
   }
-  // the big ape's own gestures while he talks: his arms are the level's (the shoulders turn)
+  // the big ape's own gestures while he talks: his fists (fist) and his back (bend); the arm that
+  // is not in it hangs at his side
   function apeTalkPose(kind, t) {
-    const f = S.pin.near, o = S.pin.stuck;
-    if (kind === "up") { armPose(0, 0.25 * Math.sin(t * 11), 0.5, 0.2); armPose(1, 0.25 * Math.sin(t * 11 + 1), 0.5, 0.2); return; }
-    if (kind === "point") {                         // toward the rubble and the daylight past it
-      armPose(o, 0, 2.8);
-      aimArm(f, localPos(LAYOUT.rubble.s0, 0, floorH(LAYOUT.rubble.s0) + 2.6), 1);
+    const D = S.dk, f = S.pin.near, A = routeAxes(D.s, D.l), c = Math.cos(D.yaw), z = Math.sin(D.yaw);
+    // ahead of him, to his +x side, over the floor
+    const by = (ahead, side, h) => localPos(D.s, D.l, floorH(D.s) + h).addScaledVector(A.across, ahead * c - side * z).addScaledVector(A.along, ahead * z + side * c);
+    if (kind === "point") {                              // toward the rubble and the daylight past it, his head still to them
+      const to = localPos(LAYOUT.rubble.s0, 0, floorH(LAYOUT.rubble.s0) + 2.2).sub(by(0, 0.85, 1.9)).normalize();
+      fist(f, by(0, 0.85, 1.9).addScaledVector(to, 1.42)); bend(0, 0.35, 0, 0);
       return;
     }
-    if (kind === "roof") {                          // up at the frame over his head
-      armPose(o, 0, 2.8);
-      aimArm(f, localPos((LAYOUT.frame.a + LAYOUT.frame.b) / 2, LAYOUT.frame.l, capBottom() + 0.2), 1);
+    if (kind === "roof") {                               // up at the frame over his head
+      const top = localPos((LAYOUT.frame.a + LAYOUT.frame.b) / 2, LAYOUT.frame.l, capBottom()).sub(by(0, 0.85, 1.9)).normalize();
+      fist(f, by(0, 0.85, 1.9).addScaledVector(top, 1.3 + 0.06 * Math.sin(t * 7))); bend(-0.12, 0, 0, 0);
       return;
     }
-    armPose(o, 0, 2.8);
-    armPose(f, -0.55 - 0.28 * Math.sin(t * 5.2), 2.5, 0.35 + 0.2 * Math.sin(t * 3.4));
+    if (kind === "chest") {                              // both fists on his chest, in turn
+      const p = k => Math.max(0, Math.sin(t * 9 + k * Math.PI));
+      fist(0, by(0.62 + 0.4 * p(0), -0.3 - 0.2 * p(0), 1.55)); fist(1, by(0.62 + 0.4 * p(1), 0.3 + 0.2 * p(1), 1.55)); bend(-0.14, 0, 0, 0);
+      return;
+    }
+    if (kind === "still") { bend(0.05, 0, 0.03 * Math.sin(t * 1.6), 0); return; }
+    fist(f, by(0.85 + 0.12 * Math.sin(t * 3.4), 1.05, 1.25 + 0.24 * Math.sin(t * 5.2)));                              // he talks with one hand, below his chin
+    bend(0.03 * Math.sin(t * 2.6), 0.06 * Math.sin(t * 1.9), 0, 0);
   }
   function talkFreed(ctx) {
-    S.freedTalk = "on";
+    S.freedTalk = "on"; ctx0 = ctx;
+    const F = LAYOUT.freed, yaw = yawTo(F.hero[0] - CAP_OUT[0], F.hero[1] - CAP_OUT[1]);
     talk(ctx, "mine-freed", {
       score: "home", heading: "דונקי קונג חופשי", text: "מסגרת מהקורות מחזיקה את התקרה", color: "gold",
       start() {
         Characters.cheer();
-        if (ctx.facePlayer) ctx.facePlayer(dk.g.getWorldPosition(new V3()));
-        turnTo(luigi.g, dk.g.getWorldPosition(new V3()));
-        turnTo(dk.g, ctx.hero.getWorldPosition(new V3()));
+        // the three of them before the frame, close enough to talk (a cut)
+        if (ctx.teleport) ctx.teleport(worldPos(F.hero[0], F.hero[1], floorH(F.hero[0]) + 0.05), worldPos(CAP_OUT[0], CAP_OUT[1], 0).sub(worldPos(F.hero[0], F.hero[1], 0)));
+        Characters.takeHammer(luigi.g, false);
+        placeAt(luigi.g, F.brother[0], F.brother[1], floorH(F.brother[0]), CAP_OUT[0], CAP_OUT[1]);
+        placeDK(CAP_OUT[0], CAP_OUT[1], 0, yaw, true); keepFists();
       },
       lines: [
         { who: "ape", text: "אוּ־אוּ… אני על הרגליים! והמסגרת מחזיקה את מה שנשאר מהתקרה.", ape: "roof", hero: "up", brother: "up" },
-        { who: "hero", text: "שמענו כל דפיקה של האבן שלך, כל הדרך מהג׳ונגל.", hero: "talk" },
-        { who: "brother", text: "ניחשתי שמי שדופק שלוש פעמים קורא לעזרה. לא ניחשתי שזה אתה, ענק!", brother: "show" },
+        { who: "hero", text: "שמענו כל דפיקה של האבן שלך, כל הדרך מהג׳ונגל.", ape: "still", hero: "talk" },
+        { who: "brother", text: "ניחשתי שמי שדופק שלוש פעמים קורא לעזרה. לא ניחשתי שזה אתה, ענק!", ape: "still", brother: "talk" },
         { who: "ape", mood: "anger", text: "הנבל הקטן עם המכחול צייר סדק בתקרה, והיא קרסה עליי. אחר כך הוא סתם את היציאה באבנים.", ape: "talk", hero: "brace" },
-        { who: "hero", mood: "focus", text: "ראית לאן הוא הלך?", hero: "talk" },
+        { who: "hero", mood: "focus", text: "ראית לאן הוא הלך?", ape: "still", hero: "talk" },
         { who: "ape", text: "למשטח השיגור, למעלה באור. עברו מתחת למסגרת והתרחקו, אני מפרק את האבנים!", ape: "point", hero: "fist", brother: "up" }
       ],
-      act(i, t, L) { apeTalkPose(L.ape || "talk", t); },
-      frame(i, t, L) {
-        if (L.who === "ape") return closeUp(ctx, "ape", "hero", { dist: 4.4, side: 1.4, up: -0.3, wide: true });
-        return closeUp(ctx, L.who, "ape");
-      },
+      act(i, t, L, dt) { S.dt = dt || 0; S.freedLine = i; apeTalkPose(L.ape || "talk", t); dressApe(dt); },
+      frame(i, t, L) { return freedShot(i, t, L); },
       finish() { S.freedTalk = "done"; }
     }) || say(ctx, "דונקי קונג חופשי, והמסגרת מחזיקה את התקרה. הנבל הצעיר סתם את היציאה בסלעים וברח למשטח השיגור.");
   }
@@ -2514,8 +2799,11 @@ const BasaltMines = (() => {
     S.t += dt; floraTime.value = S.t;
     const c = view(coordsAt(P.pos)), hh = heightAt(P.pos);
     updateNight();
+    // the brother's lantern lights the chamber while they set the big ape free (js/day-cycle.js)
+    S.lamps += ((S.cart.state === "rolling" && S.switchStraight || S.rescued) && S.dk.state === "holding" ? 1 : -1) * dt / 1.2;
+    S.lamps = clamp(S.lamps, 0, 1);
     updateThuds(dt, ctx, c.s, c.l);
-    updateLuigi(dt, P, ctx, c.s, c.l);
+    if (!S.rescued) updateLuigi(dt, P, ctx, c.s, c.l);
     updatePickups(dt, P, ctx, c.s, c.l, hh);
     updateBeetle(dt, P, ctx, c.s, c.l, hh);
     updateMonkeys(dt, P, ctx, c.s, c.l, hh);
@@ -2524,6 +2812,7 @@ const BasaltMines = (() => {
     updateBoulder(dt, ctx);
     updatePinned(dt);
     updateRescue(dt, P, ctx, c.s, c.l);
+    if (S.rescued) updateLuigi(dt, P, ctx, c.s, c.l);      // after the rescue's clock, so a cut finds him in his place
     updateJr(dt, P, ctx, c.s, c.l);
     if (S.beamWarnT > 0) {                       // what is left of the roof trembles after a punch at the pile
       S.beamWarnT -= dt;
@@ -2581,13 +2870,7 @@ const BasaltMines = (() => {
   }
   function cameraShot(P) {
     if (S.rescued && S.rescueT < DK_CALL_END) {
-      // the chamber from across the track: the pile, the boulder going and the rocks off him; then
-      // high over the cart at the frame going up; then a cut to the rubble's blows
-      const t = S.rescueT, f = floorH(LAYOUT.dk.s), fr = floorH(LAYOUT.rubble.s0);
-      if (t < R_DIG) return { pos: worldPos(122.8, 3.0, f + 4.3), look: worldPos(129.2, -3.0, f + 0.9), kind: "rescue" };
-      if (t < R_DIG + 0.9) return { pos: worldPos(122.8, 3.0, f + 4.3), look: worldPos(128.4, -2.6, f + 1.2), kind: "rescue" };
-      if (t < R_TALK + DK_WALK * 0.45) return { pos: worldPos(123.9, -4.4, f + 3.3), look: worldPos(128.8, -1.2, f + 1.5), kind: "rescue" };
-      return { pos: worldPos(131.4, 5.4, fr + 3.4), look: worldPos(LAYOUT.rubble.s0 - 0.7, 0, fr + 2.0), kind: "rescue" };
+      return rescueShot(S.rescueT);
     }
     if (S.jr.state === "aim") {
       const c = coordsAt(P.pos);
@@ -2658,7 +2941,7 @@ const BasaltMines = (() => {
     get jr() { return S.jr.state; },
     get beamWarns() { return S.beamWarns; },
     // the release and the talks (issue #155)
-    times: { free: R_FREE, throw: R_THROW, dig: R_DIG, build: R_DIG + U_STAND, cap: R_DIG + U_CAP, talk: R_TALK, strike: DK_STRIKE_START, strikePeriod: DK_STRIKE_PERIOD },
+    times: { free: R_FREE, throw: R_THROW, dig: R_DIG, build: R_DIG + WORK[0].start, cap: R_DIG + U_CAP, stake: R_DIG + U_STAKE, talk: R_TALK, strike: DK_STRIKE_START, strikePeriod: DK_STRIKE_PERIOD },
     get talked() { return Object.assign({ freed: S.freedTalk === "done" }, S.talked); },
     get beams() {
       // the frame: each beam's two ends as heights over the floor below them and under the roof over them
@@ -2709,7 +2992,7 @@ const BasaltMines = (() => {
     configure, landH: dir => { const c = coordsOf(dir); return land.height(dir, c.s, c.l); }, shapeGround, smoothGround, wantsSmooth, exitDir, build, biome: () => bio, attach, reset, update, query, surfaceAt, acoustics, drift, constrain,
     punchHit, aim, scripted() {}, objective, hudText, makeVillain, debug, colliders, cameraHint, cameraFloor, cameraShot, cameraFocus, dayAxis,
     // who stands in the hero's way (js/folk.js); the big ape has his own solid while he is pinned
-    crew,
+    crew, lamps: () => S.lamps || 0,
     edge: LAYOUT.edgeL,                                    // from here on he roams, off the route (js/roam.js)
     folk: () => luigi ? [[luigi.g, 0.36, 1.9, 0.4]].concat(S.rescued && S.dk.state !== "holding" ? [[dk.g, 0.85, 2.3, 0.4]] : []) : null,
     respawn: (P, hooks, restoreHealth) => respawn(P, hooks, restoreHealth),

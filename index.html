@@ -2185,6 +2185,15 @@ const wgEnv = {
     if (knockout) { Audio.effect("slowHit"); Drama.pulse("white", 0.4); }
   },
   viewAspect() { return camera.aspect; },
+  // a level's own shots are over: the camera is behind the hero again at once, looking toward a point,
+  // instead of swinging back to him through what stands between
+  backToHero(toward) {
+    const f = projectTangent(toward.clone().sub(P.pos), P.up);
+    if (f.lengthSq() > 0.1) camDir.copy(f.normalize());
+    camShotW = 0; camShotKind = null; camFocusW = 0; camLift = 0;
+    camFollow.copy(heroFrame(camZoom * Math.cos(camPitch), camZoom * Math.sin(camPitch) - 1, 0).pos);
+    updateCameraFollow(1 / 60, 0);
+  },
   facePlayer(target) {
     P.face.copy(projectTangent(target.clone().sub(P.pos), P.up));
     orientPlayer(P.up, P.face, 1);
@@ -3075,8 +3084,10 @@ function heroGesture(b, rest, G) {
     playerRig.position.y -= g.squat * k;
     if (P.grounded) {
       player.getWorldQuaternion(_cq);
+      const st = P.hold && P.hold.step;          // side steps with a rock (star 2): each foot to its place, and up on the way
       for (const [s, H, K, F] of [[1, b.LegL_03, b.KneeL_04, b.FootL_05], [-1, b.LegR_06, b.KneeR_07, b.FootR_08]]) {
-        _gFoot.set(s * HERO_FOOT_X, HERO_ANKLE_Y, HERO_FOOT_Z).applyMatrix4(player.matrixWorld);
+        const i = s > 0 ? 1 : 0;
+        _gFoot.set(s * HERO_FOOT_X + (st ? st.x[i] : 0), HERO_ANKLE_Y + (st ? 0.07 * st.up[i] : 0), HERO_FOOT_Z).applyMatrix4(player.matrixWorld);
         _gPole.set(s * 0.3, 0, 1).normalize().applyQuaternion(_cq);
         solveLimb(H, K, F, _gFoot, _gPole, k);
         aimFoot(F, s * 0.12, 0, k);
@@ -3166,7 +3177,7 @@ function updatePlaying(dt) {
     const level = levelOf(active);
     if (level && !Drama.pauseWorld) level.update(dt, wgFrame());
     if (P.cine) cineHero(dt);
-    else if (talking) {                   // a talking scene (issue #117): he turns to whoever he faces and gestures
+    else if (talking || Drama.alive) {    // a talking scene (issue #117): he turns to whoever he faces and gestures
       P.gesture = talkGesture;
       orientPlayer(P.up, P.face, 0.12);
       poseHero(dt, P.up);
@@ -3897,7 +3908,8 @@ function animate() {
   const spaceSun = cosmos && (flying || state === S.MENU) ? Cosmos.sun : null;
   const bossSky = FX.bossSky && state === S.PLAYING && levelOf(active) === FurnaceMoon && FurnaceMoon.bossSky();
   const swampFog = FX.swampMist && state === S.PLAYING && levelOf(active) === InkSwamp ? InkSwamp.fogDensity() : 0;
-  DayCycle.apply(camera, P.pos, skyPlanet.center, space, spaceSun, bossSky, swampFog);
+  const lamps = state === S.PLAYING && levelOf(active) === BasaltMines ? BasaltMines.lamps() : 0;
+  DayCycle.apply(camera, P.pos, skyPlanet.center, space, spaceSun, bossSky, swampFog, lamps);
   if (cosmos) cosmos.update(camera, t, renderer.getPixelRatio(), space, sunDisc.visible, bossSky, state === S.MENU, portraitMenu.matches);
   updateHeroShadow();
   heroNightGlow();

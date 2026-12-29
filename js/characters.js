@@ -434,6 +434,11 @@ const Characters = (() => {
       c.fw.copy(_fw);
       c.speed += (speed - c.speed) * Math.min(1, dt * 8);
       c.vUp += (vUp - c.vUp) * Math.min(1, dt * 8);
+      if (c.knuckles) {                                 // which way he goes, in his own frame (x to his +x side, z ahead)
+        const G = c.knuckles.go, e = Math.min(1, dt * 10);
+        if (speed > 0) _d.divideScalar(dt).applyQuaternion(_wq.invert()); else _d.set(0, 0, 0);
+        G.x += (_d.x - G.x) * e; G.z += (_d.z - G.z) * e;
+      }
       c.turn = (c.turn || 0) + (turn - (c.turn || 0)) * Math.min(1, dt * 6);
       if (c.driveT > 0) c.driveT -= dt; else c.drive = null;
       // his gestures now: what he does of himself (act, js/crew.js), a scene's over it
@@ -452,6 +457,7 @@ const Characters = (() => {
         const s = Math.sin(time * 2.2 + c.seed);
         c.breathe.scale.set(1 - s * c.breatheAmt * 0.5, 1 + s * c.breatheAmt, 1 - s * c.breatheAmt * 0.5);
       }
+      if (c.pk) unplant(c);           // take back last frame's planted hands and feet
       if (c.head && c.lk) { c.head.rotation.y -= c.lk.y; c.head.rotation.x -= c.lk.x; }   // take back last frame's look
       if (c.head && c.gh) { c.head.rotation.y -= c.gh.y; c.head.rotation.x -= c.gh.x; c.head.rotation.z -= c.gh.z; }   // and its gesture
       if (c.cheerT > 0) c.cheerT = Math.max(0, c.cheerT - dt);
@@ -470,6 +476,8 @@ const Characters = (() => {
       if (c.face && (typeof FX === "undefined" || FX.face)) feel(c, dt);      // tools/lineup.html has no tuning.js
       if (c.walk && c.walk.strike && c.drive && c.drive.cross) strike(c, c.drive.cross);
       if (c.hold) holdArms(c, c.hold);
+      if (c.fists) plant(c, dt);
+      if (c.hammer && c.hammer.hit && c.hammer.hit.w > 0) strikeHammer(c, c.hammer.hit);
       if (c.touch && c.touch.k > 0) touchArm(c, c.touch);
       if (c.settle) c.settle();
     }
@@ -554,6 +562,9 @@ const Characters = (() => {
   // Each entry gives an arm's target (x: forward and up when negative; z: outward, signed by
   // side s; e: the elbow, bent when negative) for the gesturing arm (main: the free hand) and the
   // other one (null: the other arm keeps its own pose). Units as in walk().
+  const HAMMER_HITS = [0.95, 1.4, 1.85];
+  // how far a blow is on its way down to what it hits, on the hammer gesture's clock: quick down, a moment there, back up
+  function hammerDown(t) { let w = 0; for (const h of HAMMER_HITS) w = Math.max(w, t < h ? clamp((t - h + 0.11) / 0.11, 0, 1) ** 2 : 1 - clamp((t - h - 0.05) / 0.14, 0, 1)); return w; }
   const GESTURES = {
     talk:  (main, t, s) => main ? { x: -0.75 + 0.22 * Math.sin(t * 5.3), z: s * (0.3 + 0.1 * Math.sin(t * 3.1)), e: -1.15 } : { x: -0.12, z: s * 0.1, e: -0.3 },
     show:  (main, t, s) => main ? { x: -0.75 + 0.22 * Math.sin(t * 5.3), z: s * 0.3, e: -1.15 } : null,     // the brother holds the lantern out (his tick)
@@ -565,6 +576,13 @@ const Characters = (() => {
     shy:   (main, t, s) => ({ x: -0.42, z: -s * 0.32, e: -0.75 }),
     // both hands low and forward under a heavy rock, trembling (star 2, the dig)
     heave: (main, t, s) => ({ x: -0.95 + 0.05 * Math.sin(t * 23 + s), z: -s * 0.12, e: -0.75 }),
+    // a hammer in the free hand (star 2, the wedge; its own clock): up, and down on it at HAMMER_HITS
+    hammer: (main, t, s) => {
+      if (!main) return null;
+      let up = t < HAMMER_HITS[0] - 0.4 ? 0.35 : 0;
+      for (const h of HAMMER_HITS) if (t < h) up = Math.max(up, clamp((t - h + 0.36) / 0.2, 0, 1));
+      return { x: -0.7 - 1.6 * up, z: s * 0.08, e: -0.3 - 1.05 * up };
+    },
     flail: (main, t, s) => ({ x: -1.3 + 1.2 * Math.sin(t * 9 + (s > 0 ? Math.PI : 0)), z: s * (1.0 + 0.45 * Math.sin(t * 7 + s * 2)), e: -0.5 }),
     // what the friends do while the hero fights (js/crew.js, issue #174)
     clutch: (main, t, s) => ({ x: -0.95 + 0.03 * Math.sin(t * 29), z: -s * 0.3, e: -1.95 }),                 // both hands under the chin
@@ -612,8 +630,8 @@ const Characters = (() => {
   function gesture(obj, name, k) {
     if (!obj) return;
     const list = (Array.isArray(name) ? name : [[name, k]])
-      .filter(([n, w]) => n && w > 0.001 && (GESTURES[n] || HEADS[n] || n === "cower"))
-      .map(([n, w]) => ({ name: n, k: clamp(w, 0, 1) }));
+      .filter(([n, w]) => n && w > 0.001 && (GESTURES[n] || HEADS[n] || n === "cower" || n === "kneel"))
+      .map(([n, w, t]) => ({ name: n, k: clamp(w, 0, 1), t }));                    // t: the gesture's own clock (else the common one)
     for (const c of live) {
       for (let p = c.root; p; p = p.parent) if (p === obj) { c.gest = list.length ? list : null; break; }
     }
@@ -695,7 +713,8 @@ const Characters = (() => {
     // how he feels shows in his walk (js/crew.js): afraid, small quick steps, bent over; full of hope,
     // long springy ones, upright
     const mood = c.act && c.act.gait, fear = mood ? mood.afraid : 0, hope = mood ? mood.eager : 0;
-    c.phase += dt * c.speed / (W.stride * (1 - 0.35 * fear + 0.1 * hope)) * Math.PI;
+    const stride = c.knuckles ? knuckleStride(c) : W.stride;
+    c.phase += dt * c.speed / (stride * (1 - 0.35 * fear + 0.1 * hope)) * Math.PI;
     const air = c.drive ? !!c.drive.air : Math.abs(c.vUp) > 3;
     if (onStep && !air && !c.drive && Math.floor(c.phase / Math.PI) !== previousStep) {
       onStep(_w, W.mass || clamp(0.55 + (W.stride - 0.45) * 1.08, 0.55, 2.5), c.speed);
@@ -710,7 +729,7 @@ const Characters = (() => {
     // hovering (the dinosaur's flutter): the legs kick fast, one against the other
     const flutter = W.flutter && c.drive && c.drive.flutter;
     W.legs.forEach((L, i) => {
-      if (!L) return;
+      if (!L || c.knuckles) return;
       const sw = i ? -s : s;
       let hipT = air ? (i ? 0.5 : -0.9) : -sw - dip * 0.45;
       let kneeT = air ? (i ? 0.4 : 1.2) : knee(Math.sin(c.phase + (i ? Math.PI : 0) + 0.6)) * k + dip * 0.9;
@@ -725,7 +744,7 @@ const Characters = (() => {
     const layers = c.all ? c.all.filter(G => GESTURES[G.name]) : null, main = layers && layers.length ? mainArm(c) : -1;
     W.arms.forEach((A, i) => {
       if (!A) return;
-      let x = (i ? -s : s) * 0.9, z = 0;                          // against the leg on the same side
+      let x = c.knuckles ? 0 : (i ? -s : s) * 0.9, z = 0;                          // against the leg on the same side
       if (air) { x = -0.6; z = (i ? 1 : -1) * 0.9; }              // +z lifts the right arm outward, -z the left
       if (i === 1 && punch > 0 && !W.noPunch && !(W.strike && c.drive.cross)) { x = -1.55 * punch; z = -0.12 * punch; }
       const ch = (c.cheerE || 0) * (1 - surprise);
@@ -771,11 +790,23 @@ const Characters = (() => {
     // under a heavy rock (heave, star 2): a squat, hips back and knees bent, the body as low as the
     // bent legs make it (thigh and shin of the strike's leg), so the feet stay on the floor
     const hv = gestureK(c, "heave");
+    const down = gestureK(c, "kneel"), step = c.hold && c.hold.step;       // kneel: lower still, for work at the floor
+    W.legs.forEach((L, i) => { if (L && W.strike) L.hip.rotation.z += ((step && hv > 0 ? Math.atan(step.x[i] / 0.5) * hv : 0) - L.hip.rotation.z) * Math.min(1, dt * 18); });
+    if (down > 0 && W.bob && W.strike) {
+      const [l1, l2] = W.strike.leg, hip = [-1.5, -0.35], kn = [1.62, 1.75];                // one foot ahead, the other knee near the floor
+      W.legs.forEach((L, i) => { if (!L) return; L.hip.rotation.x += (hip[i] - L.hip.rotation.x) * down; if (L.knee) L.knee.rotation.x += (kn[i] - L.knee.rotation.x) * down; });
+      W.bob.position.y -= (l1 + l2 - l1 * Math.cos(hip[0]) - l2 * Math.cos(hip[0] + kn[0])) * down;
+      W.bob.rotation.x += (0.28 - W.bob.rotation.x) * down;
+    }
     if (hv > 0 && W.bob && W.strike) {
       const [l1, l2] = W.strike.leg, hip = -0.8, kn = 1.45 + 0.06 * Math.sin(time * 17);
-      W.legs.forEach(L => { if (!L) return; L.hip.rotation.x += (hip - L.hip.rotation.x) * hv; if (L.knee) L.knee.rotation.x += (kn - L.knee.rotation.x) * hv; });
+      // side steps with it (hold's step): each foot out to its place and up on the way
+      W.legs.forEach((L, i) => { if (!L) return; const u = step ? step.up[i] : 0;
+        L.hip.rotation.x += (hip - 0.3 * u - L.hip.rotation.x) * hv; if (L.knee) L.knee.rotation.x += (kn + 0.42 * u - L.knee.rotation.x) * hv; });
       W.bob.position.y -= (l1 + l2 - l1 * Math.cos(hip) - l2 * Math.cos(hip + kn)) * hv;
-      W.bob.rotation.x += 0.12 * hv;                               // the back leans over the rock a little
+      // the back leans over the rock a little: to 0.12, not by it (the walk only eases its lean back
+      // a part of the way each frame, so adding 0.12 a frame folded him over, into the rock)
+      W.bob.rotation.x += (0.12 - W.bob.rotation.x) * hv;
     }
   }
   // ---------- the cross (the hero's punch, on a character built here) ----------
@@ -900,6 +931,169 @@ const Characters = (() => {
     });
   }
 
+  // ---------- the big ape on his knuckles (issue #179, docs/characters.md) ----------
+  // A rigged model that names its ankles and wrists (rig.limbs in js/models.js) walks like a gorilla:
+  // a foot and the fist across from it stand on the floor while the body passes over them, then swing
+  // forward lifted; the shoulders roll and turn over the arm that carries, the head stays level. The
+  // feet go the way he goes (also back and sideways). Faster than a walk he bounds: both fists, then
+  // both feet. Standing, the same code keeps his feet where they are while a level leans him.
+  // A level can also lay his fists on things: pose(obj, { hands: [{ to, w }, ...], lean, drop }), to: a
+  // point in the world for the middle of the fist (0: his -x side, 1: +x), lean: [down, turn, tilt] of
+  // the back from the hips, drop: how far the hips sink. It stays until the level changes it (null).
+  const _kA = new V3(), _kB = new V3(), _kC = new V3(), _kD = new V3(), _kE = new V3(), _kN = new V3(), _kM = new THREE.Matrix4();
+  const _k1 = new THREE.Quaternion(), _k2 = new THREE.Quaternion(), _k3 = new THREE.Quaternion(), X_AXIS = new V3(1, 0, 0);
+  const ease01 = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+  // the brother's hammer, out of his bag into his free hand or back (a brother built with hammer: true).
+  // hit: { to, w }: how far (w) the blow is on its way to a point in the world; the hammer's head lands there
+  function takeHammer(obj, on, hit) { for (const c of live) if (c.hammer) for (let p = c.root; p; p = p.parent) if (p === obj) { c.hammer.take(!!on); c.hammer.hit = on && hit; break; } }
+  function strikeHammer(c, H) {
+    const a = c.hammer.arm;
+    c.pk = c.pk || [];
+    keep(c, a.A); keep(c, a.E);
+    // the head goes from where the raised arm holds it, over the front, down to its mark: the arm follows
+    // it all the way (turning the arm itself from pose to pose took it round behind his back)
+    a.E.updateWorldMatrix(true, false);
+    const from = a.fore.clone().applyMatrix4(a.E.matrixWorld), w = Math.min(1, H.w);
+    c.root.getWorldQuaternion(_k3);
+    const to = from.lerp(H.to, w).addScaledVector(_kD.set(0, 0.35, 1).applyQuaternion(_k3), 0.22 * Math.sin(Math.PI * w));
+    armTo(a, to, a.up, a.fore, _kD.set(0.7, -0.4, -0.8).applyQuaternion(_k3).clone(), Math.min(1, w * 8));
+  }
+  function pose(obj, H) { for (const c of live) if (c.fists) for (let p = c.root; p; p = p.parent) if (p === obj) { c.posed = H; break; } }
+  // the middle of his fist i now, in the world
+  function fistAt(obj, i, out) {
+    for (const c of live) if (c.fists && showing(c.probe)) for (let p = c.root; p; p = p.parent) if (p === obj) {
+      const f = c.fists[i]; f.E.updateWorldMatrix(true, false);
+      return out.copy(f.fore).applyMatrix4(f.E.matrixWorld);
+    }
+    return null;
+  }
+  function knuckleStride(c) {                              // how far each step goes: longer as he speeds up, short to the side
+    const v = c.speed, G = c.knuckles.go, side = Math.abs(G.x) / (Math.hypot(G.x, G.z) + 1e-3);
+    const run = ease01(3.3, 4.6, v), ahead = clamp(0.5 + 0.15 * v, 0.5, 1.3) + 0.35 * run;
+    return ahead + (Math.min(ahead, 0.42) - ahead) * side;
+  }
+  function keep(c, o) { c.pk.push(o, o.position.x, o.position.y, o.position.z, o.rotation.x, o.rotation.y, o.rotation.z); }
+  function unplant(c) {
+    const a = c.pk;
+    for (let i = 0; i < a.length; i += 7) { a[i].position.set(a[i + 1], a[i + 2], a[i + 3]); a[i].rotation.set(a[i + 4], a[i + 5], a[i + 6]); }
+    a.length = 0;
+  }
+  // turn a bone so that `rest`, a direction in its own frame, points at a point in the world
+  function aimBone(b, rest, to) {
+    b.parent.updateWorldMatrix(true, false);
+    _kN.copy(to); b.parent.worldToLocal(_kN).sub(b.position);
+    b.quaternion.setFromUnitVectors(_kC.copy(rest).normalize(), _kD.copy(_kN).normalize());
+    b.updateMatrixWorld(true);
+    return _kN;                                            // from the joint to the point, in the parent's frame
+  }
+  // an arm to a point: the far end (rest offsets up, fore) at `to`, the elbow toward `pole` (world); w blends
+  function armTo(f, to, up, fore, pole, w) {
+    f.A.updateWorldMatrix(true, false);
+    _k1.copy(f.A.quaternion); _k2.copy(f.E.quaternion);
+    f.A.getWorldPosition(_kA);
+    const k = f.A.matrixWorld.getMaxScaleOnAxis(), l1 = up.length() * k, l2 = fore.length() * k;
+    _kB.copy(to).sub(_kA);
+    const d = clamp(_kB.length(), Math.abs(l1 - l2) + 0.12 * k, (l1 + l2) * 0.999);
+    _kB.normalize();
+    _kE.copy(pole).addScaledVector(_kB, -pole.dot(_kB)).normalize();
+    const cosA = clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1);
+    const hand = _kM.elements;                             // (three numbers kept over the aims below)
+    hand[0] = _kA.x + _kB.x * d; hand[1] = _kA.y + _kB.y * d; hand[2] = _kA.z + _kB.z * d;
+    _kE.multiplyScalar(Math.sqrt(1 - cosA * cosA) * l1).addScaledVector(_kB, cosA * l1).add(_kA);      // the elbow
+    aimBone(f.A, up, _kE);
+    aimBone(f.E, fore, _kE.set(hand[0], hand[1], hand[2]));
+    if (w < 1) { f.A.quaternion.slerp(_k1, 1 - w); f.E.quaternion.slerp(_k2, 1 - w); f.A.updateMatrixWorld(true); }
+  }
+  // one limb's step: u in 0..1 round the cycle -> how far ahead (-1..1), how high (0..1), and where in the swing
+  function stepOf(u, duty) {
+    u -= Math.floor(u);
+    if (u < duty) return { ahead: 1 - 2 * u / duty, lift: 0, off: Math.max(0, (u / duty - 0.72) / 0.28), swing: -1 };
+    const v = (u - duty) / (1 - duty);
+    return { ahead: -1 + 2 * v * v * (3 - 2 * v), lift: Math.sin(Math.PI * Math.pow(v, 0.8)), off: Math.max(0, 1 - v * 2.2), swing: v };
+  }
+  // a foot or a fist that is down stays at the spot in the world where it came down (L.down), whatever
+  // the body does over it, a turn too; lifted, it goes from there to where the next step should be
+  function holdSpot(L, to, S, w) {
+    const o = L.off || (L.off = new V3()), spot = L.down || (L.down = new V3());
+    if (S.lift <= 0 && w > 0.5) {
+      if (!L.on) { L.on = true; spot.copy(to).add(o); }
+      o.copy(spot).sub(to);
+      _kN.set(0, 1, 0).applyQuaternion(_k3); o.addScaledVector(_kN, -o.dot(_kN));      // along the floor only: the heel may rise over it
+      if (o.length() > 0.45) { o.setLength(0.45); spot.copy(to).add(o); }        // it cannot reach that far back: it gives
+      to.add(o);
+    } else {
+      if (L.on) { L.on = false; L.left = (L.left || (L.left = new V3())).copy(o); }
+      if (L.left && S.swing >= 0) o.copy(L.left).multiplyScalar(1 - ease01(0, 0.8, S.swing)); else o.multiplyScalar(0.8);
+      to.addScaledVector(o, w);
+    }
+    return to;
+  }
+  function plant(c, dt) {
+    const W = c.walk, K = c.knuckles, H = c.posed, hands = H && H.hands;
+    c.pk = c.pk || [];
+    c.fists.forEach(f => { keep(c, f.A); keep(c, f.E); if (f.K) keep(c, f.K); });
+    let w = 0, run = 0, duty = 0.6, amp = 0;
+    if (K) {
+      keep(c, W.bob); keep(c, K.body); K.feet.forEach(L => { keep(c, L.hip); keep(c, L.foot); });
+      if (c.head) keep(c, c.head);
+      const v = c.speed, air = Math.abs(c.vUp) > 3;
+      const turn = Math.min(4, Math.abs(c.turn || 0)) * (1 - ease01(0.5, 1.2, v));          // turning on the spot: he steps round
+      if (turn > 0.3) c.phase += dt * turn * 1.5;
+      K.w += ((air ? 0 : Math.max(ease01(0.12, 0.7, v), 0.8 * ease01(0.4, 1.6, turn))) - K.w) * Math.min(1, dt * 12);
+      w = K.w; run = ease01(3.3, 4.6, v);
+      duty = 0.6 - 0.16 * run;
+      amp = Math.min(0.56 + 0.1 * run, duty * knuckleStride(c));
+      const G = K.go, gl = Math.hypot(G.x, G.z) + 1e-3, gx = G.x / gl, gz = G.z / gl;
+      const ph = c.phase, L = (H && H.lean) || [0, 0, 0], drop = (H && H.drop) || 0;
+      // the body: down a little on bent arms, lowest as the weight passes from one pair to the other;
+      // the shoulders roll onto the fist that carries and turn with the one that reaches
+      const walk = w * (1 - run), bound = w * run;
+      const yaw = -0.13 * Math.sin(ph - 0.2) * walk * gz, roll = 0.075 * Math.sin(ph - 1.0) * walk;
+      const pitch = 0.05 * walk + 0.028 * Math.sin(2 * ph + 0.6) * walk + (0.05 + 0.2 * Math.cos(ph + 1.7)) * bound;
+      W.bob.position.y += (-0.075 - 0.03 * Math.cos(2 * ph - 1.2)) * walk + (-0.06 + 0.13 * Math.cos(ph - 2.9)) * bound - drop;
+      W.bob.position.x += 0.045 * Math.sin(ph - 1.0) * walk;
+      K.body.rotation.set(K.body.rotation.x + pitch + L[0], K.body.rotation.y + yaw + L[1], K.body.rotation.z + roll + L[2]);
+      if (c.head) { c.head.rotation.x -= 0.75 * (pitch + L[0]); c.head.rotation.y -= 0.7 * yaw; c.head.rotation.z -= 0.8 * (roll + L[2]); }
+      const base = W.bob.parent;                             // the model's own frame: feet on y = 0, facing +z
+      base.updateWorldMatrix(true, true);
+      base.getWorldQuaternion(_k3);
+      const at = (rest, x, y, z) => _kE.set(rest.x + x, rest.y + y, rest.z + z).applyMatrix4(base.matrixWorld).clone();
+      K.feet.forEach((F, i) => {
+        const S = stepOf((ph + (i ? Math.PI + (0.5 - Math.PI) * run : 0)) / (2 * Math.PI), duty);
+        const toe = (0.55 * S.off - (S.swing > 0.6 ? 0.25 * Math.sin(Math.PI * (S.swing - 0.6) / 0.4) : 0)) * w * Math.max(0, gz);   // the heel leaves first, the toes last
+        const to = at(F.ankle, gx * amp * S.ahead * w, (0.2 + 0.1 * run) * S.lift * w + 0.42 * Math.sin(Math.max(0, toe)), gz * amp * S.ahead * w + 0.1 * Math.max(0, toe));
+        holdSpot(F, to, S, w);
+        const t = aimBone(F.hip, F.len, to), over = clamp(t.length() - F.len.length(), -0.42, 0.16);      // no knee: the thigh slides into the hip
+        F.hip.position.addScaledVector(t.normalize(), over);
+        F.hip.updateMatrixWorld(true);
+        F.foot.quaternion.copy(F.hip.getWorldQuaternion(_k1).invert()).multiply(_k3).multiply(_k2.setFromAxisAngle(X_AXIS, toe));
+        F.foot.updateMatrixWorld(true);
+      });
+      const busy = Math.max(c.cheerE || 0, c.startleE || 0);
+      c.fists.forEach((f, i) => {
+        const A = f.A, free = A.userData.held || Math.abs(A.userData.restZ || 0) > 1.3 ? 0 : 1 - Math.max(busy, A.userData.gk || 0, hands && hands[i] ? hands[i].w : 0);
+        const wa = w * free;
+        if (wa < 0.01) return;
+        const off = (i ? 0.35 + (Math.PI - 0.6) * run : Math.PI + 0.35 - 0.1 * run), S = stepOf((ph + off) / (2 * Math.PI), duty);
+        const to = at(f.wrist, gx * amp * S.ahead, 0.27 * S.lift + 0.02, gz * amp * S.ahead + 0.14 * gz);
+        holdSpot(f, to, S, wa);
+        armTo(f, to, f.up, f.wr, _kD.set(i ? 0.45 : -0.45, 0, -1).applyQuaternion(_k3).clone(), wa);
+        const curl = (0.9 * S.lift + 0.35 * S.off) * Math.max(0, gz);                            // a lifted fist hangs back
+        _k2.setFromAxisAngle(X_AXIS, curl);
+        f.K.quaternion.slerp(_k1.copy(f.E.getWorldQuaternion(_k1)).invert().multiply(_k3).multiply(_k2), wa);
+        f.K.updateMatrixWorld(true);
+      });
+    }
+    if (hands) {
+      c.root.getWorldQuaternion(_k3);
+      hands.forEach((h, i) => {
+        if (!h || !(h.w > 0)) return;
+        const f = c.fists[i], P = h.pole || [i ? 0.8 : -0.8, -0.7, -0.35];
+        armTo(f, h.to, f.up, f.fore, _kD.set(P[0], P[1], P[2]).applyQuaternion(_k3).clone(), Math.min(1, h.w));
+      });
+    }
+  }
+
   // The karate straight punch (choku-zuki / gyaku-zuki), for the brother: the punching fist waits
   // at the hip palm up (supination), travels in a straight line to the target, and corkscrews in
   // the last stretch so it lands palm down; the other hand pulls back to the hip the opposite way
@@ -970,6 +1164,13 @@ const Characters = (() => {
       const b = W.gestElbows ? W.gestElbows[i] : n, seg = n && (o.segs || []).find(q => q[0] === n), to = (o.tips && o.tips[i]) || (seg && seg[2]);
       return n && to ? { node: bones[b], at: new V3().fromArray(to).sub(new V3().fromArray(o.bones[b].at)) } : null;
     });
+    if (o.limbs) {                                        // ankles and wrists: he plants them (plant)
+      const at = n => new V3().fromArray(o.bones[n].at), gap = (a, b) => at(b).sub(at(a));
+      c.knuckles = { body: bones[o.breathe], go: { x: 0, z: 0 }, w: 0,
+        feet: o.limbs.feet.map((n, i) => ({ hip: bones[W.legs[i][0]], foot: bones[n], ankle: at(n), len: gap(W.legs[i][0], n) })) };
+      c.fists = o.limbs.fists.map((n, i) => { const A = W.arms[i], E = W.gestElbows[i];
+        return { A: bones[A], E: bones[E], K: bones[n], wrist: at(n), up: gap(A, E), wr: gap(E, n), fore: new V3().fromArray(o.tips[i]).sub(at(E)) }; });
+    }
     const follow = [];
     if (o.follow && standIn) standIn.traverse(s => {
       const f = s.userData.drives && o.follow[s.userData.drives];
@@ -994,6 +1195,7 @@ const Characters = (() => {
         } else {
           F.bone.userData.restZ = F.rest[2] + F.src.rotation.z - F.z0;
           F.bone.userData.restX = F.rest[0] + F.src.rotation.x;
+          F.bone.userData.held = !!F.src.userData.rescuePose;
           if (F.src.userData.rescuePose) {
             F.bone.rotation.x = F.bone.userData.restX;
             F.bone.rotation.z = F.bone.userData.restZ;
@@ -1022,11 +1224,13 @@ const Characters = (() => {
   // ============================================================
   // the brother: tall and lanky, knitted green beanie with a pompom, a brown mustache with
   // curled tips, a green jacket over a cream shirt, an orange scarf, teal trousers, laced
-  // boots, a satchel and his lantern
+  // boots, an open bag of tools on his hip (he is the one who fixes things: a hammer, a wrench, a
+  // screwdriver, a folding ruler) and his lantern. hammer: true keeps the hammer a part of its own,
+  // so a level can put it in his hand (takeHammer, star 2)
   // ============================================================
   const SKIN = 0xf7c9a0;
   function brother(o) {
-    o = Object.assign({ height: 1.85, lantern: true, lit: false, sit: false, carry: false }, o || {});
+    o = Object.assign({ height: 1.85, lantern: true, lit: false, sit: false, carry: false, hammer: false }, o || {});
     // carry (the player's brother, star 3): the lantern hangs on his left forearm, so the walk, the
     // jump, the guard hand of the cross and the startle move it with no code of its own
     const own = o.lantern && !o.carry;
@@ -1051,20 +1255,44 @@ const Characters = (() => {
     // torso, belt, scarf, satchel. The player's brother (star 3) has his chest on its
     // own pivot at the waist (`chest`), so a punch turns the hips first and the chest after them;
     // the others keep one torso part (one draw call less)
+    // the bag: open at the top, a pocket and a brass buckle outside, the tools standing in it
+    const BAG = { at: [0.235, 0.82, -0.075], rot: [0, 0.16, -0.07], size: 1.24 };
+    const hammerPart = (p) => p.limb([0, 0, 0], [0, 0.27, 0], 0.017, 0.015, 0xc98f4e).box(0x8f97a6, { at: [0, 0.28, 0.0], size: [0.052, 0.056, 0.15] })
+      .box(0x6d7482, { at: [0, 0.28, 0.08], size: [0.062, 0.066, 0.03] });
+    const HAMMER_IN_BAG = { at: [0.0, 0.0, -0.07], rot: [-0.12, 0.25, 0.05] };
+    const toolBag = (p) => {
+      p.box(0x8a5530, { at: [0, -0.02, 0], size: [0.105, 0.2, 0.25] })
+        .box(0x5f3819, { at: [0, 0.085, 0], size: [0.12, 0.028, 0.265] })
+        .box(0x5f3819, { at: [0, -0.118, 0], size: [0.112, 0.02, 0.256] })
+        .box(0xa06a3c, { at: [0.056, -0.035, 0], size: [0.026, 0.11, 0.16] })
+        .box(0x74451f, { at: [0.066, 0.012, 0], size: [0.024, 0.035, 0.17] })
+        .box(0xf0c040, { at: [0.08, 0.0, 0], size: [0.012, 0.036, 0.036] })
+        // a wrench, its open jaw up
+        .limb([0.01, 0.02, 0.02], [0.015, 0.2, 0.04], 0.017, 0.015, 0xaab2c0)
+        .torus(0xaab2c0, { at: [0.015, 0.235, 0.045], rot: [0, Math.PI / 2, 0.75 * Math.PI], size: 0.034, tube: 0.42, arc: 1.5 * Math.PI })
+        // a screwdriver by its red and yellow handle
+        .limb([0.0, 0.05, 0.09], [0.0, 0.17, 0.1], 0.024, 0.02, 0xd8382c).ball(0xf2c230, { at: [0.0, 0.18, 0.101], size: 0.023 })
+        // a folded yellow ruler
+        .box(0xf4cf3a, { at: [-0.028, 0.12, -0.01], size: [0.014, 0.14, 0.045], rot: [0.12, 0, 0] })
+        .box(0x3a3a3a, { at: [-0.02, 0.16, -0.012], size: [0.004, 0.008, 0.045], rot: [0.12, 0, 0] });
+      if (!o.hammer) p.within(HAMMER_IN_BAG, hammerPart);
+      return p;
+    };
     const split = !own && !o.sit;
     const chest = split ? group(inner, 0, 0.92, 0) : null, upper = split ? group(chest, 0, -0.92, 0) : inner;
     const hips = (p) => p
       .ball(trousers, { at: [0, 0.86, 0], size: [0.19, 0.12, 0.14] })
       .torus(0x5a3a22, { at: [0, 0.92, 0], rot: [Math.PI / 2, 0, 0], size: [0.18, 0.145, 0.18], tube: 0.16 })
       .box(0xe0b040, { at: [0, 0.92, 0.15], size: [0.06, 0.045, 0.02] })
-      .ball(0x7a4a2a, { at: [0.2, 0.9, 0.08], size: [0.1, 0.085, 0.05], rot: [0, 0.6, 0] })
-      .ball(0x96613a, { at: [0.21, 0.94, 0.1], size: [0.1, 0.05, 0.045], rot: [0, 0.6, 0] });
+      .within(BAG, toolBag);
     const torso = (p) => p
       .ball(jacket, { at: [0, 1.1, 0], size: [0.215, 0.3, 0.16] })
       .ball(jacket, { at: [-0.18, 1.3, 0], size: 0.08 }).ball(jacket, { at: [0.18, 1.3, 0], size: 0.08 })
       .ball(0xf3ead2, { at: [0, 1.17, 0.115], size: [0.07, 0.15, 0.05] })
       .ball(0xe0b040, { at: [0, 1.06, 0.155], size: 0.016 }).ball(0xe0b040, { at: [0, 1.15, 0.16], size: 0.016 })
-      .box(0x7a4a2a, { at: [0.0, 1.13, 0.155], size: [0.035, 0.52, 0.02], rot: [0, 0, -0.62] })
+      // the bag's strap, over his -x shoulder, close to the jacket down the chest and the back
+      .tube([[-0.15, 1.385, 0], [-0.12, 1.33, 0.09], [-0.055, 1.22, 0.158], [0.02, 1.1, 0.176], [0.1, 0.99, 0.158], [0.18, 0.925, 0.09], [0.225, 0.9, 0.0]], 0.018, 0.018, 0x7a4a2a, { segs: 10, sides: 5, noEnds: true })
+      .tube([[-0.15, 1.385, 0], [-0.12, 1.33, -0.09], [-0.055, 1.22, -0.158], [0.02, 1.1, -0.176], [0.1, 1.0, -0.158], [0.17, 0.95, -0.12]], 0.018, 0.018, 0x7a4a2a, { segs: 8, sides: 5, noEnds: true })
       .cyl(SKIN, { at: [0, 1.43, 0], size: [0.055, 0.1, 0.055] })
       .torus(0xe9892c, { at: [0, 1.4, 0], rot: [Math.PI / 2, 0, 0], size: 0.1, tube: 0.48 })
       .ball(0xe9892c, { at: [0.07, 1.29, 0.12], size: [0.045, 0.12, 0.025], rot: [0.2, 0, 0.25] })
@@ -1097,7 +1325,7 @@ const Characters = (() => {
     const arms = [];
     for (const sx of [-1, 1]) {
       const sh = group(upper, sx * 0.24, 1.31, 0);
-      const sw = group(sh); sw.userData.restZ = sx * 0.1; sw.rotation.z = sw.userData.restZ;
+      const sw = group(sh); sw.userData.restZ = sx > 0 ? 0.27 : -0.1; sw.rotation.z = sw.userData.restZ;      // the free arm hangs clear of the bag
       // upper arm on the shoulder, the forearm and hand on an elbow joint (it bends as the arm swings)
       part().limb([0, 0, 0], [sx * 0.02, -0.22, 0.01], 0.062, 0.057, jacket).build(sw);
       const el = joint(sw, [sx * 0.02, -0.22, 0.01], (p) => p
@@ -1108,6 +1336,23 @@ const Characters = (() => {
       arms.push({ sh, sw, el });
     }
     const armL = arms[0].sh, armR = arms[1].sh;
+    // the hammer: in the bag, or in his free hand (its handle ahead of the fist, its face down as he strikes)
+    let hammer = null;
+    if (o.hammer) {
+      hammer = new THREE.Group(); hammerPart(part()).build(hammer);
+      hammer.home = group(inner, ...BAG.at); hammer.home.rotation.set(...BAG.rot); hammer.home.scale.setScalar(BAG.size);
+      hammer.take = (on) => {
+        if (on === hammer.held) return;
+        hammer.held = on;
+        const at = on ? { at: [0.025, -0.27, 0], rot: [2.5, 0, 0] } : HAMMER_IN_BAG;      // in the fist, the elbow's own frame
+        (on ? arms[1].el : hammer.home).add(hammer); hammer.scale.setScalar(on ? BAG.size : 1);
+        hammer.position.set(...at.at); hammer.rotation.set(...at.rot);
+      };
+      hammer.take(false);
+      // the arm that swings it, for a blow that lands where it should (takeHammer's hit): the elbow,
+      // and from there to the middle of the hammer's head
+      hammer.arm = { A: arms[1].sw, E: arms[1].el, up: new V3(0.02, -0.22, 0.01), fore: new V3(0.025, -0.27 + 0.28 * BAG.size * Math.cos(2.5), 0.28 * BAG.size * Math.sin(2.5)) };
+    }
     const k = fit(inner, o.height);
     // the lantern hangs from the left hand; it is a child of g so a level can keep it with a model
     let lantern = null, bulb = null, glass = null;
@@ -1136,6 +1381,7 @@ const Characters = (() => {
     const c = rig(g, inner);
     c.friend = true;                   // cheers with the hero (cheer())
     c.head = head;                     // it turns to look at the hero (look())
+    c.hammer = hammer;
     addBlink(c, eyeG);
     // the brows sit in front of the top of his eyes: the beanie's brim covers everything over them
     features(c, head, eyeG, { brow: [0.088, 0.264], skin: { c: [0, 0.17, 0], r: [0.24, 0.255, 0.23] }, mouth: [0, 0.014, 0.05], lift: [0.016, 0.016], turn: [0.42, 0.42], drop: 0.045,
@@ -1705,6 +1951,7 @@ const Characters = (() => {
     c.friend = true;                   // cheers with the hero (cheer())
     c.lookFar = 1.6;                   // twice as tall as the others: notices the hero from farther
     c.head = head;                     // it turns to look at the hero (look())
+    c.fists = swings.map((sw, i) => ({ A: sw, E: elbows[i], up: new V3(0, 0.78, 0), fore: new V3(0, 0.72, 0.02) }));      // pose()
     addBlink(c, eyeG);
     c.breathe = inner; c.breatheAmt = 0.012;
     // the arms hang down from the shoulder (the level turned it by about pi) when he walks, so the
@@ -1926,7 +2173,7 @@ const Characters = (() => {
 
   return {
     update, speaker, FACES, faceOf: obj => { for (const c of live) if (c.face) for (let p = c.root; p; p = p.parent) if (p === obj) return c.face; return null; },
-    drive, part, eyes, attach, mount, look, cheer, startle, tongue, tongueReach, gesture, act, hold, touch, palm, headAt,
+    drive, part, eyes, attach, mount, look, cheer, startle, tongue, tongueReach, gesture, act, hold, pose, fistAt, takeHammer, hammerDown, touch, palm, headAt,
     gestures: Object.keys(GESTURES).concat("cower"),
     brother, mushroomWalker, wingedTurtle, basaltBeetle, mineMonkey, youngVillain, inkSquid, bigApe, dinosaur, mushroomFriend, swampSnapper,
     get count() { return live.length; },

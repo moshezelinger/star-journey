@@ -84,8 +84,8 @@ const LABEL = args.filter(a => !a.startsWith("--"))[0] || "now";
       const more = await h.page.evaluate(() => { Story.voice.stop(); Drama.advance(); window.__dbg.step(2); return Drama.talking; });
       if (!more) break;
     }
-    for (const [n, u] of [["8-stand", 0.6], ["9-a-carry", 2.0], ["10-a-swing", 2.7], ["11-a-tap", 3.2], ["12-b-carry", 5.0], ["13-b-swing", 5.6],
-      ["14-cap-lift", 7.8], ["15-cap-slide", 8.3], ["16-cap-tap", 9.0]]) {
+    for (const [n, u] of [["8-stand", 0.6], ["9-a-carry", 3.2], ["10-a-swing", 3.9], ["11-a-tap", 4.4], ["12-b-carry", 5.1], ["13-b-swing", 5.6],
+      ["14-cap-lift", 7.5], ["15-cap-on", 8.4], ["16-stake", T.stake - T.dig + 0.95]]) {
       await until(T.dig + u); await shoot(n); if (SIDE) await shoot(n + "-side", "front");
     }
     const on = await h.page.evaluate(() => { const d = window.__dbg; for (let i = 0; i < 200 && !Drama.talking; i++) d.step(1); if (!Drama.talking) return false; Dialogue.finish(); d.step(50); return true; });
