@@ -166,6 +166,20 @@ const Dust = (() => {
     }
   }
 
+  // Loose dust in the air: a few soft clouds from a point, each its own way, slowly (a rock that lands,
+  // a roof that creaks). n: how much of it (as many as the square sparks it replaces), speed: how fast
+  function puff(pos, up, count, speed = 1.6, color = 0xa89a88) {
+    if (!mesh || !FX.dust) return;
+    basis(up);
+    const m = Math.min(9, Math.max(2, Math.round(count * 0.45))), turn = Math.random() * 6.283;
+    for (let i = 0; i < m; i++) {
+      const a = turn + (i + Math.random() * 0.6) / m * 6.283;
+      v.copy(t1).multiplyScalar(Math.cos(a)).addScaledVector(t2, Math.sin(a));
+      emit(pos, v, Math.random() * 0.15, speed * (0.35 + Math.random() * 0.45), 0.2 + Math.random() * 0.45,
+        0.42 + 0.05 * speed + Math.random() * 0.3, 0.8 + Math.random() * 0.5, color);
+    }
+  }
+
   // A sudden stop throws a wider cloud in the direction of travel.
   function stop(pos, up, face, surface) {
     if (!mesh || !FX.dust) return;
@@ -210,5 +224,5 @@ const Dust = (() => {
     if (!mesh) return;
     serial = 0; geo.instanceCount = 0; last = -9; mesh.visible = false;
   }
-  return { init, land, step, stop, airJump, impact, update, clear, get visible() { return !!mesh?.visible; }, get count() { return geo ? geo.instanceCount : 0; } };
+  return { init, land, step, stop, airJump, impact, puff, update, clear, get visible() { return !!mesh?.visible; }, get count() { return geo ? geo.instanceCount : 0; } };
 })();

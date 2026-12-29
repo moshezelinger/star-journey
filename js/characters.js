@@ -575,7 +575,7 @@ const Characters = (() => {
     wide:  (main, t, s) => ({ x: -0.9, z: s * 1.05, e: -0.15 }),
     shy:   (main, t, s) => ({ x: -0.42, z: -s * 0.32, e: -0.75 }),
     // both hands low and forward under a heavy rock, trembling (star 2, the dig)
-    heave: (main, t, s) => ({ x: -0.95 + 0.05 * Math.sin(t * 23 + s), z: -s * 0.12, e: -0.75 }),
+    heave: (main, t, s) => ({ x: -0.95 + 0.03 * Math.sin(t * 5 + s), z: -s * 0.12, e: -0.75 }),
     // a hammer in the free hand (star 2, the wedge; its own clock): up, and down on it at HAMMER_HITS
     hammer: (main, t, s) => {
       if (!main) return null;
@@ -799,7 +799,7 @@ const Characters = (() => {
       W.bob.rotation.x += (0.28 - W.bob.rotation.x) * down;
     }
     if (hv > 0 && W.bob && W.strike) {
-      const [l1, l2] = W.strike.leg, hip = -0.8, kn = 1.45 + 0.06 * Math.sin(time * 17);
+      const [l1, l2] = W.strike.leg, hip = -0.8, kn = 1.45 + 0.04 * Math.sin(time * 4.3);
       // side steps with it (hold's step): each foot out to its place and up on the way
       W.legs.forEach((L, i) => { if (!L) return; const u = step ? step.up[i] : 0;
         L.hip.rotation.x += (hip - 0.3 * u - L.hip.rotation.x) * hv; if (L.knee) L.knee.rotation.x += (kn + 0.42 * u - L.knee.rotation.x) * hv; });
@@ -1072,7 +1072,9 @@ const Characters = (() => {
       const busy = Math.max(c.cheerE || 0, c.startleE || 0);
       c.fists.forEach((f, i) => {
         const A = f.A, free = A.userData.held || Math.abs(A.userData.restZ || 0) > 1.3 ? 0 : 1 - Math.max(busy, A.userData.gk || 0, hands && hands[i] ? hands[i].w : 0);
-        const wa = w * free;
+        // a level takes the arm, or gives it back, over a moment: at once, it jumped
+        f.free = (f.free === undefined ? free : f.free) + clamp(free - (f.free === undefined ? free : f.free), -7 * dt, 7 * dt);
+        const wa = w * f.free * f.free * (3 - 2 * f.free);
         if (wa < 0.01) return;
         const off = (i ? 0.35 + (Math.PI - 0.6) * run : Math.PI + 0.35 - 0.1 * run), S = stepOf((ph + off) / (2 * Math.PI), duty);
         const to = at(f.wrist, gx * amp * S.ahead, 0.27 * S.lift + 0.02, gz * amp * S.ahead + 0.14 * gz);
@@ -1089,7 +1091,15 @@ const Characters = (() => {
       hands.forEach((h, i) => {
         if (!h || !(h.w > 0)) return;
         const f = c.fists[i], P = h.pole || [i ? 0.8 : -0.8, -0.7, -0.35];
-        armTo(f, h.to, f.up, f.fore, _kD.set(P[0], P[1], P[2]).applyQuaternion(_k3).clone(), Math.min(1, h.w));
+        // on its way to the place or back, the fist itself travels, round the front; blending the arm's
+        // turns sent it over his head and behind him, from one frame to the next
+        const w = Math.min(1, h.w), to = h.to.clone();
+        if (w < 1) {
+          f.E.updateWorldMatrix(true, false);
+          const own = f.fore.clone().applyMatrix4(f.E.matrixWorld);
+          to.sub(own).multiplyScalar(w).add(own).addScaledVector(_kD.set(0, 0, 1).applyQuaternion(_k3), 0.55 * Math.sin(Math.PI * w) * Math.min(1, own.distanceTo(h.to) / 1.6));
+        }
+        armTo(f, to, f.up, f.fore, _kD.set(P[0], P[1], P[2]).applyQuaternion(_k3).clone(), Math.min(1, w * 5));
       });
     }
   }
@@ -1415,7 +1425,7 @@ const Characters = (() => {
       arms[0].sw.rotation.z = (-0.05 + 0.2 * e) * (1 - show) + 0.12 * show;
       const hv = gestureK(c, "heave");                   // both hands under a heavy rock: the lantern hand too
       if (hv > 0) {
-        arms[0].sw.rotation.x += (-0.95 + 0.05 * Math.sin(t * 23) - arms[0].sw.rotation.x) * hv;
+        arms[0].sw.rotation.x += (-0.95 + 0.03 * Math.sin(t * 5) - arms[0].sw.rotation.x) * hv;
         arms[0].el.rotation.x += (-0.75 - arms[0].el.rotation.x) * hv;
         arms[0].sw.rotation.z += (0.12 - arms[0].sw.rotation.z) * hv;
       }

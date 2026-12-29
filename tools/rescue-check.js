@@ -8,7 +8,7 @@
 //   - Luigi's hammer lands on the stake, and he runs out with them (he used to jump back to the lever).
 //   node tools/rescue-check.js      (about a minute; tools/rescue-film.js shows what it sees)
 const H = require("./harness");
-const FPS = 30;
+const FPS = 31.25;            // 32 ms: two of the game's own frames
 
 // who has to be seen: [name, when, who, the share of the samples]; R: the rescue clock, T: its times
 const SEEN = [
@@ -90,7 +90,7 @@ const SEEN = [
       const ready = await ev(() => Drama.talking && document.getElementById("storyNext").classList.contains("on"));
       waitT = ready ? waitT + 1 / FPS : 0;
       if (waitT > 0.8) { await ev(() => Drama.advance()); waitT = 0; }
-      await page.clock.runFor(1000 / FPS);
+      await page.clock.runFor(32);
       const m = await ev(() => window.__look());
       const cut = prev && Math.hypot(m.cam[0] - prev.cam[0], m.cam[1] - prev.cam[1]) > 0.6;
       if (prev && !cut) {

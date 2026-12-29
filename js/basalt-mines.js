@@ -985,7 +985,7 @@ const BasaltMines = (() => {
       else if (wall || e.t > TUNE.beetle.chargeTime) {        // missed: horns stuck in the rock, cracked back exposed
         e.state = "stuck"; e.t = 0; speed = 0;
         ctx.Audio.boom(); ctx.shake(0.12);
-        ctx.Particles.spawn(worldPos(e.s + e.fs * 1.2, e.l + e.fl * 1.2, 0.4), 0x8a8070, 14, 3);
+        puff(worldPos(e.s + e.fs * 1.2, e.l + e.fl * 1.2, 0.4), 14, 3, 0x8a8070);
         once("beetleStuck", ctx, P.hasPower ? "החיפושית נתקעה! תנו אגרוף עוצמה לגב הזוהר שלה." : "החיפושית נתקעה! השריון שלה סדוק בגב.");
       }
     } else if (e.state === "stuck") {
@@ -1041,7 +1041,7 @@ const BasaltMines = (() => {
       if (st.s < LAYOUT.mineS + 0.5 || st.gone) {
         if (!st.gone) {
           const pos = worldPos(st.s, st.l, floorH(st.s) + 1);
-          ctx.Particles.spawn(pos, 0x8a8070, 8, 2.5);
+          puff(pos, 8, 2.5, 0x8a8070);
           ctx.Audio.effect("shatter", { pos, mass: 1.4, force: 0.66 });
         }
         continue;
@@ -1171,7 +1171,7 @@ const BasaltMines = (() => {
     const up = at.clone().sub(center).normalize();
     Dust.impact(at, up, GameShared.projectTangent(T, up), 1.6, 0xa89a88);
     GameFx.debris(at, 0x57525f, 10, 6, 0.9);
-    ctx.Particles.spawn(at, 0xa89a88, 30, 4.5);
+    puff(at, 30, 4.5, 0xa89a88);
     ctx.scene("mine-boulder", {
       score: "win", heading: "בום!", text: "העגלה דוחפת את הסלע מתחת לערמה", color: "warm", duration: 2.2, slow: [0.55, 0.3], alive: true,
       frame: () => rescueShot(S.rescueT)
@@ -1199,7 +1199,7 @@ const BasaltMines = (() => {
     b.h = k < 0.3 ? Math.sin(Math.PI * k / 0.3) * 0.35 : 0;
     for (const at of [0.3, 1]) if (k >= at && k0 < at) {                     // it lands, and at last hits the wall
       const p = worldPos(s, l, floorH(s) + 0.3);
-      ctx.Particles.spawn(p, 0xa89a88, at === 1 ? 12 : 18, 2.8);
+      puff(p, at === 1 ? 12 : 18, 2.8, 0xa89a88);
       ctx.Audio.tone(at === 1 ? 50 : 58, 0.34, "sine", 0.28, 34); ctx.Audio.noise(0.12, 0.14);
       ctx.shake(at === 1 ? 0.2 : 0.16);
     }
@@ -1282,7 +1282,7 @@ const BasaltMines = (() => {
     S.pullT += dt;
     const at = k => S.pullT >= k && t0 < k, L = LAYOUT.luigi, ft = LAYOUT.floorTop;
     if (at(SW_STEP + 0.05)) ctx.Audio.effect("lever", { pos: worldPos(LAYOUT.lever.s, LAYOUT.lever.l, ft + 0.7) });
-    if (at(SW_CLACK)) { ctx.Audio.tone(240, 0.07, "square", 0.14, 150); ctx.Audio.noise(0.05, 0.1); ctx.Particles.spawn(worldPos(LAYOUT.switchS + 0.4, 0, ft + 0.4), 0xa89a88, 6, 1.2); }
+    if (at(SW_CLACK)) { ctx.Audio.tone(240, 0.07, "square", 0.14, 150); ctx.Audio.noise(0.05, 0.1); puff(worldPos(LAYOUT.switchS + 0.4, 0, ft + 0.4), 6, 1.2, 0xa89a88); }
     if (at(SW_SAY) && ctx.say) ctx.say("brother", S.switchStraight ? "ישר אל החבטות!" : "ימינה... אבל שם אין חבטות.", luigi.g);
     poseSwitchParts();
     // Luigi throws the switch when the hero walks up to him; the first time he says what the arrow means
@@ -1373,8 +1373,8 @@ const BasaltMines = (() => {
     const k = clamp(1 - d / 170, 0.15, 1);
     ctx.Audio.tone(62, 0.32, "sine", 0.32 * k, 38); ctx.Audio.noise(0.12, 0.12 * k);
     ctx.shake(0.06 + 0.16 * k);
-    ctx.Particles.spawn(worldPos(119.5, 0, floorH(119.5) + 6.5), 0xa89a88, 10, 2.2);       // dust from DK's tunnel mouth
-    if (d > 60) ctx.Particles.spawn(worldPos(110, 0, 30), 0xb8ac9a, 14, 5);                  // and from the mountain top, seen from afar
+    puff(worldPos(119.5, 0, floorH(119.5) + 6.5), 10, 2.2, 0xa89a88);       // dust from DK's tunnel mouth
+    if (d > 60) puff(worldPos(110, 0, 30), 14, 5, 0xb8ac9a);                  // and from the mountain top, seen from afar
     S.knockT = 0;                                          // his stuck hand lifts the stone for the next knock
   }
   function updateThuds(dt, ctx, hs, hl) {
@@ -1437,7 +1437,10 @@ const BasaltMines = (() => {
       let i = 1; d = clamp(d, 0, length);
       while (i < out.length - 1 && out[i][2] < d) i++;
       const a = out[i - 1], b = out[i], k = (d - a[2]) / (b[2] - a[2] || 1);
-      return { s: a[0] + (b[0] - a[0]) * k, l: a[1] + (b[1] - a[1]) * k, ds: b[0] - a[0], dl: b[1] - a[1] };
+      // the direction turns evenly from point to point (each piece's own made him twitch at every joint)
+      const dir = j => { const u = out[Math.max(0, j - 1)], w = out[Math.min(out.length - 1, j + 1)], n = Math.hypot(w[0] - u[0], w[1] - u[1]) || 1; return [(w[0] - u[0]) / n, (w[1] - u[1]) / n]; };
+      const p = dir(i - 1), q = dir(i);
+      return { s: a[0] + (b[0] - a[0]) * k, l: a[1] + (b[1] - a[1]) * k, ds: p[0] + (q[0] - p[0]) * k, dl: p[1] + (q[1] - p[1]) * k };
     } };
   }
   function wayTime(len, v, acc) { return len < v * v / acc ? 2 * Math.sqrt(len / acc) : len / v + v / acc; }
@@ -1525,7 +1528,7 @@ const BasaltMines = (() => {
   }
   function landDust(ctx, i, big) {
     const k = S.rocks[i], p = worldPos(k.s, k.l, floorH(k.s) + 0.2);
-    ctx.Particles.spawn(p, 0xa89a88, big ? 14 : 7, big ? 2.4 : 1.4);
+    puff(p, big ? 14 : 7, big ? 2.4 : 1.4, 0xa89a88);
     ctx.Audio.tone(big ? 64 : 82, 0.22, "sine", big ? 0.22 : 0.1, 44); ctx.Audio.noise(0.08, big ? 0.12 : 0.05);
     if (big) ctx.shake(0.08);
   }
@@ -1639,7 +1642,9 @@ const BasaltMines = (() => {
     placeAt(dk.g, s, l, floorH(s) - (sink || 0), s + 5 * Math.sin(D.yaw), l + 5 * Math.cos(D.yaw));
     dkSolid.cs = s; dkSolid.cl = l;
   }
-  function roofDust(ctx, s, l, n) { ctx.Particles.spawn(worldPos(s, l, (roofAt(s, l) || LAYOUT.slab.bottom) - 0.15), 0xa89a88, n, 1.6); }
+  // stone dust, in soft clouds (js/dust.js), never the square sparks
+  function puff(at, n, speed, color) { Dust.puff(at, at.clone().sub(center).normalize(), n, speed, color); }
+  function roofDust(ctx, s, l, n) { puff(worldPos(s, l, (roofAt(s, l) || LAYOUT.slab.bottom) - 0.15), n, 1.6, 0xa89a88); }
   function creak(ctx, s, l, n) { roofDust(ctx, s, l, n); ctx.shake(0.12); ctx.Audio.tone(46, 0.6, "sawtooth", 0.08, 34); }
 
   // -- before the cart: buried to the chest, his near arm under the rocks, the far one stuck at the
@@ -1661,17 +1666,17 @@ const BasaltMines = (() => {
     // the arm trembles as they go off it, pulls out, and shakes off the dust
     const out = smooth(R_FREE, R_FREE + 0.42, t), wave = smooth(R_FREE + 0.42, R_FREE + 0.55, t) * (1 - smooth(R_THROW - 0.25, R_THROW, t));
     const p = along([BURIED, [128.95, -3.05, 1.3], [129.35, -3.5, 2.45]], out);
-    const A = routeAxes(D.s, D.l), jig = 0.05 * Math.sin(t * 34) * smooth(0, 0.2, t) * (1 - out);
+    const A = routeAxes(D.s, D.l), jig = 0.03 * Math.sin(t * 7) * smooth(0, 0.2, t) * (1 - out);
     fist(n, p.addScaledVector(A.along, jig + 0.22 * Math.sin((t - R_FREE) * 12) * wave).addScaledVector(A.up, jig));
     bend(-0.08 * out, 0.12 * out, 0, 0);
     if (at(R_FREE + 0.05) && ctx.say) ctx.say("ape", "הסלע זז! יד אחת ורגל אחת חופשיות!", dk.g);
     if (at(R_FREE + 0.2)) {                              // his near foot comes out of the gravel
       const q = worldPos(D.s + 0.9, D.l + 0.6, floorH(D.s) + 0.2);
-      ctx.Particles.spawn(q, 0xa89a88, 10, 1.8); ctx.Audio.noise(0.08, 0.1);
+      puff(q, 10, 1.8, 0xa89a88); ctx.Audio.noise(0.08, 0.1);
     }
     // the rest of the pile gives a little where the boulder held it
     for (let i = 0; i < PILE.length; i++) if (PILE[i].kind === "stay") {
-      const k = S.rocks[i], a = 0.06 * Math.sin(t * 22 + i * 2) * Math.exp(-3 * t) * (t > R_SLIDE ? 1 : 0);
+      const k = S.rocks[i], a = 0.05 * Math.sin(t * 9 + i * 2) * Math.exp(-2.4 * t) * (t > R_SLIDE ? 1 : 0);
       k.tilt = Math.abs(a) > 1e-3 ? { axis: A.along, a } : null;
     }
     if (at(R_CREAK)) creak(ctx, D.s + 0.5, LAYOUT.slab.edge + 0.2, 12);
@@ -1681,7 +1686,7 @@ const BasaltMines = (() => {
   function poseThrow(t, at, ctx) {
     const D = LAYOUT.dk, n = S.pin.near;
     placeDK(D.s, D.l, PINNED, 0);
-    stuckFist(0, 0.015 * Math.sin(t * 13));
+    stuckFist(0, 0);
     let j = 0;
     while (j < 2 && t >= LAP_AT[j + 1]) j++;
     const i = LAP[j], k = S.rocks[i], r = rockR(i), P0 = PILE[i].pin, dur = LAP_T[j], p = (t - LAP_AT[j]) / dur;
@@ -1698,7 +1703,7 @@ const BasaltMines = (() => {
       const e = smooth(0, GRAB, p), a = grip(from, top);
       fist(n, along([S.ape.from[n], S.ape.from[n].clone().lerp(a, 0.55).addScaledVector(A.up, 0.35), a], e));
       bend(0.26 * e, -0.22 * e, 0, 0);
-      if (e > 0.8) k.tilt = { axis: A.along, a: 0.04 * Math.sin(t * 30) };                  // it loosens
+      if (e > 0.8) k.tilt = { axis: A.along, a: 0.05 * smooth(0.8, 1, e) };                  // it loosens
     } else if (p < HURL) {
       const s0 = k.s, l0 = k.l;
       let c, dir;
@@ -1779,13 +1784,13 @@ const BasaltMines = (() => {
       ctx0.hero.position.copy(ctx0.P.pos);
       ctx0.P.face.copy(GameShared.projectTangent(worldPos(s, bl, f).sub(ctx0.P.pos), ctx0.P.up)).normalize();
     }
-    placeAt(luigi.g, s, bl, f + bob + 0.015 * strain * Math.sin(t * 19), s, hl);   // the heave gesture squats him
+    placeAt(luigi.g, s, bl, f + bob + 0.008 * strain * Math.sin(t * 4.3), s, hl);   // the heave gesture squats him
   }
   function digCarry(C, t, ctx) {
     const i = C.rock, k = S.rocks[i], P0 = PILE[i], r = P0.r, D = LAYOUT.dig, A = routeAxes(D.s, D.l);
     const tg = C.grip, tc = tg + (C.count || 0), tl = tc + C.lift, ts = tl + C.step, td = ts + C.set;
     const strain = C.shake * smooth(0, tg, t) * (t > td ? 1 - 0.6 * smooth(td, td + 0.4, t) : 1);
-    const quake = 0.02 * strain * Math.sin(t * 27);         // the rock trembles in their hands
+    const quake = 0.012 * strain * Math.sin(t * 5);         // the weight sways slowly in their hands (a quick tremble read as a fault)
     const pin = P0.pin, low = floorH(pin[0]) + pin[2];
     let s = C.s0, bob = 0, step = null, tilt = 0, roll = 0;
     if (C.lift === 0) {                                     // the try: one side comes up, then the other, and it sinks back
@@ -1853,7 +1858,7 @@ const BasaltMines = (() => {
       digPair(CARRY.try.s0, PILE[6].r, 0, 0, t);
     } else if (L.by !== "ape") {                          // the two of them carry it; he holds still and watches, leaning away from it
       go(over(128.9, -3.2, 0.95));
-      stuckFist(0.1, 0.012 * Math.sin(t * 17));
+      stuckFist(0.1, 0);
       bend(-0.1, 0.16, -0.05, 0);
       digCarry(CARRY[L.carry], t, ctx);
     } else {                                              // he heaves: the elbow strains, then comes out and up
@@ -1861,16 +1866,16 @@ const BasaltMines = (() => {
       for (const [who, W] of [["hero", LAYOUT.cheer.hero], ["brother", LAYOUT.cheer.brother]]) standBy(who, W, D.s, D.l);
       const i = L.rock, k = S.rocks[i], pull = smooth(0.1, 0.9, t), out = smooth(0.95, 1.35, t);
       go(over(128.75, -3.15, 0.75));                       // the free one pushes against the floor
-      const shake = Math.sin(t * 31) * pull * (1 - out);
+      const shake = Math.sin(t * 8) * pull * (1 - out);
       if (t < 0.95) stuckFist(0, 0.03 * shake);
       else fist(o, along([over(...STUCK), [126.2, -2.75, 2.0], [126.2, -3.35, 2.75]], out).addScaledVector(X.along, 0.16 * Math.sin((t - 1.35) * 10) * smooth(1.35, 1.5, t)));
       bend(-0.3 * pull + 0.22 * out + 0.03 * shake, 0.28 * pull * (1 - out) - 0.1 * out, 0, 0);
-      if (t < 0.95) k.tilt = { axis: X.along, a: 0.12 * pull * Math.sin(t * 23) };
+      if (t < 0.95) k.tilt = { axis: X.along, a: 0.1 * pull * Math.sin(t * 8) };
       if (at(0.95) && k.state === "pin") {
         launch(i, PILE[i].to, { T: 0.62, hop: 0.1, roll: 0.12 });
         S.rocks[HAND_STONE].state = "pin"; launch(HAND_STONE, STONE_REST, { hop: 0.12, roll: 0.35 });
         ctx.Audio.noise(0.1, 0.12); ctx.shake(0.1);
-        ctx.Particles.spawn(worldPos(k.s, k.l, k.h), 0xa89a88, 12, 2);
+        puff(worldPos(k.s, k.l, k.h), 12, 2, 0xa89a88);
       }
     }
     moveRocks(dt || 0, ctx);
@@ -1923,7 +1928,7 @@ const BasaltMines = (() => {
   // rocks, the cart and the posts around the subject would pull it in onto his face
   function shotAt(pos, look, near) {
     const f = floorH(LAYOUT.dk.s), a = worldPos(pos[0], pos[1], f + pos[2]), b = worldPos(look[0], look[1], f + look[2]);
-    return { pos: a, look: b, clearanceLook: a.clone().lerp(b, near === undefined ? 0.12 : near), cut: true, kind: "rescue" };
+    return { pos: a, look: b, clearanceLook: a.clone().lerp(b, near === undefined ? 0.12 : near), cut: true, kind: "rescue", steady: 0.3 };
   }
   function rescueShot(t) {
     const u = t - R_DIG;
@@ -2008,7 +2013,7 @@ const BasaltMines = (() => {
     a = a0 + (Math.PI / 2 - a0) * k;
     const E = localPos(es, el, eh), up = routeAxes(es, el);
     dir = up.along.clone().multiplyScalar(Math.cos(a)).addScaledVector(up.up, Math.sin(a)).normalize();
-    if (v > W_SWING && v < W_END) dir.addScaledVector(Fa.across, 0.03 * Math.sin((v - W_SWING) * 40) * Math.exp(-(v - W_SWING) * 4)).normalize();
+    if (v > W_SWING && v < W_END) dir.addScaledVector(Fa.across, 0.02 * Math.sin((v - W_SWING) * 18) * Math.exp(-(v - W_SWING) * 4)).normalize();
     orientBeam(f.m, E.clone().addScaledVector(dir, len / 2), dir, up.across);
     // the lower fist slides down to it, the upper one pushes it up; then the upper one knocks it firm
     const lowAt = E.clone().addScaledVector(dir, len / 2 - 0.6 + (1.15 - len / 2 + 0.6) * k), highAt = E.clone().addScaledVector(dir, len / 2 + 0.6 + (2.15 - len / 2 - 0.6) * k);
@@ -2022,7 +2027,7 @@ const BasaltMines = (() => {
     }
     if (at(W_SWING)) {                                    // it stands: floor to roof
       postSolids[w.part].gone = false;
-      ctx.Particles.spawn(worldPos(fs, fl, floorH(fs) + 0.15), 0xa89a88, 12, 1.8);
+      puff(worldPos(fs, fl, floorH(fs) + 0.15), 12, 1.8, 0xa89a88);
       ctx.Audio.tone(88, 0.22, "square", 0.14, 50); ctx.Audio.noise(0.1, 0.12); ctx.shake(0.12);
     }
     for (const t0 of W_TAPS) if (at(t0)) { ctx.Audio.tone(122, 0.12, "square", 0.12, 70); ctx.Audio.noise(0.05, 0.08); }
@@ -2097,7 +2102,7 @@ const BasaltMines = (() => {
         bend(0.34 * Math.sin(Math.PI * smooth(0, U_UP, u)), 0, 0.05 * Math.sin(u * 14) * (1 - up), 0);
       } else bend(-0.24 * (1 - smooth(U_GO - 0.1, U_GO + 0.2, u)), 0, 0, 0);          // he leans back and looks up at it
       dkRestArms();
-      if (at(0.2)) for (const ds of [-0.5, 0.5]) ctx.Particles.spawn(worldPos(D.s + ds, D.l, floorH(D.s) + 0.2), 0xa89a88, 10, 1.8);
+      if (at(0.2)) for (const ds of [-0.5, 0.5]) puff(worldPos(D.s + ds, D.l, floorH(D.s) + 0.2), 10, 1.8, 0xa89a88);
       if (at(U_UP)) { creak(ctx, 127.6, LAYOUT.slab.edge + 0.3, 16); if (ctx.say) ctx.say("ape", "התקרה זזה! צריך לבנות מסגרת מהקורות, מהר!", dk.g); }
       return;
     }
@@ -2149,7 +2154,7 @@ const BasaltMines = (() => {
     ctx.Audio.effect("shatter", { pos: at, force: n === 2 ? 1.5 : 0.9, mass: 2 });
     ctx.shake(n === 2 ? 0.40 : 0.19);
     Characters.startle();
-    ctx.Particles.spawn(at, 0x8a8070, n === 2 ? 26 : 12, 4);
+    puff(at, n === 2 ? 26 : 12, 4, 0x8a8070);
     if (n === 2) { rubbleSolid.gone = true; rubbleRocks.forEach(o => { o.gone = true; }); }
   }
   // Simulate the actual nine meshes, in the wall's local frame. +Z faces the chamber.
@@ -2296,8 +2301,8 @@ const BasaltMines = (() => {
         placeAt(luigi.g, home[0] - back, home[1], floorH(home[0]), S.dk.s, S.dk.l);
       }
     } else {
-      const q = RUN_IN.at(wayAt(RUN_IN.length, 5.2, 9, st.runT)), there = st.runT > wayTime(RUN_IN.length, 5.2, 9) - 0.2;
-      placeAt(luigi.g, q.s, q.l, floorH(q.s), there ? S.dk.s : q.s + q.ds, there ? S.dk.l : q.l + q.dl);
+      const q = RUN_IN.at(wayAt(RUN_IN.length, 5.2, 9, st.runT)), turn = smooth(-0.45, 0.25, st.runT - wayTime(RUN_IN.length, 5.2, 9));
+      placeAt(luigi.g, q.s, q.l, floorH(q.s), ...((n, d) => [q.s + q.ds / n * (1 - turn) + (S.dk.s - q.s) / d * turn, q.l + q.dl / n * (1 - turn) + (S.dk.l - q.l) / d * turn])(Math.hypot(q.ds, q.dl) || 1, Math.hypot(S.dk.s - q.s, S.dk.l - q.l) || 1));
     }
     const K = L.stake, blow = hammer > 0.5 ? Characters.hammerDown(v) : 0, hits = HITS.filter(t0 => v >= t0).length;
     // each blow lands on the stake's top where it is then (the middle of the hammer's head is a little over it)
